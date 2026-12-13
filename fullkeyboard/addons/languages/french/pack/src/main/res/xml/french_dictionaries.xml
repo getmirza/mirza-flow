@@ -2,7 +2,7 @@
 <Dictionaries>
     <Dictionary
         description="@string/french_dictionary_description"
-        dictionaryResourceId="@array/french_words_dict_array"
+        downloadedDictionary="true"
         id="8fcc6e02-e791-4845-b867-7896852be300"
         initialSuggestions="@array/french_initial_suggestions"
         locale="fr"

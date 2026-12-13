@@ -2,7 +2,7 @@
 <Dictionaries>
     <Dictionary
         description="@string/german_dictionary_description"
-        dictionaryResourceId="@array/german_words_dict_array"
+        downloadedDictionary="true"
         id="2b0e4778-f743-4da8-b669-144b3cfe4999"
         initialSuggestions="@array/german_initial_suggestions"
         locale="de"

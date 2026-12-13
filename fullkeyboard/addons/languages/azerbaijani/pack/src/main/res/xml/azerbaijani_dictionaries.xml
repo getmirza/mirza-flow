@@ -2,7 +2,7 @@
 <Dictionaries>
     <Dictionary
         description="@string/azerbaijani_dictionary_description"
-        dictionaryResourceId="@array/azerbaijani_words_dict_array"
+        downloadedDictionary="true"
         id="2e503258-aa7c-4d20-87e0-1d366d597eb5"
         initialSuggestions="@array/azerbaijani_initial_suggestions"
         locale="az"

@@ -24,6 +24,7 @@ import com.anysoftkeyboard.addons.AddOnImpl;
 import com.anysoftkeyboard.base.utils.Logger;
 import com.anysoftkeyboard.dictionaries.jni.BinaryDictionary;
 import com.anysoftkeyboard.dictionaries.jni.ResourceBinaryDictionary;
+import java.io.File;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -38,6 +39,39 @@ public class DictionaryAddOnAndBuilder extends AddOnImpl {
   private final int mAutoTextResId;
   private final int mInitialSuggestionsResId;
   private final boolean mSupportsGestureTyping;
+  /** Mirza: the word list is downloaded after install ({@link #sMirzaDownloadedFiles}), not shipped. */
+  private boolean mDownloaded;
+
+  /** Mirza: where a downloaded word list of a language is on the phone. */
+  public interface DownloadedFiles {
+    /** The checked file of this language's downloaded dictionary, or null while there is none. */
+    @Nullable
+    File fileFor(@NonNull String language);
+  }
+
+  /** Set once by the Mirza app; null in the engine's own tests. */
+  public static volatile DownloadedFiles sMirzaDownloadedFiles;
+
+  public void setDownloaded(boolean downloaded) {
+    mDownloaded = downloaded;
+  }
+
+  public boolean isDownloaded() {
+    return mDownloaded;
+  }
+
+  /** The checked word-list file to read now, or null (not a downloaded add-on, or not downloaded yet). */
+  @Nullable
+  public File downloadedFile() {
+    final DownloadedFiles files = sMirzaDownloadedFiles;
+    return mDownloaded && files != null ? files.fileFor(mLanguage) : null;
+  }
+
+  /** The suggestion setup is rebuilt when the word list arrives: the file is part of the identity. */
+  @Override
+  public int hashCode() {
+    return 31 * super.hashCode() + (downloadedFile() != null ? 1 : 0);
+  }
   @NonNull private final RadicalDictionaryConfig mRadicalConfig;
 
   /** Constructor for assets-backed dictionaries with explicit gesture typing support. */
@@ -303,7 +337,10 @@ public class DictionaryAddOnAndBuilder extends AddOnImpl {
   @Nullable
   public Dictionary createDictionary() throws Exception {
     if (mDictionaryResId == AddOn.INVALID_RES_ID && mAssetsFilename == null) {
-      return null;
+      final File downloaded = downloadedFile();
+      return downloaded == null
+          ? null
+          : new ResourceBinaryDictionary(getName(), getPackageContext(), downloaded);
     }
     if (mDictionaryResId == AddOn.INVALID_RES_ID)
       return new BinaryDictionary(

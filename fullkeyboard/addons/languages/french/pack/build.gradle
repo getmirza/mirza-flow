@@ -1,5 +1,8 @@
 ext.status_icon_text = "fr"
 
+// The word list is downloaded by the app when the language is switched on (addons/languages/dist).
+ext.dictionaryDownloaded = true
+
 ext.dictionaryInputPossibleCharacters = null//"".toCharArray()
 ext.dictionaryInputAdditionalInnerCharacters = null//"".toCharArray()
 

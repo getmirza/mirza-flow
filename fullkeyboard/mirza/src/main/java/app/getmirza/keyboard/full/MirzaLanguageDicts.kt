@@ -1,0 +1,222 @@
+package app.getmirza.keyboard.full
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import app.getmirza.keyboard.BuildConfig
+import com.anysoftkeyboard.dictionaries.DictionaryAddOnAndBuilder
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.TimeUnit
+
+/**
+ * Word lists of the added languages (Turkish, German, French, Russian, Azerbaijani) are not in the APK (owner, 13 Dec
+ * 2026): the layout is, the dictionary is downloaded when the language is switched on in settings. Until it arrives
+ * the person types with the layout alone; suggestions start when the file is there and its SHA-256 matched.
+ *
+ * Same building blocks as the content packs ([MirzaPackSync]): getmirza.ir's `packs/` folder and its address rules
+ * ([MirzaPackPolicy.trusted]), no redirect, a hard size cap, SHA-256, WorkManager with back-off. What differs: the
+ * download starts on a tap (any network, the files are about 1 MB), and the file is used as soon as it is checked,
+ * because the engine reloads its dictionaries then (nothing is read before the keyboard asks for it).
+ *
+ * The table below is the keyboard's own copy of `addons/languages/dist/manifest.json` (`MirzaLanguageDictsTest`
+ * keeps the two equal and the files in `dist/files` equal to both). To publish: `addons/languages/DEPLOYING_LANGUAGE_DICTS.md`.
+ */
+object MirzaLanguageDicts {
+    /** One downloadable word list: the language's locale (what the engine asks for), its keyboard, and the file. */
+    data class Entry(val locale: String, val keyboardId: String, val version: Int, val sizeBytes: Long, val sha256: String) {
+        val fileName get() = "dict-$locale-$version.dict"
+        val url get() = BASE + fileName
+    }
+
+    const val BASE = "https://getmirza.ir/app/keyboard-full/packs/"
+
+    val ALL = listOf(
+        Entry("tr", MirzaFullKeyboardApp.TURKISH_KEYBOARD_ID, 1, 620083, "62f82dce899721549274d206614f91c48decea3c04131bd59a45e945c72745ba"),
+        Entry("de", MirzaFullKeyboardApp.GERMAN_KEYBOARD_ID, 1, 946941, "facd46d26b00c683ca6c9938fde36e54f4f57e59cb6508bea510412260689b53"),
+        Entry("fr", MirzaFullKeyboardApp.FRENCH_KEYBOARD_ID, 1, 613193, "3d8556ba310e0f1222e18a7d901a7b5682924eae2d1d132184e96b75161dda69"),
+        Entry("ru", MirzaFullKeyboardApp.RUSSIAN_KEYBOARD_ID, 1, 823842, "d098009059a5129a630f2cc3d1ad4130957d70bec9b71419ab75a0b6e40c5384"),
+        Entry("az", MirzaFullKeyboardApp.AZERBAIJANI_KEYBOARD_ID, 1, 660099, "4a1fcaec5cbd89db1aa2a695fb9e8817d10e1fa1d873cce92829790c46d55d69"),
+    )
+
+    fun forKeyboard(keyboardId: String) = ALL.firstOrNull { it.keyboardId == keyboardId }
+    fun forLocale(locale: String) = ALL.firstOrNull { it.locale == locale }
+
+    enum class State { NONE, DOWNLOADING, READY, FAILED }
+
+    /** How a download ended. [REJECTED]: the bytes arrived but are not the listed file (size or SHA-256). */
+    enum class Outcome { OK, NETWORK, REJECTED }
+
+    private const val PREFS = "mirza_language_dicts"
+    private const val WORK = "language_dict_"
+    private const val CODE = "locale"
+    private const val MAX_ATTEMPTS = 4
+    private const val FOLDER = "language-dicts"
+
+    @Volatile private var app: Context? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val listeners = CopyOnWriteArraySet<() -> Unit>()
+    private val http by lazy { OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(false).followSslRedirects(false).callTimeout(3, TimeUnit.MINUTES).build() }
+
+    /** Replaced in tests so no WorkManager runs. */
+    @androidx.annotation.VisibleForTesting @Volatile var scheduleWork: (Context, Entry) -> Unit = ::enqueue
+    @androidx.annotation.VisibleForTesting @Volatile var cancelWork: (Context, Entry) -> Unit = { c, e -> WorkManager.getInstance(c).cancelUniqueWork(WORK + e.locale) }
+    /** Debug builds and tests only: another address base (a test server) the download may use. */
+    @androidx.annotation.VisibleForTesting @Volatile var testBase: String? = null
+    @androidx.annotation.VisibleForTesting @Volatile var report: (Pair<String, Map<String, Any?>>) -> Unit = MirzaPacks::report
+
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun root(c: Context) = File(c.applicationContext.filesDir, FOLDER)
+    private fun file(c: Context, e: Entry) = File(root(c), e.fileName)
+
+    fun listen(l: () -> Unit) = listeners.add(l)
+    fun unlisten(l: () -> Unit) = listeners.remove(l)
+    private fun changed() = main.post { listeners.forEach { it() } }
+
+    /** Hands the engine the checked files; called once from the application. */
+    fun install(context: Context) {
+        app = context.applicationContext
+        DictionaryAddOnAndBuilder.sMirzaDownloadedFiles = DictionaryAddOnAndBuilder.DownloadedFiles { locale ->
+            val c = app
+            val e = forLocale(locale)
+            if (c == null || e == null) null else readyFile(c, e)
+        }
+    }
+
+    /** The file when it is there in the listed size (it was checked when it was written); else null. Never throws. */
+    fun readyFile(context: Context, e: Entry): File? =
+        runCatching { file(context, e).takeIf { it.isFile && it.length() == e.sizeBytes } }.getOrNull()
+
+    fun state(context: Context, e: Entry): State = when {
+        readyFile(context, e) != null -> State.READY
+        prefs(context).getBoolean("queued.${e.locale}", false) -> State.DOWNLOADING
+        prefs(context).getBoolean("failed.${e.locale}", false) -> State.FAILED
+        else -> State.NONE
+    }
+
+    /** The language was switched on: ask for its word list. Typing never waits for it. */
+    @Synchronized
+    fun request(context: Context, e: Entry) {
+        val c = context.applicationContext
+        if (readyFile(c, e) != null) return
+        prefs(c).edit().putBoolean("queued.${e.locale}", true).remove("failed.${e.locale}").commit()
+        report("full_langdict_requested" to mapOf("language" to e.locale))
+        scheduleWork(c, e)
+        changed()
+    }
+
+    /** Switched off: the word list is dropped (the layout stays in the app). */
+    @Synchronized
+    fun release(context: Context, e: Entry) {
+        val c = context.applicationContext
+        cancelWork(c, e)
+        prefs(c).edit().remove("queued.${e.locale}").remove("failed.${e.locale}").commit()
+        runCatching { root(c).listFiles { f -> f.name.startsWith("dict-${e.locale}-") }?.forEach { it.delete() } }
+        changed()
+    }
+
+    /** Languages that are on but have no word list yet and no request: asked again (an update, or a restart mid-way). */
+    fun ensure(context: Context, enabledKeyboardIds: Collection<String>) {
+        for (e in ALL) if (e.keyboardId in enabledKeyboardIds && state(context, e) == State.NONE) request(context, e)
+    }
+
+    /**
+     * Fetches the entry's file into the app's files: at most listed-size + 1 bytes, no redirect, then size and
+     * SHA-256 against the table; only a file that matches is moved into place (an older version's file goes). Never
+     * throws; a file that does not match is deleted and never used.
+     */
+    fun download(context: Context, e: Entry, client: OkHttpClient = http): Outcome {
+        val c = context.applicationContext
+        val test = if (BuildConfig.DEBUG) testBase else null
+        val url = test?.let { it + e.fileName } ?: e.url
+        if (!MirzaPackPolicy.trusted(url, test?.trimEnd('/'))) return Outcome.REJECTED
+        val dir = root(c)
+        val tmp = File(dir, e.fileName + ".part")
+        return try {
+            dir.mkdirs()
+            val digest = MessageDigest.getInstance("SHA-256")
+            var size = 0L
+            client.newCall(Request.Builder().url(url).build()).execute().use { res ->
+                val body = res.body
+                if (res.code != 200 || body == null) return Outcome.NETWORK
+                FileOutputStream(tmp).use { out ->
+                    val buf = ByteArray(16 * 1024)
+                    val input = body.byteStream()
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        size += n
+                        if (size > e.sizeBytes) break // longer than listed: refused below, the rest is never read
+                        digest.update(buf, 0, n)
+                        out.write(buf, 0, n)
+                    }
+                    out.fd.sync()
+                }
+            }
+            val sha = digest.digest().joinToString("") { "%02x".format(it) }
+            when {
+                size < e.sizeBytes -> Outcome.NETWORK.also { tmp.delete() } // cut short: try again
+                size > e.sizeBytes || sha != e.sha256 -> Outcome.REJECTED.also { tmp.delete() }
+                !tmp.renameTo(file(c, e)) -> Outcome.NETWORK.also { tmp.delete() }
+                else -> {
+                    dir.listFiles { f -> f.name.startsWith("dict-${e.locale}-") && f.name != e.fileName }?.forEach { it.delete() }
+                    Outcome.OK
+                }
+            }
+        } catch (_: Exception) {
+            runCatching { tmp.delete() }
+            Outcome.NETWORK
+        }
+    }
+
+    /** From the worker: the end of one try. True when the work is over (done, or given up). */
+    internal fun finished(context: Context, e: Entry, outcome: Outcome, attempt: Int): Boolean {
+        val c = context.applicationContext
+        val over = outcome != Outcome.NETWORK || attempt + 1 >= MAX_ATTEMPTS
+        if (outcome == Outcome.OK) {
+            prefs(c).edit().remove("queued.${e.locale}").remove("failed.${e.locale}").commit()
+            report("full_langdict_ready" to mapOf("language" to e.locale))
+        } else if (over) {
+            prefs(c).edit().remove("queued.${e.locale}").putBoolean("failed.${e.locale}", true).commit()
+            report("full_langdict_failed" to mapOf("language" to e.locale, "reason" to if (outcome == Outcome.REJECTED) "rejected" else "network"))
+        }
+        if (over) changed()
+        return over
+    }
+
+    private fun enqueue(context: Context, e: Entry) {
+        val request = OneTimeWorkRequestBuilder<MirzaLanguageDictWorker>()
+            .setInputData(workDataOf(CODE to e.locale))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK + e.locale, ExistingWorkPolicy.KEEP, request)
+    }
+
+    internal fun codeOf(w: Worker) = w.inputData.getString(CODE)
+}
+
+/** Downloads one language's word list in the background; survives leaving the screen and a restart of the app. */
+class MirzaLanguageDictWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        val e = MirzaLanguageDicts.codeOf(this)?.let(MirzaLanguageDicts::forLocale) ?: return Result.failure()
+        val outcome = runCatching { MirzaLanguageDicts.download(applicationContext, e) }.getOrDefault(MirzaLanguageDicts.Outcome.NETWORK)
+        return if (MirzaLanguageDicts.finished(applicationContext, e, outcome, runAttemptCount)) {
+            if (outcome == MirzaLanguageDicts.Outcome.OK) Result.success() else Result.failure()
+        } else Result.retry()
+    }
+}

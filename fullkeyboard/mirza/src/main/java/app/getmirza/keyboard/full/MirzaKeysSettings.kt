@@ -55,6 +55,23 @@ object MirzaLanguages {
     fun canTurnOff(id: String, enabled: Collection<String>) = id !in enabled || ALL.count { it.id in enabled } > 1
 }
 
+/** The short line under a language's switch while its word list is on the way (owner, 13 Dec 2026). */
+object MirzaLanguageDictStatus {
+    /** The line for [state]; null when nothing is to be said (the language is off, or no download was asked yet). */
+    fun text(state: MirzaLanguageDicts.State, on: Boolean): String? = when {
+        !on -> null
+        state == MirzaLanguageDicts.State.DOWNLOADING -> tr("در حال دریافت واژه‌نامه… (تایپ از همین حالا کار می‌کند)", "Downloading the dictionary… (typing already works)")
+        state == MirzaLanguageDicts.State.READY -> tr("واژه‌نامه آماده است", "Dictionary ready")
+        state == MirzaLanguageDicts.State.FAILED -> tr("واژه‌نامه دریافت نشد؛ تایپ بدون پیشنهاد کار می‌کند. تلاش دوباره", "Dictionary not downloaded; typing works without suggestions. Try again")
+        else -> null
+    }
+
+    fun show(context: Context, row: ToggleRow, entry: MirzaLanguageDicts.Entry, on: () -> Boolean) {
+        val state = MirzaLanguageDicts.state(context, entry)
+        row.setCaption(text(state, on()), if (on() && state == MirzaLanguageDicts.State.FAILED) ({ MirzaLanguageDicts.request(context, entry) }) else null)
+    }
+}
+
 /**
  * Languages shown as «به‌زودی» to measure demand before building them (owner, 24 Nov: Persian first; add the other
  * choices but watch whether anyone taps them). A tap only sends [EVENT] with the language code; nothing is installed.
@@ -348,18 +365,32 @@ object MirzaKeysSettings {
         factory.allAddOns // load the add-on list before reading which ones are on
 
         addView(header(activity, tr("زبان‌های کیبرد", "Keyboard languages")))
+        val dictRows = ArrayList<() -> Unit>()
         for (language in MirzaLanguages.ALL) {
             val row = ToggleRow(activity, language.name)
             row.isChecked = factory.isAddOnEnabled(language.id)
+            val dict = MirzaLanguageDicts.forKeyboard(language.id)
             row.onChange = { on ->
                 if (!on && !MirzaLanguages.canTurnOff(language.id, factory.enabledIds)) {
                     row.post { row.performClick() } // flip back with the switch's own animation
                     Toast.makeText(activity, tr("دست‌کم یک زبان باید روشن بماند.", "Keep at least one language on."), Toast.LENGTH_SHORT).show()
                 } else {
                     factory.setAddOnEnabled(language.id, on)
+                    // The layout is in the app; the word list is downloaded now (typing never waits for it).
+                    if (dict != null) if (on) MirzaLanguageDicts.request(activity, dict) else MirzaLanguageDicts.release(activity, dict)
                 }
             }
+            if (dict != null) dictRows += { MirzaLanguageDictStatus.show(activity, row, dict) { row.isChecked } }
             addView(row)
+        }
+        if (dictRows.isNotEmpty()) {
+            val refresh = { dictRows.forEach { it() } }
+            refresh()
+            MirzaLanguageDicts.listen(refresh)
+            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+                override fun onViewDetachedFromWindow(v: View) { MirzaLanguageDicts.unlisten(refresh) }
+            })
         }
 
         addView(header(activity, tr("زبان‌های دیگر (به‌زودی)", "More languages (coming soon)")))

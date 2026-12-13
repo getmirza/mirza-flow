@@ -37,6 +37,20 @@ Pilot: Turkish (`addons/languages/turkish`, 13 Dec 2026). Copy that pack and cha
     registered, in `MirzaLanguages.ALL`, not in `MirzaRequestedLanguages`). Update `MirzaFullKeyboardRegressionTest`
     (language name list and the «coming soon» assertion).
 
+## Word lists of new languages are downloaded, not shipped (owner, 13 Dec 2026)
+
+From tr, de, fr, ru, az on, a new language keeps its layout in the APK and downloads its word list when the person
+switches it on in settings (`MirzaLanguageDicts`; publishing: `DEPLOYING_LANGUAGE_DICTS.md`). So, for a new language:
+
+- In `pack/build.gradle` add `ext.dictionaryDownloaded = true`: `makeDictionary` then writes to `dist/build/<name>/raw`
+  (git-ignored) and is no longer part of `preBuild`.
+- In `<name>_dictionaries.xml` write `downloadedDictionary="true"` instead of `dictionaryResourceId`; no
+  `<name>_words_dict_array.xml`.
+- Run `python3 -I addons/scripts/make_dist.py --rebuild`, add the locale to `LANGUAGES` there, and add an
+  `Entry(...)` (keyboard id, size, SHA-256) to `MirzaLanguageDicts.ALL`. `MirzaLanguageDictsTest` checks table,
+  manifest and files agree and that the pack has no `.dict` in `res/raw`.
+- Licence rows name `addons/languages/dist/files/dict-<locale>-1.dict` (step 11).
+
 ## Word list: how it is built
 
 `pack/dictionary/tools/wordlist.py <corpus.tar.gz>=<weight> ...` reads the `-words.txt` of Leipzig Corpora downloads
@@ -47,7 +61,7 @@ e.g. `~/rjobs/<job>-data`), lower-cases with the language's rules, keeps words m
 
     ./gradlew :addons:languages:<name>:pack:makeDictionary
 
-and commit the `.dict` (the build regenerates it at `preBuild`; the committed copy keeps builds reproducible).
+and commit the `.dict` (Persian, English, Arabic: the build regenerates it at `preBuild` into `res/raw`; the downloaded languages: see the section above).
 Size: 60,000 Turkish words = 620 KB.
 
 ## Licence checklist (do before any word data goes in)

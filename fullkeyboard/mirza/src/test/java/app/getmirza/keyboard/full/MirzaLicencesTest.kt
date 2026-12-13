@@ -63,6 +63,8 @@ class MirzaLicencesTest {
                     File(root, "$pack/$dir").listFiles()?.filter { it.isFile && it.name.endsWith(ext) }?.forEach { add("$pack/$dir/${it.name}") }
                 }
             }
+            // The added languages' word lists are not in the APK: they are published from here (DEPLOYING_LANGUAGE_DICTS.md).
+            File(root, "addons/languages/dist/files").listFiles()!!.filter { it.name.endsWith(".dict") }.forEach { add("addons/languages/dist/files/${it.name}") }
             add("addons/languages/english/pack/dictionary/inputs")
         }
         assertTrue("no data files found", shipped.size > 15)

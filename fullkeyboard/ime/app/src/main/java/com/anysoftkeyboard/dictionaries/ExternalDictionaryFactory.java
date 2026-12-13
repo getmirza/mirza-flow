@@ -60,6 +60,8 @@ public class ExternalDictionaryFactory extends AddOnsFactory<DictionaryAddOnAndB
   private static final String XML_INITIAL_SUGGESTIONS_ARRAY_RESOURCE_ATTRIBUTE =
       "initialSuggestions";
   private static final String XML_SUPPORTS_GESTURE_TYPING_ATTRIBUTE = "supportsGestureTyping";
+  /** Mirza: the word list is downloaded after install, so the add-on declares no resource. */
+  private static final String XML_DOWNLOADED_ATTRIBUTE = "downloadedDictionary";
 
   private final Map<String, DictionaryAddOnAndBuilder> mBuildersByLocale = new ArrayMap<>();
   private final RadicalOverlayCache mRadicalOverlayCache = new RadicalOverlayCache();
@@ -190,9 +192,11 @@ public class ExternalDictionaryFactory extends AddOnsFactory<DictionaryAddOnAndB
     final int initialSuggestionsId =
         attrs.getAttributeResourceValue(
             null, XML_INITIAL_SUGGESTIONS_ARRAY_RESOURCE_ATTRIBUTE, AddOn.INVALID_RES_ID);
+    final boolean downloaded = attrs.getAttributeBooleanValue(null, XML_DOWNLOADED_ATTRIBUTE, false);
     // asserting
     if ((language == null)
         || ((assets == null)
+            && !downloaded
             && (dictionaryResourceId == AddOn.INVALID_RES_ID)
             && (radicalDictResId == AddOn.INVALID_RES_ID))) {
       Logger.e(
@@ -225,21 +229,24 @@ public class ExternalDictionaryFactory extends AddOnsFactory<DictionaryAddOnAndB
               null, XML_SUPPORTS_GESTURE_TYPING_ATTRIBUTE, !radicalConfig.hasRadicalDictionary());
 
       if (dictionaryResourceId == AddOn.INVALID_RES_ID) {
-        return new DictionaryAddOnAndBuilder(
-            askContext,
-            context,
-            apiVersion,
-            prefId,
-            name,
-            description,
-            isHidden,
-            sortIndex,
-            language,
-            assets,
-            autoTextResId,
-            initialSuggestionsId,
-            supportsGestureTyping,
-            radicalConfig);
+        final DictionaryAddOnAndBuilder builder =
+            new DictionaryAddOnAndBuilder(
+                askContext,
+                context,
+                apiVersion,
+                prefId,
+                name,
+                description,
+                isHidden,
+                sortIndex,
+                language,
+                assets,
+                autoTextResId,
+                initialSuggestionsId,
+                supportsGestureTyping,
+                radicalConfig);
+        builder.setDownloaded(downloaded);
+        return builder;
       } else {
         return new DictionaryAddOnAndBuilder(
             askContext,

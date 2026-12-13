@@ -2,7 +2,7 @@
 <Dictionaries>
     <Dictionary
         description="@string/turkish_dictionary_description"
-        dictionaryResourceId="@array/turkish_words_dict_array"
+        downloadedDictionary="true"
         id="1d787aa1-07c2-4727-971b-8fcde8f7fe22"
         initialSuggestions="@array/turkish_initial_suggestions"
         locale="tr"

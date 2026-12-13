@@ -2,7 +2,7 @@
 <Dictionaries>
     <Dictionary
         description="@string/russian_dictionary_description"
-        dictionaryResourceId="@array/russian_words_dict_array"
+        downloadedDictionary="true"
         id="89d42082-fed0-44cc-8532-924cc5434b79"
         initialSuggestions="@array/russian_initial_suggestions"
         locale="ru"

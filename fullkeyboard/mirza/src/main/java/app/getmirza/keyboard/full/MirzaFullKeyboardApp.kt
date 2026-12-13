@@ -48,6 +48,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         // Content packs (U2). The half-space, typo and next-word tables are read when the keyboard service starts
         // (MirzaPacks.installTables), not here: a start for background work reads no pack (keyboard/UPDATES.md).
         MirzaPacks.init(this)
+        MirzaLanguageDicts.install(this) // the added languages' word lists come from the site, not the APK
         // The language model's next words (a test build's model, MIRZA_FORK.md): the keyboard service loads it.
         MirzaNextWordLm.allowed = true
         // Speed on people's phones (owner, 24 Nov: "a bit slow"): every 200 letters, the median and worst 5%.
