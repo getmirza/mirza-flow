@@ -64,4 +64,47 @@ class SwipeNoiseSweepTest {
         val exact = PersianTypingBench.swipe(engine, detector, frequent, 0.0, 0, disc = true)
         assertTrue("no swipe matched: the sweep is broken", exact.top1 > 0)
     }
+
+    /** Finger errors at a fixed noise of 0.25 key width: a skipped letter, a neighbour key, and both (the main real errors). */
+    @Test
+    fun errorModes() {
+        val moduleDir = File(System.getProperty("user.dir")!!)
+        val lib = PersianTypingBench.nativeLibrary(moduleDir)
+        assumeTrue("g++ not found: the bench needs it to build the native dictionary for this machine", lib != null)
+        val context = ApplicationProvider.getApplicationContext<AnyApplication>()
+        SharedPrefsHelper.setPrefsValue("settings_key_use_contacts_dictionary", false)
+        val engine = PersianTypingBench.Engine(context, lib!!)
+        val detector = PersianTypingBench.gestureDetector(engine)
+        val fixed = javaClass.classLoader!!.getResourceAsStream("typing_bench/swipe_words.txt")?.readBytes()
+            ?.let { String(it, Charsets.UTF_8) }?.lineSequence()?.filter { it.isNotBlank() && !it.startsWith("#") }?.toList()
+        val frequent = fixed ?: PersianTypingBench.commonWords(engine, 200)
+        val rarer = PersianTypingBench.commonWords(engine, 1000).filter { it !in frequent.toSet() }.take(500)
+        val modes = listOf(
+            "none" to PersianTypingBench.SwipeErrors.NONE,
+            "skipped letter 10%" to PersianTypingBench.SwipeErrors(0.10, 0.0),
+            "skipped letter 20%" to PersianTypingBench.SwipeErrors(0.20, 0.0),
+            "neighbour key 10%" to PersianTypingBench.SwipeErrors(0.0, 0.10),
+            "neighbour key 20%" to PersianTypingBench.SwipeErrors(0.0, 0.20),
+            "both 10%" to PersianTypingBench.SwipeErrors(0.10, 0.10),
+        )
+        val report = buildString {
+            appendLine("Swipe finger errors, noise 0.25 key width disc, 3 seeds (a skipped letter is never the first or last)")
+            appendLine("  mode".padEnd(24) + "frequent top1".padStart(15) + "top3".padStart(8) + "rarer top1".padStart(14) + "top3".padStart(8))
+            for ((label, errors) in modes) {
+                fun run(words: List<String>) = (1..3L).map { PersianTypingBench.swipe(engine, detector, words, 0.25, it, disc = true, errors = errors) }
+                val f = run(frequent)
+                val r = run(rarer)
+                appendLine(
+                    "  %-22s".format(label) + pct(f.sumOf { it.top1 }, f.sumOf { it.words }).padStart(15) +
+                        pct(f.sumOf { it.top3 }, f.sumOf { it.words }).padStart(8) +
+                        pct(r.sumOf { it.top1 }, r.sumOf { it.words }).padStart(14) +
+                        pct(r.sumOf { it.top3 }, r.sumOf { it.words }).padStart(8),
+                )
+            }
+        }
+        println(report)
+        File(moduleDir, "build/typing-bench").mkdirs()
+        File(moduleDir, "build/typing-bench/swipe-error-modes.txt").writeText(report)
+        assertTrue("no swipe matched: the sweep is broken", frequent.isNotEmpty())
+    }
 }
