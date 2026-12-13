@@ -43,7 +43,19 @@ All integers >= 0.
 - `change_pct_bucket`: only when `insert_edited` in a Mirza editor: local edit distance between the dictated text and the inserted text, as a percent of dictated length, bucketed to `"0"`, `"1-10"`, `"11-30"`, `"31-60"`, `"61-100"`. Computed in device memory, text discarded. Absent otherwise.
 - `result_ms`: ms between `start` and `result` (monotonic), optional.
 
-Allowed top-level fields are exactly the ones above. Anything else is rejected by the backend (HTTP 422) and the client unit test fails if the serialiser emits a key outside the allow-list.
+Allowed top-level fields are exactly the ones above (plus `events` for `trace`). Anything else is rejected by the backend (HTTP 422) and the client unit test fails if the serialiser emits a key outside the allow-list.
+
+### kind = "trace"  (added 13 Dec 2026, owner decision: behaviour timeline by key class and timing, no key identity)
+Purpose: see what the person does around a dictation or a correction (delete after dictation, retype, pause), so the keyboard and its UX can be improved. Same gates as everything above (flag, separate consent switch, signed in, non-sensitive field). Test environment only.
+- `events: [str]`, 1..200, in order. Each event is a class letter, a gap digit, and for sized classes a size digit.
+  * Class letters: `L` one letter or other character typed (identity never sent), `S` space or line break typed, `B` one backspace, `C` caret moved by the person, `K` any other key (Enter, arrows). Sized classes (a size digit follows the gap digit): `T` several characters typed at once, `W` swipe word inserted, `X` paste, `V` dictation inserted, `D` delete of several characters at once (whole-word delete).
+  * Gap digit = time since the previous event: `0` under 150 ms, `1` under 400 ms, `2` under 1 s, `3` under 2 s, `4` under 5 s, `5` 5 s or more (the first event of a trace is `0`).
+  * Size digit (grapheme clusters): `1` up to 3, `2` up to 10, `3` up to 40, `4` more.
+  * Examples: `L0` , `V24` (dictation of over 40 characters, 1 s after the previous event), `B1`.
+- A trace is closed with the same triggers as a typing summary (keyboard closed, field changed, 60 s idle) or when it reaches 200 events (a new trace starts). Fields: the common ones plus `kind:"trace"` and `events`. `window_ms` as for typing.
+- What a trace still reveals (accepted by the owner, 13 Dec 2026): the length pattern of words (letters between spaces), the rhythm of typing at coarse gaps, and that a dictation was followed by deletes. It never carries which letter, any text, key codes, positions, or app names. Because order plus coarse timing can still be a personal pattern, the consent text must say it.
+- Consumer-side metrics (backend, never sent by the device): after each `V` event the next event decides `voice_after = deleted` (next is `B` or `D` with gap digit <= 4), `continued` (any other event with gap digit <= 4) or `idle` (nothing within 5 s, or end of trace).
+- Never: identity of a key, the order of letters, text, hashes of words, positions. A trace in a sensitive field is not recorded; if the field turns sensitive mid-trace it is discarded.
 
 ## Device side
 - `QualityClock` interface (`nowMs()` monotonic, `System.nanoTime()/1e6`); tests inject a fake.
