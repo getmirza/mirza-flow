@@ -41,6 +41,18 @@ right-to-left run, so its screen order is «()» either way. Tests: `MirzaParenG
 alpha15); the earlier tests that typed a pair after Persian letters with «(» then «)» now press the key that shows the
 glyph wanted (`GlyphKeys`, `ParenModel.keyFor`), with the same stored text.
 
+One commit per key (owner, 13 Dec 2026, after test build alpha16: «a bracket appears, is deleted, then the other
+appears»; Gboard and Samsung commit once). Cause: `keepWrittenBracket` read the bracket back and, in an app that flips
+it, deleted it and committed the mirror (two visible edits), and `markClosedStretch` committed U+200F after it (a third).
+Now (alpha17): the engine commits the bracket and the mark in ONE `commitText` (`mMirzaCommitMark`). The read-back of
+the first press tells whether the app flips (`hostFlips`, in memory, per app + kind of field + right-to-left letter on the
+line + mark in the commit; not persisted, a restart learns again with one correction): CORRECTED learns «flips», KEPT
+changes nothing. From then on that app gets the pre-mirrored bracket (`mMirzaCommitAs`) in one commit and flips it to the
+bracket the key means; the glyph rule above is unchanged. When the read-back shows the pre-mirrored bracket was not
+flipped, the guess is forgotten and the key's bracket is written at once (host line `corrected=forgotten`). The beta log
+line ends with `edits=N`: the commit and delete calls the key made for its bracket (1 normally; 3 on the first press in
+an app that flips; a bracket that joins the word before a space stays 2: the delete of the space and one commit).
+
 Not covered (not measured on the phone): a field fixed left to right with a Persian line and no Latin first letter (no
 U+200F is written there, so the bracket would be drawn unmirrored); a closing bracket typed right after Latin text inside
 a Persian sentence («سلام (hi» + the key «)»): its stored U+0029 is paired with the opening one and drawn mirrored, «(».

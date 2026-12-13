@@ -52,17 +52,18 @@ internal object MirzaBracketDiagnostic {
      * The line: the key's label (a bracket's code point, else "other"), the brackets and marks the keyboard committed
      * for it, the branch that chose the bracket, whether a word was being composed, what the read before the key gave
      * ("ok", "range": something selected, "none": no answer), the last three characters before and after the key
-     * ([shown]), the Persian keys, the host app and the update channel. Never a letter or a digit of the text.
+     * ([shown]), the Persian keys, the host app, the update channel and the number of edits (commit or delete calls) the key made for the bracket. Never a letter or a digit of the text.
      */
     fun pressLine(
         label: Int, committed: CharSequence, branch: String, composing: Boolean, read: String,
         before: CharSequence?, after: CharSequence?, host: Host, persianKeys: Boolean, hostPackage: String?, channel: String,
+        edits: Int,
     ): String {
         val key = if (MirzaParentheses.isBracket(label)) hex(label) else "other"
         val wrote = committed.filter(::bracketOrMark).map { hex(it.code) }.joinToString("+").ifEmpty { "none" }
         return "label=$key wrote=$wrote branch=$branch composing=$composing read=$read before=${tail(before)} " +
             "after=${tail(after)} host_flipped=${host.flipped} corrected=${host.corrected} " +
-            "persian_keys=$persianKeys host=${hostPackage.orEmpty()} channel=$channel"
+            "persian_keys=$persianKeys host=${hostPackage.orEmpty()} channel=$channel edits=$edits"
     }
 
     /**
@@ -75,6 +76,10 @@ internal object MirzaBracketDiagnostic {
         CORRECTED("true", "true"),
         FAILED("true", "failed"),
         UNCHECKED("unchecked", "false"),
+        /** An app learned as flipping got the pre-mirrored bracket in one commit and flipped it: no correction was needed. */
+        LEARNED("true", "learned"),
+        /** An app learned as flipping kept the pre-mirrored bracket: forgotten, the bracket was written again as the key means. */
+        FORGOTTEN("false", "forgotten"),
     }
 
     fun props(

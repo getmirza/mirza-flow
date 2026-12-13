@@ -870,9 +870,37 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
 
   protected boolean mMirzaSeparatorSpaceAfter = false;
 
+  /**
+   * Mirza (owner, 13 Dec 2026): what the next {@link #handleSeparator} commits for the bracket key whose code is {@link
+   * #mMirzaCommitFor} (0: nothing special). {@link #mMirzaCommitAs} is the character committed in the key's place (an app
+   * that flips a bracket gets the pre-mirrored one, so one commit is enough; 0: the key's own). {@link
+   * #mMirzaCommitMark} is a direction mark committed in the same text, right after the bracket (0: none). The rules that
+   * decide what the separator does still see the key's own code.
+   */
+  protected int mMirzaCommitFor = 0;
+
+  protected int mMirzaCommitAs = 0;
+  protected char mMirzaCommitMark = 0;
+
+  /** Out: the mark went in the same commit as the separator. */
+  protected boolean mMirzaSeparatorMarked = false;
+
+  /** Out: commit and delete calls the separator made for the bracket (a joined space costs a delete and a commit). */
+  protected int mMirzaSeparatorEdits = 0;
+
+  private String mirzaSeparatorText(int primaryCode, boolean spaceAfter) {
+    final boolean own = mMirzaCommitFor == primaryCode;
+    final int shown = own && mMirzaCommitAs != 0 ? mMirzaCommitAs : primaryCode;
+    final String mark = own && mMirzaCommitMark != 0 ? String.valueOf(mMirzaCommitMark) : "";
+    mMirzaSeparatorMarked = !mark.isEmpty();
+    return new String(Character.toChars(shown)) + mark + (spaceAfter ? " " : "");
+  }
+
   protected void handleSeparator(int primaryCode) {
     mMirzaSeparatorWritten = 0;
     mMirzaSeparatorSpaceAfter = false;
+    mMirzaSeparatorMarked = false;
+    mMirzaSeparatorEdits = 0;
     performUpdateSuggestions();
     // Mirza (spec پ۱۴): the engine no longer reverses the parenthesis on right-to-left keyboards (Issue 146); the
     // Mirza service decides which character a bracket key writes (case 14) and passes it in primaryCode.
@@ -1016,9 +1044,12 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
           // input-box
           // into "word "->"word, "
           ic.deleteSurroundingText(1, 0);
-          if (ic.commitText(new String(new int[] {primaryCode}, 0, 1) + (newLine ? "" : " "), 1)) {
+          mMirzaSeparatorEdits += 2;
+          if (ic.commitText(mirzaSeparatorText(primaryCode, !newLine), 1)) {
             mMirzaSeparatorWritten = primaryCode;
             mMirzaSeparatorSpaceAfter = !newLine;
+          } else {
+            mMirzaSeparatorMarked = false;
           }
           if (!newLine && autoAttachPunct) {
             mLastSwappedPunctSpaceTime = SystemClock.uptimeMillis();
@@ -1043,8 +1074,11 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     if (!handledOutputToInputConnection) {
       if (ic != null) {
         // sendKeyChar's KeyEvent makes some editors re-insert the just-committed word.
-        if (ic.commitText(new String(Character.toChars(primaryCode)), 1)) {
+        mMirzaSeparatorEdits += 1;
+        if (ic.commitText(mirzaSeparatorText(primaryCode, false), 1)) {
           mMirzaSeparatorWritten = primaryCode;
+        } else {
+          mMirzaSeparatorMarked = false;
         }
       } else {
         for (char c : Character.toChars(primaryCode)) {

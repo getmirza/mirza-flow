@@ -136,10 +136,13 @@ class MirzaParenGlyphRuleTest {
 
     @Test
     fun `an app that mirrors brackets ends with the glyph of the label`() {
-        for (label in listOf('(', ')')) {
+        for ((i, label) in listOf('(', ')').withIndex()) {
             field(mirror = true); kb.type("سلام"); symbol(label)
             assertGlyph("mirroring app", label)
-            assertTrue("the app mirrored and the keyboard corrected once", kb.field.deletes > 0)
+            // 13 Dec 2026: the first press in the app corrects once; the keyboard then knows the app and writes the
+            // pre-mirrored bracket in one commit, so the second key needs no correction (MirzaBracketOneEditTest).
+            if (i == 0) assertTrue("the app mirrored and the keyboard corrected once", kb.field.deletes > 0)
+            else assertEquals("a known mirroring app needs no correction", 0, kb.field.deletes)
         }
     }
 

@@ -251,6 +251,8 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     var mirrorBrackets = false
     /** With [mirrorBrackets]: the app mirrors one bracket only, then no more (it does not mirror the keyboard's correction). */
     var mirrorOnce = false
+    /** With [mirrorBrackets]: the app mirrors a bracket also when a direction mark (U+200F) is committed with it. */
+    var mirrorMarkedBrackets = false
     /** Every commitText call, and those whose text holds a bracket (the call counts of a field that does not mirror). */
     var commits = 0
     var bracketCommits = 0
@@ -267,7 +269,7 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
     private fun isBracketCommit(t: CharSequence) = t.any { it in MIRROR }
 
     private fun mirrored(t: CharSequence): CharSequence {
-        if (!mirrorBrackets || t.isEmpty() || t[0] !in MIRROR || (t.length > 1 && t.substring(1).isNotBlank())) return t
+        if (!mirrorBrackets || t.isEmpty() || t[0] !in MIRROR || (t.length > 1 && t.substring(1).any { !it.isWhitespace() && !(mirrorMarkedBrackets && it == '\u200F') })) return t
         val at = if (selStart != selEnd) minOf(selStart, selEnd) else composed()[0]
         var i = at
         var rtl = false

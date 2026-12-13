@@ -128,7 +128,8 @@ class MirzaParenPersianKeysTest {
             letters("fa"); symbol(')'); kb.type("سلام"); symbol('('); symbol(')')
             kb.service.onText(kb.service.keys().keys.first { it.primaryCode > 0 }, "()"); kb.idle()
             val lines = org.robolectric.shadows.ShadowLog.getLogsForTag(MirzaBracketDiagnostic.TAG).map { it.msg }
-            val end = "persian_keys=true host=com.example.notes channel=${app.getmirza.keyboard.BuildConfig.UPDATE_CHANNEL}"
+            // 13 Dec 2026: every line ends with the number of edits the key made for its bracket (one each here).
+            val end = "persian_keys=true host=com.example.notes channel=${app.getmirza.keyboard.BuildConfig.UPDATE_CHANNEL} edits=1"
             org.junit.Assert.assertEquals(
                 listOf(
                     "label=U+0029 wrote=U+0028 branch=line_start composing=false read=ok before=start after=U+0028 host_flipped=false corrected=false $end",

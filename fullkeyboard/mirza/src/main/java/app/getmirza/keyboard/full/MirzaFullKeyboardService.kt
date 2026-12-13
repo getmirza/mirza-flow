@@ -835,11 +835,21 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             parenLook?.isInitialized() == true -> parenLook.value?.selStart ?: BRACKET_FROM_UNKNOWN
             else -> snapshot(0)?.selStart ?: BRACKET_FROM_UNKNOWN
         }
+        // Owner, 13 Dec 2026 (alpha16): one commit per bracket key. The mark the rules chose goes in the commit of the
+        // bracket; an app learned to flip a bracket (this run of the keyboard, [hostFlips]) gets the pre-mirrored one.
+        val commitsBracket = isBracketKey && code > 0
+        val bracketMark = if (commitsBracket) parenChoice?.mark else null
+        val flipKey = if (commitsBracket && MirzaParentheses.mirrorOf(code) != code) flipKeyOf(parenLook, bracketMark != null) else null
+        val preMirrored = flipKey != null && hostFlips[flipKey] == true
         handlingKey = true
         mMirzaSeparatorWritten = 0
+        mMirzaCommitFor = if (commitsBracket) code else 0
+        mMirzaCommitAs = if (preMirrored) MirzaParentheses.mirrorOf(code) else 0
+        mMirzaCommitMark = bracketMark ?: 0.toChar()
         try {
             super.onKey(code, key, multiTapIndex, if (code == primaryCode) nearByKeyCodes else intArrayOf(code), fromUI)
         } finally {
+            mMirzaCommitFor = 0; mMirzaCommitAs = 0; mMirzaCommitMark = 0.toChar()
             handlingKey = false
             mixedKeptAsTyped = false // asked inside the key only (spec پ۷)
             // The separator that ends a fenced word is itself handled inside the fence (C2 review 2, finding 5). A
@@ -850,12 +860,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Owner's phone, 12 Dec 2026 (alpha14, Telegram and Bale): such an app mirrors a bracket right after it is committed
         // in a line that has right-to-left letters. The bracket the rules chose is read back before anything else reads
         // it (the mark below, the undo of a correction) and written once more where the app flipped it.
-        val host = if (isBracketKey && code > 0 && mMirzaSeparatorWritten == code) keepWrittenBracket(code, mMirzaSeparatorSpaceAfter, bracketFrom)
+        val engineWrote = commitsBracket && mMirzaSeparatorWritten == code
+        bracketEdits = if (isBracketKey) mMirzaSeparatorEdits else 0
+        val markWentIn = engineWrote && bracketMark != null && mMirzaSeparatorMarked
+        val host = if (engineWrote) keepWrittenBracket(code, mMirzaSeparatorSpaceAfter, bracketFrom, if (markWentIn) bracketMark else null, preMirrored, flipKey)
             else MirzaBracketDiagnostic.Host.UNCHECKED
         // The mark right after the bracket of an auto-corrected word: the engine's undo of the correction takes it too.
-        val markedAfterWord = parenChoice?.mark?.let { markClosedStretch(code.toChar(), it) } == true
+        // It went in the bracket's own commit when the engine wrote both; otherwise it is written now (a second edit).
+        val markedAfterWord = if (markWentIn) noteCommittedMark(bracketMark!!, mMirzaSeparatorSpaceAfter)
+            else parenChoice?.mark?.let { markClosedStretch(code.toChar(), it) } == true
         if (markedAfterWord && mWordRevertLength > 0) mWordRevertLength += 1
-        if (bracketLog) logBracket(key, primaryCode, "${code.toChar()}${stretchMark ?: ""}", bracketBranch, logComposing, logRead, logLook?.before, host)
+        if (bracketLog) logBracket(key, primaryCode, "${code.toChar()}${stretchMark ?: ""}", bracketBranch, logComposing, logRead, logLook?.before, host, bracketEdits)
         digitRunOpen = code in 1 until 0x10000 && Digits.isDigit(code.toChar())
         // Enter on a symbols page goes back to the letters, as on Samsung (owner, 28 Nov). The code page (lines of code)
         // and the number pads stay. A colon after a digit too (owner, 10 Dec, Hamidi's «۲۲:۵۲»), when the letters have
@@ -1253,7 +1268,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.onText(key, text)
         if (textBracketLog) {
             val read = when { textLook == null -> "none"; textLook.selStart != textLook.selEnd -> "range"; else -> "ok" }
-            logBracket(key, 0, text!!, MirzaBracketDiagnostic.BRANCH_TEXT_KEY, textComposing, read, textLook?.before, MirzaBracketDiagnostic.Host.UNCHECKED)
+            logBracket(key, 0, text!!, MirzaBracketDiagnostic.BRANCH_TEXT_KEY, textComposing, read, textLook?.before, MirzaBracketDiagnostic.Host.UNCHECKED, 1)
         }
         if (text != null) quality?.typed(text.toString())
         touchWordStart = false
@@ -1782,46 +1797,113 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         ic.beginBatchEdit()
         var atCursor = false
         if (!behindSpace) {
+            bracketEdits += 1
             if (ic.commitText(mark.toString(), 1)) {
                 ownMarks.wrote(now.selStart, inputSession); atCursor = true; stretchMark = mark
                 bracketMarkAt = now.selStart + 1 // re-review of a357e345: a swiped word there still follows the key (K2)
             }
-        } else if (ic.deleteSurroundingText(1, 0)) {
-            if (ic.commitText("$mark ", 1)) { ownMarks.wrote(now.selStart - 1, inputSession); stretchMark = mark }
+        } else {
+            bracketEdits += 1
+            if (ic.deleteSurroundingText(1, 0)) {
+                bracketEdits += 1
+                if (ic.commitText("$mark ", 1)) { ownMarks.wrote(now.selStart - 1, inputSession); stretchMark = mark }
+            }
         }
         ic.endBatchEdit()
         return atCursor
     }
 
     /**
-     * The bracket key's bracket [stored] as the app holds it (one short read; the engine wrote it last, with a space
-     * after it when it joined the word before). An app that mirrored it to the other bracket of its pair gets that other
-     * bracket in its place, in one batch edit, and mirrors it again to [stored]; that is read back once. One try per key:
-     * an app that still holds another bracket keeps it. An app that does not mirror sees no edit. [from]: the start of
-     * the selection before the key ([BRACKET_FROM_WORD]: a word was being typed; [BRACKET_FROM_UNKNOWN]: not known).
+     * The bracket key's bracket [stored] as the app holds it (one short read; the engine wrote it last, followed by [mark]
+     * when the mark went in the same commit, and a space when it joined the word before). An app that mirrored it to the
+     * other bracket of its pair gets that other bracket in its place, in one batch edit, and mirrors it again to [stored];
+     * that is read back once. One try per key: an app that still holds another bracket keeps it. An app that does not mirror
+     * sees no edit. [from]: the start of the selection before the key ([BRACKET_FROM_WORD]: a word was being typed;
+     * [BRACKET_FROM_UNKNOWN]: not known).
+     *
+     * What the read shows is learned per [flipKey] ([hostFlips]; owner, 13 Dec 2026: one commit per key, no flicker): an app
+     * that flipped the bracket of a plain commit is written the pre-mirrored bracket from then on ([preMirrored]). When the
+     * pre-mirrored bracket was not flipped, the guess is forgotten and [stored] is written at once, the one correction.
      */
-    private fun keepWrittenBracket(stored: Int, spaceAfter: Boolean, from: Int): MirzaBracketDiagnostic.Host {
+    private fun keepWrittenBracket(
+        stored: Int, spaceAfter: Boolean, from: Int, mark: Char?, preMirrored: Boolean, flipKey: String?,
+    ): MirzaBracketDiagnostic.Host {
         val ic = editConnection ?: return MirzaBracketDiagnostic.Host.UNCHECKED
         val mirror = MirzaParentheses.mirrorOf(stored)
         if (mirror == stored || from == BRACKET_FROM_UNKNOWN) return MirzaBracketDiagnostic.Host.UNCHECKED
-        val n = if (spaceAfter) 2 else 1
+        val tail = (mark?.toString() ?: "") + if (spaceAfter) " " else ""
+        val n = 1 + tail.length
         fun bracketIn(before: CharSequence): Int? =
-            before.takeIf { it.length == n && (!spaceAfter || it[1] == ' ' || it[1] == '\u00A0') }?.get(0)?.code
+            before.takeIf {
+                it.length == n && (mark == null || it[1] == mark) && (!spaceAfter || it[n - 1] == ' ' || it[n - 1] == '\u00A0')
+            }?.get(0)?.code
         val first = snapshot(n) ?: return MirzaBracketDiagnostic.Host.UNCHECKED
-        // Without a word typed the key moved the cursor one place on (the bracket, or the space it took for «bracket space»).
-        if (first.selStart != first.selEnd || (from != BRACKET_FROM_WORD && first.selStart != from + 1)) return MirzaBracketDiagnostic.Host.UNCHECKED
+        // Without a word typed the key moved the cursor one place on (the bracket, or the space it took for «bracket space»),
+        // and one more for the mark committed with it.
+        val moved = if (mark != null) 2 else 1
+        if (first.selStart != first.selEnd || (from != BRACKET_FROM_WORD && first.selStart != from + moved)) return MirzaBracketDiagnostic.Host.UNCHECKED
         when (bracketIn(first.before)) {
-            stored -> return MirzaBracketDiagnostic.Host.KEPT
+            stored -> return if (preMirrored) MirzaBracketDiagnostic.Host.LEARNED else MirzaBracketDiagnostic.Host.KEPT
             mirror -> {}
             else -> return MirzaBracketDiagnostic.Host.UNCHECKED
         }
+        // The app mirrored a plain commit (learn it), or kept the pre-mirrored bracket it was expected to flip (forget it).
+        if (preMirrored) hostFlips.remove(flipKey)
+        val again = if (preMirrored) stored else mirror
         markExpectingSelectionUpdate() // the engine takes the reports of this edit for its own
         ic.beginBatchEdit()
-        val wrote = ic.deleteSurroundingText(n, 0) && ic.commitText(if (spaceAfter) "${mirror.toChar()} " else mirror.toChar().toString(), 1)
+        bracketEdits += 1
+        var wrote = ic.deleteSurroundingText(n, 0)
+        if (wrote) { bracketEdits += 1; wrote = ic.commitText(again.toChar() + tail, 1) }
         ic.endBatchEdit()
         val now = snapshot(n)
         val held = wrote && now != null && now.selStart == first.selStart && now.selEnd == now.selStart && bracketIn(now.before) == stored
-        return if (held) MirzaBracketDiagnostic.Host.CORRECTED else MirzaBracketDiagnostic.Host.FAILED
+        if (held && !preMirrored && flipKey != null) {
+            if (hostFlips.size >= HOST_FLIPS_MAX) hostFlips.clear()
+            hostFlips[flipKey] = true
+        }
+        return when {
+            !held -> MirzaBracketDiagnostic.Host.FAILED
+            preMirrored -> MirzaBracketDiagnostic.Host.FORGOTTEN
+            else -> MirzaBracketDiagnostic.Host.CORRECTED
+        }
+    }
+
+    /**
+     * Apps that flip a bracket, learned from the read-back in [keepWrittenBracket], this run of the keyboard only (nothing is
+     * stored; a restart learns again with one correction). The key: [flipKeyOf].
+     */
+    private val hostFlips = HashMap<String, Boolean>()
+
+    /** Commit and delete calls the bracket key made (the engine's, the correction's, a late mark's), for [logBracket]. */
+    private var bracketEdits = 0
+
+    /**
+     * Where an app's flipping is learned: the app, its kind of field (class, variation, multi-line: a web text box is not the
+     * address bar), whether the line before the cursor has a right-to-left letter, and whether a mark goes in the commit.
+     * Null when the text before the key is not known.
+     */
+    private fun flipKeyOf(look: Lazy<MirzaLastWord.Snapshot?>?, withMark: Boolean): String? {
+        if (look == null || !look.isInitialized()) return null
+        val now = look.value?.takeIf { it.selStart == it.selEnd } ?: return null
+        val info = currentInputEditorInfo ?: return null
+        val kind = info.inputType and (android.text.InputType.TYPE_MASK_CLASS or android.text.InputType.TYPE_MASK_VARIATION or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE)
+        val line = now.before.takeLastWhile { it != '\n' }
+        val rtl = line.any { Character.getDirectionality(it).let { d -> d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC } }
+        return "${info.packageName}|$kind|rtl=$rtl|mark=$withMark"
+    }
+
+    /**
+     * The engine wrote [mark] in the commit of the bracket: the keyboard's own mark, as [markClosedStretch] would have
+     * written it. Returns true when it is right after the bracket at the cursor (not behind a space).
+     */
+    private fun noteCommittedMark(mark: Char, spaceAfter: Boolean): Boolean {
+        stretchMark = mark
+        val now = snapshot(2) ?: return false
+        if (now.selStart != now.selEnd) return false
+        ownMarks.wrote(now.selStart - if (spaceAfter) 2 else 1, inputSession)
+        if (!spaceAfter) bracketMarkAt = now.selStart // a swiped word there still follows the key (K2)
+        return !spaceAfter
     }
 
     /** The mark [markClosedStretch] wrote for the key being handled (null: none), for [logBracket]. */
@@ -1830,7 +1912,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** [MirzaBracketDiagnostic.pressLine] to logcat, after the key; the text after the key is read once more. */
     private fun logBracket(
         key: Keyboard.Key?, primaryCode: Int, committed: CharSequence, branch: String, composing: Boolean, read: String,
-        before: CharSequence?, host: MirzaBracketDiagnostic.Host,
+        before: CharSequence?, host: MirzaBracketDiagnostic.Host, edits: Int,
     ) {
         val label = key?.label?.takeIf { it.length == 1 }?.get(0)?.code ?: primaryCode
         val after = runCatching { editConnection?.getTextBeforeCursor(3, 0) }.getOrNull()
@@ -1838,7 +1920,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             MirzaBracketDiagnostic.TAG,
             MirzaBracketDiagnostic.pressLine(
                 label, committed, branch, composing, read, before, after, host, persianBracketKeys(),
-                currentInputEditorInfo?.packageName, app.getmirza.keyboard.BuildConfig.UPDATE_CHANNEL,
+                currentInputEditorInfo?.packageName, app.getmirza.keyboard.BuildConfig.UPDATE_CHANNEL, edits,
             ),
         )
     }
@@ -3613,6 +3695,8 @@ private const val RESTORED_WORDS_FILE = "mirza_restored_words.txt"
 private const val PAREN_LOOK = 200
 /** Before a bracket key: a word was being typed (its letters stand where the bracket goes), or the cursor is not known. */
 private const val BRACKET_FROM_WORD = -2
+/** Apps remembered as flipping a bracket ([hostFlips]); more than this clears the memory. */
+private const val HOST_FLIPS_MAX = 200
 private const val BRACKET_FROM_UNKNOWN = -1
 private val PLAIN = MirzaParentheses.Choice(false, null)
 

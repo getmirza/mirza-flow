@@ -61,8 +61,8 @@ class MirzaBracketMirrorHostTest {
     private fun points(text: String): String = text.codePoints().toArray().joinToString(" ") { "U+%04X".format(it) }
 
     /** An empty ordinary field on the Persian keys; [mirror]: an app that mirrors brackets. */
-    private fun field(mirror: Boolean, start: String = "") {
-        kb.open(kb.textField())
+    private fun field(mirror: Boolean, start: String = "", pkg: String = "com.example.notes") {
+        kb.open(kb.textField().apply { packageName = pkg })
         kb.field.appReplace(start)
         kb.idle()
         kb.field.mirrorBrackets = mirror
@@ -161,7 +161,9 @@ class MirzaBracketMirrorHostTest {
     @Test
     fun `backspace right after a corrected bracket takes it and its own mark only`() {
         // Glyph rule (12 Dec 2026): the opening glyph after a Persian word is on the key «)».
-        field(mirror = true); letters("en"); kb.type("hello"); kb.space(); letters("fa"); kb.type("سلام"); kb.space(); symbol(')')
+        // 13 Dec 2026: the mark now goes in the bracket's own commit, so the app here flips a bracket with its mark too
+        // (an app that flips only a lone bracket sees no correction: the mark keeps it from flipping).
+        field(mirror = true); kb.field.mirrorMarkedBrackets = true; letters("en"); kb.type("hello"); kb.space(); letters("fa"); kb.type("سلام"); kb.space(); symbol(')')
         assertEquals("hello سلام (‏", kb.field.value)
         assertTrue("the app mirrored and the keyboard corrected", kb.field.deletes > 0)
         kb.backspace()
@@ -187,10 +189,12 @@ class MirzaBracketMirrorHostTest {
     fun `a beta build logs the app's mirror and the correction`() {
         MirzaBracketDiagnostic.logOn = true
         org.robolectric.shadows.ShadowLog.clear()
-        field(mirror = true); kb.type("سلام"); symbol(')')
-        field(mirror = false); kb.type("سلام"); symbol(')')
+        // 13 Dec 2026: an app is learned by its package, so each kind of app here has its own (an app learned as flipping
+        // and then keeping a bracket is the «forgotten» line of MirzaBracketOneEditTest).
+        field(mirror = true, pkg = "com.example.flips"); kb.type("سلام"); symbol(')')
+        field(mirror = false, pkg = "com.example.keeps"); kb.type("سلام"); symbol(')')
         // An app that mirrors the bracket but not the keyboard's correction: one try, then the line says so.
-        field(mirror = true); kb.field.mirrorOnce = true; kb.type("سلام"); symbol(')')
+        field(mirror = true, pkg = "com.example.onlyonce"); kb.field.mirrorOnce = true; kb.type("سلام"); symbol(')')
         assertEquals("one try only", 1, kb.field.deletes)
         val lines = org.robolectric.shadows.ShadowLog.getLogsForTag(MirzaBracketDiagnostic.TAG).map { it.msg }
         assertEquals(3, lines.size)
