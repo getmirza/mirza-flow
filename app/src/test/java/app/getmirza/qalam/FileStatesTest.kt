@@ -20,6 +20,15 @@ class FileStatesTest {
     }
 
     @Test
+    fun `a text the phone wrote is not ready for the account until the server's text takes its place`() {
+        assertEquals(FileStatus.NONE, FileStates.recordingForAccount(done = true, running = false, error = null, onPhone = true))
+        assertEquals(FileStatus.WORKING, FileStates.recordingForAccount(done = true, running = true, error = null, onPhone = true))
+        // A failed try for the online text is not a failed file: the phone's text is still there.
+        assertEquals(FileStatus.NONE, FileStates.recordingForAccount(done = true, running = false, error = "x", onPhone = true))
+        assertEquals(FileStatus.READY, FileStates.recordingForAccount(done = true, running = false, error = null, onPhone = false))
+    }
+
+    @Test
     fun `a moving job is working even after an earlier error, then failed, then none`() {
         val none = RecordingTexts.Result.None
         assertEquals(FileStatus.WORKING, FileStates.recording(none, running = true, error = "old"))

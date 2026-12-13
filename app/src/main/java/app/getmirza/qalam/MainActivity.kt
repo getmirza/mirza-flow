@@ -3,6 +3,7 @@ package app.getmirza.qalam
 import android.app.Activity
 import android.content.Intent
 import app.getmirza.library.AskActivity
+import app.getmirza.library.DownloadResult
 import app.getmirza.library.LibraryApi
 import app.getmirza.library.LibraryDirectory
 import app.getmirza.library.LibraryFileActivity
@@ -31,16 +32,22 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-main") }
+    /** Reads the list from the phone itself, on its own queue: it never waits behind a call to the server on [io]. */
+    private val lists = Executors.newSingleThreadExecutor { Thread(it, "mirza-lists") }
+    /** Only [lists] touches it: the rows of this screen were put up once. */
+    private var listed = false
     private var appliedDark = false
     private lateinit var prefs: Prefs
     private lateinit var api: MirzaApi
     private lateinit var files: FileRepository
     private lateinit var starter: RecordStarter
 
-    private lateinit var navBar: NavBar
+    private lateinit var dock: CaptureDock
     private lateinit var top: LibraryTop
     private lateinit var filesPage: FilesScreen
     private lateinit var accountPage: AccountScreen
+    /** «پشتیبان بدون اینترنت» offered on the library page, once, after the first online text. */
+    private lateinit var backupOffer: BackupCard
     private var signInView: View? = null
     /** The first-run steps while they are on screen. */
     private var onboarding: OnboardingScreen? = null
@@ -55,7 +62,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Appearance.styleBars(window, appliedDark)
         window.statusBarColor = MirzaTokens.background
-        window.navigationBarColor = MirzaTokens.paper
+        window.navigationBarColor = MirzaTokens.background
         prefs = Prefs(this)
         api = MirzaApi(prefs)
         files = FileRepository(this, api)
@@ -78,25 +85,31 @@ class MainActivity : Activity() {
 
     private fun buildScreen(): View {
         top = LibraryTop(this, topActions)
+        backupOffer = BackupCard(this, prefs, api, library = true).also { top.addCard(it.view) }
         filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() }, onGetText = { getText(it) }, library = Library.active(prefs), onOlder = { olderRecordings(it) },
             onNewLibrary = { newLibrary() },
-            onAsk = { openAsk("card") },
+            onAsk = { question, libraryId, name -> openAsk("search", question, libraryId, name) },
+            onAccount = { show(Page.ACCOUNT) },
+            onHistory = { startActivity(AskActivity.intent(this)) },
+            signedIn = { api.auth.isSignedIn },
             onFirstRecord = { starter.tap() },
             waiting = { api.auth.isSignedIn && prefs.librarySync },
-            bars = top.view, credit = top.creditHost)
+            bars = top.view,
+            swipes = { swipes(it) },
+            onDownloadAll = { confirmDownloadAll(it) })
         accountPage = AccountScreen(this, prefs, api, accountActions)
         pages[Page.FILES] = filesPage.view
         pages[Page.ACCOUNT] = accountPage.view
-        navBar = NavBar(this, onPage = { show(it) }, onRecordTap = { starter.tap() }, onRecordHold = { starter.hold() }, onScan = { startScan("menu") }, onAsk = { openAsk("menu") })
+        dock = CaptureDock(this, onRecordTap = { starter.tap() }, onRecordHold = { starter.hold() }, onScan = { startScan("dock") })
 
         val content = FrameLayout(this)
         pages.values.forEach { content.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
         val root = FrameLayout(this).apply {
             layoutDirection = appLayoutDirection
             setBackgroundColor(MirzaTokens.background)
-            // The pages end at the menu's top line; the record button rises over the last bit of the page.
-            addView(content, FrameLayout.LayoutParams(MATCH, MATCH).apply { bottomMargin = dp(MirzaTokens.Size.NAV_BAR) })
-            addView(navBar, FrameLayout.LayoutParams(MATCH, WRAP, android.view.Gravity.BOTTOM))
+            // The library scrolls under the record and scan buttons.
+            addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(dock, FrameLayout.LayoutParams(MATCH, WRAP, android.view.Gravity.BOTTOM))
         }
         if (!prefs.onboardingCompleted) {
             // The first run: welcome and sign in, or the offline download. No keyboard step: it left Qalam (owner, 24 Nov).
@@ -114,19 +127,23 @@ class MainActivity : Activity() {
                 root.addView(signInView, FrameLayout.LayoutParams(MATCH, MATCH))
             }
         }
-        // System bars and the on-screen keyboard: pad the screen so nothing hides under them; hide the menu while typing.
+        // System bars and the on-screen keyboard: pad the screen so nothing hides under them; hide the buttons while typing.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            val typing = insets.isVisible(WindowInsetsCompat.Type.ime())
+            typing = insets.isVisible(WindowInsetsCompat.Type.ime())
             val pad = Insets.max(bars, Insets.of(0, 0, 0, ime.bottom))
             v.setPadding(pad.left, pad.top, pad.right, pad.bottom)
-            navBar.visibility = if (typing) View.GONE else View.VISIBLE
-            (content.layoutParams as FrameLayout.LayoutParams).bottomMargin = if (typing) 0 else dp(MirzaTokens.Size.NAV_BAR)
-            content.requestLayout()
+            showDock()
             WindowInsetsCompat.CONSUMED
         }
         return root
+    }
+
+    private var typing = false
+
+    private fun showDock() {
+        dock.visibility = if (typing || page != Page.FILES) View.GONE else View.VISIBLE
     }
 
     // ---- Pages ---------------------------------------------------------------------------------------
@@ -134,13 +151,13 @@ class MainActivity : Activity() {
     private fun show(target: Page) {
         page = target
         pages.forEach { (p, v) -> v.visibility = if (p == target) View.VISIBLE else View.GONE }
-        navBar.select(target)
+        showDock()
         updateBack()
         if (signInView == null) Monitoring.screen(target.screen)
         currentFocus?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
         when (target) {
-            Page.FILES -> loadFiles()
-            Page.ACCOUNT -> accountPage.refresh { top.showAccount(api.auth.isSignedIn, it) }
+            Page.FILES -> { filesPage.showAccount(); loadFiles() }
+            Page.ACCOUNT -> accountPage.refresh {}
         }
     }
 
@@ -150,10 +167,11 @@ class MainActivity : Activity() {
         LibrarySyncing.kick(this)
         val jalali = prefs.usesJalali()
         loadLibraries()
-        io.execute {
-            val found = runCatching { files.recordings(jalali) }.getOrDefault(emptyList())
-            val added = runCatching { files.sources() + files.remoteOnly() }.getOrDefault(emptyList())
-            main.post { if (!isDestroyed) { recordings = found; sources = added; showFiles() } }
+        lists.execute {
+            // Just opened: the rows go up first; reading every text (for search) takes longer and comes after.
+            if (!listed) readFiles(jalali, withText = false)
+            listed = true
+            readFiles(jalali, withText = true)
         }
         // Texts the app lost (a reinstall) come back from the account by themselves; the lists redraw when they do.
         TextRecovery.runInBackground(this) { outcome ->
@@ -182,7 +200,12 @@ class MainActivity : Activity() {
                 main.post {
                     if (isDestroyed) return@post
                     if (made == null) Snack.show(this, tr("کتابخانه ساخته نشد؛ اتصال و نام را بررسی کنید.", "The library could not be made; check the connection and the name."), long = true)
-                    else { Snack.show(this, tr("کتابخانهٔ «${made.name}» ساخته شد.", "Library “${made.name}” was made.")); loadLibraries() }
+                    else {
+                        Snack.show(this, tr("کتابخانه‌ی «${made.name}» ساخته شد.", "Library “${made.name}” was made."))
+                        loadLibraries()
+                        // The second one: show where one moves between them.
+                        if (LibraryDirectory(this).cached().size == 2) filesPage.openLibraries()
+                    }
                 }
             }
         }
@@ -195,14 +218,14 @@ class MainActivity : Activity() {
         filesPage.show(all, jalali)
     }
 
-    /** «بپرس» (the menu) or «از کتابخانه بپرس» (the card above the list): a conversation with the whole library. */
-    private fun openAsk(from: String) {
+    /** «از قلم بپرس» under the search bar: a new conversation that starts with what was typed. */
+    private fun openAsk(from: String, question: String, libraryId: String?, libraryName: String?) {
         Monitoring.event("ask_entry", mapOf("from" to from))
         if (!api.auth.isSignedIn) {
             Snack.show(this, tr("برای پرسیدن از کتابخانه وارد حساب میرزا شوید.", "Sign in to Mirza to ask your library."))
             return signIn()
         }
-        startActivity(AskActivity.intent(this))
+        startActivity(AskActivity.intent(this, question, libraryId, libraryName))
     }
 
     private fun openFile(entry: FileEntry) {
@@ -264,12 +287,65 @@ class MainActivity : Activity() {
             ))
     }
 
+    /** «دانلود روی گوشی» on a row: the entry's text and title become a file of this phone ([RemoteDownloads]). */
+    private fun downloadRemote(row: SyncRow) {
+        if (!api.auth.isSignedIn) return signIn()
+        Snack.show(this, tr("در حال دانلود متن روی گوشی…", "Downloading the text to the phone…"))
+        io.execute {
+            val result = runCatching { RemoteDownloads.get(this).download(row.uid, api) }.getOrDefault(DownloadResult.Failed)
+            Monitoring.event("remote_download", mapOf("from" to "row", "result" to result::class.java.simpleName))
+            main.post {
+                if (isDestroyed) return@post
+                Snack.show(this, when (result) {
+                    is DownloadResult.Done -> tr("روی گوشی ذخیره شد: متن و عنوان.", "Saved on the phone: the text and the title.") +
+                        if (result.fromCopy) " " + tr("حساب در دسترس نبود؛ آخرین متنی که روی گوشی بود ذخیره شد.", "Your account couldn't be reached; the text last read on this phone was saved.") else ""
+                    DownloadResult.NoText -> tr("متن این پرونده هنوز آماده نیست؛ چیزی برای دانلود نیست.", "This file's text is not ready yet; there is nothing to download.")
+                    DownloadResult.SignedOut -> tr("برای دانلود وارد حساب شوید.", "Sign in to download.")
+                    DownloadResult.Unreachable -> tr("دانلود نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "Not downloaded; check the connection and tap again.")
+                    DownloadResult.Failed -> tr("روی گوشی ذخیره نشد؛ دوباره بزنید.", "It could not be saved on the phone; tap again.")
+                }, long = (result as? DownloadResult.Done)?.fromCopy != false)
+                loadFiles()
+            }
+        }
+    }
+
+    /** «دانلود همه‌ی فایل‌های فقط روی سرور»: says what comes (only the text and the title), then runs in the background. */
+    private fun confirmDownloadAll(count: Int) {
+        if (!api.auth.isSignedIn) return signIn()
+        val n = Dates.persianDigits(count.toString())
+        MirzaDialog.show(this, tr("دانلود همه‌ی فایل‌های فقط روی سرور", "Download all files that are only on the server"),
+            tr("$n فایل؛ فقط متن و عنوان. صدا یا عکس اصلی در حساب می‌ماند و چیزی از حساب پاک نمی‌شود. فایلی که متنش هنوز آماده نیست رد می‌شود.", "$count files; only the text and the title. The original audio or picture stays in your account and nothing is deleted there. A file whose text is not ready yet is skipped."), listOf(
+                DialogButton(tr("لغو", "Cancel")),
+                DialogButton(tr("دانلود", "Download"), DialogButton.Style.PRIMARY) {
+                    val started = RemoteDownloads.get(this).downloadAll(api) { result ->
+                        main.post {
+                            if (isDestroyed) return@post
+                            val done = Dates.persianDigits(result.done.toString())
+                            val total = Dates.persianDigits(result.total.toString())
+                            val failed = Dates.persianDigits(result.failed.toString())
+                            val why = when (result.stop) {
+                                RemoteDownload.Stop.SIGNED_OUT -> tr("برای ادامه وارد حساب شوید.", "Sign in to go on.")
+                                RemoteDownload.Stop.UNREACHABLE -> tr("حساب در دسترس نبود؛ برای ادامه دوباره بزنید.", "Your account couldn't be reached; tap again to go on.")
+                                RemoteDownload.Stop.NOT_SAVED -> tr("فایل‌ها روی گوشی ذخیره نشدند؛ فضای گوشی را بررسی کنید و دوباره بزنید.", "The files could not be saved on the phone; check its free space and tap again.")
+                                null -> if (result.failed > 0) tr("$failed فایل دانلود نشد؛ برای آن‌ها دوباره بزنید.", "${result.failed} could not be downloaded; tap again for them.") else ""
+                            }
+                            Snack.show(this, listOf(tr("$done از $total دانلود شد.", "${result.done} of ${result.total} downloaded."), why).filter { it.isNotEmpty() }.joinToString(" "), long = true)
+                            loadFiles()
+                        }
+                    }
+                    Snack.show(this, if (started) tr("دانلود شروع شد؛ فایل‌ها یکی‌یکی «روی گوشی» می‌شوند.", "The download started; the files turn «On phone» one by one.") else tr("دانلود در حال انجام است.", "The download is already running."))
+                },
+            ))
+    }
+
     /**
      * «گرفتن متن» or «دوباره» pressed on a row of the library: the text is asked for right there, without opening
      * the file. The tap is the user's yes to spending credit, as on the file page.
      */
     private fun getText(entry: FileEntry) {
-        if (!api.auth.isSignedIn) return signIn()
+        // Without an account a recording's text can still be written on the phone, when the speech model is there.
+        val onPhone = entry.recording?.let { val texts = LibraryTranscriber.get(this); !texts.job(it).done && texts.phoneReady() } == true
+        if (!api.auth.isSignedIn && !onPhone) return signIn()
         entry.recording?.let { item ->
             // A text made before but unreadable now comes back from the account, at no cost; it is not made again.
             if (LibraryTranscriber.get(this).job(item).done) {
@@ -320,6 +396,35 @@ class MainActivity : Activity() {
 
     private val recordingActions by lazy { RecordingActions(this, io) }
 
+    /** Swipe on a row: left deletes (after asking), right shares; the same actions as the held menu. */
+    private fun swipes(entry: FileEntry): Pair<(() -> Unit)?, (() -> Unit)?> {
+        fun swiped(side: String, run: () -> Unit): () -> Unit = { Monitoring.event("file_swipe", mapOf("side" to side)); run() }
+        entry.recording?.let { item ->
+            return swiped("delete") { recordingActions.confirmDelete(item) { loadFiles(); Snack.show(this, tr("حذف شد", "Deleted")) } } to
+                swiped("share") { recordingActions.share(item) }
+        }
+        entry.remote?.let { row -> return swiped("delete") { confirmRemoveRemote(row) } to null }
+        entry.source?.let { source -> return swiped("delete") { confirmDeleteSource(source) } to swiped("share") { shareSource(source) } }
+        val text = entry.dictation?.text ?: return null to null
+        return null to swiped("share") { shareDictation(text) }
+    }
+
+    private fun shareSource(source: SourceItem) {
+        io.execute {
+            val body = source.mdUri?.let { TextFiles.read(this, Uri.parse(it)) }?.let(TranscriptDoc::body).orEmpty()
+            main.post {
+                if (isDestroyed) return@post
+                val text = body.ifBlank { source.url.orEmpty() }
+                val originals = OriginalFile.sourceItems(this, source)
+                if (text.isBlank() && originals.isEmpty()) Snack.show(this, tr("هنوز چیزی برای اشتراک نیست", "Nothing to share yet"))
+                else TextExport(this).sheet(source.title, text, originals)
+            }
+        }
+    }
+
+    private fun shareDictation(text: String) =
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), tr("اشتراک", "Share")))
+
     /** The menu of a held row: what can be done to a file without opening it. */
     private fun fileMenu(entry: FileEntry) {
         Monitoring.event("file_menu", mapOf("kind" to entry.kind.name.lowercase()))
@@ -338,6 +443,7 @@ class MainActivity : Activity() {
         entry.remote?.let { row ->
             MirzaSheet.show(this, entry.title, listOf(
                 SheetItem(Icon.TEXT, tr("باز کردن", "Open")) { openFile(entry) },
+                SheetItem(Icon.DOWNLOAD, tr("دانلود روی گوشی", "Download to phone"), tr("فقط متن و عنوان", "Only the text and the title")) { downloadRemote(row) },
                 SheetItem(Icon.TRASH, tr("برداشتن از کتابخانه", "Remove from library"), danger = true) { confirmRemoveRemote(row) },
             ))
             return
@@ -348,6 +454,7 @@ class MainActivity : Activity() {
             items += SheetItem(Icon.RENAME, tr("تغییر نام", "Rename")) {
                 MirzaDialog.askText(this, tr("تغییر نام", "Rename"), source.title, tr("ذخیره", "Save")) { name -> io.execute { Sources.get(this).rename(source.id, name) } }
             }
+            items += SheetItem(Icon.SHARE, tr("اشتراک", "Share")) { shareSource(source) }
             source.url?.let { link -> items += SheetItem(Icon.LINK_OUT, tr("باز کردن لینک", "Open link")) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } } }
             if (source.error != null) items += SheetItem(Icon.REFRESH, tr("دوباره امتحان کنید", "Try again")) { io.execute { Sources.get(this).start(source.id) } }
             items += SheetItem(Icon.TRASH, tr("حذف", "Delete"), danger = true) { confirmDeleteSource(source) }
@@ -360,9 +467,7 @@ class MainActivity : Activity() {
                 getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(tr("میرزا", "Mirza"), text))
                 Snack.show(this, tr("کپی شد", "Copied"))
             },
-            SheetItem(Icon.SHARE, tr("اشتراک", "Share")) {
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), tr("اشتراک", "Share")))
-            },
+            SheetItem(Icon.SHARE, tr("اشتراک", "Share")) { shareDictation(text) },
         ))
     }
 
@@ -448,7 +553,7 @@ class MainActivity : Activity() {
                 if (isDestroyed) return@post
                 if (tooLarge > 0) Snack.show(this, tr("فایل بزرگ‌تر از ۵۰ مگابایت است و اضافه نشد.", "The file is larger than 50 MB and wasn't added."), long = true)
                 else if (failed > 0) Snack.show(this, tr("${Dates.persianDigits(failed.toString())} فایل خوانده نشد", "${Dates.persianDigits(failed.toString())} file(s) couldn't be read"), long = true)
-                else if (!api.auth.isSignedIn) Snack.show(this, tr("برای خواندن فایل وارد حساب میرزا شوید؛ فایل نگه داشته شد.", "Sign in to Mirza to read the file; the file has been kept."), long = true)
+                else if (!api.auth.isSignedIn && !OcrModel.isReady(this)) Snack.show(this, tr("برای خواندن فایل وارد حساب میرزا شوید؛ فایل نگه داشته شد.", "Sign in to Mirza to read the file; the file has been kept."), long = true)
                 show(Page.FILES)
                 loadFiles()
             }
@@ -462,7 +567,6 @@ class MainActivity : Activity() {
             RecorderService.stop(this@MainActivity)
         }
         override fun signIn() = this@MainActivity.signIn()
-        override fun openBilling() = accountPage.openBilling()
         override fun openKeyboardApp() = KeyboardMove.open(this@MainActivity)
         override fun update() = updater.updateNow()
         override fun installUpdate() = updater.installNow()
@@ -477,9 +581,10 @@ class MainActivity : Activity() {
         override fun signedIn() = afterSignIn(null)
         override fun signedOut() {
             showFiles()
-            top.showAccount(false, null)
+            filesPage.showAccount()
         }
         override fun redraw() = recreate()
+        override fun back() = show(Page.FILES)
         override fun checkUpdate(done: () -> Unit) = updater.check(manual = true, onDone = done)
         override fun update() = updater.updateNow()
         override fun installUpdate() = updater.installNow()
@@ -503,7 +608,7 @@ class MainActivity : Activity() {
     private fun showRecorder() {
         if (isDestroyed) return
         val state = RecorderHub.state
-        navBar.showRecorder(state)
+        dock.showRecorder(state)
         top.showRecorder(state)
         // A recording just ended or started: the lists change (the new file appears, or the running one leaves them).
         if ((state.phase == RecorderHub.Phase.IDLE) != (lastPhase == RecorderHub.Phase.IDLE)) loadFiles()
@@ -534,11 +639,14 @@ class MainActivity : Activity() {
 
     private fun loadRecordings() {
         val jalali = prefs.usesJalali()
-        io.execute {
-            val found = runCatching { files.recordings(jalali) }.getOrDefault(emptyList())
-            val added = runCatching { files.sources() + files.remoteOnly() }.getOrDefault(emptyList())
-            main.post { if (!isDestroyed) { recordings = found; sources = added; showFiles() } }
-        }
+        lists.execute { readFiles(jalali, withText = true) }
+    }
+
+    /** On [lists]. */
+    private fun readFiles(jalali: Boolean, withText: Boolean) {
+        val found = runCatching { files.recordings(jalali, withText) }.getOrDefault(emptyList())
+        val added = runCatching { files.sources(withText) + files.remoteOnly() }.getOrDefault(emptyList())
+        main.post { if (!isDestroyed) { recordings = found; sources = added; showFiles() } }
     }
 
     // ---- What Android sends ----------------------------------------------------------------------------
@@ -591,7 +699,7 @@ class MainActivity : Activity() {
             Snack.show(this, tr("وارد شدید", "You're signed in"))
         }
         SignedInTasks.run(this)
-        accountPage.refresh { top.showAccount(true, it) }
+        accountPage.refresh { filesPage.showAccount() }
         loadFiles()
     }
 
@@ -669,7 +777,11 @@ class MainActivity : Activity() {
         refreshMovedNotice()
         if (prefs.onboardingCompleted) SessionNotice.showIfNeeded(this, prefs, api) { afterSignIn(null) }
         onboarding?.refresh()
-        accountPage.refresh { top.showAccount(api.auth.isSignedIn, it) }
+        accountPage.refresh { filesPage.showAccount() }
+        filesPage.showAccount()
+        backupOffer.refresh()
+        // Texts that wait for the internet are written on the phone when it has the speech model and there is none.
+        io.execute { runCatching { LibraryTranscriber.get(this).recheckWaiting() } }
         loadFiles()
         // Back from «اجازهٔ نصب» in the settings the waiting update continues; otherwise it looks for a new version
         // again when the last look is old.
@@ -722,9 +834,11 @@ class MainActivity : Activity() {
         LibraryTranscriber.get(this).removeListener(textsListener)
         Sources.get(this).removeListener(textsListener)
         accountPage.destroy()
+        backupOffer.destroy()
         starter.destroy()
         main.removeCallbacksAndMessages(null)
         io.shutdownNow()
+        lists.shutdownNow()
         super.onDestroy()
     }
 

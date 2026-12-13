@@ -38,7 +38,25 @@ data class FileInfo(
      * brought in), shown under the title; tapping it calls [LibraryHost.showOriginal]. Null when there is none here.
      */
     val original: String? = null,
+    /** True for a file that is only in the account: «دانلود روی گوشی» is offered ([LibraryHost.download]). */
+    val canDownload: Boolean = false,
 )
+
+/** What «دانلود روی گوشی» came to. */
+sealed interface DownloadResult {
+    /**
+     * The text and the title are a file of this phone now; [key] is the file's page key from here on. [fromCopy]: the
+     * account could not be asked, so the text is the one last read on this phone.
+     */
+    class Done(val key: String, val fromCopy: Boolean = false) : DownloadResult
+    /** The account has no finished text for it (yet): there is nothing to download. */
+    object NoText : DownloadResult
+    object SignedOut : DownloadResult
+    /** The account did not answer. Nothing changed; trying again is safe. */
+    object Unreachable : DownloadResult
+    /** The account answered, but the file could not be written on this phone. Nothing changed; trying again is safe. */
+    object Failed : DownloadResult
+}
 
 /**
  * The app's side of the library page. An app installs one with [LibraryHost.install] when it starts; a second app
@@ -60,6 +78,12 @@ interface LibraryHost {
     /** Blocking. Takes the file out of the library list. It must not delete any file or text (definition §4, 1). */
     fun removeFromLibrary(key: String)
 
+    /**
+     * Blocking. Saves the text and the title of a file that is only in the account as a file of this phone
+     * ([FileInfo.canDownload]). The account's entry is not changed, and a second call makes no second file.
+     */
+    fun download(key: String): DownloadResult = DownloadResult.Failed
+
     /** Shares [text] as a file the user can send or save (the «خروجی» button). */
     fun exportText(activity: Activity, title: String, text: String)
 
@@ -68,6 +92,16 @@ interface LibraryHost {
 
     /** Opens or shares the original file ([FileInfo.original]). */
     fun showOriginal(activity: Activity, key: String) {}
+
+    /**
+     * A card that shows the original itself (a picture, a PDF's first page) at the top of the page, where a recording
+     * has its player; the app draws it, keeps it hidden until there is something to see, and opens its own viewer on
+     * a tap. Null when the file has no original that can be seen here.
+     */
+    fun originalCard(activity: Activity, key: String): android.view.View? = null
+
+    /** Shows [markdown] in [view]. An app with a Markdown reader draws headings, lists and tables; else as written. */
+    fun showMarkdown(view: android.widget.TextView, markdown: String) { view.text = markdown }
 
     /** Whether dates are written in the Jalali calendar. */
     fun jalali(): Boolean
@@ -96,12 +130,24 @@ interface LibraryHost {
     }
 }
 
+/** Where a file's summary stands when there is none yet. */
+data class SummaryAsk(val making: Boolean = false, val error: String? = null)
+
 /** A row of outputs that the app draws on the library page (see [LibraryHost.outputsRow]). */
 interface OutputsRow {
     val view: android.view.View
 
     /** Draws the row again from the file as it is now; the page calls it after every load. */
     fun refresh()
+
+    /** The page has the file's text: a row for a file that is only in the account keeps it to work on. */
+    fun text(title: String, text: String) {}
+
+    /** Whether a summary is being made now, or why the last ask failed; for the «خلاصه» tab. */
+    fun summaryAsk(): SummaryAsk = SummaryAsk()
+
+    /** The «خلاصه» tab's button. */
+    fun makeSummary() {}
 
     /** The page is closing: stop listening for outputs. */
     fun release()

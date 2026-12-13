@@ -18,6 +18,10 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
+import kotlin.math.abs
+import android.view.MotionEvent
+import android.view.GestureDetector
+import android.graphics.Rect
 import android.widget.TextView
 import app.getmirza.qalam.Appearance
 import app.getmirza.qalam.Dates
@@ -68,9 +72,12 @@ class LibraryFileActivity : Activity() {
     private var player: MediaPlayer? = null
     private var prepared = false
     private var polls = 0
+    private var downloading = false
 
     private lateinit var titleView: TextView
     private lateinit var originalView: TextView
+    /** The app's card with the original picture or PDF, where a recording has its player; hidden while empty. */
+    private var originalCard: View? = null
     private lateinit var metaBox: LinearLayout
     private val editBox by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(12)) } }
     private lateinit var playerBox: LinearLayout
@@ -87,6 +94,9 @@ class LibraryFileActivity : Activity() {
     private var selectedTab = 0
     private lateinit var summaryBox: LinearLayout
     private lateinit var summaryText: TextView
+    private lateinit var summaryAskText: TextView
+    private lateinit var summaryAskButton: TextView
+    private lateinit var summaryAskNote: TextView
     /** The app's outputs row (minutes, study notes, «+ پردازش»), in a box of its own so the «متن» tab alone shows it. */
     private var outputsRow: OutputsRow? = null
     private lateinit var outputsBox: LinearLayout
@@ -118,6 +128,7 @@ class LibraryFileActivity : Activity() {
         startAtMs = intent.getLongExtra(EXTRA_START_MS, -1).takeIf { it >= 0 }
         setContentView(buildUi())
         if (intent.getBooleanExtra(EXTRA_ASK, false)) selectTab(2)
+        intent.getStringExtra(EXTRA_NOTICE)?.let { Snack.show(this, it, long = true) }
         load()
         Monitoring.screen("library_file")
     }
@@ -159,6 +170,8 @@ class LibraryFileActivity : Activity() {
             setOnClickListener { key?.let { k -> Monitoring.event("library_original", emptyMap()); host?.showOriginal(this@LibraryFileActivity, k) } }
         }
         column.addView(originalView)
+        originalCard = key?.let { k -> host?.originalCard(this, k) }
+        originalCard?.let { column.addView(it, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) }) }
 
         playerBox = playerCard()
         column.addView(playerBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
@@ -185,7 +198,15 @@ class LibraryFileActivity : Activity() {
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(body, LinearLayout.LayoutParams(MATCH, WRAP))
         summaryText = text("", MirzaTokens.Type.body1).apply { setLineSpacing(dp(3).toFloat(), 1f); setTextIsSelectable(true) }
-        summaryBox = card(padV = 16) { addView(summaryText) }.apply { visibility = View.GONE }
+        summaryAskText = text("", MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER }
+        summaryAskButton = textButton("") { outputsRow?.makeSummary(); drawSummary() }
+        summaryAskNote = text(tr("متن به سرور میرزا فرستاده می‌شود و از اعتبارتان کم می‌شود.", "The text is sent to Mirza's server and uses your credit."), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER }
+        summaryBox = card(padV = 16) {
+            addView(summaryText)
+            addView(summaryAskText, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(summaryAskButton, LinearLayout.LayoutParams(WRAP, WRAP).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(12) })
+            addView(summaryAskNote, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        }.apply { visibility = View.GONE }
         column.addView(summaryBox, LinearLayout.LayoutParams(MATCH, WRAP))
         askBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         column.addView(askBox, LinearLayout.LayoutParams(MATCH, WRAP))
@@ -234,6 +255,17 @@ class LibraryFileActivity : Activity() {
         val panel = AskPanel(this, host!!.api(), askScope(), onCitation = { c -> openCitation(c) }, onChanged = {
             if (selectedTab == 2) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
         })
+        // Says what the answers come from; ✕ asks every file instead.
+        askBox.addView(chip(tr("فقط همین پرونده ✕", "This file only ✕"), Tone.ACTIVE).apply {
+            isClickable = true
+            minHeight = dp(32)
+            gravity = Gravity.CENTER
+            contentDescription = tr("پرسیدن از همه‌ی پرونده‌ها", "Ask all files instead")
+            setOnClickListener {
+                Monitoring.event("ask_scope_widened")
+                startActivity(AskActivity.intent(this@LibraryFileActivity).putExtra("new", true))
+            }
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(8) })
         askBox.addView(panel.messagesView, LinearLayout.LayoutParams(MATCH, WRAP))
         askInputBox.addView(panel.inputView, LinearLayout.LayoutParams(MATCH, WRAP))
         askPanel = panel
@@ -291,7 +323,6 @@ class LibraryFileActivity : Activity() {
 
     private fun drawTabs() {
         tabsBox.removeAllViews()
-        val summaryHere = !info?.summary.isNullOrBlank()
         fun tab(label: String, on: Boolean, soon: Boolean, onTap: () -> Unit) = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -305,20 +336,44 @@ class LibraryFileActivity : Activity() {
             setOnClickListener { onTap() }
             contentDescription = if (soon) "$label — ${tr("به‌زودی", "soon")}" else label
         }
-        // No summary yet: it is made from «+ پردازش» (the outputs row) or comes by itself after the text.
-        val noSummary = { Snack.show(this, tr("خلاصه هنوز ساخته نشده؛ در برگهٔ «متن» از «+ پردازش» بسازید.", "There is no summary yet; make one from “+ Process” on the Text tab."), long = true) }
         tabsBox.addView(tab(tr("متن", "Text"), selectedTab == 0, false) { selectTab(0) }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        tabsBox.addView(tab(tr("خلاصه", "Summary"), selectedTab == 1, false) { if (summaryHere) selectTab(1) else noSummary() }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        tabsBox.addView(tab(tr("پرسش", "Ask"), selectedTab == 2, false) { selectTab(2) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        tabsBox.addView(tab(tr("خلاصه", "Summary"), selectedTab == 1, false) { selectTab(1) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        tabsBox.addView(tab(tr("بپرس", "Ask"), selectedTab == 2, false) { selectTab(2) }, LinearLayout.LayoutParams(0, WRAP, 1f))
     }
 
+    private var tabShown = 0
+    private val tabContent get() = listOf(body, outputsBox, summaryBox, askBox, askInputBox)
+
+    /** The page slides out toward the side it leaves by, then the next one slides in from the other side. */
     private fun selectTab(n: Int) {
+        val step = n - selectedTab
+        tabContent.forEach { it.animate().cancel(); it.translationX = 0f; it.alpha = 1f }
+        val leaving = tabContent.filter { it.visibility == View.VISIBLE }
+        if (step == 0 || scroll.width == 0 || leaving.isEmpty()) { applyTab(n); return }
         selectedTab = n
+        drawTabs()
+        val rtl = appLayoutDirection == View.LAYOUT_DIRECTION_RTL
+        val dir = (if (rtl) -1 else 1) * Integer.signum(step)
+        leaving.forEachIndexed { i, v ->
+            val a = v.animate().translationX(-dir * scroll.width * 0.3f).alpha(0f).setDuration(130)
+            a.withEndAction {
+                v.translationX = 0f; v.alpha = 1f
+                if (i == 0 && selectedTab == n) applyTab(n)
+            }
+            a.start()
+        }
+    }
+
+    private fun applyTab(n: Int) {
+        val before = tabShown
+        tabShown = n
+        selectedTab = n
+        val entering = tabContent.filter { it.visibility != View.VISIBLE }
         drawTabs()
         body.visibility = if (n == 0) View.VISIBLE else View.GONE
         outputsBox.visibility = if (n == 0) View.VISIBLE else View.GONE
         summaryBox.visibility = if (n == 1) View.VISIBLE else View.GONE
-        if (n == 1) summaryText.text = info?.summary.orEmpty()
+        if (n == 1) drawSummary()
         // «پرسش»: the conversation in the page, the box to ask in where the action bar was.
         if (n == 2) ensureAskPanel().update(askScope())
         askBox.visibility = if (n == 2) View.VISIBLE else View.GONE
@@ -328,6 +383,70 @@ class LibraryFileActivity : Activity() {
         metaBox.visibility = if (n == 2) View.GONE else View.VISIBLE
         editBox.visibility = if (n == 2) View.GONE else View.VISIBLE
         if (n == 2) Monitoring.event("ask_open", mapOf("scope" to "file"))
+        slideIn(entering.filter { it.visibility == View.VISIBLE }, n - before)
+    }
+
+    /** The tab's content comes in from the side its tab is on, as the swipe moves it. */
+    private fun slideIn(views: List<View>, step: Int) {
+        if (step == 0 || scroll.width == 0) return
+        val rtl = appLayoutDirection == View.LAYOUT_DIRECTION_RTL
+        val from = (if (rtl) -1 else 1) * Integer.signum(step) * scroll.width * 0.3f
+        views.forEach { v ->
+            v.animate().cancel()
+            v.translationX = from
+            v.alpha = 0f
+            v.animate().translationX(0f).alpha(1f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }
+    }
+
+    /** The «خلاصه» tab: the summary, or that there is none yet with the button that makes it. */
+    private fun drawSummary() {
+        val summary = info?.summary?.takeIf { it.isNotBlank() }
+        summaryText.visibility = if (summary != null) View.VISIBLE else View.GONE
+        if (summary != null) showMarkdown(summaryText, summary)
+        val ask = outputsRow?.summaryAsk() ?: SummaryAsk()
+        val offer = summary == null && outputsRow != null && !ask.making
+        summaryAskText.visibility = if (summary == null) View.VISIBLE else View.GONE
+        summaryAskText.text = when {
+            ask.making -> tr("خلاصه در حال ساختن است؛ می‌توانید صفحه را ببندید.", "The summary is being made; you can close this page.")
+            ask.error != null -> tr("خلاصه ساخته نشد: ", "The summary was not made: ") + ask.error
+            else -> tr("خلاصه هنوز آماده نیست.", "There is no summary yet.")
+        }
+        summaryAskButton.visibility = if (offer) View.VISIBLE else View.GONE
+        summaryAskButton.text = if (ask.error != null) tr("دوباره بساز", "Try again") else tr("ساختن خلاصه", "Make the summary")
+        summaryAskNote.visibility = summaryAskButton.visibility
+    }
+
+    /** A sideways swipe over the page moves between the tabs, in the direction they are laid out. */
+    private val swipes by lazy {
+        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                val from = e1 ?: return false
+                val dx = e2.rawX - from.rawX
+                if (abs(dx) < dp(72) || abs(dx) < 2 * abs(e2.rawY - from.rawY)) return false
+                // The outputs chips scroll sideways and the player's bar is dragged: those keep their own swipe, and the original's card its tap.
+                if (!from.isOn(scroll) || from.isOn(outputsBox) || from.isOn(playerBox)) return false
+                val forward = if (appLayoutDirection == View.LAYOUT_DIRECTION_RTL) dx > 0 else dx < 0
+                val next = selectedTab + if (forward) 1 else -1
+                if (next !in 0..2) return false
+                selectTab(next)
+                return true
+            }
+        })
+    }
+
+    private fun MotionEvent.isOn(view: View): Boolean {
+        val area = Rect()
+        return view.isShown && view.getGlobalVisibleRect(area) && area.contains(rawX.toInt(), rawY.toInt())
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (!swipes.onTouchEvent(event)) return super.dispatchTouchEvent(event)
+        // The swipe was ours: what is under the finger must not take it for a tap.
+        val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+        return true
     }
 
     /** Share, copy, export, move: acting on the whole text / the file. */
@@ -363,6 +482,7 @@ class LibraryFileActivity : Activity() {
                 info = file
                 drawTabs()
                 outputsRow?.refresh()
+                if (selectedTab == 1) drawSummary()
                 askPanel?.update(askScope())
                 showHeader(file)
                 loadText(file)
@@ -381,6 +501,7 @@ class LibraryFileActivity : Activity() {
         parts.forEach { (label, tone) -> metaBox.addView(chip(label, tone), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) }) }
         editBox.removeAllViews()
         file.editLabel?.let { label -> editBox.addView(secondaryButton(label, Icon.PENCIL) { host?.openEditor(this, file.key) }, LinearLayout.LayoutParams(MATCH, WRAP)) }
+        if (file.canDownload) editBox.addView(secondaryButton(DOWNLOAD_LABEL, Icon.DOWNLOAD) { download() }, LinearLayout.LayoutParams(MATCH, WRAP))
         if (file.audio != null) preparePlayer(file) else {
             playerBox.visibility = View.GONE
         }
@@ -408,7 +529,7 @@ class LibraryFileActivity : Activity() {
         shown = null
         stateBox.visibility = View.GONE
         when (outcome) {
-            is TextOutcome.Found -> { shown = outcome.text; drawText(outcome.text, file); askPanel?.update(askScope()) }
+            is TextOutcome.Found -> { shown = outcome.text; drawText(outcome.text, file); askPanel?.update(askScope()); outputsRow?.text(file.title, outcome.text.spoken) }
             is TextOutcome.NotReady -> {
                 if (outcome.state == TextState.FAILED) state(failedWords(outcome.reason), error = true)
                 else {
@@ -446,7 +567,24 @@ class LibraryFileActivity : Activity() {
 
     // ---------------------------------------------------------------- the text
 
+    private fun showMarkdown(view: TextView, markdown: String) {
+        LibraryHost.get()?.showMarkdown(view, markdown) ?: run { view.text = markdown }
+    }
+
     private fun drawText(text: SourceText, file: FileInfo) {
+        // A document (no times, no voices) is one Markdown page; only speech is shown sentence by sentence.
+        if (!text.timed && text.speakers.isEmpty()) {
+            val page = text("", MirzaTokens.Type.body1).apply {
+                setTextIsSelectable(true)
+                textDirection = View.TEXT_DIRECTION_ANY_RTL
+                setLineSpacing(dp(3).toFloat(), 1f)
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+            }
+            showMarkdown(page, TextLogic.markdown(text.segments))
+            body.addView(page, LinearLayout.LayoutParams(MATCH, WRAP))
+            updatePlayer()
+            return
+        }
         val order = text.speakers
         val multiple = order.size > 1
         text.segments.forEachIndexed { i, seg ->
@@ -565,7 +703,16 @@ class LibraryFileActivity : Activity() {
         return text?.takeIf { it.isNotBlank() }
     }
 
+    /** Before there is a text, «اشتراک» and «خروجی» hand over the original file: it is ready from the start. */
+    private fun offeredOriginal(): Boolean {
+        val k = key ?: return false
+        if (!shown?.plain.isNullOrBlank() || info?.original == null) return false
+        host?.showOriginal(this, k) ?: return false
+        return true
+    }
+
     private fun share() {
+        if (offeredOriginal()) return
         val text = plainOrTell() ?: return
         Monitoring.event("library_share", emptyMap())
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_SUBJECT, info?.title), null))
@@ -583,6 +730,7 @@ class LibraryFileActivity : Activity() {
     /** «خروجی»: what the open tab shows (the text, or the summary on its tab), in the form the user picks. */
     private fun export() {
         val summary = info?.summary?.takeIf { selectedTab == 1 && it.isNotBlank() }
+        if (summary == null && offeredOriginal()) return
         val text = summary ?: plainOrTell() ?: return
         Monitoring.event("library_export", mapOf("tab" to if (summary != null) "summary" else "text"))
         val k = key ?: return
@@ -595,8 +743,45 @@ class LibraryFileActivity : Activity() {
         if (selectedTab == 2 && askPanel?.hasMessages == true) items += SheetItem(Icon.REFRESH, tr("گفت‌وگوی تازه", "New conversation"), tr("پرسش‌های قبلی این پرونده پاک می‌شود", "This file's earlier questions are cleared")) { askPanel?.clear() }
         file.editLabel?.let { label -> items += SheetItem(Icon.PENCIL, label) { host?.openEditor(this, file.key) } }
         items += SheetItem(Icon.MOVE, tr("انتقال به کتابخانهٔ دیگر", "Move to another library")) { askMove() }
+        if (file.canDownload) items += SheetItem(Icon.DOWNLOAD, DOWNLOAD_LABEL, tr("فقط متن و عنوان؛ صدا یا عکس اصلی در حساب می‌ماند", "Only the text and the title; the original audio or picture stays in your account")) { download() }
         if (file.canRemove) items += SheetItem(Icon.TRASH, tr("برداشتن از کتابخانه", "Remove from library"), tr("فایل و متن پاک نمی‌شود", "No file or text is deleted"), danger = true) { confirmRemove() }
         MirzaSheet.show(this, file.title, items)
+    }
+
+    /**
+     * «دانلود روی گوشی»: the text and the title become a file of this phone. The page then opens again on that file
+     * (its key changed). A second tap while one runs does nothing; a failed one changes nothing and can be tried again.
+     */
+    private fun download() {
+        val file = info ?: return
+        val h = host ?: return
+        if (downloading) return
+        downloading = true
+        state(tr("در حال دانلود متن روی گوشی…", "Downloading the text to the phone…"), progress = true)
+        io.execute {
+            val result = runCatching { h.download(file.key) }.getOrDefault(DownloadResult.Failed)
+            Monitoring.event("remote_download", mapOf("from" to "page", "result" to result::class.java.simpleName, "trace_id" to trace))
+            main.post {
+                if (isDestroyed) return@post
+                downloading = false
+                if (result is DownloadResult.Done) {
+                    val saved = tr("روی گوشی ذخیره شد: متن و عنوان. صدا یا عکس اصلی در حساب می‌ماند.", "Saved on the phone: the text and the title. The original audio or picture stays in your account.")
+                    val copy = if (result.fromCopy) " " + tr("حساب در دسترس نبود؛ آخرین متنی که روی گوشی بود ذخیره شد.", "Your account couldn't be reached; the text last read on this phone was saved.") else ""
+                    startActivity(intent(this, result.key).putExtra(EXTRA_NOTICE, saved + copy))
+                    finish()
+                    overridePendingTransition(0, 0)
+                    return@post
+                }
+                // The page as it was (the text read from the account, or why there is none), then why it did not work.
+                load()
+                Snack.show(this, when (result) {
+                    DownloadResult.NoText -> tr("متن این پرونده هنوز آماده نیست؛ چیزی برای دانلود نیست.", "This file's text is not ready yet; there is nothing to download.")
+                    DownloadResult.SignedOut -> tr("برای دانلود وارد حساب شوید.", "Sign in to download.")
+                    DownloadResult.Failed -> tr("روی گوشی ذخیره نشد؛ دوباره بزنید.", "It could not be saved on the phone; tap again.")
+                    else -> tr("دانلود نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "Not downloaded; check the connection and tap again.")
+                }, long = true)
+            }
+        }
     }
 
     private fun confirmRemove() {
@@ -665,6 +850,9 @@ class LibraryFileActivity : Activity() {
         const val EXTRA_KEY = "file_key"
         private const val EXTRA_START_MS = "start_ms"
         private const val EXTRA_ASK = "open_ask"
+        /** A line to say once when the page opens (the download that led here). */
+        private const val EXTRA_NOTICE = "notice"
+        private val DOWNLOAD_LABEL: String get() = tr("دانلود روی گوشی", "Download to phone")
         private const val POLL_MS = 6000L
         private const val MAX_POLLS = 20
 

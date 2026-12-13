@@ -157,6 +157,9 @@ class AskPanel(
 
     // ---- asking
 
+    /** The first question of a new conversation, typed on the library page. */
+    fun ask(question: String) = send(question)
+
     private fun send(question: String = field.text.toString()) {
         val q = question.trim()
         if (q.isEmpty() || busy || io.isShutdown) return

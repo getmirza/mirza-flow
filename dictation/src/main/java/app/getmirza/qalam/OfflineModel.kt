@@ -63,12 +63,17 @@ data class OfflineModelSpec(
     val recommended: Boolean get() = runtime == ModelRuntime.TINYASR
 
     /** Whether this model's engine has code for one of the phone's processor types [abis]. */
-    fun runsOn(abis: List<String>): Boolean = runtime.abis?.let { allowed -> abis.any { it in allowed } } ?: true
+    fun runsOn(abis: List<String>): Boolean =
+        (runtime != ModelRuntime.TINYASR || OfflineModels.tinyAsrBundled) &&
+            (runtime.abis?.let { allowed -> abis.any { it in allowed } } ?: true)
 
     val downloadBytes: Long get() = files.sumOf { it.bytes }
 }
 
 object OfflineModels {
+    /** False in an app built without the tinyasr library (see app/build.gradle.kts): its models are not offered. */
+    @Volatile var tinyAsrBundled = true
+
     /** Rounded size of the engine pack, counted once in the download size shown to the user. */
     const val PACK_BYTES = 9_000_000L
     private const val OURS = "${EnginePack.BASE_URL}/models"

@@ -27,8 +27,11 @@ object ScanSaver {
     /** Pages are kept at most this many pixels on the long side: sharp for reading, not huge. */
     private const val MAX_SIDE = 3200
 
+    /** The saved document, and how many pages the bend model failed on just now (they were saved with the plain cut). */
+    class Saved(val item: SourceItem, val notUnbent: Int)
+
     /** Blocks for a few seconds per page: call off the main thread. */
-    fun save(context: Context, session: ScanSession, jalali: Boolean): SourceItem {
+    fun save(context: Context, session: ScanSession, jalali: Boolean): Saved {
         val pages = session.pages()
         require(pages.isNotEmpty()) { "nothing to save" }
         val filter = session.filter
@@ -38,8 +41,9 @@ object ScanSaver {
         try {
             val colour = ArrayList<PdfImagePage>()
             val shown = ArrayList<PdfImagePage>()
+            var notUnbent = 0
             pages.forEachIndexed { i, page ->
-                val flat = flatPage(page) ?: throw IOException("page ${i + 1} could not be read")
+                val flat = flatPage(context, page) { notUnbent++ } ?: throw IOException("page ${i + 1} could not be read")
                 val colourJpeg = jpeg(flat, 90)
                 colour += PdfImagePage(colourJpeg, flat.width, flat.height)
                 written += publish(context, "${RecordingLibrary.APP_FOLDER}/$fileBase/", tr("صفحه ${i + 1}.jpg", "Page ${i + 1}.jpg"), "image/jpeg", colourJpeg)
@@ -59,9 +63,9 @@ object ScanSaver {
             readFile.writeBytes(if (single) colour[0].jpeg else PdfPages.bytes(colour))
             val item = sources.addScan(title, readFile, if (single) "image/jpeg" else "application/pdf",
                 pdf.toString(), written.dropLast(1).map { it.toString() }, pages.size)
-            Monitoring.event("scan_saved", mapOf("pages" to pages.size, "filter" to filter.name.lowercase(), "pdf_kb" to shown.sumOf { it.jpeg.size } / 1024))
+            Monitoring.event("scan_saved", mapOf("pages" to pages.size, "filter" to filter.name.lowercase(), "pdf_kb" to shown.sumOf { it.jpeg.size } / 1024, "not_unbent" to notUnbent))
             session.discard()
-            return item
+            return Saved(item, notUnbent)
         } catch (e: Exception) {
             written.forEach { runCatching { context.contentResolver.delete(it, null, null) } }
             Report.problem("scan_save_failed", e.message ?: e::class.java.simpleName, e, mapOf("pages" to pages.size.toString()))
@@ -70,11 +74,16 @@ object ScanSaver {
     }
 
     /** The page cut out, flat and turned, from the full photo. */
-    private fun flatPage(page: ScanPage): Bitmap? {
-        val upright = ScanPhotos.loadUpright(page.photo, MAX_SIDE) ?: return null
+    private fun flatPage(context: Context, page: ScanPage, unbendFailed: () -> Unit): Bitmap? {
+        // A page the bend model draws is at most [PageUnwarp.MAX_SIDE] long: its photo is read no larger than that needs.
+        val unbend = PageUnwarp.applies(context, page, unbendFailed)
+        val upright = ScanPhotos.loadUpright(page.photo, if (unbend) PageUnwarp.MAX_SIDE else MAX_SIDE) ?: return null
         val scale = upright.bitmap.width.toFloat() / upright.fullWidth
         val corners = page.corners?.map { PagePoint(it.x * scale, it.y * scale) }
-        val cut = if (corners != null) PageFlattener.flatten(upright.bitmap, corners).also { upright.bitmap.recycle() } else upright.bitmap
+        val cut = if (corners != null) {
+            (PageUnwarp.flatten(context, page, upright.bitmap, scale, unbendFailed) ?: PageFlattener.flatten(upright.bitmap, corners, page.bend.scaled(scale)))
+                .also { upright.bitmap.recycle() }
+        } else upright.bitmap
         if (page.rotation == 0) return cut
         return Bitmap.createBitmap(cut, 0, 0, cut.width, cut.height, Matrix().apply { postRotate(page.rotation.toFloat()) }, true)
             .also { if (it !== cut) cut.recycle() }

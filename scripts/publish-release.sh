@@ -74,6 +74,18 @@ git -C "$repo" worktree add -q --detach "$wt" "$ref"
 cd "$wt"
 [ -f "$repo/local.properties" ] && cp "$repo/local.properties" .  # sdk.dir
 echo "building $(git log --oneline -1)"
+# Every new build has its own number (owner, 11 Dec): a published version is never given to different code.
+if [ -f "$DEST/latest.json" ]; then
+  old_version=$(jq -r .latest_version "$DEST/latest.json"); old_code=$(jq -r .version_code "$DEST/latest.json")
+  new_version=$(grep -oP 'versionName = "\K[^"]+' $module/build.gradle.kts)
+  new_code=$(grep -oP 'versionCode = \K[0-9]+' $module/build.gradle.kts)
+  published=$(git rev-parse -q --verify "$(jq -r .commit "$DEST/latest.json")^{commit}" || true)
+  if [ "$published" != "$(git rev-parse HEAD)" ] &&
+     { [ -f "$DEST/$prefix-$new_version.apk" ] || [ "$new_version" = "$old_version" ] || [ "$new_code" -le "$old_code" ]; }; then
+    echo "bump first: $new_version ($new_code) is used or not newer than the published $old_version ($old_code); raise versionName and versionCode in $module/build.gradle.kts" >&2
+    exit 1
+  fi
+fi
 # The shared module's tests (sign-in, dictation, keyboard) run for either app.
 ./gradlew --no-daemon -q -PupdateChannel="$channel" :dictation:testDebugUnitTest :$module:testDebugUnitTest :$module:assembleRelease
 
@@ -112,4 +124,19 @@ cat "$DEST/latest.json"
 if [ "$channel" = stable ] && [ "$module" = app ]; then
   post=scripts/site-release-post.py; [ -f "$post" ] || post="$repo/scripts/site-release-post.py"
   python3 -I "$post" "$notes_file" || echo "WARNING: the site page was not published; run scripts/site-release-post.py $notes_file" >&2
+fi
+
+# The owner gets the very file that was published (signed, plain name) in the admin chat. A failure only warns:
+# the release is already out.
+if [ "${prefix}" = mirza-qalam ]; then
+  key=$(sed -n 's/^RELEASE_NOTIFY_API_KEY=//p' "${BOT_ENV:-/home/mahdi/Projects/mirza/mirza-bot/.env}" 2>/dev/null | tr -d "\"'\r") || true
+  caption="میرزا قلم $version"
+  [ "$channel" = beta ] && caption="$caption (آزمایشی)"
+  if [ -n "$key" ] && printf 'x-api-key: %s\n' "$key" | curl -sS --fail-with-body --max-time 180 -o /dev/null -X POST -H @- \
+      -H "Content-Type: application/octet-stream" --data-binary "@$DEST/$name" \
+      "https://getmirza.ir/api/bot/v1/releases/artifact?file_name=$name&caption=$(jq -rn --arg v "$caption" '$v|@uri')&platform=telegram"; then
+    echo "sent $name to the admin chat"
+  else
+    echo "warning: $name was not sent to the admin chat" >&2
+  fi
 fi

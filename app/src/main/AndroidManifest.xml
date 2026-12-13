@@ -95,6 +95,13 @@
             </intent-filter>
         </activity>
 
+        <!-- ONNX Runtime ships its own Microsoft telemetry, started with the app. Never: it also loads the whole
+             engine at every start. BinaOcr turns the rest of it off. -->
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
+            tools:node="remove" />
+
         <!-- The launcher icon keeps the old screen's name, so icons users placed on their home screen keep working. -->
         <activity-alias
             android:name=".SetupActivity"
@@ -170,6 +177,11 @@
 
         <activity
             android:name=".SourceActivity"
+            android:exported="false" />
+
+        <!-- The original picture or PDF of a document, seen inside the app. -->
+        <activity
+            android:name=".OriginalViewerActivity"
             android:exported="false" />
 
         <activity

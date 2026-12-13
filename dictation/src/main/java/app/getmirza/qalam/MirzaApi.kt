@@ -33,6 +33,9 @@ class Deadline(private val timeoutMs: Long, private val nowMs: () -> Long = { Sy
     }
 }
 
+/** The server answers `"title": null` when it has none; `optString` alone reads that as the word "null". */
+fun serverTitle(o: JSONObject): String? = if (o.isNull("title")) null else o.optString("title").trim().ifEmpty { null }
+
 /** Thin client for the ai-toolkit dictation endpoints, authenticated with the user's USSO session. */
 class MirzaApi(private val prefs: Prefs) {
     private val http = OkHttpClient.Builder()
@@ -152,7 +155,7 @@ class MirzaApi(private val prefs: Prefs) {
         http.newCall(req).execute().use { res ->
             val raw = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
-            return JSONObject(raw).optString("title").trim().ifEmpty { null }
+            return serverTitle(JSONObject(raw))
         }
     }
 
@@ -480,11 +483,13 @@ class MirzaApi(private val prefs: Prefs) {
         clientRef: String? = null,
         processOnly: Boolean = false,
         attemptId: String? = null,
+        /** The live links of this recording ([MediaNames.compose]), so the server transcribes only what they missed. */
+        compose: JSONObject? = null,
     ): String {
         val body = JSONObject().apply {
             put("file_url", MediaNames.safeUrl(fileUrl))
             if (durationSeconds != null && durationSeconds > 0) put("audio_duration_seconds", durationSeconds)
-            put("meta_data", MediaNames.taskMeta(clientRef, processOnly, attemptId))
+            put("meta_data", MediaNames.taskMeta(clientRef, processOnly, attemptId).apply { compose?.let { put("compose", it) } })
         }
         val req = request("/transcribes").post(body.toString().toRequestBody(json)).build()
         http.newCall(req).execute().use { res ->
@@ -534,7 +539,7 @@ class MirzaApi(private val prefs: Prefs) {
                 if (o.isNull("result")) null else o.optString("result"),
                 o.optString("failure_detail").ifEmpty { o.optString("error").ifEmpty { null } },
             )
-            val title = o.optJSONObject("provider_meta")?.optString("title")?.trim()?.ifEmpty { null }
+            val title = o.optJSONObject("provider_meta")?.let { serverTitle(it) }
             return SourceTask(status, title)
         }
     }
@@ -579,6 +584,8 @@ class MirzaApi(private val prefs: Prefs) {
         terms: () -> List<String> = { emptyList() },
         /** Asks the server to clean the dictation itself (toolkit 0.1.184); see [realtimeConfigJson]. */
         cleanup: Boolean = false,
+        /** See [realtimeConfigJson]; meetings only. */
+        linkId: String? = null,
     ): RealtimeSession {
         val session = RealtimeSession()
         connector.execute {
@@ -589,7 +596,7 @@ class MirzaApi(private val prefs: Prefs) {
                     .url(realtimeUrl(prefs.apiBase))
                     .header("Authorization", "Bearer $token")
                     .build()
-                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId, attemptMode, purpose, terms, cleanup)))
+                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId, attemptMode, purpose, terms, cleanup, linkId)))
             }
             warmer.warm()
         }
@@ -607,11 +614,12 @@ class MirzaApi(private val prefs: Prefs) {
         purpose: String?,
         terms: () -> List<String>,
         cleanup: Boolean,
+        linkId: String?,
     ) =
         object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 connectGuarded(listener) {
-                    session.ready(webSocket, realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode, purpose, terms(), cleanup = cleanup))
+                    session.ready(webSocket, realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode, purpose, terms(), cleanup = cleanup, linkId = linkId))
                     listener.onOpen()
                 }
             }
@@ -775,6 +783,18 @@ object MediaNames {
             // One dictation is charged once across its live link and batch fallback.
             if (attemptId != null) put("attempt_id", attemptId)
         }
+
+    /**
+     * `meta_data.compose` of a recording's file task: its length and where in it each live link began. Null (send
+     * nothing, the server transcribes the whole file as before) without a length or a link.
+     */
+    fun compose(durationMs: Long, links: List<Pair<String, Long>>): JSONObject? {
+        if (durationMs <= 0 || links.isEmpty()) return null
+        return JSONObject().put("duration_ms", durationMs).put(
+            "links",
+            org.json.JSONArray(links.map { (id, startMs) -> JSONObject().put("id", id).put("start_ms", startMs) }),
+        )
+    }
 
     fun uploadName(name: String): String = name.trim().replace(Regex("\\s+"), "_").ifEmpty { "recording" }
 

@@ -32,9 +32,9 @@ android {
         buildConfigField("boolean", "IN_APP_UPDATE", "true")
         // Which store this build is for: "" for the site and test builds; "bazaar" or "myket" for a store build.
         buildConfigField("String", "STORE", "\"\"")
-        // Telegram sign-in returns to this App Link host (owner: register the apps in BotFather first). Empty until then:
-        // the Telegram button falls back to the browser sign-in. The manifest needs some host, so an unused one stands in.
-        val telegramLoginHost = providers.gradleProperty("telegramLoginHost").getOrElse("")
+        // Telegram sign-in returns to this App Link host, the one BotFather gave this app (Native Login, bound to the release
+        // signing key). -PtelegramLoginHost= (empty) falls back to the browser sign-in.
+        val telegramLoginHost = providers.gradleProperty("telegramLoginHost").getOrElse("app3616479706-login.tg.dev")
         buildConfigField("String", "TELEGRAM_LOGIN_HOST", "\"$telegramLoginHost\"")
         // English screens (owner, 22 Nov: the Persian keyboard shows Persian only; English offline models stay); -Penglish=true turns them on.
         buildConfigField("boolean", "ENGLISH", providers.gradleProperty("english").getOrElse("false"))

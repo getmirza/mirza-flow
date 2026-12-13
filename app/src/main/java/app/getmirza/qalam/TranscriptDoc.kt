@@ -204,6 +204,20 @@ data class TextJob(
      * Null for older recordings and shared files: they are charged as before.
      */
     val attemptId: String? = null,
+    /** The text there was written on the phone, with no internet or no account ([PhoneText]); the server has not seen it. */
+    val onPhone: Boolean = false,
+    /**
+     * «دوباره با مدل آنلاین»: the server writes the text again. The phone's text stays (the job is still [done])
+     * until the server's replaces it.
+     */
+    val redo: Boolean = false,
+    /**
+     * The phone tried this text and could not write it (the model failed or went away, or it heard no words), for a
+     * signed-in user: the text waits for the server and the phone is not asked again ([PhoneText.usesPhone]).
+     */
+    val phoneGaveUp: Boolean = false,
+    /** The scheduler's job for this text is the kind that needs no internet ([PhoneText.queue] keeps the two apart). */
+    val forPhone: Boolean = false,
 ) {
     val done get() = mdUri != null
 
@@ -218,6 +232,10 @@ data class TextJob(
         if (queued) put("queued", true)
         if (extrasPending) put("extras_pending", true)
         attemptId?.let { put("attempt_id", it) }
+        if (onPhone) put("on_phone", true)
+        if (redo) put("redo", true)
+        if (phoneGaveUp) put("phone_gave_up", true)
+        if (forPhone) put("for_phone", true)
     }
 
     companion object {
@@ -232,6 +250,10 @@ data class TextJob(
             queued = o.optBoolean("queued", false),
             extrasPending = o.optBoolean("extras_pending", false),
             attemptId = o.optString("attempt_id").ifEmpty { null },
+            onPhone = o.optBoolean("on_phone", false),
+            redo = o.optBoolean("redo", false),
+            phoneGaveUp = o.optBoolean("phone_gave_up", false),
+            forPhone = o.optBoolean("for_phone", false),
         )
     }
 }
@@ -271,12 +293,41 @@ class TextJobStore(private val dir: File) {
     @Synchronized
     fun delete(id: Long) {
         file(id).delete()
+        linksFile(id).delete()
+        phoneFile(id).delete()
     }
 
-    /** Recording ids whose work is not finished: no text file yet, or the title and summary still to come. */
+    /** What the phone has written of recording [id] so far ([PhoneText.Progress]). */
+    fun phoneFile(id: Long) = File(dir, "$id.phone")
+
+    /**
+     * The live links of recording [id]: link id and where in the recording its audio begins. Its own file, added to
+     * line by line, so a writer of the job cannot drop it and it survives the app being killed mid-meeting.
+     */
+    @Synchronized
+    fun addLink(id: Long, linkId: String, startMs: Long) {
+        dir.mkdirs()
+        linksFile(id).appendText("$linkId $startMs\n")
+    }
+
+    fun links(id: Long): List<Pair<String, Long>> =
+        runCatching { linksFile(id).readLines() }.getOrDefault(emptyList()).mapNotNull { line ->
+            val start = line.substringAfter(' ', "").toLongOrNull() ?: return@mapNotNull null
+            line.substringBefore(' ') to start
+        }
+
+    /** The recording changed, or its composed text was no good: the next task transcribes the whole file. */
+    @Synchronized
+    fun forgetLinks(id: Long) {
+        linksFile(id).delete()
+    }
+
+    private fun linksFile(id: Long) = File(dir, "$id.links")
+
+    /** Recording ids whose work is not finished: no text file yet, the title and summary still to come, or the online text asked for again. */
     fun unfinished(): List<Long> =
         dir.listFiles { f -> f.name.endsWith(".json") }
-            ?.mapNotNull { f -> f.nameWithoutExtension.toLongOrNull()?.takeIf { load(it).let { j -> !j.done || j.extrasPending } } }
+            ?.mapNotNull { f -> f.nameWithoutExtension.toLongOrNull()?.takeIf { load(it).let { j -> !j.done || j.extrasPending || j.redo } } }
             .orEmpty()
 
     private fun file(id: Long) = File(dir, "$id.json")

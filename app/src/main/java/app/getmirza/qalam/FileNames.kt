@@ -26,6 +26,11 @@ object FileNames {
     private val DIGITS = Regex("[0-9۰-۹٠-٩]")
     private val LETTER = Regex("\\p{L}")
 
+    /** The name an app up to 0.25.0 gave a recording when the server sent no title («null», «null (1)»). */
+    private val NO_TITLE = Regex("^null( \\(\\d+\\))?$")
+
+    fun isNoTitle(name: String): Boolean = NO_TITLE.matches(stem(name.trim()))
+
     /** The name without its extension (any extension, not only audio). */
     fun stem(name: String): String {
         val dot = name.lastIndexOf('.')
@@ -38,7 +43,7 @@ object FileNames {
      */
     fun isMeaningful(name: String): Boolean {
         val stem = stem(name.trim()).trim()
-        if (stem.isEmpty()) return false
+        if (stem.isEmpty() || NO_TITLE.matches(stem)) return false
         if (UUID.matches(stem) || HEX.matches(stem.replace(SEPARATORS, ""))) return false
         val tokens = stem.split(SEPARATORS).filter { it.isNotBlank() }
         val first = tokens.firstOrNull()?.replace(DIGITS, "")?.lowercase()

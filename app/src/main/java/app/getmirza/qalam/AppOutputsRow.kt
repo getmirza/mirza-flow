@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import app.getmirza.library.OutputsRow
+import app.getmirza.library.SummaryAsk
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -26,6 +27,19 @@ class AppOutputsRow(private val activity: Activity, private val id: Long, privat
 
     init {
         outputs.addListener(listener)
+        // An entry only in the account has no file name here to change.
+        if (!RemoteDocs.isRemote(id)) panel.onNewTitle = ::rename
+    }
+
+    /** «عنوان تازه»: renames the recording or source, then the page reads its name again. */
+    private fun rename(name: String) {
+        if (io.isShutdown) return
+        val recording = RecordingLibrary(activity).get(id)
+        if (recording != null) {
+            RecordingActions(activity, io).rename(recording, name) { if (it != null) changed() }
+        } else {
+            io.execute { Sources.get(activity).rename(id, name); listener() }
+        }
     }
 
     override fun refresh() {
@@ -36,6 +50,23 @@ class AppOutputsRow(private val activity: Activity, private val id: Long, privat
             main.post { if (!activity.isDestroyed) panel.update(id, markdown, withNotes = withNotes) }
         }
     }
+
+    override fun text(title: String, text: String) {
+        if (!RemoteDocs.isRemote(id) || io.isShutdown) return
+        io.execute {
+            runCatching { RemoteDocs.keep(activity, id, title, text) }
+                .onFailure { Report.problem("remote_text_not_kept", it.message ?: it::class.java.simpleName, it) }
+            outputs.textArrived(id)
+            main.post { if (!activity.isDestroyed) refresh() }
+        }
+    }
+
+    override fun summaryAsk(): SummaryAsk {
+        val job = panel.summaryJob() ?: return SummaryAsk()
+        return SummaryAsk(making = job.error == null, error = job.error)
+    }
+
+    override fun makeSummary() = panel.makeSummary()
 
     override fun release() {
         outputs.removeListener(listener)

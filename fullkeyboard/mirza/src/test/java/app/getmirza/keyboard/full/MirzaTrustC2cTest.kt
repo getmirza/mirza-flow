@@ -120,7 +120,7 @@ class MirzaTrustC2cTest {
         readyToDictate()
         // An ordinary field first: an interrupted dictation keeps its audio. This is the file the later send would use.
         kb.service.voicePanel.startListening()
-        kb.waitFor("an ordinary dictation writes its audio to the disk") { keptAudio().isNotEmpty() }
+        kb.waitFor("an ordinary dictation writes its audio to the disk", timeoutMs = 60_000) { keptAudio().isNotEmpty() }
         closeKeyboard()
         assertEquals("kept for the later send", 1, keptAudio().size)
         keptAudio().forEach { it.delete() }
@@ -146,6 +146,11 @@ class MirzaTrustC2cTest {
     @Test
     fun `C2c-1 private mode switched on while a dictation records removes the audio it kept`() {
         readyToDictate()
+        // A server that takes the call and never answers: a refused one ends the dictation by itself, and on a slow
+        // machine that happened before private mode was switched on (an ended dictation rightly keeps its audio).
+        val silent = java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
+        app.getmirza.qalam.Prefs(context).apiBase = "http://127.0.0.1:${silent.localPort}"
+        MicRecorder.testInput!!.writeBytes(ByteArray(960_000) { 1 })
         kb.service.voicePanel.startListening()
         kb.waitFor("an ordinary dictation writes its audio to the disk") { keptAudio().isNotEmpty() }
         kb.service.privateMode(true)

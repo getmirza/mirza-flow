@@ -39,6 +39,12 @@ interface LocalLibrary {
     val enabled: Boolean
 
     fun snapshot(): List<LocalItem>
+
+    /**
+     * The entry that the text copy [key] ([LocalItem.downloaded]) was the phone's copy of now has its real file here.
+     * The copy stays on the phone as a text of its own that is not sent to the account.
+     */
+    fun released(key: String) {}
 }
 
 /** Structured log of a run: every line carries the run's `trace_id`, which the server writes down as well. */
@@ -115,6 +121,7 @@ class LibrarySync(
 
     private fun pull(items: List<LocalItem>, trace: String): Int {
         val keys = items.mapTo(HashSet()) { it.key }
+        val copies = items.filter { it.downloaded }.mapTo(HashSet()) { it.key }
         val first = !store.pulledOnce
         val index = Index(store.rows())
         var cursor = store.cursor
@@ -123,7 +130,7 @@ class LibrarySync(
         for (page in 1..MAX_PAGES) {
             val answer = api.changes(cursor, PAGE_SIZE, trace)
             for (remote in answer.items) {
-                if (apply(remote, keys, index)) made++
+                if (apply(remote, keys, copies, index)) made++
             }
             count += answer.items.size
             val next = answer.nextCursor
@@ -139,7 +146,7 @@ class LibrarySync(
     }
 
     /** Applies one change from the account by id. Returns true when it made a row that was not there. */
-    private fun apply(remote: Remote, keys: Set<String>, index: Index): Boolean {
+    private fun apply(remote: Remote, keys: Set<String>, copies: Set<String>, index: Index): Boolean {
         val existing = remote.clientRef?.let { index.byRef[it] } ?: index.byServer[remote.id]
         if (existing == null) {
             if (remote.deleted) return false
@@ -172,7 +179,8 @@ class LibrarySync(
             mediaRef = remote.mediaRef, taskRefs = remote.taskRefs, origin = remote.origin, libraryId = remote.libraryId ?: existing.libraryId,
         )
         // An entry without a file here shows what the account says; a file here keeps the phone's own title and time.
-        index.put((if (fileHere) updated else updated.copy(kind = remote.kind, title = remote.title, createdMs = remote.createdMs, durationMs = remote.durationMs)).also { store.save(it) })
+        // A text copy of the entry is not that file: its row goes on saying what the account says.
+        index.put((if (fileHere && existing.localKey !in copies) updated else updated.copy(kind = remote.kind, title = remote.title, createdMs = remote.createdMs, durationMs = remote.durationMs)).also { store.save(it) })
         return false
     }
 
@@ -184,18 +192,47 @@ class LibrarySync(
         val rows = store.rows()
         val byKey = rows.filter { it.localKey != null }.associateBy { it.localKey!! }.toMutableMap()
         val keys = items.mapTo(HashSet()) { it.key }
-        // Entries the account has whose file is not on this phone: a new file may be one of them.
-        val pool = rows.filter { !it.tombstone && it.serverId != null && it.clientRef != null && !it.remoteDeleted && (it.localKey == null || it.localKey !in keys) }.toMutableList()
+        val copies = items.filter { it.downloaded }.mapTo(HashSet()) { it.key }
+        // Entries the account has whose file is not on this phone: a new file may be one of them. One that only has
+        // its text copy here counts too (after a reinstall the recordings show up later, once audio access is given).
+        val pool = rows.filter { !it.tombstone && it.serverId != null && it.clientRef != null && !it.remoteDeleted && (it.localKey == null || it.localKey !in keys || it.localKey in copies) }.toMutableList()
+        val released = HashSet<String>()
         for (item in items) {
+            if (item.key in released) continue
             var row = byKey[item.key] ?: store.rowByKey(item.key)
             if (row == null) {
+                // A text copy is never an entry of its own: without its entry (taken over, or lost) nothing is sent for it.
+                if (item.downloaded) continue
                 val found = SyncRules.match(item, pool)
                 if (found != null) pool.remove(found)
                 row = (found ?: SyncRow(uid = newRef(), clientRef = newRef(), localKey = item.key)).copy(localKey = item.key)
+                // The real file takes the entry over from its text copy: the row moves first, then the copy is told.
+                found?.localKey?.takeIf { it in copies }?.let { copy ->
+                    store.save(row)
+                    release(copy, item, released, byKey, trace)
+                }
+            } else if (!item.downloaded && row.serverId == null && !row.usedOnServer && row.pushedSig == null && !row.tombstone && !row.remoteDeleted) {
+                // The app made the file's row before this run (reading a recording does), but the account has never
+                // heard of that row: if the file is the real one of an entry held by its text copy, the row becomes
+                // that entry (its ids), instead of being sent as a second one.
+                val found = SyncRules.match(item, pool.filter { it.localKey in copies })
+                if (found != null) {
+                    pool.remove(found)
+                    // The entry's old row goes first: one fixed id is one row.
+                    store.remove(found.uid)
+                    row = row.copy(
+                        clientRef = found.clientRef, serverId = found.serverId, remoteState = found.remoteState, mediaRef = found.mediaRef,
+                        taskRefs = found.taskRefs, origin = found.origin, libraryId = found.libraryId, pushedSig = found.pushedSig,
+                    )
+                    store.save(row)
+                    release(found.localKey!!, item, released, byKey, trace)
+                }
             }
-            row = row.copy(kind = item.kind, title = item.title, createdMs = item.createdMs, durationMs = item.durationMs ?: row.durationMs)
-            // «فقط پردازش» and «another device removed it» both mean: not listed, so nothing is sent.
-            if (item.processOnly || row.remoteDeleted || row.tombstone) {
+            // A text copy's row keeps the account's own title and time: the entry's real file is matched by them.
+            row = if (item.downloaded) row.copy(kind = item.kind) else row.copy(kind = item.kind, title = item.title, createdMs = item.createdMs, durationMs = item.durationMs ?: row.durationMs)
+            // «فقط پردازش» and «another device removed it» both mean: not listed, so nothing is sent. Nor for an entry
+            // the bot made, whose text was downloaded here: it has no fixed id the account could be told by.
+            if (item.processOnly || row.remoteDeleted || row.tombstone || row.clientRef == null) {
                 store.save(row)
                 continue
             }
@@ -235,6 +272,14 @@ class LibrarySync(
         }
         sent += removals(trace)
         return sent
+    }
+
+    /** The text copy [copy] no longer holds its entry ([item], the entry's real file, does): it is not sent, now or later. */
+    private fun release(copy: String, item: LocalItem, released: MutableSet<String>, byKey: MutableMap<String, SyncRow>, trace: String) {
+        released += copy
+        byKey.remove(copy)
+        local.released(copy)
+        log.event("library_copy_released", trace, mapOf("kind" to item.kind))
     }
 
     /** Entries the user took out of the library here: the account is told once, then the row goes. */

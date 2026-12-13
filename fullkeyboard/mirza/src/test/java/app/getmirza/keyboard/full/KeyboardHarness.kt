@@ -252,8 +252,8 @@ class KeyboardHarness {
         idle()
     }
 
-    fun waitFor(what: String, check: () -> Boolean) {
-        val until = System.currentTimeMillis() + 10_000
+    fun waitFor(what: String, timeoutMs: Long = 10_000, check: () -> Boolean) {
+        val until = System.currentTimeMillis() + timeoutMs
         while (!check()) {
             assertTrue("timed out: $what", System.currentTimeMillis() < until)
             idle(10)

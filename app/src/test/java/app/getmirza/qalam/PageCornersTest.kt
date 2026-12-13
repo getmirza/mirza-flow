@@ -2,6 +2,7 @@ package app.getmirza.qalam
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PageCornersTest {
@@ -80,5 +81,37 @@ class PageCornersTest {
     fun `the flat page takes the longer of each pair of sides`() {
         // top 100.1, bottom 110.5 -> 110 wide; left 138.1, right 152.1 -> 152 tall
         assertEquals(110 to 152, PageCorners.flatSize(listOf(tl, tr, br, bl)))
+    }
+
+    private val square = listOf(PagePoint(0f, 0f), PagePoint(100f, 0f), PagePoint(100f, 200f), PagePoint(0f, 200f))
+
+    @Test
+    fun `with no bend each corner of the page comes from its corner of the photo`() {
+        val corners = listOf(tl, tr, br, bl)
+        listOf(0f to 0f, 1f to 0f, 1f to 1f, 0f to 1f).forEachIndexed { i, (u, v) ->
+            val at = PageCorners.bentPoint(corners, PageCorners.Bend.NONE, u, v)
+            assertEquals(corners[i].x, at.x, 0.01f)
+            assertEquals(corners[i].y, at.y, 0.01f)
+        }
+    }
+
+    @Test
+    fun `the middle of a bowed edge is taken from the bow and its corners stay`() {
+        val bend = PageCorners.Bend(PagePoint(0f, -20f), PagePoint(0f, -10f))
+        assertEquals(-20f, PageCorners.bentPoint(square, bend, 0.5f, 0f).y, 0.01f)
+        assertEquals(190f, PageCorners.bentPoint(square, bend, 0.5f, 1f).y, 0.01f)
+        assertEquals(0f, PageCorners.bentPoint(square, bend, 1f, 0f).y, 0.01f)
+    }
+
+    @Test
+    fun `a bowed page comes out as wide as the paper, in even steps from edge to edge`() {
+        val bend = PageCorners.Bend(PagePoint(0f, -30f), PagePoint(0f, -30f))
+        val (size, us) = PageCorners.bentColumns(square, bend, 10)
+        assertTrue(size.first > 115)
+        assertEquals(0f, us.first(), 0f)
+        assertEquals(1f, us.last(), 0f)
+        assertEquals(0.5f, us[5], 0.01f)
+        // where the paper runs steeply (near the sides) a step covers less of the photo's width
+        assertTrue(us[1] - us[0] < us[5] - us[4])
     }
 }

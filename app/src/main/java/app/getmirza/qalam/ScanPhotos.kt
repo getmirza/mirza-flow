@@ -25,6 +25,7 @@ object ScanPhotos {
             ExifInterface(file.path).rotationDegrees
         }.getOrDefault(0)
         val upright = if (degrees == 0) raw else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
+        if (upright !== raw) raw.recycle() // a 24 MP photo is 96 MB; not twice
         val turned = degrees == 90 || degrees == 270
         return Upright(
             upright,

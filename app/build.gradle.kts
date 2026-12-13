@@ -7,6 +7,11 @@ plugins {
 // The on-device speech engine is NOT part of the APK: it is downloaded on demand (see EnginePack.kt and
 // scripts/build-engine-pack.sh), so the app stays small.
 
+// Two things stay on test builds (-PupdateChannel=beta) until they may go to everyone:
+// the offline engine tinyasr is GPL-3.0, so a public APK with it means offering this app's source (owner's decision);
+// Telegram's in-app sign-in has not yet been seen to finish with a real account.
+val testBuild = providers.gradleProperty("updateChannel").getOrNull() == "beta"
+
 android {
     namespace = "app.getmirza.qalam"
     compileSdk = 36
@@ -15,8 +20,8 @@ android {
         applicationId = "app.getmirza.qalam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 135
-        versionName = "0.24.2"
+        versionCode = 155
+        versionName = "0.27.1"
         // Offline model download URL; supply with -PofflineModelUrl=... (empty disables the download).
         buildConfigField("String", "OFFLINE_MODEL_URL", "\"${providers.gradleProperty("offlineModelUrl").getOrElse("")}\"")
         // Crash reports go to the self-hosted GlitchTip (project mirza-qalam) via getmirza.ir. Public DSN, not a secret;
@@ -29,9 +34,10 @@ android {
         // which also sees getmirza.ir/app/beta/. See AppUpdater.
         buildConfigField("String", "UPDATE_CHANNEL", "\"${providers.gradleProperty("updateChannel").getOrElse("stable")}\"")
         buildConfigField("String", "USAGE_SITE_ID", "\"${providers.gradleProperty("usageSiteId").getOrElse("")}\"")
-        // Telegram sign-in returns to this App Link host (owner: register the apps in BotFather first). Empty until then:
-        // the Telegram button falls back to the browser sign-in. The manifest needs some host, so an unused one stands in.
-        val telegramLoginHost = providers.gradleProperty("telegramLoginHost").getOrElse("")
+        // Telegram sign-in returns to this App Link host, the one BotFather gave this app (Native Login, bound to the release
+        // signing key). -PtelegramLoginHost= (empty) falls back to the browser sign-in.
+        buildConfigField("boolean", "TINY_ASR", testBuild.toString())
+        val telegramLoginHost = providers.gradleProperty("telegramLoginHost").getOrElse(if (testBuild) "app1565839419-login.tg.dev" else "")
         buildConfigField("String", "TELEGRAM_LOGIN_HOST", "\"$telegramLoginHost\"")
         manifestPlaceholders["telegramLoginHost"] = telegramLoginHost.ifEmpty { "unset.invalid" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -41,7 +47,14 @@ android {
     }
 
     // Keep native code compressed inside the APK: a smaller download, unpacked once at install.
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            if (!testBuild) excludes += "**/libqalam_tinyasr.so"
+            // Photo reading without internet (ONNX Runtime) is for 64-bit phones only, to keep the download small.
+            excludes += "lib/armeabi-v7a/libonnxruntime*.so"
+        }
+    }
 
     // Release signing secrets live outside the repo: ~/.mirza/signing/qalam.properties
     // (storeFile, storePassword, keyAlias, keyPassword), or the file named by
@@ -101,11 +114,15 @@ dependencies {
     implementation("io.noties.markwon:ext-tables:4.6.2")
     // Document scanner: runs the page-corner model on the phone (Google's small on-device engine).
     implementation("com.google.ai.edge.litert:litert:1.4.2")
+    // Reads the text of photos and PDFs on the phone (BinaOcr), for the free offline mode.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.29.0")
     // The scanner's camera (preview, live frames, photo); handles the many phone-specific camera quirks.
     implementation("androidx.camera:camera-camera2:1.4.2")
     implementation("androidx.camera:camera-lifecycle:1.4.2")
     implementation("androidx.camera:camera-view:1.4.2")
     testImplementation("junit:junit:4.13.2")
+    // The same engine for the desktop, so the OCR can be checked against the reference code (OcrParityTest).
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.29.0")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     // android.jar stubs org.json on the JVM; use the real one in unit tests.

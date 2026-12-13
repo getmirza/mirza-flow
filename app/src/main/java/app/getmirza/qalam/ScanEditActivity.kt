@@ -37,11 +37,24 @@ class ScanEditActivity : Activity() {
     }
     /** Small previews of every page for the strip. */
     private val thumbs = HashMap<String, Bitmap>()
+    /** Pages whose preview could not be made; not tried again until they change. */
+    private val noThumb = HashSet<String>()
+    private var thumbing = false
     /** Each page's paper colour, so the filters can make that paper white. */
     private val papers = HashMap<String, FloatArray>()
 
+    /** Goes up whenever pictures are thrown away: one still being drawn for the old state is not shown. */
+    private var round = 0
+
+    private fun forgetAll() {
+        round++
+        flat.clear(); thumbs.clear(); papers.clear(); noThumb.clear()
+    }
+
     /** A page changed (corners, turn, new photo): its pictures are drawn again. */
     private fun forget(name: String) {
+        round++
+        noThumb.remove(name)
         flat.remove(name)
         thumbs.remove(name)
         papers.remove(name)
@@ -61,13 +74,28 @@ class ScanEditActivity : Activity() {
         session = ScanSession.at(File(intent.getStringExtra(EXTRA_DIR) ?: return finish()))
         setContentView(buildUi())
         Monitoring.screen("scan_edit")
+        modelReady = UvDocModel.isReady(this)
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { leave() }
         }
+        UvDocModel.listen(modelChanged)
         reload()
     }
 
+    /** The bend model arrived (or went) while the pages are open: they are drawn again, with it or without. */
+    private var modelReady = false
+    private val modelChanged: () -> Unit = {
+        val ready = UvDocModel.isReady(this)
+        if (ready != modelReady && !isDestroyed) {
+            modelReady = ready
+            forgetAll()
+            reload()
+        }
+    }
+
     override fun onDestroy() {
+        UvDocModel.unlisten(modelChanged)
+        io.execute { PageUnwarp.close() } // after the pages still being drawn or saved
         io.shutdown()
         super.onDestroy()
     }
@@ -93,15 +121,24 @@ class ScanEditActivity : Activity() {
         }
     }
 
-    /** Previews for the strip, one by one in the background. */
+    /**
+     * Previews for the strip, in the background. One page a task, the next queued only when that one is done: a tap
+     * on another page or on «ذخیره» waits for one preview at most, not for all of them (each may run the bend model).
+     */
     private fun makeThumbs() {
-        val missing = pages.filter { it.name !in thumbs }
-        if (missing.isEmpty()) return
+        if (thumbing || isDestroyed) return
+        val page = pages.firstOrNull { it.name !in thumbs && it.name !in noThumb } ?: return
+        thumbing = true
+        val asked = round
         io.execute {
-            missing.forEach { page ->
-                val small = flatPage(page, THUMB_SIDE) ?: return@forEach
-                val paper = ScanPhotos.paperColour(small)
-                runOnUiThread { thumbs[page.name] = small; papers.putIfAbsent(page.name, paper); drawStrip() }
+            val small = flatPage(page, THUMB_SIDE)
+            val paper = small?.let { ScanPhotos.paperColour(it) }
+            runOnUiThread {
+                thumbing = false
+                if (asked == round) {
+                    if (small == null) noThumb += page.name else { thumbs[page.name] = small; papers.putIfAbsent(page.name, paper!!); drawStrip() }
+                }
+                makeThumbs()
             }
         }
     }
@@ -113,10 +150,13 @@ class ScanEditActivity : Activity() {
         val ready = flat[page.name]
         if (ready != null) { big.setImageBitmap(ready); return }
         big.setImageDrawable(null)
+        val asked = round
         io.execute {
             val bitmap = flatPage(page, SHOW_SIDE) ?: return@execute
             val paper = ScanPhotos.paperColour(bitmap)
             runOnUiThread {
+                // Made for a state that is gone (the bend model arrived meanwhile, the corners moved); what changed it asked again.
+                if (asked != round) return@runOnUiThread
                 flat[page.name] = bitmap
                 papers[page.name] = paper
                 if (pages.getOrNull(current)?.name == page.name) {
@@ -133,7 +173,9 @@ class ScanEditActivity : Activity() {
         val upright = ScanPhotos.loadUpright(page.photo, side) ?: return null
         val scale = upright.bitmap.width.toFloat() / upright.fullWidth
         val corners = page.corners?.map { PagePoint(it.x * scale, it.y * scale) }
-        val cut = if (corners != null) PageFlattener.flatten(upright.bitmap, corners) else upright.bitmap
+        val cut = if (corners != null) {
+            PageUnwarp.flatten(applicationContext, page, upright.bitmap, scale) ?: PageFlattener.flatten(upright.bitmap, corners, page.bend.scaled(scale))
+        } else upright.bitmap
         if (page.rotation == 0) return cut
         return Bitmap.createBitmap(cut, 0, 0, cut.width, cut.height, Matrix().apply { postRotate(page.rotation.toFloat()) }, true)
     }
@@ -194,7 +236,7 @@ class ScanEditActivity : Activity() {
         if (requestCode == REQ_CORNERS && resultCode == RESULT_OK) pages.getOrNull(current)?.let { forget(it.name) }
         if (requestCode == REQ_CAMERA) {
             val retaken = data?.getStringExtra(ScanActivity.RESULT_PAGE)
-            flat.clear(); thumbs.clear(); papers.clear()
+            forgetAll()
             reload(select = retaken)
             return
         }
@@ -212,9 +254,15 @@ class ScanEditActivity : Activity() {
             runOnUiThread {
                 saving = false
                 runCatching { wait.dismiss() }
-                result.onSuccess {
-                    android.widget.Toast.makeText(this, tr("«${it.title}» در کتابخانه ذخیره شد؛ متنش خودش می‌آید.", "“${it.title}” was saved in the library; its text will arrive by itself."), android.widget.Toast.LENGTH_LONG).show()
+                result.onSuccess { saved ->
+                    val it = saved.item
+                    val count = Dates.persianDigits(saved.notUnbent.toString())
+                    // The page looked flat in the preview and is saved with its bend: the user hears it, once.
+                    val notUnbent = if (saved.notUnbent == 0) "" else tr(" خمیدگی $count صفحه خودکار صاف نشد؛ همان‌طور که بود ذخیره شد.", " The bend of $count page(s) could not be fixed automatically; saved as it was.")
+                    android.widget.Toast.makeText(this, tr("«${it.title}» در کتابخانه ذخیره شد؛ متنش خودش می‌آید.", "“${it.title}” was saved in the library; its text will arrive by itself.") + notUnbent, android.widget.Toast.LENGTH_LONG).show()
                     setResult(RESULT_OK)
+                    // To the document itself: its PDF and photos can be shared now, before any text.
+                    startActivity(app.getmirza.library.LibraryFileActivity.intent(this, "source:${it.id}"))
                     finish()
                 }.onFailure {
                     AppLog.e("scan", "save failed", it)

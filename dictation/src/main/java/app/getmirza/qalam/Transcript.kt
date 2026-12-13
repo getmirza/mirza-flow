@@ -107,6 +107,11 @@ fun realtimeConfigJson(
      */
     cleanup: Boolean = false,
     style: String? = null,
+    /**
+     * A meeting's live link (owner, 15 Nov: its text becomes the final text): a new id per socket. The server then keeps
+     * the link's words and no audio, so a long meeting is not cut at the audio buffer limit.
+     */
+    linkId: String? = null,
 ): String =
     JSONObject()
         .put("audio_format", "pcm_s16le")
@@ -118,6 +123,10 @@ fun realtimeConfigJson(
             if (attemptId != null) {
                 put("attempt_id", attemptId)
                 if (attemptMode != null) put("attempt_mode", attemptMode)
+                if (linkId != null) {
+                    put("link_id", linkId)
+                    put("save_audio", false)
+                }
             }
             if (purpose != null) put("purpose", purpose)
             if (terms.isNotEmpty()) put("context", JSONObject().put("terms", org.json.JSONArray(terms)))

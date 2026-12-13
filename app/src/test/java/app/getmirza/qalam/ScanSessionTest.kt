@@ -117,6 +117,20 @@ class ScanSessionTest {
         assertFalse(session.dir.exists())
         assertNull(ScanSession.unfinished(root))
     }
+
+    @Test
+    fun `automatic bend fixing is on for a new page and stays off once the user switched it off`() {
+        val session = ScanSession.openOrContinue(root, now = 1)
+        val page = session.take()
+        assertTrue(session.pages()[0].unwarp)
+        session.setUnwarp(page.name, false)
+        // Moving the corners afterwards, or closing the app, does not switch it back on.
+        session.setCorners(page.name, corners)
+        session.rotate(page.name)
+        assertFalse(ScanSession.openOrContinue(root, now = 2).pages()[0].unwarp)
+        session.setUnwarp(page.name, true)
+        assertTrue(session.pages()[0].unwarp)
+    }
 }
 
 class ScanHintsTest {

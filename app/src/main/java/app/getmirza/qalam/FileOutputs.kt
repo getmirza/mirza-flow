@@ -63,6 +63,15 @@ class OutputJobStore(private val dir: File) {
         file(id).delete()
     }
 
+    /** The asks of file [from] are now asks of file [to] (the same text under a new id); an ask [to] already has stays. */
+    @Synchronized fun move(from: Long, to: Long): List<PendingOutput> {
+        val moved = load(from)
+        val kept = load(to)
+        save(to, kept + moved.filterNot { m -> kept.any { it.key == m.key } })
+        forget(from)
+        return moved
+    }
+
     /** Recording ids with outputs still waiting (not stopped, and not waiting for their text). */
     @Synchronized fun waiting(): List<Pair<Long, String>> =
         ids().flatMap { id -> load(id).filter { it.error == null && !it.waitingText }.map { id to it.key } }
@@ -169,13 +178,27 @@ class FileOutputs private constructor(context: Context) {
 
     fun forget(id: Long) = store.forget(id)
 
+    /**
+     * File [from] became file [to] (an entry of the account downloaded to the phone): what was asked for it and is
+     * not made yet is asked for the new file, so no ask is lost with the old id.
+     */
+    fun move(from: Long, to: Long) {
+        val moved = store.move(from, to)
+        if (moved.isEmpty()) return
+        moved.filter { it.error == null && !it.waitingText }.forEach { OutputWorker.enqueue(app, to, it.key, afterRunning = true) }
+        textArrived(to)
+        notifyChanged()
+    }
+
     /** The text file of file [id] (a recording's or a source's), or null when it has none (yet) or is gone. */
     fun textUri(id: Long): Uri? {
+        if (RemoteDocs.isRemote(id)) return RemoteDocs.uri(app, id)
         library.get(id)?.let { return LibraryTranscriber.get(app).job(it).mdUri?.let(Uri::parse) }
         return Sources.get(app).get(id)?.mdUri?.let(Uri::parse)
     }
 
-    private fun exists(id: Long) = library.get(id) != null || Sources.get(app).get(id) != null
+    private fun exists(id: Long) =
+        if (RemoteDocs.isRemote(id)) RemoteDocs.uri(app, id) != null else library.get(id) != null || Sources.get(app).get(id) != null
 
     /** After a restart: queued outputs go back to the scheduler (asking twice is harmless). */
     fun resumeUnfinished() {

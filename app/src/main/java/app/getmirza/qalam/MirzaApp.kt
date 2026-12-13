@@ -10,6 +10,7 @@ import android.app.Application
 class MirzaApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        OfflineModels.tinyAsrBundled = BuildConfig.TINY_ASR
         val prefs = AppStart.begin(this, AppStart.Config(
             appId = BuildConfig.APPLICATION_ID,
             versionName = BuildConfig.VERSION_NAME,
@@ -27,6 +28,7 @@ class MirzaApp : Application() {
             telegramLoginHost = BuildConfig.TELEGRAM_LOGIN_HOST,
         ))
         SignIn.signedInTasks = { SignedInTasks.run(it) }
+        ProcessCatalogStore.start(this)
         LegacyRecordings.moveInBackground(this)
         val libraryHost = AppLibraryHost(this)
         app.getmirza.library.LibraryHost.install(libraryHost)
@@ -49,5 +51,11 @@ class MirzaApp : Application() {
         }, "mirza-text-resume").start()
         LibrarySyncing.schedulePeriodic(this)
         LibrarySyncing.kick(this)
+        // The speech model arrived (either way of downloading it): texts that waited without internet are written on the phone.
+        val arrived = { model: OfflineModelSpec? ->
+            if (model != null) Thread({ runCatching { LibraryTranscriber.get(this).recheckWaiting() } }, "mirza-text-on-phone").start()
+        }
+        ModelDownloads.listen { arrived(it) }
+        OfflineFallbackDownloads.listen(arrived)
     }
 }

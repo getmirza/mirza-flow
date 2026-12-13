@@ -16,6 +16,10 @@ class ScanPage(
     val autoCorners: List<PagePoint>?,
     val rotation: Int,
     val fromGallery: Boolean,
+    /** The bow of the top and bottom edges, in the same pixels as [corners]; the user sets it. */
+    val bend: PageCorners.Bend = PageCorners.Bend.NONE,
+    /** «صاف‌کردن خودکار خمیدگی» for this page ([PageUnwarp]); on until the user switches it off. */
+    val unwarp: Boolean = true,
 )
 
 /** How the pages look on screen and in the PDF. Text reading always gets the colour page. */
@@ -66,7 +70,12 @@ class ScanSession private constructor(val dir: File) {
         return readPage(File(dir, "$name.json"))!!
     }
 
-    fun setCorners(name: String, corners: List<PagePoint>) = updatePage(name) { it.put("corners", cornersJson(corners)) }
+    fun setCorners(name: String, corners: List<PagePoint>, bend: PageCorners.Bend = PageCorners.Bend.NONE) = updatePage(name) {
+        it.put("corners", cornersJson(corners))
+        it.put("bend", JSONArray().apply { listOf(bend.top.x, bend.top.y, bend.bottom.x, bend.bottom.y).forEach { v -> put(v.toDouble()) } })
+    }
+
+    fun setUnwarp(name: String, on: Boolean) = updatePage(name) { it.put("unwarp", on) }
 
     /** Turns the page a quarter clockwise. */
     fun rotate(name: String) = updatePage(name) { it.put("rotation", (it.optInt("rotation") + 90) % 360) }
@@ -109,6 +118,10 @@ class ScanSession private constructor(val dir: File) {
             autoCorners = o.optJSONArray("auto_corners")?.let(::readCorners),
             rotation = o.optInt("rotation"),
             fromGallery = o.optBoolean("gallery"),
+            bend = o.optJSONArray("bend")?.takeIf { it.length() == 4 }?.let { a ->
+                PageCorners.Bend(PagePoint(a.getDouble(0).toFloat(), a.getDouble(1).toFloat()), PagePoint(a.getDouble(2).toFloat(), a.getDouble(3).toFloat()))
+            } ?: PageCorners.Bend.NONE,
+            unwarp = o.optBoolean("unwarp", true),
         )
     }.getOrNull()
 

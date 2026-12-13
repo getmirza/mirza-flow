@@ -3,15 +3,67 @@ package app.getmirza.qalam
 /**
  * What can be made from a file's text (plan §5.6). [template] is the server's name for it, the core skill id where
  * there is one (mirza-core skills.yaml). [usesNotes]: the user's marks and notes go with the text.
+ *
+ * The four built in work with no server list. [ProcessCatalog] adds what the server offers beyond them, so a new
+ * processing needs no app update. Two kinds are the same when their [id] is: outputs saved in files are named by it.
  */
-enum class OutputKind(val id: String, val template: String, private val fa: String, private val en: String, val icon: Icon, val usesNotes: Boolean) {
-    SUMMARY("summary", "summary", "خلاصه", "Summary", Icon.SPARKLES, true),
-    MINUTES("minutes", "meeting_minutes", "صورت‌جلسه", "Minutes", Icon.TEXT, true),
-    BOOKLET("booklet", "framework", "جزوه", "Study notes", Icon.NOTE, true),
-    TRANSLATE("translate", "translate", "ترجمه", "Translation", Icon.TRANSLATE, false);
-
+class OutputKind(
+    val id: String, val template: String, private val fa: String, private val en: String, val icon: Icon, val usesNotes: Boolean,
+    private val hintFa: String = "", private val hintEn: String = "",
+) {
     /** The name in the app's language. */
     val label: String get() = tr(fa, en)
+
+    /** One line under the name in the «پردازش» sheet. */
+    val hint: String? get() = tr(hintFa, hintEn).ifBlank { null }
+
+    override fun equals(other: Any?) = other is OutputKind && other.id == id
+    override fun hashCode() = id.hashCode()
+
+    companion object {
+        val SUMMARY = OutputKind("summary", "summary", "خلاصه", "Summary", Icon.SPARKLES, true, "چند جملهٔ اصلی", "The main points in a few sentences")
+        val MINUTES = OutputKind("minutes", "meeting_minutes", "صورت‌جلسه", "Minutes", Icon.TEXT, true, "تصمیم‌ها، کارها و مسئول هرکدام", "Decisions, tasks and who owns each")
+        val BOOKLET = OutputKind("booklet", "framework", "جزوه", "Study notes", Icon.NOTE, true, "مرتب و درس‌وار، با تیتر و فهرست", "Tidy and lesson-like, with headings and lists")
+        val TRANSLATE = OutputKind("translate", "translate", "ترجمه", "Translation", Icon.TRANSLATE, false)
+
+        val builtIn = listOf(SUMMARY, MINUTES, BOOKLET, TRANSLATE)
+
+        /** The actions of the «پردازش» sheet, in the server's order (translation has its own row). */
+        val actions: List<OutputKind> get() = ProcessCatalog.actions.ifEmpty { listOf(SUMMARY, MINUTES, BOOKLET) }
+
+        val entries: List<OutputKind> get() = (actions + builtIn).distinct()
+    }
+}
+
+/** The server's list of processing actions (`process_actions` of `/dictation/config`), as kept on the phone. */
+object ProcessCatalog {
+    @Volatile var actions: List<OutputKind> = emptyList()
+        private set
+
+    /** Takes the list as JSON text. A list with nothing usable in it changes nothing; true when it was taken. */
+    fun load(json: String?): Boolean {
+        val array = runCatching { org.json.JSONArray(json ?: return false) }.getOrNull() ?: return false
+        val read = (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let(::kind) }.distinct()
+        if (read.isEmpty()) return false
+        actions = read
+        return true
+    }
+
+    private fun kind(o: org.json.JSONObject): OutputKind? {
+        val template = o.optString("id")
+        // The id names the output inside the user's files; "-" belongs to a translation's target.
+        if (!template.matches(Regex("[a-z][a-z0-9_]{0,31}")) || template == OutputKind.TRANSLATE.template) return null
+        val known = OutputKind.builtIn.firstOrNull { it.template == template }
+        val fa = o.optString("label_fa")
+        if (fa.isBlank()) return null
+        val icon = known?.icon ?: when (o.optString("icon")) {
+            "sparkles" -> Icon.SPARKLES
+            "note" -> Icon.NOTE
+            else -> Icon.TEXT
+        }
+        return OutputKind(known?.id ?: template, template, fa, o.optString("label_en").ifBlank { fa }, icon,
+            o.optBoolean("uses_notes", true), o.optString("hint_fa"), o.optString("hint_en"))
+    }
 }
 
 /** A language a text can be translated into. [server] is the name the server's prompts use. */

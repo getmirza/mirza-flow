@@ -21,6 +21,17 @@ class LibraryAskTest {
         assertFalse("the phone's text wins over the account copy", body.has("source_id"))
     }
 
+    @Test fun aVeryLongUnbrokenTextGoesInPiecesTheAccountTakes() {
+        val long = "کلمه ".repeat(5_000) // 25,000 characters, one segment (the account takes 8,000 per sentence)
+        val body = AskJson.request(AskScope.OneFile("media:7", "جلسه", serverId = null, sentences = listOf(TextSegment(5_000, null, long))), "؟", emptyList())
+        val arr = body.getJSONArray("sentences")
+        assertTrue(arr.length() >= 5)
+        for (i in 0 until arr.length()) assertTrue(arr.getJSONObject(i).getString("text").length <= 6_000)
+        assertEquals(long, (0 until arr.length()).joinToString("") { arr.getJSONObject(it).getString("text") })
+        assertEquals(5_000L, arr.getJSONObject(0).getLong("start_ms"))
+        assertFalse(arr.getJSONObject(1).has("start_ms"))
+    }
+
     @Test fun aFileOnlyInTheAccountSendsItsId() {
         val body = AskJson.request(AskScope.OneFile("remote:u1", "جلسه", serverId = "s1", sentences = null), "چه شد؟", emptyList())
         assertEquals("s1", body.getString("source_id"))

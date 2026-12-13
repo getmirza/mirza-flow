@@ -19,7 +19,9 @@ enum class FileState(private val fa: String, private val en: String, val tone: T
     SYNCED("همگام‌شده", "Synced", Tone.MUTED),
     FAILED("ناموفق", "Failed", Tone.ERROR),
     /** In the account only: not on this phone. */
-    ONLY_SERVER("فقط روی سرور", "Only on server", Tone.MUTED);
+    ONLY_SERVER("فقط روی سرور", "Only on server", Tone.MUTED),
+    /** Was only in the account; its text and title were downloaded to this phone. */
+    ON_PHONE("روی گوشی", "On phone", Tone.OK);
 
     /** The word in the app's language. */
     val word: String get() = tr(fa, en)
