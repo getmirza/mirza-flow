@@ -2125,6 +2125,9 @@ class VoicePanel(
      * model writes it, else what to do. Null when there is internet or the line is not due now.
      */
     private fun noInternetLine(state: DictationState): String? {
+        if (DictationEngines.lastServerFallback && DictationEngines.lastWasOffline &&
+            (state == DictationState.Connecting || state is DictationState.Recording && state.live.isEmpty())
+        ) return NoInternet.serverFailedOffline()
         if (!DictationEngines.lastNoInternet) return null
         return when {
             state == DictationState.Connecting || (state is DictationState.Recording && state.live.isEmpty()) ->
@@ -2135,12 +2138,18 @@ class VoicePanel(
         }
     }
 
+    /** The full keyboard's hint under the idle microphone: signed out, or no offline model on the phone (owner, 13 Dec). */
+    private fun idleHint(state: DictationState): String? {
+        if (state != DictationState.Idle || keysRow == null) return null
+        return NoInternet.idleHint(api.auth.isSignedIn, prefs.isOfflineModelDownloaded())
+    }
+
     private fun render(state: DictationState) {
         showLiveInField(state)
         keyboardRoot?.keepScreenOn = keyboardKeepsScreenAwake(state)
         // The English mode says it is on, so the person never gets English by surprise (V4).
         val label = if (state == DictationState.Idle && englishActive()) ENGLISH_ON
-            else noInternetLine(state) ?: statusText(state, DictationEngines.lastWasOffline, keysRow != null)
+            else noInternetLine(state) ?: idleHint(state) ?: statusText(state, DictationEngines.lastWasOffline, keysRow != null)
         val recording = state == DictationState.Connecting || state is DictationState.Recording || state is DictationState.AsyncRecording
         if (keysRow != null) blinkMic(recording)
         val commandUndo = voiceCommands && !controller.cancelPending && commands.undoOpen
