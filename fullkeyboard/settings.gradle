@@ -12,6 +12,7 @@ include ':addons:languages:arabic:pack'
 include ':addons:languages:turkish:pack'
 include ':addons:languages:german:pack'
 include ':addons:languages:french:pack'
+include ':addons:languages:russian:pack'
 
 include ':ime'
 include ':ime:base', ':ime:base-rx', ':ime:base-test', ':ime:prefs'
