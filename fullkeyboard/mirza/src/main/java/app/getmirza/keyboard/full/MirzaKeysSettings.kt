@@ -38,6 +38,7 @@ object MirzaLanguages {
         Language(MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, "فارسی", "Persian"),
         Language(MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID, "انگلیسی", "English"),
         Language(MirzaFullKeyboardApp.ARABIC_KEYBOARD_ID, "عربی", "Arabic"),
+        Language(MirzaFullKeyboardApp.TURKISH_KEYBOARD_ID, "ترکی استانبولی", "Turkish"),
     )
 
     /** The «زبان‌ها» row's caption: the languages that are on, in the settings' order (owner, 26 Nov). */
@@ -59,7 +60,6 @@ object MirzaRequestedLanguages {
     const val EVENT = "keyboard_language_request"
 
     val ALL = listOf(
-        "tr" to "ترکی استانبولی",
         "az" to "ترکی آذربایجانی",
         "ku" to "کردی",
         "ur" to "اردو",

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="turkish_dictionary">ترکی استانبولی</string>
+    <string name="turkish_dictionary_description">فهرست واژه‌های ترکی استانبولی (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="turkish_keyboard">ترکی استانبولی</string>
+    <string name="turkish_keyboard_description">چیدمان Q ترکی (ç ğ ı İ ö ş ü)</string>
+</resources>

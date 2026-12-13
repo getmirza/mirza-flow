@@ -322,7 +322,7 @@ class MirzaFullKeyboardRegressionTest {
     /** Owner, 24 Nov: the keyboard's own settings choose which languages are on. The last one cannot be switched off. */
     @Test
     fun `keyboard languages are persian english arabic and the last one stays on`() {
-        assertEquals(listOf("فارسی", "انگلیسی", "عربی"), MirzaLanguages.ALL.map { it.name })
+        assertEquals(listOf("فارسی", "انگلیسی", "عربی", "ترکی استانبولی"), MirzaLanguages.ALL.map { it.name })
         val fa = MirzaLanguages.ALL[0].id
         val en = MirzaLanguages.ALL[1].id
         assertTrue(MirzaLanguages.canTurnOff(fa, listOf(fa, en)))
@@ -375,7 +375,7 @@ class MirzaFullKeyboardRegressionTest {
     fun `coming soon languages send only the language code`() {
         val codes = MirzaRequestedLanguages.ALL.map { it.first }
         assertEquals(codes.distinct(), codes)
-        assertFalse("Persian, English and Arabic are real, not coming soon", codes.any { it in listOf("fa", "en", "ar") })
+        assertFalse("Persian, English, Arabic and Turkish are real, not coming soon", codes.any { it in listOf("fa", "en", "ar", "tr") })
         assertEquals("keyboard_language_request", MirzaRequestedLanguages.EVENT)
         assertEquals(mapOf("language" to "ku"), MirzaRequestedLanguages.props("ku"))
     }
