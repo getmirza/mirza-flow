@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/azerbaijani_dictionary_description"
+        dictionaryResourceId="@array/azerbaijani_words_dict_array"
+        id="2e503258-aa7c-4d20-87e0-1d366d597eb5"
+        initialSuggestions="@array/azerbaijani_initial_suggestions"
+        locale="az"
+        nameResId="@string/azerbaijani_dictionary"
+        type="binary_resource" />
+</Dictionaries>
