@@ -2,6 +2,7 @@ package app.getmirza.keyboard.full.bench
 
 import androidx.test.core.app.ApplicationProvider
 import app.getmirza.keyboard.full.bench.PersianTypingBench.pct
+import com.anysoftkeyboard.gesturetyping.GestureTypingDetector
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import com.anysoftkeyboard.test.SharedPrefsHelper
 import com.menny.android.anysoftkeyboard.AnyApplication
@@ -115,4 +116,60 @@ class SwipeNoiseSweepTest {
         File(moduleDir, "build/typing-bench/swipe-error-modes.txt").writeText(report)
         assertTrue("no swipe matched: the sweep is broken", frequent.isNotEmpty())
     }
+
+    /**
+     * The decoder's corner step keeps only [GestureTypingDetector.sMirzaShapePool] candidates for the coverage and
+     * shape steps to rank again; the misses file of the error modes shows the right word is mostly not among them.
+     * Same words and noise as [errorModes], with the pool at 16 (the app), 32, 64 and 128, and the time per swipe.
+     */
+    @Test
+    fun poolSweep() {
+        val moduleDir = File(System.getProperty("user.dir")!!)
+        val lib = PersianTypingBench.nativeLibrary(moduleDir)
+        assumeTrue("g++ not found: the bench needs it to build the native dictionary for this machine", lib != null)
+        val context = ApplicationProvider.getApplicationContext<AnyApplication>()
+        SharedPrefsHelper.setPrefsValue("settings_key_use_contacts_dictionary", false)
+        val engine = PersianTypingBench.Engine(context, lib!!)
+        val detector = PersianTypingBench.gestureDetector(engine)
+        val fixed = javaClass.classLoader!!.getResourceAsStream("typing_bench/swipe_words.txt")?.readBytes()
+            ?.let { String(it, Charsets.UTF_8) }?.lineSequence()?.filter { it.isNotBlank() && !it.startsWith("#") }?.toList()
+        val frequent = fixed ?: PersianTypingBench.commonWords(engine, 200)
+        val rarer = PersianTypingBench.commonWords(engine, 1500).filter { w -> w !in frequent.toSet() && w.all { it == '\u200c' || engine.keyFor(it) != null } }.take(500)
+        val modes = listOf(
+            "exact path" to (0.0 to PersianTypingBench.SwipeErrors.NONE),
+            "noise 0.25" to (0.25 to PersianTypingBench.SwipeErrors.NONE),
+            "noise 0.25 + skipped 10%" to (0.25 to PersianTypingBench.SwipeErrors(0.10, 0.0)),
+            "noise 0.25 + neighbour 10%" to (0.25 to PersianTypingBench.SwipeErrors(0.0, 0.10)),
+        )
+        val saved = GestureTypingDetector.sMirzaShapePool
+        val report = buildString {
+            appendLine("Swipe candidate pool (sMirzaShapePool), top 1 on frequent / rarer words, 3 seeds; ms per swipe")
+            appendLine("  pool  mode".padEnd(38) + "frequent".padStart(10) + "rarer".padStart(9) + "ms/swipe".padStart(10))
+            try {
+                for (pool in listOf(16, 32, 64, 128)) {
+                    GestureTypingDetector.sMirzaShapePool = pool
+                    for ((label, setting) in modes) {
+                        val (radius, errors) = setting
+                        val seeds = if (radius == 0.0) listOf(0L) else listOf(1L, 2L, 3L)
+                        val start = System.nanoTime()
+                        val f = seeds.map { PersianTypingBench.swipe(engine, detector, frequent, radius, it, disc = true, errors = errors) }
+                        val r = seeds.map { PersianTypingBench.swipe(engine, detector, rarer, radius, it, disc = true, errors = errors) }
+                        val swipes = seeds.size * (frequent.size + rarer.size)
+                        val ms = (System.nanoTime() - start) / 1e6 / swipes
+                        appendLine(
+                            "  %-5d %-30s".format(pool, label) + pct(f.sumOf { it.top1 }, f.sumOf { it.words }).padStart(10) +
+                                pct(r.sumOf { it.top1 }, r.sumOf { it.words }).padStart(9) + "%.1f".format(ms).padStart(10),
+                        )
+                    }
+                }
+            } finally {
+                GestureTypingDetector.sMirzaShapePool = saved
+            }
+        }
+        println(report)
+        File(moduleDir, "build/typing-bench").mkdirs()
+        File(moduleDir, "build/typing-bench/swipe-pool-sweep.txt").writeText(report)
+        assertTrue("no swipe matched: the sweep is broken", frequent.isNotEmpty())
+    }
 }
+
