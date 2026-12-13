@@ -27,9 +27,12 @@ object MirzaEmoji {
     const val ASSET = "emoji.tsv"
     const val RECENT = "recent"
     const val MAX_RECENT = 40
+    const val PINNED = "pinned"
+    const val MAX_PINNED = 24
 
     /** Tab glyph and Persian name of each group, in the tab bar's order. */
     val TABS = listOf(
+        Triple(PINNED, "📌", "پین‌شده"),
         Triple(RECENT, "🕘", "اخیر"),
         Triple("smileys", "😀", "چهره‌ها"),
         Triple("people", "👋", "آدم‌ها"),
@@ -51,6 +54,16 @@ object MirzaEmoji {
     /** [emoji] moves to the front of [recent]; the list keeps at most [MAX_RECENT]. */
     fun remember(recent: List<String>, emoji: String): List<String> =
         (listOf(emoji) + recent.filter { it != emoji }).take(MAX_RECENT)
+
+    /**
+     * A long press pins [emoji] (owner, 13 Dec 2026: ten to twenty favourites at hand) or unpins it. A new pin goes to
+     * the end; the list keeps at most [MAX_PINNED], and a full list refuses a new one (the person unpins first).
+     */
+    fun togglePin(pinned: List<String>, emoji: String): List<String> = when {
+        emoji in pinned -> pinned - emoji
+        pinned.size >= MAX_PINNED -> pinned
+        else -> pinned + emoji
+    }
 
     @Volatile private var groups: Map<String, List<String>>? = null
 
@@ -109,6 +122,14 @@ class MirzaEmojiPanel(
             onEmoji(emoji)
             val recent = MirzaEmoji.remember(recent(), emoji)
             prefs.edit().putString(MirzaEmoji.RECENT, recent.joinToString(" ")).apply()
+        }
+        setOnItemLongClickListener { view, _, position, _ ->
+            val emoji = shown.getOrNull(position) ?: return@setOnItemLongClickListener false
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            val now = MirzaEmoji.togglePin(pinned(), emoji)
+            prefs.edit().putString(MirzaEmoji.PINNED, now.joinToString(" ")).apply()
+            if (tab == MirzaEmoji.PINNED) select(MirzaEmoji.PINNED)
+            true
         }
     }
 
@@ -171,7 +192,11 @@ class MirzaEmojiPanel(
         view.layoutParams = view.layoutParams?.apply { this.height = height }
         view.setPadding(0, 0, 0, bottomInset)
         view.visibility = View.VISIBLE
-        val start = if (recent().isNotEmpty()) MirzaEmoji.RECENT else "smileys"
+        val start = when {
+            pinned().isNotEmpty() -> MirzaEmoji.PINNED
+            recent().isNotEmpty() -> MirzaEmoji.RECENT
+            else -> "smileys"
+        }
         if (groups.isNotEmpty()) {
             select(start)
             return
@@ -191,12 +216,19 @@ class MirzaEmojiPanel(
 
     val isShowing: Boolean get() = view.visibility == View.VISIBLE
 
+    private fun pinned(): List<String> =
+        prefs.getString(MirzaEmoji.PINNED, "").orEmpty().split(' ').filter { it.isNotEmpty() }
+
     private fun recent(): List<String> =
         prefs.getString(MirzaEmoji.RECENT, "").orEmpty().split(' ').filter { it.isNotEmpty() }
 
     private fun select(key: String) {
         tab = key
-        shown = if (key == MirzaEmoji.RECENT) recent() else groups[key].orEmpty()
+        shown = when (key) {
+            MirzaEmoji.PINNED -> pinned()
+            MirzaEmoji.RECENT -> recent()
+            else -> groups[key].orEmpty()
+        }
         adapter.notifyDataSetChanged()
         grid.setSelection(0)
         for (t in tabViews) t.alpha = if (t.tag == key) 1f else 0.45f

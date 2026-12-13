@@ -26,6 +26,8 @@ punctuation marks and one undo command: five in all (the plan allows at most ten
 | Full stop | «نقطه»، «نقطه بذار» | writes «.» right after the last word, then a space | the button for 3 s, or «برگردون» |
 | Comma | «ویرگول»، «کاما» | writes «،» («,» after an English word) | same |
 | Question mark | «علامت سؤال» | writes «؟» («?» after an English word) | same |
+| Exclamation mark | «علامت تعجب» | writes «!» | same |
+| New line | also «اینتر بزن» / «اینتر» (owner, 13 Dec 2026) | as «خط بعد» | same |
 | New line | «خط بعد»، «خط جدید»، «برو خط بعد» | starts a new line | same |
 | Undo | «برگردون»، «برگردان» | takes back the last command, in the same input session, while nothing else changed the field since | — |
 

@@ -110,6 +110,7 @@ class VoiceCommandRunner(
                 VoiceCommand.PERIOD -> ". "
                 VoiceCommand.COMMA -> if (latin) ", " else "، "
                 VoiceCommand.QUESTION -> if (latin) "? " else "؟ "
+                VoiceCommand.EXCLAIM -> "! "
                 else -> NEW_LINE
             }
             removed to inserted
@@ -119,6 +120,7 @@ class VoiceCommandRunner(
             VoiceCommand.PERIOD -> tr("نقطه گذاشته شد", "Full stop added")
             VoiceCommand.COMMA -> tr("ویرگول گذاشته شد", "Comma added")
             VoiceCommand.QUESTION -> tr("علامت سؤال گذاشته شد", "Question mark added")
+            VoiceCommand.EXCLAIM -> tr("علامت تعجب گذاشته شد", "Exclamation mark added")
             else -> tr("خط بعد", "New line")
         }
         val before = f.before(CONTEXT + inserted.length)
