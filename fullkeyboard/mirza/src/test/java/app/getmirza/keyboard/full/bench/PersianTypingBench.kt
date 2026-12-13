@@ -530,7 +530,7 @@ object PersianTypingBench {
             val candidates = detector.candidates
             if (candidates.firstOrNull() == word) score.top1++ else score.misses += "$word→${candidates.firstOrNull() ?: "-"}"
             // Diagnosis (not part of the numbers): the word, its score, and the first three candidates with their scores.
-            details?.add("$word\t${engine.frequencies[word] ?: 0}\t" + candidates.take(3).joinToString(" ") { "$it(${engine.frequencies[it.toString()] ?: 0})" })
+            details?.add("$word\t${engine.frequencies[word] ?: 0}\t" + candidates.take(3).joinToString(" ") { "$it(${engine.frequencies[it.toString()] ?: 0})" } + "\trank=" + candidates.indexOfFirst { it.toString() == word } + "/" + candidates.size)
             if (word in candidates.take(MirzaSuggestionsPolicy.MAX_VISIBLE_SUGGESTIONS)) score.top3++
         }
         return score

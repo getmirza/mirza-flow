@@ -102,6 +102,14 @@ class SwipeNoiseSweepTest {
                 )
             }
         }
+        // Why the misses happen: per word, its score, the first three candidates, and the word's place among all the
+        // candidates the decoder returned ("rank=-1/12": not among the 12 at all). One seed, frequent and rarer words.
+        for ((label, errors) in modes.filter { it.first == "none" || it.first == "skipped letter 10%" || it.first == "neighbour key 10%" }) {
+            val details = mutableListOf<String>()
+            PersianTypingBench.swipe(engine, detector, frequent + rarer, 0.25, 1, details, disc = true, errors = errors)
+            val misses = details.filter { line -> line.substringBefore('\t') != line.split('\t')[2].substringBefore('(') }
+            File(moduleDir, "build/typing-bench/swipe-misses-" + label.replace(' ', '-').replace("%", "") + ".tsv").writeText(misses.joinToString("\n"))
+        }
         println(report)
         File(moduleDir, "build/typing-bench").mkdirs()
         File(moduleDir, "build/typing-bench/swipe-error-modes.txt").writeText(report)
