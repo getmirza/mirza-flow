@@ -2,7 +2,9 @@ package app.getmirza.keyboard.full
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -14,6 +16,7 @@ import android.widget.BaseAdapter
 import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.TextView
 import app.getmirza.dictation.R as DictR
 import app.getmirza.qalam.dp
@@ -51,6 +54,25 @@ object MirzaEmoji {
     /** [emoji] moves to the front of [recent]; the list keeps at most [MAX_RECENT]. */
     fun remember(recent: List<String>, emoji: String): List<String> =
         (listOf(emoji) + recent.filter { it != emoji }).take(MAX_RECENT)
+
+    /** [recent] without [emoji] (owner, 13 Dec: a long press removes one); an emoji that is not there changes nothing. */
+    fun forget(recent: List<String>, emoji: String): List<String> = recent.filter { it != emoji }
+
+    fun loadRecent(prefs: SharedPreferences): List<String> =
+        prefs.getString(RECENT, "").orEmpty().split(' ').filter { it.isNotEmpty() }
+
+    /** Writes the recent list. [emoji] used: the front. */
+    fun saveRecent(prefs: SharedPreferences, recent: List<String>) {
+        prefs.edit().putString(RECENT, recent.joinToString(" ")).apply()
+    }
+
+    /** Takes [emoji] out of the stored recent list and returns the list now stored. */
+    fun forgetRecent(prefs: SharedPreferences, emoji: String): List<String> {
+        val before = loadRecent(prefs)
+        val after = forget(before, emoji)
+        if (after != before) saveRecent(prefs, after)
+        return after
+    }
 
     @Volatile private var groups: Map<String, List<String>>? = null
 
@@ -107,8 +129,15 @@ class MirzaEmojiPanel(
             val emoji = shown.getOrNull(position) ?: return@setOnItemClickListener
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             onEmoji(emoji)
-            val recent = MirzaEmoji.remember(recent(), emoji)
-            prefs.edit().putString(MirzaEmoji.RECENT, recent.joinToString(" ")).apply()
+            MirzaEmoji.saveRecent(prefs, MirzaEmoji.remember(recent(), emoji))
+        }
+        // Owner, 13 Dec: a long press on a recent emoji offers to drop it. Elsewhere it does what it did (nothing new).
+        setOnItemLongClickListener { _, cell, position, _ ->
+            val emoji = shown.getOrNull(position)
+            if (tab != MirzaEmoji.RECENT || emoji == null) return@setOnItemLongClickListener false
+            cell.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            askRemove(cell, emoji)
+            true
         }
     }
 
@@ -186,15 +215,63 @@ class MirzaEmojiPanel(
     }
 
     fun hide() {
+        dismissRemoveAction()
         view.visibility = View.GONE
     }
 
     val isShowing: Boolean get() = view.visibility == View.VISIBLE
 
-    private fun recent(): List<String> =
-        prefs.getString(MirzaEmoji.RECENT, "").orEmpty().split(' ').filter { it.isNotEmpty() }
+    private fun recent(): List<String> = MirzaEmoji.loadRecent(prefs)
+
+    /** The small popup of a long press on a recent emoji (its one action), or null. */
+    internal var removeAction: TextView? = null
+        private set
+    private var removePopup: PopupWindow? = null
+
+    /** The action «حذف از پرکاربردها» above [cell]; a touch anywhere else closes it. */
+    private fun askRemove(cell: View, emoji: String) {
+        dismissRemoveAction()
+        val action = TextView(context).apply {
+            text = tr("حذف از پرکاربردها", "Remove from frequently used")
+            textSize = 14f
+            setTextColor(palette.background)
+            setPadding(context.dp(14), context.dp(10), context.dp(14), context.dp(10))
+            textDirection = View.TEXT_DIRECTION_RTL
+            background = GradientDrawable().apply { setColor(palette.icon); cornerRadius = context.dp(12).toFloat() }
+            elevation = context.dp(4).toFloat()
+            isClickable = true
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                MirzaEmoji.forgetRecent(prefs, emoji)
+                dismissRemoveAction()
+                if (tab == MirzaEmoji.RECENT) {
+                    shown = recent()
+                    adapter.notifyDataSetChanged()
+                }
+            }
+        }
+        removeAction = action
+        if (cell.windowToken == null) return
+        action.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val popup = PopupWindow(action, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
+            isOutsideTouchable = true
+            setOnDismissListener { if (removePopup === this) { removePopup = null; removeAction = null } }
+        }
+        val at = IntArray(2).also { cell.getLocationInWindow(it) }
+        val x = (at[0] + cell.width / 2 - action.measuredWidth / 2).coerceIn(0, (cell.rootView.width - action.measuredWidth).coerceAtLeast(0))
+        val y = (at[1] - action.measuredHeight - context.dp(4)).coerceAtLeast(0)
+        runCatching { popup.showAtLocation(cell, Gravity.TOP or Gravity.START, x, y) }.onSuccess { removePopup = popup }
+    }
+
+    internal fun dismissRemoveAction() {
+        val popup = removePopup
+        removePopup = null
+        removeAction = null
+        runCatching { if (popup?.isShowing == true) popup.dismiss() }
+    }
 
     private fun select(key: String) {
+        dismissRemoveAction()
         tab = key
         shown = if (key == MirzaEmoji.RECENT) recent() else groups[key].orEmpty()
         adapter.notifyDataSetChanged()
