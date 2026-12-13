@@ -36,7 +36,7 @@ class SwipeNoiseSweepTest {
             ?.let { String(it, Charsets.UTF_8) }?.lineSequence()?.filter { it.isNotBlank() && !it.startsWith("#") }?.toList()
         val frequent = fixed ?: PersianTypingBench.commonWords(engine, 200)
         // Rarer words: ranks 201-1000 of the dictionary by score, never the ones already in the frequent list.
-        val rarer = PersianTypingBench.commonWords(engine, 1000).filter { it !in frequent.toSet() }.take(500)
+        val rarer = PersianTypingBench.commonWords(engine, 1500).filter { w -> w !in frequent.toSet() && w.all { it == '\u200c' || engine.keyFor(it) != null } }.take(500)
 
         val seeds = 1..3L
         val radii = listOf(0.0, 0.25, 0.5, 0.75, 1.0)
@@ -78,7 +78,7 @@ class SwipeNoiseSweepTest {
         val fixed = javaClass.classLoader!!.getResourceAsStream("typing_bench/swipe_words.txt")?.readBytes()
             ?.let { String(it, Charsets.UTF_8) }?.lineSequence()?.filter { it.isNotBlank() && !it.startsWith("#") }?.toList()
         val frequent = fixed ?: PersianTypingBench.commonWords(engine, 200)
-        val rarer = PersianTypingBench.commonWords(engine, 1000).filter { it !in frequent.toSet() }.take(500)
+        val rarer = PersianTypingBench.commonWords(engine, 1500).filter { w -> w !in frequent.toSet() && w.all { it == '\u200c' || engine.keyFor(it) != null } }.take(500)
         val modes = listOf(
             "none" to PersianTypingBench.SwipeErrors.NONE,
             "skipped letter 10%" to PersianTypingBench.SwipeErrors(0.10, 0.0),
