@@ -74,14 +74,14 @@ object ParenModel {
     /**
      * What the key writes in all: [written], and U+200F after it in a line laid out left to right (its first letter is
      * Latin) when the nearest letter before the cursor is right to left. Not in address fields, on the code page, for
-     * text keys, or where the app asked for no [suggestions].
+     * text keys. Whether suggestions are on does not matter (release 1.1.1, review of alpha17, finding 2).
      */
     fun typedBy(
         shown: Char, before: String, rtlKeys: Boolean, textField: Boolean, address: Boolean = false,
-        codePage: Boolean = false, suggestions: Boolean = true, textKey: Boolean = false,
+        codePage: Boolean = false, textKey: Boolean = false,
     ): String {
         val plain = written(shown, before, rtlKeys, textField, address, codePage, textKey)
-        if (!rtlKeys || !textField || address || codePage || !suggestions || textKey) return plain.toString()
+        if (!rtlKeys || !textField || address || codePage || textKey) return plain.toString()
         val line = before.substringAfterLast('\n')
         val near = line.lastOrNull { dir(it) != null }?.let { dir(it) }
         return if (near == true && lineRtl(before) == false) "$plain$RLM" else plain.toString()

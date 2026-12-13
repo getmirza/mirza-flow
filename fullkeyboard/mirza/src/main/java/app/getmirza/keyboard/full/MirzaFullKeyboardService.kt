@@ -832,7 +832,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val bracketFrom = when {
             !isBracketKey -> BRACKET_FROM_UNKNOWN
             currentComposedWord.typedWord.isNotEmpty() -> BRACKET_FROM_WORD
-            parenLook?.isInitialized() == true -> parenLook.value?.selStart ?: BRACKET_FROM_UNKNOWN
+            // The one read serves the English keys too (review of alpha17, finding 3): the flip memory needs the line.
+            parenLook != null -> parenLook.value?.selStart ?: BRACKET_FROM_UNKNOWN
             else -> snapshot(0)?.selStart ?: BRACKET_FROM_UNKNOWN
         }
         // Owner, 13 Dec 2026 (alpha16): one commit per bracket key. The mark the rules chose goes in the commit of the
@@ -1766,13 +1767,15 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /**
      * The rule by meaning: [shown] is the bracket the key means ([persianBracketKeys]); the
      * opening bracket takes U+200F after it where it would otherwise be drawn against the word before it
-     * ([MirzaParentheses.opensNeedsMark]). As for the other marks: ordinary text with suggestions on, the Persian keys, not
-     * the code page.
+     * ([MirzaParentheses.opensNeedsMark]). Ordinary text, the Persian keys, not the code page. Whether suggestions are on does
+     * not matter (review of alpha17, 13 Dec 2026, finding 2): [persianBracketKeys] stores the mirror of the key's bracket after a
+     * right-to-left letter in every such field, and where the line may be drawn left to right that bracket is drawn against the
+     * key without this mark. The glyph drawn is the glyph on the key (owner), so the mark goes with the swap. (The mark before an
+     * opening bracket at a line's start, [markOpenedLine], is another rule and keeps its suggestions condition.)
      */
     private fun meaningChoice(shown: Int, look: Lazy<MirzaLastWord.Snapshot?>?, web: Boolean): MirzaParentheses.Choice {
         if (fieldDigits.field.kind != FieldKind.TEXT || codePageOpen) return PLAIN
         if (currentAlphabetKeyboard?.isLeftToRightLanguage != false) return PLAIN
-        if (!isPredictionOn() || appAskedNoSuggestions) return PLAIN
         val before = look?.value?.before ?: return PLAIN
         val ltrBox = web && MirzaParentheses.mayDrawLeftToRight(currentInputEditorInfo?.inputType ?: 0)
         if (!MirzaParentheses.opensNeedsMark(before, "", ltrBox)) return PLAIN
@@ -1884,7 +1887,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * Null when the text before the key is not known.
      */
     private fun flipKeyOf(look: Lazy<MirzaLastWord.Snapshot?>?, withMark: Boolean): String? {
-        if (look == null || !look.isInitialized()) return null
+        if (look == null) return null
         val now = look.value?.takeIf { it.selStart == it.selEnd } ?: return null
         val info = currentInputEditorInfo ?: return null
         val kind = info.inputType and (android.text.InputType.TYPE_MASK_CLASS or android.text.InputType.TYPE_MASK_VARIATION or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE)

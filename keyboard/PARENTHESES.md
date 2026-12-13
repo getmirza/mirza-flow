@@ -59,6 +59,19 @@ a Persian sentence («سلام (hi» + the key «)»): its stored U+0029 is pair
 At the start of an empty line in a field whose fallback direction is right to left, the key «(» stores U+0028, drawn
 «)» once the line is laid out right to left.
 
+Release 1.1.1 (review of alpha17, 13 Dec 2026, findings 2 and 3). The mark after a bracket that the glyph rule needs
+(left-to-right line, web box) is written whether or not suggestions are on: the swap is made in every ordinary text field
+on the Persian keys, so the mark goes with it (`meaningChoice`; `MirzaBracketReleaseFixesTest`). This overrides the
+«no mark without suggestions» lines of rules 1 and 3 below for that mark; the mark before an opening bracket at a line's
+start (`markOpenedLine`) keeps its suggestions condition. The English keys now read the line too, so an app that flips
+brackets is learned from them as from the Persian keys (one commit per press once learned).
+
+Known gaps of 1.1.1 (review of alpha17; not fixed):
+
+- Late read-back while composing (finding 4): with a word being typed, the read-back of the bracket can run on text the app has not updated yet, so it may miss a flip.
+- Learned memory key shared by two fields (finding 5): two fields of one app with the same kind and the same line direction share one entry of the flip memory (`hostFlips`), so a field that does not flip gets one wrong guess, corrected once.
+- Double space after a tap-moved cursor (finding 6): the flag of the one-full-stop rule (`mDoubleSpacePeriodDone`) is reset by a typed key, not by a tap, so right after a tap the next double space gives no full stop.
+
 ## The rule in force (owner, 11 Dec 2026, after test build alpha3) — everything below is history where it differs
 
 Each bracket key writes what its label means: «(» U+0028 (opening), «)» U+0029 (closing); the phone mirrors them in
