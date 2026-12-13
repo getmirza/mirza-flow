@@ -40,6 +40,7 @@ object MirzaLanguages {
         Language(MirzaFullKeyboardApp.ARABIC_KEYBOARD_ID, "عربی", "Arabic"),
         Language(MirzaFullKeyboardApp.TURKISH_KEYBOARD_ID, "ترکی استانبولی", "Turkish"),
         Language(MirzaFullKeyboardApp.GERMAN_KEYBOARD_ID, "آلمانی", "German"),
+        Language(MirzaFullKeyboardApp.FRENCH_KEYBOARD_ID, "فرانسوی", "French"),
     )
 
     /** The «زبان‌ها» row's caption: the languages that are on, in the settings' order (owner, 26 Nov). */
@@ -65,7 +66,6 @@ object MirzaRequestedLanguages {
         "ku" to "کردی",
         "ur" to "اردو",
         "ps" to "پشتو",
-        "fr" to "فرانسوی",
         "ru" to "روسی",
     )
 

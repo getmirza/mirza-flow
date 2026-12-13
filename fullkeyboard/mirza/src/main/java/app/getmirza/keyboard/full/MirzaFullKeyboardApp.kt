@@ -90,6 +90,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         const val ARABIC_KEYBOARD_ID = "141e77eb-bbe9-4e04-b1cc-8b6fd99a5f09"
         const val TURKISH_KEYBOARD_ID = "9416caed-c83a-4d8f-baa4-5aa024a23d8f"
         const val GERMAN_KEYBOARD_ID = "3c4f9386-5a8d-4cce-be69-1e73e5907ba6"
+        const val FRENCH_KEYBOARD_ID = "699d8ac7-25ff-4c58-8d1a-4420783cbd81"
         const val THEME_MIRZA_DARK = "f4b8c1d0-6a9e-4b3a-9d21-100000000001"
         const val THEME_MIRZA_LIGHT = "f4b8c1d0-6a9e-4b3a-9d21-100000000002"
     }

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Mirza French AZERTY layout (as on Gboard): m on the second row, accents on long press. Codes: é 233, è 232, ê 234, ë 235, à 224, â 226, æ 230, ç 231, ù 249, û 251, ü 252, î 238, ï 239, ô 244, œ 339, ÿ 255.
+-->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:ask="http://schemas.android.com/apk/res-auto"
+          android:keyWidth="10%p"
+          android:keyHeight="@integer/key_normal_height">
+    <Row>
+        <Key android:codes="97" android:popupCharacters="1àâæ" android:keyEdgeFlags="left"/>
+        <Key android:codes="122" android:popupCharacters="2"/>
+        <Key android:codes="101" android:popupCharacters="3éèêë€"/>
+        <Key android:codes="114" android:popupCharacters="4"/>
+        <Key android:codes="116" android:popupCharacters="5"/>
+        <Key android:codes="121" android:popupCharacters="6ÿ"/>
+        <Key android:codes="117" android:popupCharacters="7ùûü"/>
+        <Key android:codes="105" android:popupCharacters="8îï"/>
+        <Key android:codes="111" android:popupCharacters="9ôœ"/>
+        <Key android:codes="112" android:popupCharacters="0" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <Key android:codes="113" android:keyEdgeFlags="left"/>
+        <Key android:codes="115"/>
+        <Key android:codes="100"/>
+        <Key android:codes="102"/>
+        <Key android:codes="103"/>
+        <Key android:codes="104"/>
+        <Key android:codes="106"/>
+        <Key android:codes="107"/>
+        <Key android:codes="108"/>
+        <Key android:codes="109" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <Key android:codes="-1" android:keyWidth="20%p"
+             android:isModifier="true" android:isSticky="true" android:keyEdgeFlags="left"/>
+        <Key android:codes="119"/>
+        <Key android:codes="120"/>
+        <Key android:codes="99" android:popupCharacters="ç"/>
+        <Key android:codes="118"/>
+        <Key android:codes="98"/>
+        <Key android:codes="110"/>
+        <Key android:keyWidth="20%p" android:codes="-5" android:keyEdgeFlags="right" android:isRepeatable="true"/>
+    </Row>
+</Keyboard>

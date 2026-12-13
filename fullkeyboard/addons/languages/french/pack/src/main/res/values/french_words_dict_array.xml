@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <array name="french_words_dict_array">
+        <item>@raw/french_words_1</item>
+    </array>
+</resources>

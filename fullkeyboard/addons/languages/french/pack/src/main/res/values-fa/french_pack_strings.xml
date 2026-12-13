@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="french_dictionary">فرانسوی</string>
+    <string name="french_dictionary_description">فهرست واژه‌های فرانسوی (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="french_keyboard">فرانسوی</string>
+    <string name="french_keyboard_description">چیدمان AZERTY فرانسوی (é è ê à ç ù â î ô û ë ï œ æ)</string>
+</resources>
