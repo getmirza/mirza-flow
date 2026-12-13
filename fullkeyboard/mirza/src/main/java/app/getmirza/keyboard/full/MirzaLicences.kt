@@ -41,6 +41,13 @@ object MirzaLicences {
         "From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), " +
         "https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
 
+    val GERMAN = "German word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; " +
+        "Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora deu_news_2023_100K and deu_wikipedia_2021_100K. " +
+        "What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. " +
+        "Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: " +
+        "From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), " +
+        "https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
     val UNICODE = "Emoji list (emoji.tsv): derived from Unicode emoji-test.txt, https://unicode.org/Public/emoji/15.1/emoji-test.txt. " +
         "Copyright © 1991-2023 Unicode, Inc. Licensed under the Unicode License v3, https://www.unicode.org/license.txt. " +
         "Permission is hereby granted, free of charge, to any person obtaining a copy of data files and any associated " +
@@ -142,6 +149,8 @@ object MirzaLicences {
         "addons/languages/arabic/pack/src/main/res/xml/arabic_autotext.xml" to "ENGINE",
         "addons/languages/turkish/pack/dictionary/prebuilt/TurkishPrebuild.xml" to "TURKISH",
         "addons/languages/turkish/pack/src/main/res/raw/turkish_words_1.dict" to "TURKISH",
+        "addons/languages/german/pack/dictionary/prebuilt/GermanPrebuild.xml" to "GERMAN",
+        "addons/languages/german/pack/src/main/res/raw/german_words_1.dict" to "GERMAN",
         "addons/languages/english/pack/dictionary/en_wordlist.combined.gz" to "ENGLISH",
         "addons/languages/english/pack/dictionary/prebuilt/additionals.xml" to "ENGINE",
         "addons/languages/english/pack/dictionary/prebuilt/websites.xml" to "ENGINE",
@@ -171,6 +180,7 @@ object MirzaLicences {
         Notice(tr("فهرست واژه‌های انگلیسی", "English word list"), tr("AnySoftKeyboard، MASC و ویکی‌پدیا", "AnySoftKeyboard, MASC and Wikipedia"), ENGLISH),
         Notice(tr("فهرست واژه‌های عربی", "Arabic word list"), tr("lulua، OpenSubtitles و تنزیل", "lulua, OpenSubtitles and Tanzil"), ARABIC),
         Notice(tr("فهرست واژه‌های ترکی استانبولی", "Turkish word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), TURKISH),
+        Notice(tr("فهرست واژه‌های آلمانی", "German word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), GERMAN),
         Notice(tr("فهرست ایموجی‌ها", "Emoji list"), tr("یونیکد، مجوز Unicode v3", "Unicode, Unicode License v3"), UNICODE),
         Notice(tr("متن‌های ایرانی", "Iranian texts"), tr("پیام‌های خود میرزا و بیت‌ها از گنجور", "Mirza's own messages and verses from Ganjoor"), IRANIAN_TEXTS),
         Notice(tr("موتور کیبرد", "Keyboard engine"), tr("AnySoftKeyboard، مجوز Apache 2.0", "AnySoftKeyboard, Apache 2.0"), ENGINE),

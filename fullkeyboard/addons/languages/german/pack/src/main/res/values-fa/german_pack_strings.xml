@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="german_dictionary">آلمانی</string>
+    <string name="german_dictionary_description">فهرست واژه‌های آلمانی (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="german_keyboard">آلمانی</string>
+    <string name="german_keyboard_description">چیدمان QWERTZ آلمانی (ä ö ü ß)</string>
+</resources>
