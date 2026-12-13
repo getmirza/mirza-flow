@@ -35,8 +35,8 @@ class QualityLifecycleTest {
         assertNull(r.store.text)
         r.accept = true
         r.typeOnePeriod(120_000)
-        // Only the period after sign-out is sent: one item, not the old account's summary.
-        assertEquals(1, r.sent.last().split("\"id\"").size - 1)
+        // Only the period after sign-out is sent: its typing summary and trace, not the old account's.
+        assertEquals(2, r.sent.last().split("\"id\"").size - 1)
     }
 
     @Test fun theAccountIsNotReadBeforeAHookNeedsIt() {

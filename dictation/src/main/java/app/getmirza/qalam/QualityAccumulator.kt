@@ -129,14 +129,17 @@ class QualityAccumulator(
     }
 
     /** Discards everything counted in this period (a sensitive field, or consent withdrawn). */
-    fun sensitive() = reset()
+    fun sensitive() {
+        reset()
+        clearTrace()
+    }
 
     /** True when the behaviour trace holds [QualityConfig.TRACE_MAX_EVENTS] events and should be taken ([takeTrace]). */
     fun traceFull(): Boolean = trace.size >= QualityConfig.TRACE_MAX_EVENTS
 
     /**
      * The behaviour trace so far (key classes and coarse gaps, never a key identity, spec "kind = trace"), or null when
-     * empty. Clears only the trace; call before [flush], which discards whatever is left.
+     * empty. Clears only the trace. The trace has its own lifecycle: [flush] leaves it, [sensitive] discards it.
      */
     fun takeTrace(): QualitySummary? {
         if (trace.isEmpty()) return null
@@ -241,7 +244,6 @@ class QualityAccumulator(
     }
 
     private fun reset() {
-        clearTrace()
         counts.clear()
         startMs = -1L
         lastMs = -1L
