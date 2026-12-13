@@ -474,7 +474,7 @@ object PersianTypingBench {
      * A finger path through the key centres of [word] (half-spaces skipped, a repeated key once), one point every
      * [STEP] px. [jitter] moves each turning point by a normal offset of that many key widths (seeded).
      */
-    fun path(engine: Engine, word: String, jitter: Double, random: Random): List<Pair<Int, Int>> {
+    fun path(engine: Engine, word: String, jitter: Double, random: Random, disc: Boolean = false): List<Pair<Int, Int>> {
         val reference = if (engine.persian) 'ب' else 'a' // a letter key of this layout, for the key width
         val keyWidth = engine.keyboard.keys.first { it.getCodesCount() > 0 && it.getCodeAtIndex(0, false) == reference.code }.width
         val anchors = mutableListOf<Pair<Double, Double>>()
@@ -484,8 +484,15 @@ object PersianTypingBench {
             val key = engine.keyFor(ch)?.first ?: engine.keyboard.keys.first { k -> (0 until k.getCodesCount()).any { k.getCodeAtIndex(it, true) == ch.code } }
             if (key === lastKey) continue
             lastKey = key
-            anchors += (Keyboard.Key.getCenterX(key) + random.nextGaussian() * jitter * keyWidth) to
-                (Keyboard.Key.getCenterY(key) + random.nextGaussian() * jitter * keyWidth)
+            val (dx, dy) = if (disc) {
+                // Uniform in a disc of radius jitter * keyWidth around the key's centre (the radius sweep).
+                val r = jitter * keyWidth * Math.sqrt(random.nextDouble())
+                val a = 2 * Math.PI * random.nextDouble()
+                r * Math.cos(a) to r * Math.sin(a)
+            } else {
+                random.nextGaussian() * jitter * keyWidth to random.nextGaussian() * jitter * keyWidth
+            }
+            anchors += (Keyboard.Key.getCenterX(key) + dx) to (Keyboard.Key.getCenterY(key) + dy)
         }
         val points = mutableListOf(anchors[0].let { it.first.toInt() to it.second.toInt() })
         for (i in 1 until anchors.size) {
@@ -499,11 +506,11 @@ object PersianTypingBench {
 
     const val STEP = 6.0
 
-    fun swipe(engine: Engine, detector: GestureTypingDetector, words: List<String>, jitter: Double, seed: Long, details: MutableList<String>? = null): SwipeScore {
+    fun swipe(engine: Engine, detector: GestureTypingDetector, words: List<String>, jitter: Double, seed: Long, details: MutableList<String>? = null, disc: Boolean = false): SwipeScore {
         val score = SwipeScore(words.size)
         for ((i, word) in words.withIndex()) {
             detector.clearGesture()
-            for ((x, y) in path(engine, word, jitter, Random(seed * 1_000_003L + i))) detector.addPoint(x, y)
+            for ((x, y) in path(engine, word, jitter, Random(seed * 1_000_003L + i), disc)) detector.addPoint(x, y)
             val candidates = detector.candidates
             if (candidates.firstOrNull() == word) score.top1++ else score.misses += "$word→${candidates.firstOrNull() ?: "-"}"
             // Diagnosis (not part of the numbers): the word, its score, and the first three candidates with their scores.
