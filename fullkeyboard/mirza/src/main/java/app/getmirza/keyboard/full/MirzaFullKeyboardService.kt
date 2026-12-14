@@ -279,6 +279,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     private var askContainerView: KeyboardViewContainerView? = null
     private var spaceLanguagePill: MirzaSpaceLanguagePill? = null
+    private var cursorModeOverlay: MirzaCursorModeOverlay? = null
     private var currentLanguage = "fa"
     private var persianUseNoted = false
 
@@ -444,6 +445,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         editPanel = edit
         val pill = MirzaSpaceLanguagePill(this, resolvePalette())
         spaceLanguagePill = pill
+        val cursorMode = MirzaCursorModeOverlay(this, resolvePalette())
+        cursorModeOverlay = cursorMode
 
         askContainerView = askContainer
         askContainer.candidateView?.apply {
@@ -500,6 +503,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
                 ),
+            )
+            addView(
+                cursorMode.view,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER),
             )
         }
         askShell = shell
@@ -643,6 +650,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         lifecycle.finishInputView(finishingInput, SystemClock.elapsedRealtime())
         closeLanguageSheet()
         spaceLanguagePill?.hideNow()
+        cursorModeOverlay?.hide()
         // The keyboard closed: an answer must not edit a field the user no longer sees.
         endEditorSession()
         swipeNoticeTimer.removeCallbacks(hideSwipeNotice)
@@ -2380,6 +2388,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         cursor = spaceSlide,
         pressCancelled = { MirzaTouchBias.shared.pressUp() },
         onLanguageSlideEnd = { spaceLanguagePill?.release() },
+        onCursorSlide = { on ->
+            if (on) cursorModeOverlay?.show(askContainerView?.standardKeyboardView as? View) else cursorModeOverlay?.hide()
+        },
     ) { next ->
         // The languages that are on, in the language key's order; from a symbols page the letters last shown count.
         val ids = keyboardSwitcher.enabledKeyboardsBuilders.map { it.id.toString() }
