@@ -816,7 +816,11 @@ class VoicePanel(
 
     fun onStartInputView(restarting: Boolean) {
         // The live link's token and connection, ready before the mic is pressed (MirzaApi.prepareRealtime).
-        if (::api.isInitialized) api.prepareRealtime()
+        if (::api.isInitialized) {
+            api.prepareRealtime()
+            // The phone's speech model too, when the next dictation will use it (DictationEngines.prepareAhead).
+            DictationEngines.prepareAhead(ims, prefs, api.auth.isSignedIn)
+        }
         // A new field: Android has already settled any live text left in the old one.
         if (!restarting) { liveInField = false; closeTools() }
         // Every start, restarting or not: a chat app may reuse one text box for another chat (review 2, finding 2).

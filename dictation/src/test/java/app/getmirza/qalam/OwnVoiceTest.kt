@@ -214,6 +214,31 @@ class OwnVoiceTest {
         assertTrue(VoiceModel(dir, spec) { FakeEmbedder() }.isReady())
     }
 
+    @Test fun `a model loaded ahead is not loaded again by the first phrase, and leaves no mark`() {
+        val dir = tempDir()
+        var loads = 0
+        val model = VoiceModel(dir, spec) { loads++; FakeEmbedder() }
+        model.file.writeText("hello")
+        model.accept()
+        model.warm(); model.warm()
+        assertEquals(1, loads)
+        assertFalse("no mark is left after a load ahead", java.io.File(dir, "loading").exists())
+        model.embed(FloatArray(16))
+        assertEquals(1, loads)
+    }
+
+    @Test fun `a load ahead that fails is reported once and not tried by the first phrase`() {
+        var loads = 0
+        val problems = mutableListOf<String>()
+        val model = VoiceModel(tempDir(), spec, { kind, _ -> problems += kind }) { loads++; error("bad model") }
+        model.file.writeText("hello")
+        model.accept()
+        model.warm()
+        assertTrue(runCatching { model.embed(FloatArray(16)) }.isFailure)
+        assertEquals(1, loads)
+        assertEquals(listOf("own_voice_load_failed"), problems)
+    }
+
     @Test fun `a model that did not load is not tried for every phrase, and is tried again after a new download`() {
         var loads = 0
         val problems = mutableListOf<String>()

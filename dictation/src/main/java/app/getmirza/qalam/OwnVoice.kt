@@ -230,6 +230,25 @@ class VoiceModel(
         }
     }
 
+    /**
+     * Loads the model now, off the main thread, so the first phrase does not wait for it (owner, 14 Dec: fast model
+     * loading). Guarded like [embed]: the mark covers the load, and a failed load is reported once.
+     */
+    @Synchronized
+    fun warm() {
+        if (broken || loaded != null) return
+        try {
+            mark.writeText("")
+            loaded = load(file)
+        } catch (e: Throwable) {
+            broken = true
+            val real = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
+            onProblem("own_voice_load_failed", real)
+        } finally {
+            mark.delete()
+        }
+    }
+
     @Synchronized
     fun release() {
         runCatching { (loaded as? AutoCloseable)?.close() }
@@ -360,6 +379,11 @@ object OwnVoiceStore {
 
     /** The model as an embedder, or null when it is not on the phone. */
     fun embedder(context: Context): VoiceEmbedder? = model(context).takeIf { isModelReady(context) }?.let { model -> VoiceEmbedder { model.embed(it) } }
+
+    /** Blocking; off the main thread. Loads the voice model ahead of the next offline dictation, when it will be used. */
+    fun prepare(context: Context) {
+        if (enrolled(context) != null && isModelReady(context)) model(context).warm()
+    }
 
     /** The gate for an offline dictation: null (nothing changes) unless the model and an enrollment are on the phone. */
     fun gate(context: Context): VoiceGate? {

@@ -159,6 +159,36 @@ object NoInternet {
 
 /** Picks the engine for each dictation and opens its session; remembers what it picked for the text cleanup step. */
 object DictationEngines {
+    private val ahead = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "mirza-model-ahead").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+    }
+    private val aheadBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Owner, 14 Dec 2026 (fast model loading): when the next dictation will use the phone's engine, its model loads
+     * now, when the keyboard opens, instead of after the mic is pressed (the first words waited for the load). The
+     * choice and the load run off the main thread; a loaded model returns at once ([OfflineEngine.prepare]).
+     */
+    fun prepareAhead(context: Context, prefs: Prefs, signedIn: Boolean) {
+        if (!aheadBusy.compareAndSet(false, true)) return
+        val app = context.applicationContext
+        try {
+            ahead.execute {
+                try {
+                    val engine = chooseEngine(prefs.useOfflineModel, prefs.isOfflineModelDownloaded(), signedIn, OfflineEngine.isOnline(app))
+                    if (engine == Engine.OFFLINE) {
+                        runCatching { OfflineEngine.get(app).prepare() }
+                        runCatching { OwnVoiceStore.prepare(app) }
+                    }
+                } finally {
+                    aheadBusy.set(false)
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            aheadBusy.set(false)
+        }
+    }
+
     /** Cleanup is a server call, so a dictation that ran offline skips it. */
     @Volatile var lastWasOffline = false
         private set
