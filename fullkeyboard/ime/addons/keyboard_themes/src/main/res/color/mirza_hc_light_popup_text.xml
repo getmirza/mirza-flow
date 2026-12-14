@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Light popups: white text on the blue of the key under the finger, else the theme's dark text. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true" android:color="#FFFFFF" />
+    <item android:color="#000000" />
+</selector>

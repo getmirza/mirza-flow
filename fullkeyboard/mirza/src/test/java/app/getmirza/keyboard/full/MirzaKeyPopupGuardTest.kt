@@ -135,4 +135,52 @@ class MirzaKeyPopupGuardTest {
         kb.backGesture()
         assertEquals("the second press hides the keyboard", 1, kb.service.hideRequests)
     }
+
+    /**
+     * Owner, 14 Dec: «انتخاب علائم رو منوی بالای نقطه هم چون هایلایت نداره سخته». In the popup of «.», the sign under
+     * the finger is the one drawn pressed, and it moves with the finger; the popup themes paint a pressed key blue.
+     */
+    @Test
+    fun `the sign under the finger in the popup of the dot is lit, and the light follows the finger`() {
+        val dot = kb.service.keys().keys.first { it.primaryCode == '.'.code }
+        val down = hold(dot)
+        val miniView = AnyKeyboardViewWithMiniKeyboard::class.java.getDeclaredMethod("getMiniKeyboard")
+            .apply { isAccessible = true }.invoke(view()) as AnyKeyboardViewBase
+        val keys = miniView.keyboard!!.keys
+        assertTrue("the popup has several signs", keys.size > 2)
+        fun origin(name: String) = AnyKeyboardViewWithMiniKeyboard::class.java.getDeclaredField(name)
+            .apply { isAccessible = true }.getInt(view())
+        val ox = origin("mMiniKeyboardOriginX")
+        val oy = origin("mMiniKeyboardOriginY")
+        // The popup lifts a touch a little (vertical correction), so the lit sign is the one the lift types.
+        val seen = mutableListOf<Keyboard.Key>()
+        var x = 0f
+        var y = 0f
+        for (target in listOf(keys.last(), keys.first(), keys[keys.size / 2])) {
+            x = (ox + Keyboard.Key.getCenterX(target)).toFloat()
+            y = (oy + Keyboard.Key.getCenterY(target)).toFloat()
+            view().dispatchTouchEvent(MotionEvent.obtain(down, now(), MotionEvent.ACTION_MOVE, x, y, 0))
+            kb.idle(30)
+            val lit = keys.filter { it.pressed }
+            assertEquals("one sign is lit: ${lit.map { it.label }}", 1, lit.size)
+            seen += lit[0]
+        }
+        assertEquals("the light follows the finger: ${seen.map { it.label }}", 3, seen.distinct().size)
+        view().dispatchTouchEvent(MotionEvent.obtain(down, now(), MotionEvent.ACTION_UP, x, y, 0))
+        kb.idle()
+        assertTrue(
+            "the lift types the lit sign «${seen.last().label}»: «${kb.field.value}»",
+            kb.field.value.endsWith(String(Character.toChars(seen.last().primaryCode))),
+        )
+        assertTrue("nothing stays lit after the lift", keys.none { it.pressed })
+        val ctx = view().context
+        for (name in listOf("mirza_dark_popup_key", "mirza_light_popup_key", "mirza_hc_dark_popup_key", "mirza_hc_light_popup_key")) {
+            val res = ctx.resources.getIdentifier(name, "drawable", ctx.packageName)
+            assertTrue("$name exists", res != 0)
+            val d = androidx.core.content.ContextCompat.getDrawable(ctx, res)!!
+            d.state = intArrayOf(android.R.attr.state_pressed)
+            val shape = d.current as android.graphics.drawable.GradientDrawable
+            assertEquals("$name: pressed is the blue highlight", 0xFF3366FF.toInt(), shape.color!!.defaultColor)
+        }
+    }
 }

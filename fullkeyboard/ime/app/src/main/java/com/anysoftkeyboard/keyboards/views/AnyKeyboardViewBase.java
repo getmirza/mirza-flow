@@ -2344,6 +2344,26 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     return mPointerTrackers.get(id);
   }
 
+  /**
+   * Mirza (owner, 14 Dec 2026: «گاهی گ الکی روشن میمونه»): once the last finger is up, no key is drawn pressed. Some
+   * paths take the lift away from the key's tracker (a swipe the gesture detector keeps, a page change under the finger),
+   * and the key stayed lit until it was touched again. Runs after every handler, whichever one took the event.
+   */
+  @Override
+  public boolean dispatchTouchEvent(MotionEvent event) {
+    final boolean handled = super.dispatchTouchEvent(event);
+    final int action = event.getActionMasked();
+    if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && mKeyboard != null) {
+      for (Keyboard.Key key : mKeyboard.getKeys()) {
+        if (key.pressed) {
+          key.onReleased();
+          invalidateKey(key);
+        }
+      }
+    }
+    return handled;
+  }
+
   @Override
   public boolean onTouchEvent(@NonNull MotionEvent nativeMotionEvent) {
     if (mKeyboard == null) {
