@@ -46,7 +46,7 @@ public class WizardLanguagePackFragmentTest
 
   @Test
   public void testHappyPath() {
-    Locale.setDefault(Locale.FRANCE);
+    Locale.setDefault(Locale.JAPAN); // the app ships a French pack now (Mirza); Japanese has none
     WizardLanguagePackFragment fragment = startFragment();
     Assert.assertFalse(fragment.isStepCompleted(getApplicationContext()));
 

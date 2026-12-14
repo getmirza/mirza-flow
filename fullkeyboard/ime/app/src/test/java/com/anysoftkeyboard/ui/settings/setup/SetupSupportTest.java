@@ -86,16 +86,16 @@ public class SetupSupportTest {
 
     Assert.assertTrue(SetupSupport.hasLanguagePackForCurrentLocale(mockResponse));
 
-    Locale.setDefault(Locale.FRENCH);
+    Locale.setDefault(Locale.JAPANESE); // the app ships a French pack now (Mirza); Japanese has none
     Assert.assertFalse(SetupSupport.hasLanguagePackForCurrentLocale(mockResponse));
 
     KeyboardAddOnAndBuilder frenchBuilder = Mockito.mock(KeyboardAddOnAndBuilder.class);
-    Mockito.doReturn("fr").when(frenchBuilder).getKeyboardLocale();
+    Mockito.doReturn("ja").when(frenchBuilder).getKeyboardLocale();
     mockResponse.add(frenchBuilder);
 
     Assert.assertTrue(SetupSupport.hasLanguagePackForCurrentLocale(mockResponse));
 
-    Locale.setDefault(new Locale("he"));
+    Locale.setDefault(new Locale("ko")); // the app ships a Hebrew pack now (Mirza); Korean has none
     Assert.assertFalse(SetupSupport.hasLanguagePackForCurrentLocale(mockResponse));
 
     KeyboardAddOnAndBuilder hebrewBuilder = Mockito.mock(KeyboardAddOnAndBuilder.class);
@@ -105,10 +105,10 @@ public class SetupSupportTest {
     Locale.setDefault(new Locale("iw"));
     Assert.assertTrue(SetupSupport.hasLanguagePackForCurrentLocale(mockResponse));
 
-    Locale.setDefault(new Locale("ru"));
+    Locale.setDefault(new Locale("th")); // the app ships a Russian pack now (Mirza); Thai has none
     Assert.assertFalse(SetupSupport.hasLanguagePackForCurrentLocale(mockResponse));
 
-    Mockito.doReturn("ru").when(hebrewBuilder).getKeyboardLocale();
+    Mockito.doReturn("th").when(hebrewBuilder).getKeyboardLocale();
     Assert.assertTrue(SetupSupport.hasLanguagePackForCurrentLocale(mockResponse));
   }
 
