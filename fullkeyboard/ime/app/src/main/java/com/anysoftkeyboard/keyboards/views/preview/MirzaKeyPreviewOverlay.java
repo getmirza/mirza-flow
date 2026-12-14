@@ -70,6 +70,7 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
     if (preview == null) {
       preview = new Preview();
       mShown.put(key, preview);
+      com.anysoftkeyboard.mirza.MirzaDiag.preview(true, mShown.size());
     }
     preview.label = label;
     preview.icon = icon;
@@ -150,7 +151,8 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
     mHandler.removeCallbacksAndMessages(key);
     mHandler.postAtTime(
         () -> {
-          if (mShown.remove(key) != null && mCanvasView != null) mCanvasView.invalidate();
+          if (mShown.remove(key) != null) com.anysoftkeyboard.mirza.MirzaDiag.preview(false, mShown.size());
+          if (mCanvasView != null) mCanvasView.invalidate();
         },
         key,
         android.os.SystemClock.uptimeMillis() + HIDE_DELAY_MS);
@@ -159,6 +161,7 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
   @Override
   public void cancelAllPreviews() {
     mHandler.removeCallbacksAndMessages(null);
+    if (!mShown.isEmpty()) com.anysoftkeyboard.mirza.MirzaDiag.preview(false, 0);
     mShown.clear();
     // Called on shift and keyboard changes too. The empty overlay stays attached to the decor.
     if (mCanvasView != null) mCanvasView.invalidate();

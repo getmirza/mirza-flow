@@ -1234,6 +1234,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     mKeyPressTimingHandler.cancelAllMessages();
     mKeyPreviewsManager.cancelAllPreviews();
     mKeyboard = keyboard;
+    if (!(keyboard instanceof com.anysoftkeyboard.keyboards.AnyPopupKeyboard)) com.anysoftkeyboard.mirza.MirzaDiag.layout(keyboard.getKeyboardName(), keyboard.isAlphabetKeyboard());
     mKeyboardName = spaceKeyName(keyboard);
     mKeys = mKeyDetector.setKeyboard(keyboard, keyboard.getShiftKey());
     mKeyDetector.setCorrection(-getPaddingLeft(), -getPaddingTop() + verticalCorrection);
@@ -1307,6 +1308,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   @Override
   public boolean setShifted(boolean shifted) {
     if (mKeyboard != null && mKeyboard.setShifted(shifted)) {
+      if (!(mKeyboard instanceof com.anysoftkeyboard.keyboards.AnyPopupKeyboard)) com.anysoftkeyboard.mirza.MirzaDiag.shift(shifted ? com.anysoftkeyboard.mirza.MirzaDiag.SHIFT_ON : com.anysoftkeyboard.mirza.MirzaDiag.SHIFT_OFF);
       // The whole keyboard probably needs to be redrawn
       invalidateAllKeys();
       return true;
@@ -1318,6 +1320,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   public boolean setShiftLocked(boolean shiftLocked) {
     AnyKeyboard keyboard = getKeyboard();
     if (keyboard != null && keyboard.setShiftLocked(shiftLocked)) {
+      if (shiftLocked && !(keyboard instanceof com.anysoftkeyboard.keyboards.AnyPopupKeyboard)) com.anysoftkeyboard.mirza.MirzaDiag.shift(com.anysoftkeyboard.mirza.MirzaDiag.SHIFT_LOCK);
       invalidateAllKeys();
       return true;
     }
@@ -2352,6 +2355,10 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN
         || action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
       com.anysoftkeyboard.mirza.MirzaSpeed.touched(nativeMotionEvent.getEventTime());
+    }
+    if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+      final int down = nativeMotionEvent.getActionIndex();
+      com.anysoftkeyboard.mirza.MirzaDiag.touch(nativeMotionEvent.getPointerId(down), nativeMotionEvent.getPressure(down), nativeMotionEvent.getSize(down));
     }
     final int pointerCount = nativeMotionEvent.getPointerCount();
     if (pointerCount > 1) {

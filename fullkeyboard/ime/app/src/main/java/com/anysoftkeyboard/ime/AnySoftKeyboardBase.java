@@ -485,6 +485,7 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
   @Override
   public void onWindowHidden() {
     super.onWindowHidden();
+    com.anysoftkeyboard.mirza.MirzaDiag.window(false);
     mInputViewStarted = false;
     if (mInputViewContainer != null) {
       mInputViewContainer.resetPredictiveBackProgress();
@@ -539,29 +540,34 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
       if (mDismissAnimationHelper != null) {
         mDismissAnimationHelper.unregister();
         mDismissAnimationHelper = null;
+        com.anysoftkeyboard.mirza.MirzaDiag.back(false, com.anysoftkeyboard.mirza.MirzaDiag.BACK_DISMISS_ANIMATION, false, false);
       }
       if (mBackCallbackToken == null) {
         mBackCallbackToken =
             AnyApplication.getDeviceSpecific()
                 .registerBackGestureHandler(getWindow(), this::handleCloseRequest);
+        com.anysoftkeyboard.mirza.MirzaDiag.back(true, com.anysoftkeyboard.mirza.MirzaDiag.BACK_CLOSE_CALLBACK, mIsDialogShowing, isPopupKeyboardShowing());
       }
     } else {
       if (mBackCallbackToken != null) {
         AnyApplication.getDeviceSpecific()
             .unregisterBackGestureHandler(getWindow(), mBackCallbackToken);
         mBackCallbackToken = null;
+        com.anysoftkeyboard.mirza.MirzaDiag.back(false, com.anysoftkeyboard.mirza.MirzaDiag.BACK_CLOSE_CALLBACK, mIsDialogShowing, isPopupKeyboardShowing());
       }
       if (mInputViewStarted) {
         if (mDismissAnimationHelper == null) {
           mDismissAnimationHelper = createDismissAnimationHelper();
           if (mDismissAnimationHelper != null) {
             mDismissAnimationHelper.register();
+            com.anysoftkeyboard.mirza.MirzaDiag.back(true, com.anysoftkeyboard.mirza.MirzaDiag.BACK_DISMISS_ANIMATION, false, false);
           }
         }
       } else {
         if (mDismissAnimationHelper != null) {
           mDismissAnimationHelper.unregister();
           mDismissAnimationHelper = null;
+          com.anysoftkeyboard.mirza.MirzaDiag.back(false, com.anysoftkeyboard.mirza.MirzaDiag.BACK_DISMISS_ANIMATION, false, false);
         }
       }
     }

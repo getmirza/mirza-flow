@@ -24,6 +24,7 @@ public abstract class AnySoftKeyboardPowerSaving extends AnySoftKeyboardNightMod
             .subscribe(
                 powerState -> {
                   mPowerState = powerState;
+                  com.anysoftkeyboard.mirza.MirzaDiag.power(powerState);
                   setupInputViewWatermark();
                 },
                 GenericOnError.onError("Power-Saving icon")));

@@ -293,6 +293,7 @@ class PointerTracker {
         keyIndex = mKeyState.onDownKey(x, y);
       }
     }
+    com.anysoftkeyboard.mirza.MirzaDiag.down(mPointerId, getKey(keyIndex), x, y, eventTime);
     mSpaceDownKeyIndex =
         (isValidKeyIndex(keyIndex) && mKeys[keyIndex].getPrimaryCode() == KeyCodes.SPACE)
             ? keyIndex
@@ -593,6 +594,7 @@ class PointerTracker {
         listener.onCancel();
       }
     } else {
+      com.anysoftkeyboard.mirza.MirzaDiag.entered(mPointerId, key, eventTime);
       boolean isShifted = mKeyDetector.isKeyShifted(key);
 
       if ((key.typedText != null && !isShifted) || (key.shiftedTypedText != null && isShifted)) {
