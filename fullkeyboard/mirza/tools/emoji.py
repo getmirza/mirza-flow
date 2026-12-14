@@ -21,10 +21,12 @@ GROUPS = {
     "Flags": "flags",
 }
 # Owner, 14 Dec 2026: one tab of Iranian-culture emoji, first after the recent ones. Standard Unicode only (the
-# receiver sees them in its own font); hand-picked, in this order: Nowruz, food and fruit, religious and cultural,
-# flowers, cloud and wind, music, everyday. 🍋 stands for ترنج; no stand-in for pomegranate, paisley, mina or khatam.
-# Left out: 🍷 🍺 🐷, 👍 👌 (rude in some places), 🥟 🍰 🍬 🍭 (not Iranian), 🚌 (weak link).
-IRANIAN = "🌱 🐟 🍎 🥚 🍯 🪞 🕯️ 🌷 🎁 🔥 🌸 🍚 🍢 🥙 🍲 🥘 🫓 🍛 🍗 🍳 🥗 🍮 🍪 🥛 🧀 🥒 🍅 🍆 🧅 🌿 🍋 🍊 🍇 🍉 🍈 🍑 🍐 🥭 🍒 🍓 🫐 🍌 🍍 🥝 🫒 🥜 🌰 🍵 🫖 ☕ 🕌 🕋 🌙 ☪️ 📿 🤲 🙏 📖 🕊️ ⛺ 🖤 🏴 🐑 🐪 🌹 🌺 ☁️ 💨 🌬️ 🌪️ 🏺 🧿 🎶 🎼 🎵 🪕 🎻 🥁 ❤️ ⚽ 🤼 🏔️ 🐈"
+# receiver sees them in its own font); hand-picked, in this order: Nowruz and the year's feasts (haft-sin, Chaharshanbe
+# Suri, Sizdah-bedar, Yalda), food, fruit and nuts, religious and cultural, nature and animals (the Persian cheetah,
+# Damavand, the desert, the sea), crafts, writing, music and games. 🍋 stands for ترنج.
+# Left out: 🍷 🍺 🐷, 👍 👌 (rude in some places), 🥟 🍰 🍬 🍭 🚌 (weak link), the flag (in the flags tab), and every
+# look-alike for what has no emoji (paisley, mina, khatam, landmarks, pomegranate): that needs custom art.
+IRANIAN = "🌱 🐟 🐠 🍎 🧄 🪙 🥚 🍯 🪞 🕯️ 🌷 💐 🌸 🎁 🔥 🎆 🥄 🧺 🏞️ 🍉 🌌 🍚 🍢 🍖 🥩 🍗 🥙 🧆 🍲 🥘 🍛 🥣 🍜 🫘 🍳 🫓 🍞 🥔 🥕 🥬 🌿 🥗 🥒 🍅 🍆 🧅 🌶️ 🌽 🍠 🧀 🥛 🍮 🍪 🍦 🍨 🍵 🫖 ☕ 🍋 🍋‍🟩 🍊 🍇 🍈 🍑 🍐 🥭 🍒 🍓 🫐 🍌 🍍 🥝 🫒 🥜 🌰 🕌 🕋 🌙 ☪️ 📿 🤲 🙏 📖 🕊️ 💚 🧕 ⛺ 🖤 🏴 🚩 💧 🐑 🐪 🌹 🌺 🌲 🏔️ 🏜️ 🌊 ☀️ ☁️ 💨 🌬️ 🌪️ 🐆 🦁 🐎 🦚 🐈 🧶 🪡 🏺 🧿 📜 ✒️ 🖋️ 🎶 🎼 🎵 🪕 🎻 🥁 🪘 🪈 🎲 ♟️ 🪁 ❤️ ⚽ 🤼"
 TONES = {chr(c) for c in range(0x1F3FB, 0x1F400)}
 
 

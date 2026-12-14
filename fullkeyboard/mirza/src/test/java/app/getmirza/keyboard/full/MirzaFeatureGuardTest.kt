@@ -345,7 +345,7 @@ class MirzaFeatureGuardTest {
         val shipped = MirzaEmoji.parse(File("src/main/assets/emoji.tsv").readText())
         val iranian = shipped.getValue(MirzaEmoji.IRANIAN)
         val unicode = shipped.filterKeys { it != MirzaEmoji.IRANIAN }.values.flatten().toSet()
-        assertTrue("about seventy: ${iranian.size}", iranian.size in 50..120)
+        assertTrue("about one hundred and thirty: ${iranian.size}", iranian.size in 100..160)
         assertEquals("no repeats", iranian.size, iranian.toSet().size)
         assertEquals("all standard Unicode", emptyList<String>(), iranian.filter { it !in unicode })
         for (left in listOf("🍷", "🍺", "🐷", "👍", "👌")) assertFalse("$left left out", left in iranian)
