@@ -197,22 +197,23 @@ public class AnyKeyboardViewTest extends AnyKeyboardViewWithMiniKeyboardTest {
   }
 
   @Test
-  public void testMinimumPadding() {
-    final Resources resources = mViewUnderTest.getContext().getResources();
-    final int minimumBottomPadding =
-        resources.getDimensionPixelOffset(R.dimen.watermark_margin)
-            + resources.getDimensionPixelOffset(R.dimen.watermark_size);
-    Assert.assertTrue(
-        "Expected minimumBottomPadding to be larger than 1, but is " + minimumBottomPadding,
-        1 < minimumBottomPadding);
-
+  public void testBottomPaddingIsTheBarRoomAndTheRoomAboveTheFirstRow() {
+    // Mirza (owner, 14 Dec 2026): no watermark room is kept under the keys; the bottom padding is the system bar's
+    // room plus the room above the first row (top padding and the row gap), for every theme.
     AnyApplication.getKeyboardThemeFactory(mViewUnderTest.getContext())
         .getEnabledAddOns()
         .forEach(
             keyboardTheme -> {
               mViewUnderTest.setKeyboardTheme(keyboardTheme);
               Assert.assertSame(keyboardTheme, mViewUnderTest.getLastSetKeyboardTheme());
-              Assert.assertTrue(mViewUnderTest.getPaddingBottom() >= minimumBottomPadding);
+              for (int bar : new int[] {0, 300}) {
+                mViewUnderTest.setBottomOffset(bar);
+                Assert.assertEquals(
+                    bar
+                        + mViewUnderTest.getPaddingTop()
+                        + (int) mViewUnderTest.getThemedKeyboardDimens().getRowVerticalGap(),
+                    mViewUnderTest.getPaddingBottom());
+              }
             });
   }
 
