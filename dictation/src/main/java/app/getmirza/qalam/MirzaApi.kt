@@ -3,6 +3,7 @@ package app.getmirza.qalam
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -58,6 +59,26 @@ class MirzaApi(private val prefs: Prefs) {
      */
     private val warmer = ConnectionWarmer(Executors.newSingleThreadExecutor()) {
         http.newCall(Request.Builder().url(prefs.apiBase.trimEnd('/') + "/health").get().build()).execute().close()
+    }
+
+    /**
+     * Owner, 14 Dec 2026 (fastest reaction): the live dictation link opens a new secure connection (about half a second)
+     * and refreshes an old sign-in token after the mic is pressed, and the first words wait for both. [prepareRealtime]
+     * does both when the keyboard opens. The connection is HTTP/1.1, the protocol of the live socket, so OkHttp reuses
+     * it for the socket (a pooled HTTP/2 connection is not used for a WebSocket). Its own thread: the mic never waits.
+     */
+    private val socketHttp by lazy { http.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build() }
+    private val realtimeWarmer = ConnectionWarmer(Executors.newSingleThreadExecutor()) {
+        auth.accessToken()
+        socketHttp.newCall(Request.Builder().url(prefs.apiBase.trimEnd('/') + "/health").get().build()).execute().close()
+    }
+    @Volatile private var preparedAtMs = 0L
+
+    /** Readies the live link (token and connection) at most once in [PREPARE_EVERY_MS]; signed-in only. */
+    fun prepareRealtime(nowMs: Long = System.currentTimeMillis()) {
+        if (!auth.isSignedIn || nowMs - preparedAtMs < PREPARE_EVERY_MS) return
+        preparedAtMs = nowMs
+        realtimeWarmer.warm()
     }
 
     private val json = "application/json".toMediaType()
@@ -656,6 +677,8 @@ class MirzaApi(private val prefs: Prefs) {
     }
 
     private companion object {
+        /** The server keeps an idle connection about a minute; once in 30 s keeps one ready without load. */
+        const val PREPARE_EVERY_MS = 30_000L
         /** The server reads only the opening of a text for its title; no need to send more. */
         const val TITLE_INPUT_CHARS = 3000
     }

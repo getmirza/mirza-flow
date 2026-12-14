@@ -22,6 +22,7 @@ class MicRecorder(
     fun start(): Boolean {
         if (running) return true
         testInput?.takeIf { it.exists() }?.let { return startFromFile(it) }
+        startNative()?.let { return it }
         val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
         if (minBuffer <= 0) return false
         val sources = listOf(
@@ -81,6 +82,33 @@ class MicRecorder(
         return true
     }
 
+    /** The microphone through AAudio ([NativeMic]); null when it cannot open (then AudioRecord). */
+    private fun startNative(): Boolean? {
+        val handle = NativeMic.open(SAMPLE_RATE)
+        if (handle == 0L) return null
+        sessionId = NativeMic.sessionId(handle)
+        running = true
+        worker = thread(name = "mirza-mic") {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
+            val buffer = ByteArray(FRAME_BYTES)
+            try {
+                runCaptureLoop(
+                    buffer, { running }, { NativeMic.read(handle, it, READ_WAIT_MS) }, onFrame,
+                    drain = { NativeMic.read(handle, it, 0) },
+                    onError = { error ->
+                        if (running) {
+                            running = false
+                            onError(error)
+                        }
+                    },
+                )
+            } finally {
+                NativeMic.close(handle)
+            }
+        }
+        return true
+    }
+
     /** Test builds only ([testInput]): plays a PCM file as if spoken, at real-time pace, then silence until stopped. */
     private fun startFromFile(file: java.io.File): Boolean {
         running = true
@@ -91,7 +119,7 @@ class MicRecorder(
                     val n = input.read(buffer)
                     if (n <= 0) buffer.fill(0)
                     onFrame(buffer, if (n <= 0) buffer.size else n)
-                    Thread.sleep(100)
+                    Thread.sleep(FRAME_MS.toLong())
                 }
             }
         }
@@ -117,7 +145,14 @@ class MicRecorder(
         private const val CHANNEL = AudioFormat.CHANNEL_IN_MONO
         private const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
 
-        // 100 ms of 16-bit mono audio.
-        private const val FRAME_BYTES = SAMPLE_RATE / 10 * 2
+        /**
+         * 40 ms of 16-bit mono audio per frame (owner, 14 Dec 2026: the fastest reaction). A frame waits until it is
+         * full before it goes to the server or the phone's engine, so 100 ms frames held speech back up to 100 ms;
+         * 40 ms frames cut that to 40 ms. The server takes frames of any size (whole samples).
+         */
+        const val FRAME_MS = 40
+        /** A native read waits at most this long, so a stop is seen soon even when no audio comes. */
+        private const val READ_WAIT_MS = 200
+        private const val FRAME_BYTES = SAMPLE_RATE * FRAME_MS / 1000 * 2
     }
 }

@@ -17,6 +17,9 @@ android {
         minSdk = 26
     }
 
+    // The microphone through AAudio in Rust (native/voice-core, NativeMic), built by buildVoiceCore below.
+    sourceSets["main"].jniLibs.srcDir("native/voice-core/target/jniLibs")
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -41,3 +44,12 @@ dependencies {
     // android.jar stubs org.json on the JVM; use the real one in unit tests.
     testImplementation("org.json:json:20240303")
 }
+
+// Owner, 14 Dec 2026: the voice path native. Needs cargo and the NDK (run on uln); a build without them stops here.
+val buildVoiceCore = tasks.register<Exec>("buildVoiceCore") {
+    inputs.dir("native/voice-core/src")
+    inputs.file("native/voice-core/Cargo.toml")
+    outputs.dir("native/voice-core/target/jniLibs")
+    commandLine(file("../fullkeyboard/scripts/build_swipe_core.sh").path, file("native/voice-core").path)
+}
+tasks.named("preBuild") { dependsOn(buildVoiceCore) }
