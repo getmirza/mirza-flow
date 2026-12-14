@@ -23,7 +23,8 @@ import org.robolectric.annotation.Config
 
 /**
  * Owner, 13 Dec 2026: a long press on an emoji in the recent list offers «حذف از پرکاربردها»; the emoji leaves the
- * stored list at once and returns only by being used again. The same long press elsewhere does nothing new.
+ * stored list at once and returns only by being used again. Owner, 14 Dec 2026: one long-press menu everywhere (pin or
+ * unpin, plus the removal in the recent tab), and the pinned emoji in one row at the bottom.
  */
 @RunWith(AnySoftKeyboardRobolectricTestRunner::class)
 @Config(
@@ -135,16 +136,68 @@ class MirzaEmojiRemoveRecentTest {
         kb.backspace()
     }
 
+    /** Owner, 14 Dec 2026: one long-press menu everywhere; in the other groups it offers the pin, not the removal. */
     @Test
-    fun `a long press on the other groups pins the emoji, and again unpins it`() {
+    fun `a long press on the other groups opens the same menu, with pin and unpin`() {
         val grid = openRecent()
         kb.tap(kb.emojiPanel.view, "چهره‌ها")
         kb.waitFor("faces listed") { grid.adapter.count > 50 }
-        assertTrue("handled: the emoji is pinned", longPress(grid, 3))
-        assertNull("no remove popup outside the recent group", kb.emojiPanel.removeAction)
+        val emoji = grid.adapter.getItem(3) as String
+        assertTrue("handled", longPress(grid, 3))
+        assertNull("no removal outside the recent group", kb.emojiPanel.removeAction)
+        assertEquals("nothing pinned before the tap", "", prefs.getString(MirzaEmoji.PINNED, "").orEmpty())
+        assertEquals(tr("سنجاق کردن", "Pin"), kb.emojiPanel.pinAction!!.text.toString())
+        kb.emojiPanel.pinAction!!.performClick()
+        assertEquals(emoji, prefs.getString(MirzaEmoji.PINNED, ""))
+        assertNull("the menu closed", kb.emojiPanel.pinAction)
+        longPress(grid, 3)
+        assertEquals(tr("برداشتن سنجاق", "Unpin"), kb.emojiPanel.pinAction!!.text.toString())
+        kb.emojiPanel.pinAction!!.performClick()
+        assertEquals("unpinned", "", prefs.getString(MirzaEmoji.PINNED, "").orEmpty())
         assertEquals("the recent list is untouched", seeded, MirzaEmoji.loadRecent(prefs))
-        assertTrue("one emoji pinned", prefs.getString(MirzaEmoji.PINNED, "").orEmpty().isNotBlank())
-        assertTrue(longPress(grid, 3))
-        assertEquals("pressed again: unpinned", "", prefs.getString(MirzaEmoji.PINNED, "").orEmpty())
+        assertEquals("", kb.field.value)
+    }
+
+    @Test
+    fun `the recent menu offers both pin and removal, every item at least 48dp tall`() {
+        val grid = openRecent()
+        longPress(grid, 0)
+        val min = (48 * context.resources.displayMetrics.density).toInt()
+        assertTrue(kb.emojiPanel.pinAction!!.minHeight >= min)
+        assertTrue(kb.emojiPanel.removeAction!!.minHeight >= min)
+    }
+
+    // ---- The pinned row (owner, 14 Dec 2026: the pinned emoji in one row at the bottom) ----
+
+    @Test
+    fun `pinned emoji sit in one row at the bottom, not in the recent grid, and a tap writes one`() {
+        prefs.edit().putString(MirzaEmoji.PINNED, "🌷 🍉").commit()
+        val grid = openRecent()
+        val row = kb.emojiPanel.pinnedRow
+        assertEquals("the row shows", View.VISIBLE, (row.parent as View).visibility)
+        assertEquals(listOf("🌷", "🍉"), (0 until row.childCount).map { (row.getChildAt(it) as TextView).text.toString() })
+        assertEquals("the grid keeps only the recent ones", seeded, (0 until grid.adapter.count).map { grid.adapter.getItem(it) })
+        val page = kb.emojiPanel.view
+        assertTrue("the row sits under the grid", page.indexOfChild(row.parent as View) == page.indexOfChild(grid) + 1)
+        row.getChildAt(1).performClick()
+        kb.idle()
+        assertEquals("🍉", kb.field.value)
+        kb.backspace()
+    }
+
+    @Test
+    fun `with nothing pinned the row is hidden, and pinning shows it`() {
+        val grid = openRecent()
+        val row = kb.emojiPanel.pinnedRow
+        assertEquals(View.GONE, (row.parent as View).visibility)
+        longPress(grid, 2)
+        kb.emojiPanel.pinAction!!.performClick()
+        assertEquals(View.VISIBLE, (row.parent as View).visibility)
+        assertEquals("👉", (row.getChildAt(0) as TextView).text.toString())
+        row.getChildAt(0).performLongClick()
+        assertEquals(tr("برداشتن سنجاق", "Unpin"), kb.emojiPanel.pinAction!!.text.toString())
+        assertNull("the row's menu has no removal", kb.emojiPanel.removeAction)
+        kb.emojiPanel.pinAction!!.performClick()
+        assertEquals(View.GONE, (row.parent as View).visibility)
     }
 }
