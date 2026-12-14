@@ -70,6 +70,9 @@ public abstract class AnySoftKeyboardWithGestureTyping extends AnySoftKeyboardWi
   }
 
   private boolean mJustPerformedGesture = false;
+  /** Mirza: the swiped word the last space key confirmed, until that space is handled. */
+  @Nullable private String mGestureConfirmedBySpace;
+  private boolean mGestureConfirmedAllUpperCase;
   private boolean mGestureShifted = false;
 
   @NonNull private Disposable mDetectorStateSubscription = Disposables.disposed();
@@ -583,7 +586,14 @@ public abstract class AnySoftKeyboardWithGestureTyping extends AnySoftKeyboardWi
   @Override
   public void onKey(
       int primaryCode, Keyboard.Key key, int multiTapIndex, int[] nearByKeyCodes, boolean fromUI) {
+    // Mirza (owner, 14 Dec 2026): the space that confirms a swiped word keeps that word's next words (see
+    // handleSeparator below).
+    mGestureConfirmedBySpace = null;
     if (mGestureTypingEnabled && mJustPerformedGesture && primaryCode > 0 /*printable character*/) {
+      if (primaryCode == KeyCodes.SPACE) {
+        mGestureConfirmedBySpace = getCurrentComposedWord().getTypedWord().toString();
+        mGestureConfirmedAllUpperCase = getCurrentComposedWord().isAllUpperCase();
+      }
       confirmLastGesture(primaryCode != KeyCodes.SPACE && mPrefsAutoSpace);
     } else if (primaryCode == KeyCodes.DELETE) {
       mClearLastGestureAction.setVisibility(View.GONE);
@@ -591,6 +601,24 @@ public abstract class AnySoftKeyboardWithGestureTyping extends AnySoftKeyboardWi
     mJustPerformedGesture = false;
 
     super.onKey(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI);
+  }
+
+  /**
+   * Mirza (owner, 14 Dec 2026): picking the swiped word set its next words, then the space that confirmed it was
+   * handled as a separator with no word and set an empty strip over them. The strip gets that word's next words again.
+   */
+  @Override
+  protected void handleSeparator(int primaryCode) {
+    final String confirmed = mGestureConfirmedBySpace;
+    mGestureConfirmedBySpace = null;
+    super.handleSeparator(primaryCode);
+    if (confirmed != null
+        && primaryCode == KeyCodes.SPACE
+        && !confirmed.isEmpty()
+        && getCurrentComposedWord().isEmpty()) {
+      setNextWordSuggestions(
+          getSuggest().getNextSuggestions(confirmed, mGestureConfirmedAllUpperCase));
+    }
   }
 
   /**
