@@ -28,4 +28,17 @@ class NoInternetChoiceTest {
     fun `the offline line says the text was written offline`() {
         assertEquals("اینترنت نیست؛ آفلاین نوشته شد.", NoInternet.offlineWritten())
     }
+
+    @Test
+    fun `idle hint - signed out first, then the download suggestion, nothing when ready`() {
+        assertEquals(NoInternet.signedOut(), NoInternet.idleHint(signedIn = false, modelReady = false))
+        assertEquals(NoInternet.signedOut(), NoInternet.idleHint(signedIn = false, modelReady = true))
+        assertEquals(NoInternet.suggestDownload(), NoInternet.idleHint(signedIn = true, modelReady = false))
+        assertEquals(null, NoInternet.idleHint(signedIn = true, modelReady = true))
+    }
+
+    @Test
+    fun `server failure line names the cause and the offline model`() {
+        assertEquals("اتصال به سرور خطا خورد؛ از مدل آفلاین استفاده می‌کنیم.", NoInternet.serverFailedOffline())
+    }
 }

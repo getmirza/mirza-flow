@@ -29,6 +29,10 @@ class QualityAccumulator(
     private var lastDeleteMs = -1L
     private var swipe: Swipe? = null
     private var sameWordKnown = false
+    private val trace = ArrayList<String>()
+    private var lastTraceMs = -1L
+    private var traceStartMs = -1L
+    private var traceEndMs = -1L
 
     fun typed(text: String) {
         val clusters = clusters(text)
@@ -38,6 +42,7 @@ class QualityAccumulator(
         if (deleteRun && now - lastDeleteMs <= QualityConfig.REWRITE_MS) add("rewrites")
         deleteRun = false
         add("typed_chars", clusters)
+        if (clusters == 1L) record(if (text.all { it.isWhitespace() }) "S" else "L", now) else record("T", now, clusters)
     }
 
     fun deleted(count: Int) {
@@ -47,9 +52,14 @@ class QualityAccumulator(
         deleteRun = true
         lastDeleteMs = now
         add("deleted_chars", count.toLong())
+        if (count == 1) record("B", now) else record("D", now, count.toLong())
     }
 
-    fun keyEvent() = manualKey(begin())
+    fun keyEvent() {
+        val now = begin()
+        manualKey(now)
+        record("K", now)
+    }
 
     fun swipeAttempt() {
         begin()
@@ -64,6 +74,7 @@ class QualityAccumulator(
         swipe = Swipe(now, 0)
         add("swipe_inserted")
         add("swipe_chars", chars.coerceAtLeast(0).toLong())
+        record("W", now, chars.toLong())
     }
 
     /** The person picked another suggestion for the swiped word (inside the window: corrected). */
@@ -87,21 +98,24 @@ class QualityAccumulator(
     fun pasted(text: String) {
         val clusters = clusters(text)
         if (clusters == 0L) return
-        begin()
+        val now = begin()
         add("paste_chars", clusters)
+        record("X", now, clusters)
     }
 
     fun voiceInserted(text: String) {
         val clusters = clusters(text)
         if (clusters == 0L) return
-        begin()
+        val now = begin()
         add("voice_chars", clusters)
+        record("V", now, clusters)
     }
 
     /** The caret was moved by the person: a delete run does not continue across it. */
     fun caretMoved() {
-        begin()
+        val now = begin()
         deleteRun = false
+        record("C", now)
     }
 
     /**
@@ -115,7 +129,31 @@ class QualityAccumulator(
     }
 
     /** Discards everything counted in this period (a sensitive field, or consent withdrawn). */
-    fun sensitive() = reset()
+    fun sensitive() {
+        reset()
+        clearTrace()
+    }
+
+    /** True when the behaviour trace holds [QualityConfig.TRACE_MAX_EVENTS] events and should be taken ([takeTrace]). */
+    fun traceFull(): Boolean = trace.size >= QualityConfig.TRACE_MAX_EVENTS
+
+    /**
+     * The behaviour trace so far (key classes and coarse gaps, never a key identity, spec "kind = trace"), or null when
+     * empty. Clears only the trace. The trace has its own lifecycle: [flush] leaves it, [sensitive] discards it.
+     */
+    fun takeTrace(): QualitySummary? {
+        if (trace.isEmpty()) return null
+        val summary = QualitySummary(
+            kind = "trace",
+            id = newId(),
+            keyboard = keyboard,
+            appVersion = appVersion,
+            windowMs = if (traceStartMs >= 0 && traceEndMs >= traceStartMs) traceEndMs - traceStartMs else 0L,
+            events = trace.toList(),
+        )
+        clearTrace()
+        return summary
+    }
 
     /** The summary of this period, or null when nothing was counted. Starts the next period. */
     fun flush(): QualitySummary? {
@@ -185,6 +223,26 @@ class QualityAccumulator(
         counts[key] = (counts[key] ?: 0L) + by
     }
 
+    /**
+     * One behaviour event: class letter, gap digit since the previous event, and a size digit for the sized classes
+     * (T, W, X, V, D). Nothing else is kept: no letter, no text, no position.
+     */
+    private fun record(code: String, now: Long, size: Long = 0) {
+        if (trace.size >= QualityConfig.TRACE_MAX_EVENTS) return
+        val gap = if (lastTraceMs < 0) 0 else gapDigit((now - lastTraceMs).coerceAtLeast(0))
+        if (traceStartMs < 0) traceStartMs = now
+        traceEndMs = now
+        lastTraceMs = now
+        trace.add(if (code in SIZED) "$code$gap${sizeDigit(size)}" else "$code$gap")
+    }
+
+    private fun clearTrace() {
+        trace.clear()
+        lastTraceMs = -1L
+        traceStartMs = -1L
+        traceEndMs = -1L
+    }
+
     private fun reset() {
         counts.clear()
         startMs = -1L
@@ -199,6 +257,26 @@ class QualityAccumulator(
     private fun clusters(text: String): Long = clusterCount(text, breaker)
 
     companion object {
+        private const val SIZED = "TWXVD"
+
+        /** Gap since the previous event: 0 under 150 ms, 1 under 400 ms, 2 under 1 s, 3 under 2 s, 4 under 5 s, 5 more. */
+        fun gapDigit(ms: Long): Int = when {
+            ms < 150 -> 0
+            ms < 400 -> 1
+            ms < 1_000 -> 2
+            ms < 2_000 -> 3
+            ms < 5_000 -> 4
+            else -> 5
+        }
+
+        /** Size in grapheme clusters: 1 up to 3, 2 up to 10, 3 up to 40, 4 more. */
+        fun sizeDigit(clusters: Long): Int = when {
+            clusters <= 3 -> 1
+            clusters <= 10 -> 2
+            clusters <= 40 -> 3
+            else -> 4
+        }
+
         /**
          * Grapheme clusters of [text] (BreakIterator character instance): a Persian letter with ZWNJ, or an emoji ZWJ
          * sequence, is one. For callers outside the accumulator, such as a keyboard sizing a swipe insert.

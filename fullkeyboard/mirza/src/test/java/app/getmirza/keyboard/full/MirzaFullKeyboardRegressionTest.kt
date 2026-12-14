@@ -125,6 +125,10 @@ class MirzaFullKeyboardRegressionTest {
         assertEquals(MirzaEmoji.MAX_RECENT, (1..60).fold(emptyList<String>()) { r, i -> MirzaEmoji.remember(r, "e$i") }.size)
         val groups = MirzaEmoji.parse(File("src/main/assets/emoji.tsv").readText())
         for ((key, _, _) in MirzaEmoji.TABS.drop(1)) assertTrue(key, groups[key].orEmpty().size > 50)
+        assertEquals(listOf("😀", "👍"), MirzaEmoji.togglePin(listOf("😀"), "👍"))
+        assertEquals(listOf("👍"), MirzaEmoji.togglePin(listOf("😀", "👍"), "😀"))
+        val full = (1..MirzaEmoji.MAX_PINNED).map { "e$it" }
+        assertEquals(full, MirzaEmoji.togglePin(full, "new"))
         assertEquals("😀", groups["smileys"]!!.first())
         val tones = (0x1F3FB..0x1F3FF).map { String(Character.toChars(it)) }
         assertTrue(groups.values.flatten().none { e -> tones.any { e.contains(it) } })

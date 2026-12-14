@@ -18,6 +18,7 @@ object QualityConfig {
     const val MAX_QUEUE = 50
     const val BATCH = 20
     const val IDLE_FLUSH_MS = 60_000L
+    const val TRACE_MAX_EVENTS = 200
     const val BACKOFF_MIN_MS = 30_000L
     const val BACKOFF_MAX_MS = 3_600_000L
     const val KEYBOARD_FULL = "full"

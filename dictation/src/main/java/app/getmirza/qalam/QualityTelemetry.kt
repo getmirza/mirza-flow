@@ -98,11 +98,21 @@ class QualityTelemetry(
         lastMs?.let { if (now - it > QualityConfig.IDLE_FLUSH_MS) endPeriod() }
         lastMs = now
         acc.block()
+        // A trace that reached its size goes out at once; the next one starts empty.
+        if (acc.traceFull()) acc.takeTrace()?.let { queue(it) }
     }
 
     private fun endPeriod() {
         val s = acc.flush()
+        val trace = acc.takeTrace()
         lastMs = null
-        if (s != null && enabled()) QualityJson.serialise(s)?.let { outbox.add(it) }
+        if (enabled()) {
+            if (s != null) queue(s)
+            if (trace != null) queue(trace)
+        }
+    }
+
+    private fun queue(s: QualitySummary) {
+        if (enabled()) QualityJson.serialise(s)?.let { outbox.add(it) }
     }
 }

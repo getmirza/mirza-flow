@@ -3,6 +3,7 @@ package app.getmirza.keyboard.full
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -30,6 +31,9 @@ object MirzaEmoji {
     const val ASSET = "emoji.tsv"
     const val RECENT = "recent"
     const val MAX_RECENT = 40
+    /** Preference key of the pinned list; the pinned emoji are listed under the recent ones in the «اخیر» tab. */
+    const val PINNED = "pinned"
+    const val MAX_PINNED = 24
 
     /** Tab glyph and Persian name of each group, in the tab bar's order. */
     val TABS = listOf(
@@ -74,6 +78,16 @@ object MirzaEmoji {
         return after
     }
 
+    /**
+     * A long press pins [emoji] (owner, 13 Dec 2026: ten to twenty favourites at hand) or unpins it. A new pin goes to
+     * the end; the list keeps at most [MAX_PINNED], and a full list refuses a new one (the person unpins first).
+     */
+    fun togglePin(pinned: List<String>, emoji: String): List<String> = when {
+        emoji in pinned -> pinned - emoji
+        pinned.size >= MAX_PINNED -> pinned
+        else -> pinned + emoji
+    }
+
     @Volatile private var groups: Map<String, List<String>>? = null
 
     /** The groups without the emoji this phone cannot draw (an empty box instead of a picture). Slow: not on the UI thread. */
@@ -103,6 +117,7 @@ class MirzaEmojiPanel(
     private var groups: Map<String, List<String>> = emptyMap()
     private var shown: List<String> = emptyList()
     private var tab = ""
+    private var pinnedSet: Set<String> = emptySet()
     private val tabViews = mutableListOf<TextView>()
 
     private val adapter = object : BaseAdapter() {
@@ -116,6 +131,12 @@ class MirzaEmojiPanel(
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(50))
             }
             cell.text = shown[position]
+            // A pinned emoji has a box round it (owner, 13 Dec 2026).
+            cell.background = if (shown[position] in pinnedSet) GradientDrawable().apply {
+                setStroke(context.dp(2), palette.icon)
+                cornerRadius = context.dp(10).toFloat()
+                setColor(Color.TRANSPARENT)
+            } else null
             return cell
         }
     }
@@ -131,14 +152,25 @@ class MirzaEmojiPanel(
             onEmoji(emoji)
             MirzaEmoji.saveRecent(prefs, MirzaEmoji.remember(recent(), emoji))
         }
-        // Owner, 13 Dec: a long press on a recent emoji offers to drop it. Elsewhere it does what it did (nothing new).
+        // Owner, 13 Dec: a long press pins an emoji (or unpins it); on a recent one that is not pinned it also offers to
+        // drop it from the recent list.
         setOnItemLongClickListener { _, cell, position, _ ->
-            val emoji = shown.getOrNull(position)
-            if (tab != MirzaEmoji.RECENT || emoji == null) return@setOnItemLongClickListener false
+            val emoji = shown.getOrNull(position) ?: return@setOnItemLongClickListener false
             cell.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            askRemove(cell, emoji)
+            val isPinned = emoji in pinned()
+            if (tab == MirzaEmoji.RECENT && !isPinned) {
+                askRemove(cell, emoji)
+            } else {
+                togglePinned(emoji)
+            }
             true
         }
+    }
+
+    private fun togglePinned(emoji: String) {
+        val now = MirzaEmoji.togglePin(pinned(), emoji)
+        prefs.edit().putString(MirzaEmoji.PINNED, now.joinToString(" ")).apply()
+        select(tab)
     }
 
     val view: LinearLayout = LinearLayout(context).apply {
@@ -200,7 +232,7 @@ class MirzaEmojiPanel(
         view.layoutParams = view.layoutParams?.apply { this.height = height }
         view.setPadding(0, 0, 0, bottomInset)
         view.visibility = View.VISIBLE
-        val start = if (recent().isNotEmpty()) MirzaEmoji.RECENT else "smileys"
+        val start = if (recent().isNotEmpty() || pinned().isNotEmpty()) MirzaEmoji.RECENT else "smileys"
         if (groups.isNotEmpty()) {
             select(start)
             return
@@ -228,29 +260,38 @@ class MirzaEmojiPanel(
         private set
     private var removePopup: PopupWindow? = null
 
-    /** The action «حذف از پرکاربردها» above [cell]; a touch anywhere else closes it. */
+    /** The two actions of a long press on a recent emoji, above [cell]: pin it, or drop it; a touch elsewhere closes them. */
     private fun askRemove(cell: View, emoji: String) {
         dismissRemoveAction()
-        val action = TextView(context).apply {
-            text = tr("حذف از پرکاربردها", "Remove from frequently used")
+        fun item(label: String, onTap: () -> Unit) = TextView(context).apply {
+            text = label
             textSize = 14f
             setTextColor(palette.background)
             setPadding(context.dp(14), context.dp(10), context.dp(14), context.dp(10))
             textDirection = View.TEXT_DIRECTION_RTL
-            background = GradientDrawable().apply { setColor(palette.icon); cornerRadius = context.dp(12).toFloat() }
-            elevation = context.dp(4).toFloat()
             isClickable = true
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                MirzaEmoji.forgetRecent(prefs, emoji)
+                onTap()
                 dismissRemoveAction()
-                if (tab == MirzaEmoji.RECENT) {
-                    shown = recent()
-                    adapter.notifyDataSetChanged()
-                }
             }
         }
-        removeAction = action
+        val remove = item(tr("حذف از پرکاربردها", "Remove from frequently used")) {
+            MirzaEmoji.forgetRecent(prefs, emoji)
+            if (tab == MirzaEmoji.RECENT) {
+                shown = recent() + pinned()
+                adapter.notifyDataSetChanged()
+            }
+        }
+        val pin = item(tr("سنجاق کردن", "Pin")) { togglePinned(emoji) }
+        val action = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { setColor(palette.icon); cornerRadius = context.dp(12).toFloat() }
+            elevation = context.dp(4).toFloat()
+            addView(pin)
+            addView(remove)
+        }
+        removeAction = remove
         if (cell.windowToken == null) return
         action.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val popup = PopupWindow(action, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
@@ -270,10 +311,16 @@ class MirzaEmojiPanel(
         runCatching { if (popup?.isShowing == true) popup.dismiss() }
     }
 
+    private fun pinned(): List<String> =
+        prefs.getString(MirzaEmoji.PINNED, "").orEmpty().split(' ').filter { it.isNotEmpty() }
+
+
     private fun select(key: String) {
         dismissRemoveAction()
         tab = key
-        shown = if (key == MirzaEmoji.RECENT) recent() else groups[key].orEmpty()
+        pinnedSet = pinned().toSet()
+        // The recent tab: the recent emoji, then the pinned list under them.
+        shown = if (key == MirzaEmoji.RECENT) recent() + pinned() else groups[key].orEmpty()
         adapter.notifyDataSetChanged()
         grid.setSelection(0)
         for (t in tabViews) t.alpha = if (t.tag == key) 1f else 0.45f

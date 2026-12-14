@@ -325,12 +325,20 @@ class QualityContractFixtureTest {
         val (failed, resent) = rig.posts
         assertFalse(failed.delivered)
         assertTrue(resent.delivered)
-        val firstItem = failed.body.getJSONArray("items").getJSONObject(0)
-        val resendItems = resent.body.getJSONArray("items")
-        assertEquals(2, resendItems.length())
-        assertEquals(canonical(firstItem), canonical(resendItems.getJSONObject(0)))
+        fun typingOf(body: JSONObject) = body.getJSONArray("items").let { a ->
+            (0 until a.length()).map { a.getJSONObject(it) }.filter { it.getString("kind") == "typing" }
+        }
+        val firstItem = typingOf(failed.body).single()
+        val resendTyping = typingOf(resent.body)
+        assertEquals(2, resendTyping.size)
+        assertEquals(canonical(firstItem), canonical(resendTyping[0]))
         assertEquals(4L, firstItem.getLong("typed_chars"))
-        assertEquals(4L, resendItems.getJSONObject(1).getLong("typed_chars"))
+        assertEquals(4L, resendTyping[1].getLong("typed_chars"))
+        // The first period's trace is resent with the same id as well.
+        val traceIds = resent.body.getJSONArray("items").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            .filter { it.getString("kind") == "trace" }.map { it.getString("id") }
+        assertEquals(traceIds.distinct(), traceIds)
+        assertEquals(2, traceIds.size)
     }
 
     @Test fun s18_editTwiceStillOneStageEach() {
@@ -400,7 +408,10 @@ class QualityContractFixtureTest {
         }
     }
 
-    private fun List<Post>.items(): List<JSONObject> = filter { it.delivered }.flatMap { post ->
+    /** Delivered typing and voice items. The behaviour traces are in the fixtures too, but the scenarios assert on these. */
+    private fun List<Post>.items(): List<JSONObject> = allItems().filter { it.getString("kind") != "trace" }
+
+    private fun List<Post>.allItems(): List<JSONObject> = filter { it.delivered }.flatMap { post ->
         val arr = post.body.getJSONArray("items")
         (0 until arr.length()).map { arr.getJSONObject(it) }
     }

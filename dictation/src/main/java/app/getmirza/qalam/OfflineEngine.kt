@@ -134,6 +134,27 @@ object NoInternet {
     /** No internet and no offline model: say clearly what is missing without detouring to Settings. */
     fun needsModel(): String =
         tr("اینترنت نیست؛ پشتیبان آفلاین روی گوشی نیست.", "No internet; the offline backup isn't on the phone.")
+
+    /** Internet is there but the server link failed, and the offline model on the phone writes the dictation (owner, 13 Dec). */
+    fun serverFailedOffline(): String =
+        tr("اتصال به سرور خطا خورد؛ از مدل آفلاین استفاده می‌کنیم.", "The server connection failed; using the offline model.")
+
+    /** Under the microphone while idle and signed out (owner, 13 Dec). */
+    fun signedOut(): String = tr("وارد حساب نشده‌اید.", "You are not signed in.")
+
+    /** Under the microphone while idle and no offline model is on the phone, in every case (owner, 13 Dec). */
+    fun suggestDownload(): String =
+        tr("مدل آفلاین را دانلود کنید تا هنگام قطعی اینترنت هم بنویسید.", "Download the offline model to keep dictating when the internet is down.")
+
+    /**
+     * The one line under the idle microphone, or null. Signed out comes first (nothing online works), then the
+     * download suggestion when no offline model is on the phone.
+     */
+    fun idleHint(signedIn: Boolean, modelReady: Boolean): String? = when {
+        !signedIn -> signedOut()
+        !modelReady -> suggestDownload()
+        else -> null
+    }
 }
 
 /** Picks the engine for each dictation and opens its session; remembers what it picked for the text cleanup step. */
@@ -146,6 +167,10 @@ object DictationEngines {
     @Volatile var lastNoInternet = false
         private set
 
+    /** The last dictation moved to the phone's model because the server link failed while the internet was there. */
+    @Volatile var lastServerFallback = false
+        private set
+
     /**
      * The phone's own engine for a recording whose link did not open ([DictationPorts.openOnPhone]); null when no model is
      * on the phone.
@@ -153,6 +178,7 @@ object DictationEngines {
     fun openOnPhone(context: Context, listener: RealtimeListener): RealtimeSession? {
         if (!OfflineSetup.isReady(context)) return null
         lastWasOffline = true
+        lastServerFallback = OfflineEngine.isOnline(context)
         val offline = OfflineEngine.get(context)
         val gate = OwnVoiceStore.gate(context)
         return if (offline.isLive()) LiveOfflineSession(offline, listener, gate = gate) else OfflineSession(offline, listener, gate = gate)
@@ -180,6 +206,7 @@ object DictationEngines {
         )
         lastWasOffline = engine == Engine.OFFLINE
         lastNoInternet = !online
+        lastServerFallback = false
         AppLog.d(
             "engine",
             "dictation uses $engine (preferOffline=${prefs.useOfflineModel}, modelReady=${prefs.isOfflineModelDownloaded()}, " +

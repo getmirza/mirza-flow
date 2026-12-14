@@ -17,6 +17,7 @@ data class QualitySummary(
     val turn: String? = null,
     val stages: List<String> = emptyList(),
     val changePctBucket: String? = null,
+    val events: List<String> = emptyList(),
 )
 
 /** Schema v1 wire format. The allow-list below is the only set of keys the serialiser ever writes. */
@@ -37,9 +38,11 @@ object QualityJson {
 
     val ALLOWED_KEYS: Set<String> = setOf(
         "schema", "id", "kind", "platform", "keyboard", "app_version", "window_ms",
-        "turn", "stages", "change_pct_bucket",
+        "turn", "stages", "change_pct_bucket", "events",
     ) + TYPING_COUNTS + TYPING_FLAGS + VOICE_COUNTS
 
+    /** A trace event: class letter + gap digit (0-5), and a size digit (1-4) for the sized classes. */
+    private val TRACE_EVENT_RE = Regex("[LSBCK][0-5]|[TWXVD][0-5][1-4]")
     private val UUID_RE = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     /**
      * App versions only, e.g. 1.0.37, 1.0.37-alpha80 or 1.0.37-alpha80-lmtest: at most two short suffixes of lowercase
@@ -80,6 +83,12 @@ object QualityJson {
                 o.put("stages", JSONArray(s.stages))
                 s.counts.forEach { (k, v) -> if (k in VOICE_COUNTS) o.put(k, v.coerceAtLeast(0)) }
                 bucket?.let { o.put("change_pct_bucket", it) }
+            }
+            "trace" -> {
+                if (s.events.isEmpty() || s.events.size > QualityConfig.TRACE_MAX_EVENTS) return null
+                if (s.events.any { !TRACE_EVENT_RE.matches(it) }) return null
+                o.put("kind", "trace")
+                o.put("events", JSONArray(s.events))
             }
             else -> return null
         }

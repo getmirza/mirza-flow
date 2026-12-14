@@ -56,7 +56,7 @@ object MirzaPrivacyPage {
         })
         // Keyboard quality counts (keyboard/QUALITY_TELEMETRY.md): shown only in a build with the flag on, off by default.
         if (app.getmirza.keyboard.BuildConfig.QUALITY_TELEMETRY) {
-            addView(ToggleRow(activity, QUALITY, tr("شمار و زمان تایپ و دیکته، هرگز متن شما؛ هرگز در کادر رمز. خاموش کنید تا داده‌ی فرستاده‌نشده پاک شود.", "Counts and times of typing and dictation, never your text; never in password fields. Turning it off deletes unsent data.")).apply {
+            addView(ToggleRow(activity, QUALITY, tr("شمار و زمان تایپ و دیکته، و ترتیب کلی کارها (نوشتن، فاصله، پاک کردن، دیکته) با فاصله‌ی زمانی تقریبی؛ هرگز حرف‌ها و متن شما؛ هرگز در کادر رمز. خاموش کنید تا داده‌ی فرستاده‌نشده پاک شود.", "Counts and times of typing and dictation, and the rough order of actions (typing, space, delete, dictation) with approximate gaps; never your letters or text; never in password fields. Turning it off deletes unsent data.")).apply {
                 isChecked = QualityHub.consentOn(activity)
                 onChange = { QualityHub.setConsent(activity, it) }
             })
