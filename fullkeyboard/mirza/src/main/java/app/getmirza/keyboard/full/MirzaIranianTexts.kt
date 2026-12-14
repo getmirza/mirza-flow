@@ -339,7 +339,7 @@ class MirzaIranianTextsPanel(
                 orientation = LinearLayout.HORIZONTAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
                 addView(HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(tabs) }, LinearLayout.LayoutParams(0, context.dp(44), 1f))
-                addView(chip(KEYS, false) { onKeys() }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(44)))
+                addView(MirzaKeysButton.make(context, palette, KEYS) { onKeys() }, LinearLayout.LayoutParams(context.dp(48), context.dp(44)))
             },
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(44)),
         )

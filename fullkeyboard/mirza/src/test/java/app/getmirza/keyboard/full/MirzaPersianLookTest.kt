@@ -60,4 +60,18 @@ class MirzaPersianLookTest {
         for (d in listOf("1614", "1615", "1616", "1617", "1618")) assertTrue("$d on ک", kaf.contains("&#$d;"))
         for (d in listOf("1614", "1615", "1616", "1617", "1611", "1612", "1613", "1618")) assertTrue("$d on گ", gaf.contains("&#$d;"))
     }
+
+    /**
+     * Card 112 (feedback, 23 Azar 1405: «اعراب‌ها کجا هستن؟»): the diacritics wait under «.», and nothing on the key said
+     * so. The key shows a fatha on a short line in its corner, like the other keys' second letter, in both layouts.
+     */
+    @Test
+    fun thePeriodKeyShowsThatTheDiacriticsAreUnderIt() {
+        val full = File("src/main/res/xml/persian_qwerty_full.xml").readText()
+        for ((name, xml) in listOf("persian_qwerty" to layout, "persian_qwerty_full" to full)) {
+            val period = Regex("<Key [^>]*android:codes=\"46\"[^>]*>").find(xml)!!.value
+            assertTrue("$name: «.» shows «ـَ» on its corner: $period", period.contains("ask:hintLabel=\"&#1600;&#1614;\""))
+            assertTrue("$name: the fatha is under «.»", period.contains("&#1614;"))
+        }
+    }
 }

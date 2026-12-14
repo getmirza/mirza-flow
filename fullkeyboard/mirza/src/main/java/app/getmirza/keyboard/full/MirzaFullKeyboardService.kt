@@ -3041,7 +3041,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val text = transcript ?: source.text
         if (text.isBlank()) {
             serverAction.abandon(id)
-            bar.setAiState("اول چیزی بنویسید", tidyUndo != null)
+            bar.setAiState("اول چیزی بنویسید", tidyUndo != null, fadeAfterMs = MirzaTopBar.AI_HINT_MS)
             return false
         }
         val session = editorSession

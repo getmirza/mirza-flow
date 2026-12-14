@@ -102,7 +102,7 @@ object MirzaEmoji {
 /**
  * Mirza's emoji page (owner, 24 Nov): replaces the keyboard engine's emoji popup (English tabs, big grey keys, its own
  * settings menu, taller than the keyboard). It sits in the keys' frame, so the keyboard keeps its height: emoji in an
- * eight-column grid, and a bottom row with «اب» (back to the keys), the group tabs and delete.
+ * eight-column grid, and a bottom row with the keyboard icon (back to the keys, [MirzaKeysButton]), the group tabs and delete.
  */
 @SuppressLint("ViewConstructor")
 class MirzaEmojiPanel(
@@ -200,14 +200,7 @@ class MirzaEmojiPanel(
             gravity = Gravity.CENTER_VERTICAL
         }
         bottom.addView(
-            TextView(context).apply {
-                text = "اب"
-                textSize = 16f
-                gravity = Gravity.CENTER
-                setTextColor(palette.icon)
-                contentDescription = tr("صفحه‌کلید", "Keyboard")
-                setOnClickListener { onKeys() }
-            },
+            MirzaKeysButton.make(context, palette) { onKeys() },
             LinearLayout.LayoutParams(context.dp(48), LinearLayout.LayoutParams.MATCH_PARENT),
         )
         for ((key, glyph, name) in MirzaEmoji.TABS) {

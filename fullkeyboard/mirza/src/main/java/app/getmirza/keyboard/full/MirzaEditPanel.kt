@@ -53,13 +53,15 @@ class MirzaEditPanel(
 
     private fun rowParams() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
 
-    /** Five places; the first of the last row is «کیبرد» (back to the keys), a null place stays empty. */
+    /** Five places; the first of the last row is the keyboard icon (back to the keys, [MirzaKeysButton]), a null place stays empty. */
     private fun row(vararg actions: EditAction?) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         actions.forEachIndexed { i, action ->
             val button = when {
                 action != null -> button(label(action), name(action)) { onAction(action) }.also { buttons[action] = it }
-                i == 0 -> button(KEYS, KEYS) { onKeys() }
+                i == 0 -> MirzaKeysButton.make(context, palette, KEYS) { onKeys() }.apply {
+                    background = GradientDrawable().apply { cornerRadius = context.dp(8).toFloat(); setColor(palette.pill) }
+                }
                 else -> View(context)
             }
             addView(button, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(context.dp(3), context.dp(3), context.dp(3), context.dp(3)) })
@@ -88,7 +90,7 @@ class MirzaEditPanel(
         /** What could put a password on the clipboard. */
         val SENSITIVE_HIDDEN = setOf(EditAction.COPY, EditAction.CUT)
 
-        val KEYS: String get() = tr("کیبرد", "Keys")
+        val KEYS: String get() = MirzaKeysButton.NAME
 
         /** What the button shows: a word, or an arrow for the cursor keys. */
         fun label(action: EditAction): String = when (action) {
