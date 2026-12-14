@@ -180,6 +180,15 @@
       "size_bytes": 1100425,
       "sha256": "f21925423602663ead3f7b658c057a1479da6c407f9a319c84b6b831622921f1",
       "url": "https://getmirza.ir/app/keyboard-full/packs/dict-el-1.dict"
+    },
+    {
+      "locale": "he",
+      "language": "hebrew",
+      "name": "dict-he-1.dict",
+      "version": 1,
+      "size_bytes": 683374,
+      "sha256": "f61d8cda8fa57d4bfb9f7340d51ed5204d0337e2e3872802da57ea9d6a0d07ce",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-he-1.dict"
     }
   ]
 }

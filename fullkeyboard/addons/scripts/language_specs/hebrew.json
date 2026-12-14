@@ -1,0 +1,75 @@
+{
+ "name": "hebrew",
+ "locale": "he",
+ "icon": "he",
+ "english": "Hebrew",
+ "persian": "عبری",
+ "descEn": "Hebrew layout (right-to-left script)",
+ "descFa": "چیدمان عبری (خط راست‌به‌چپ)",
+ "layoutNote": "standard Hebrew layout in QWERTY key positions",
+ "digits": "latin",
+ "shift": false,
+ "rows": [
+  [
+   "ק",
+   "ר",
+   "א",
+   "ט",
+   "ו",
+   "ן",
+   "ם",
+   "פ"
+  ],
+  [
+   "ש",
+   "ד",
+   [
+    "ג",
+    "׳"
+   ],
+   "כ",
+   "ע",
+   "י",
+   [
+    "ח",
+    "׳"
+   ],
+   "ל",
+   "ך",
+   "ף"
+  ],
+  [
+   [
+    "ז",
+    "׳"
+   ],
+   "ס",
+   "ב",
+   "ה",
+   "נ",
+   "מ",
+   [
+    "צ",
+    "׳"
+   ],
+   [
+    "ת",
+    "׳"
+   ],
+   "ץ"
+  ]
+ ],
+ "corpora": [
+  [
+   "heb_wikipedia_2021_100K",
+   0.5
+  ],
+  [
+   "heb_news_2020_100K",
+   0.5
+  ]
+ ],
+ "letters": "א-ת",
+ "single": "",
+ "size": 60000
+}

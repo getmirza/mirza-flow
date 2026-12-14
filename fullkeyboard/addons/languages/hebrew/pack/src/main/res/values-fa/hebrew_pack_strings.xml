@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hebrew_dictionary">عبری</string>
+    <string name="hebrew_dictionary_description">فهرست واژه‌های عبری (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="hebrew_keyboard">عبری</string>
+    <string name="hebrew_keyboard_description">چیدمان عبری (خط راست‌به‌چپ)</string>
+</resources>

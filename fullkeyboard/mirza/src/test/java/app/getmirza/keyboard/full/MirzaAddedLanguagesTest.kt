@@ -41,6 +41,7 @@ class MirzaAddedLanguagesTest {
         Case("romanian", "ro", MirzaFullKeyboardApp.ROMANIAN_KEYBOARD_ID, "Romanian", "qwertyuiîopaăâsșdfghjklzxcvbnm", "qQ", true),
         Case("czech", "cs", MirzaFullKeyboardApp.CZECH_KEYBOARD_ID, "Czech", "qweéěrřtťzžuúůiíoópaásšdďfghjklyýxcčvbnňm", "qQ", true),
         Case("greek", "el", MirzaFullKeyboardApp.GREEK_KEYBOARD_ID, "Greek", "ςεέρτυύϋΰθιίϊΐοόπαάσδφγηήξκλζχψωώβνμ", "ςΣ", true),
+        Case("hebrew", "he", MirzaFullKeyboardApp.HEBREW_KEYBOARD_ID, "Hebrew", "קראטוןםפשדגכעיחלךףזסבהנמצתץ", "", false),
         // new-language: cases
     )
 
