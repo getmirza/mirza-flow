@@ -1,0 +1,10 @@
+Urdu pack (Mirza full keyboard)
+
+Layout: Urdu phonetic QWERTY order (the Latin key each letter sounds like), written for Mirza; no third-party layout file.
+Word list: dictionary/prebuilt/UrduPrebuild.xml (words with scores), made by dictionary/tools/wordlist.py from
+the Leipzig Corpora Collection downloads urd_wikipedia_2021_100K and urd_newscrawl_2016_100K (weights 0.5 / 0.5)
+(https://wortschatz.uni-leipzig.de, Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu
+Leipzig; InfAI). Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+Citation: D. Goldhahn, T. Eckart, U. Quasthoff, "Building Large Monolingual Dictionaries at the Leipzig Corpora
+Collection: From 100 to 200 Languages", LREC 2012.
+Only words and scores are shipped, never corpus sentences. Engine and build tools: AnySoftKeyboard, Apache License 2.0.

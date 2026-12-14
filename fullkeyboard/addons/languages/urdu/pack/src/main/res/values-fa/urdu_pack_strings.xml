@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="urdu_dictionary">اردو</string>
+    <string name="urdu_dictionary_description">فهرست واژه‌های اردو (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="urdu_keyboard">اردو</string>
+    <string name="urdu_keyboard_description">چیدمان اردو (ترتیب آوایی؛ ٹ ڈ ڑ ں ھ ے ۃ با نگه‌داشتن)</string>
+</resources>

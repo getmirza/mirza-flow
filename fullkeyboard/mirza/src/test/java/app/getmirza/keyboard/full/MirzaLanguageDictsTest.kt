@@ -32,7 +32,7 @@ import java.security.MessageDigest
  * switched on. These tests drive the real settings page, a real HTTP server on 127.0.0.1 and the real files in
  * `addons/languages/dist`: a switch-on asks for the right address, a failed or wrong download leaves the language on
  * its layout alone (never a crash, never a half file in use), a good one is used by the engine's dictionary add-on,
- * and the APK's resources hold no word list for these five languages.
+ * and the APK's resources hold no word list for the downloaded languages.
  */
 @RunWith(AnySoftKeyboardRobolectricTestRunner::class)
 @Config(sdk = [36], application = MirzaBackspaceTest.TestApp::class, qualifiers = "w411dp-h891dp-mdpi")
@@ -230,12 +230,12 @@ class MirzaLanguageDictsTest {
             assertTrue("${e.url} passes the pack address rules", MirzaPackPolicy.trusted(e.url, null))
         }
         assertEquals(setOf(MirzaFullKeyboardApp.TURKISH_KEYBOARD_ID, MirzaFullKeyboardApp.GERMAN_KEYBOARD_ID, MirzaFullKeyboardApp.FRENCH_KEYBOARD_ID,
-            MirzaFullKeyboardApp.RUSSIAN_KEYBOARD_ID, MirzaFullKeyboardApp.AZERBAIJANI_KEYBOARD_ID), MirzaLanguageDicts.ALL.map { it.keyboardId }.toSet())
+            MirzaFullKeyboardApp.RUSSIAN_KEYBOARD_ID, MirzaFullKeyboardApp.AZERBAIJANI_KEYBOARD_ID, MirzaFullKeyboardApp.URDU_KEYBOARD_ID), MirzaLanguageDicts.ALL.map { it.keyboardId }.toSet())
     }
 
     @Test
-    fun `the APK holds no word list for the five downloaded languages, and the bundled ones keep theirs`() {
-        for (name in listOf("turkish", "german", "french", "russian", "azerbaijani")) {
+    fun `the APK holds no word list for the downloaded languages, and the bundled ones keep theirs`() {
+        for (name in listOf("turkish", "german", "french", "russian", "azerbaijani", "urdu")) {
             val raw = runCatching { Class.forName("com.anysoftkeyboard.language.$name.pack.R\$raw") }.getOrNull()
             assertTrue("$name: no raw dictionary resource compiled in", raw == null || raw.fields.none { it.name.startsWith("${name}_words") })
             val arrays = runCatching { Class.forName("com.anysoftkeyboard.language.$name.pack.R\$array") }.getOrNull()

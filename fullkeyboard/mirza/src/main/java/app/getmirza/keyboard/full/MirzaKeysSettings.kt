@@ -43,6 +43,7 @@ object MirzaLanguages {
         Language(MirzaFullKeyboardApp.FRENCH_KEYBOARD_ID, "فرانسوی", "French"),
         Language(MirzaFullKeyboardApp.RUSSIAN_KEYBOARD_ID, "روسی", "Russian"),
         Language(MirzaFullKeyboardApp.AZERBAIJANI_KEYBOARD_ID, "ترکی آذربایجانی", "Azerbaijani"),
+        Language(MirzaFullKeyboardApp.URDU_KEYBOARD_ID, "اردو", "Urdu"),
     )
 
     /** The «زبان‌ها» row's caption: the languages that are on, in the settings' order (owner, 26 Nov). */
@@ -82,7 +83,6 @@ object MirzaRequestedLanguages {
 
     val ALL = listOf(
         "ku" to "کردی",
-        "ur" to "اردو",
         "ps" to "پشتو",
     )
 
@@ -393,7 +393,8 @@ object MirzaKeysSettings {
             })
         }
 
-        addView(header(activity, tr("زبان‌های دیگر (به‌زودی)", "More languages (coming soon)")))
+        // The coming-soon section is only there while the list has languages in it.
+        if (MirzaRequestedLanguages.ALL.isNotEmpty()) addView(header(activity, tr("زبان‌های دیگر (به‌زودی)", "More languages (coming soon)")))
         for ((code, name) in MirzaRequestedLanguages.ALL) {
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL

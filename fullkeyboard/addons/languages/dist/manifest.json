@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "files": [
+    {
+      "locale": "tr",
+      "language": "turkish",
+      "name": "dict-tr-1.dict",
+      "version": 1,
+      "size_bytes": 620083,
+      "sha256": "62f82dce899721549274d206614f91c48decea3c04131bd59a45e945c72745ba",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-tr-1.dict"
+    },
+    {
+      "locale": "de",
+      "language": "german",
+      "name": "dict-de-1.dict",
+      "version": 1,
+      "size_bytes": 946941,
+      "sha256": "facd46d26b00c683ca6c9938fde36e54f4f57e59cb6508bea510412260689b53",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-de-1.dict"
+    },
+    {
+      "locale": "fr",
+      "language": "french",
+      "name": "dict-fr-1.dict",
+      "version": 1,
+      "size_bytes": 613193,
+      "sha256": "3d8556ba310e0f1222e18a7d901a7b5682924eae2d1d132184e96b75161dda69",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-fr-1.dict"
+    },
+    {
+      "locale": "ru",
+      "language": "russian",
+      "name": "dict-ru-1.dict",
+      "version": 1,
+      "size_bytes": 823842,
+      "sha256": "d098009059a5129a630f2cc3d1ad4130957d70bec9b71419ab75a0b6e40c5384",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-ru-1.dict"
+    },
+    {
+      "locale": "az",
+      "language": "azerbaijani",
+      "name": "dict-az-1.dict",
+      "version": 1,
+      "size_bytes": 660099,
+      "sha256": "4a1fcaec5cbd89db1aa2a695fb9e8817d10e1fa1d873cce92829790c46d55d69",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-az-1.dict"
+    },
+    {
+      "locale": "ur",
+      "language": "urdu",
+      "name": "dict-ur-1.dict",
+      "version": 1,
+      "size_bytes": 476029,
+      "sha256": "4fd51c23957e5d0df1670bee6fb4767cc346fef792b69e6cfa0a94e99b1e6988",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-ur-1.dict"
+    }
+  ]
+}
