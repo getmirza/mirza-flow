@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="indonesian_dictionary">اندونزیایی</string>
+    <string name="indonesian_dictionary_description">فهرست واژه‌های اندونزیایی (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="indonesian_keyboard">اندونزیایی</string>
+    <string name="indonesian_keyboard_description">چیدمان QWERTY اندونزیایی</string>
+</resources>

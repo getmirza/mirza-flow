@@ -1,0 +1,62 @@
+{
+ "name": "indonesian",
+ "locale": "id",
+ "icon": "id",
+ "english": "Indonesian",
+ "persian": "اندونزیایی",
+ "descEn": "Indonesian QWERTY layout",
+ "descFa": "چیدمان QWERTY اندونزیایی",
+ "layoutNote": "standard QWERTY",
+ "digits": "latin",
+ "shift": true,
+ "rows": [
+  [
+   "q",
+   "w",
+   [
+    "e",
+    "€"
+   ],
+   "r",
+   "t",
+   "y",
+   "u",
+   "i",
+   "o",
+   "p"
+  ],
+  [
+   "a",
+   "s",
+   "d",
+   "f",
+   "g",
+   "h",
+   "j",
+   "k",
+   "l"
+  ],
+  [
+   "z",
+   "x",
+   "c",
+   "v",
+   "b",
+   "n",
+   "m"
+  ]
+ ],
+ "corpora": [
+  [
+   "ind_wikipedia_2021_100K",
+   0.5
+  ],
+  [
+   "ind_news_2023_100K",
+   0.5
+  ]
+ ],
+ "letters": "a-z",
+ "single": "",
+ "size": 60000
+}

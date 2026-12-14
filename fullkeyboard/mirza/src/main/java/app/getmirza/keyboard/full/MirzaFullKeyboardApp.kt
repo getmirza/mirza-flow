@@ -104,6 +104,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         const val POLISH_KEYBOARD_ID = "70e58fc1-ea67-4bb5-b9aa-e756d8eda594"
         const val UKRAINIAN_KEYBOARD_ID = "de3bbdcf-8089-4451-a0cc-38216360e9ee"
         const val HINDI_KEYBOARD_ID = "7ad2f5fe-8cf1-400c-9100-e6fa7cc4b7b0"
+        const val INDONESIAN_KEYBOARD_ID = "91ac794b-f987-40c5-9e97-c6207c49af2c"
         // new-language: ids above this line (addons/scripts/new_language.py)
         const val THEME_MIRZA_DARK = "f4b8c1d0-6a9e-4b3a-9d21-100000000001"
         const val THEME_MIRZA_LIGHT = "f4b8c1d0-6a9e-4b3a-9d21-100000000002"

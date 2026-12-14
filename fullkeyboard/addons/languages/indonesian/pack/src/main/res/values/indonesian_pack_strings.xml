@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="indonesian_dictionary">Indonesian</string>
+    <string name="indonesian_dictionary_description">Indonesian word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="indonesian_keyboard">Indonesian</string>
+    <string name="indonesian_keyboard_description">Indonesian QWERTY layout</string>
+    <string name="main_indonesian_keyboard_id" translatable="false">91ac794b-f987-40c5-9e97-c6207c49af2c</string>
+
+    <string-array name="indonesian_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>
