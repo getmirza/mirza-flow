@@ -18,6 +18,7 @@ include ':addons:languages:sorani:pack'
 include ':addons:languages:pashto:pack'
 include ':addons:languages:urdu:pack'
 include ':addons:languages:spanish:pack'
+include ':addons:languages:italian:pack'
 
 include ':ime'
 include ':ime:base', ':ime:base-rx', ':ime:base-test', ':ime:prefs'

@@ -81,6 +81,15 @@
       "size_bytes": 662376,
       "sha256": "1dffb3ee99f7aef20a6e5762e804251211843645462bd03331c316065e6199a6",
       "url": "https://getmirza.ir/app/keyboard-full/packs/dict-es-1.dict"
+    },
+    {
+      "locale": "it",
+      "language": "italian",
+      "name": "dict-it-1.dict",
+      "version": 1,
+      "size_bytes": 646003,
+      "sha256": "cb89339803a5dfbe1f29f6ec41168a39967c44627dc378f5b8867c3f1026656f",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-it-1.dict"
     }
   ]
 }

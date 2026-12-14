@@ -1,0 +1,74 @@
+{
+ "name": "italian",
+ "locale": "it",
+ "icon": "it",
+ "english": "Italian",
+ "persian": "ایتالیایی",
+ "descEn": "Italian QWERTY layout (à è é ì ò ù)",
+ "descFa": "چیدمان QWERTY ایتالیایی (à è é ì ò ù)",
+ "layoutNote": "standard Italian QWERTY",
+ "digits": "latin",
+ "shift": true,
+ "rows": [
+  [
+   "q",
+   "w",
+   [
+    "e",
+    "èé€"
+   ],
+   "r",
+   "t",
+   "y",
+   [
+    "u",
+    "ùú"
+   ],
+   [
+    "i",
+    "ìí"
+   ],
+   [
+    "o",
+    "òó"
+   ],
+   "p"
+  ],
+  [
+   [
+    "a",
+    "à"
+   ],
+   "s",
+   "d",
+   "f",
+   "g",
+   "h",
+   "j",
+   "k",
+   "l"
+  ],
+  [
+   "z",
+   "x",
+   "c",
+   "v",
+   "b",
+   "n",
+   "m"
+  ]
+ ],
+ "corpora": [
+  [
+   "ita_wikipedia_2021_100K",
+   0.5
+  ],
+  [
+   "ita_news_2023_100K",
+   0.5
+  ]
+ ],
+ "letters": "a-zàèéìíòóùú",
+ "single": "aeo",
+ "size": 60000
+}

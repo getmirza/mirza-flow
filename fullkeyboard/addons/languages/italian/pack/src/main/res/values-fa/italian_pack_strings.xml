@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="italian_dictionary">ایتالیایی</string>
+    <string name="italian_dictionary_description">فهرست واژه‌های ایتالیایی (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="italian_keyboard">ایتالیایی</string>
+    <string name="italian_keyboard_description">چیدمان QWERTY ایتالیایی (à è é ì ò ù)</string>
+</resources>

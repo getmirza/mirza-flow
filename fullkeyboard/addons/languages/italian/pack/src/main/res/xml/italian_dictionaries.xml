@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/italian_dictionary_description"
+        downloadedDictionary="true"
+        id="a7baeb89-26d4-4407-a10b-e91741e16fe9"
+        initialSuggestions="@array/italian_initial_suggestions"
+        locale="it"
+        nameResId="@string/italian_dictionary"
+        type="binary_resource" />
+</Dictionaries>
