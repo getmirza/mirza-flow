@@ -389,6 +389,9 @@ object MirzaKeysSettings {
         SettingsSection(tr("چیدمان و کلیدها", "Layout and keys"), tr("ردیف عدد، بلندی کیبرد و اندازه‌ی حروف", "Number row, keyboard height and letter size"), keys(activity), icon = Icon.KEYBOARD),
         SettingsSection(tr("صدا و لرزش", "Sound and vibration"), tr("صدا و لرزش هنگام زدن کلید", "Sound and vibration on key press"), sound(activity), icon = Icon.WAVE),
         MirzaPrivacyPage.section(activity),
+        SettingsSection(MirzaDiagReportActivity.TITLE, tr("وقتی ضربه حرف دیگری نوشت، پنجره‌ای باز ماند یا دکمه‌ی پنهان کردن کار نکرد", "When a tap typed another key, a popup stayed open or the hide button failed"), null,
+            open = { activity.startActivity(android.content.Intent(activity, MirzaDiagReportActivity::class.java)) },
+            icon = Icon.BUG, group = SettingsSection.Group.HELP),
         MirzaLicences.section(activity),
     )
 

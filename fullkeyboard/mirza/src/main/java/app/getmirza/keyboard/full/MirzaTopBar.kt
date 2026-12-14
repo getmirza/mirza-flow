@@ -245,6 +245,7 @@ class MirzaTopBar(
             if (action == OverflowAction.INCOGNITO) incognitoView = btn
             if (action == OverflowAction.IRANIAN_TEXTS) iranianTextsView = btn
             if (action == OverflowAction.CODE_PAGE) btn.contentDescription = tr("صفحه‌ی کد", "Code page")
+            if (action == OverflowAction.REPORT_PROBLEM) btn.contentDescription = MirzaDiagReportActivity.TITLE
             overflowContent.addView(
                 btn,
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
@@ -902,6 +903,7 @@ class MirzaTopBar(
         OverflowAction.CODE_PAGE -> DictR.drawable.sol_keyboard
         OverflowAction.IRANIAN_TEXTS -> DictR.drawable.sol_bubble
         OverflowAction.SETTINGS -> DictR.drawable.sol_settings
+        OverflowAction.REPORT_PROBLEM -> DictR.drawable.sol_bug
         OverflowAction.CONVERT_DIGITS -> DictR.drawable.sol_translate
     }
 
@@ -914,6 +916,7 @@ class MirzaTopBar(
         OverflowAction.CODE_PAGE -> tr("کد", "Code")
         OverflowAction.IRANIAN_TEXTS -> tr("شعر و پیام", "Verses")
         OverflowAction.SETTINGS -> tr("تنظیمات", "Settings")
+        OverflowAction.REPORT_PROBLEM -> tr("گزارش", "Report")
         OverflowAction.CONVERT_DIGITS -> tr("عدد", "Digits")
     }
 

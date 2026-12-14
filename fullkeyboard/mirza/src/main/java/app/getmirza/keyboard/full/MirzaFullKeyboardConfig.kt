@@ -62,6 +62,8 @@ enum class OverflowAction {
     /** Verses, courtesy phrases and today's occasion messages (spec ه۳, ه۵): a page opened only on request. */
     IRANIAN_TEXTS,
     SETTINGS,
+    /** «ارسال گزارش مشکل» (owner, 14 Dec 2026): the keys' diagnostic report, after its consent text (MirzaDiagReportActivity). */
+    REPORT_PROBLEM,
     /** Shown only while the selected text has digits (spec ع۴): converts them Persian ↔ Latin. Not in [MirzaToolbarSpec.OVERFLOW_ACTIONS]. */
     CONVERT_DIGITS,
 }
@@ -86,6 +88,7 @@ object MirzaToolbarSpec {
         OverflowAction.TEXT_SELECT,
         OverflowAction.CODE_PAGE,
         OverflowAction.IRANIAN_TEXTS,
+        OverflowAction.REPORT_PROBLEM,
         OverflowAction.SETTINGS,
     )
 }

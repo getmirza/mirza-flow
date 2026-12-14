@@ -213,6 +213,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaDisableKeyboardSwipes = true // owner, 6 Dec: fast letter swipes never trigger legacy language/symbol switches
         com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSymbolsSlide = symbolsSlide
         MirzaTouchBias.install(this) // A6: probability-sized touch areas
+        MirzaDiagLog.install(this) // the keys' diagnostic log, while «ثبت گزارش عیب‌یابی» is on (owner, 14 Dec 2026)
         MirzaTouchDrift.shared.load(this) // step 1: the learned thumb drift (local only)
         MirzaWrongLanguage.install(this) // پ۱۳: the other language's word by key position
         freeVoiceEdgesForBack()
@@ -608,6 +609,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         clip?.onStartInput(attribute)
         shots?.shots?.onStartInput()
         MirzaUpdates.keyboardPrivate = privateNow()
+        com.anysoftkeyboard.mirza.MirzaDiag.sPaused = keepsNothing() // nothing of a sensitive field or private mode
         updateBar.onOpen(passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
         occasionBar.onOpen(blocked = keepsNothing(), restarting = restarting)
         topBar?.setIranianTextsAvailable(!keepsNothing())
@@ -2669,6 +2671,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (modeController.mode == KeyboardMode.VOICE) ensureVoiceView()
         val isVoice = modeController.mode == KeyboardMode.VOICE && !voiceRewriteReview
         voiceView?.visibility = if (isVoice) View.VISIBLE else View.GONE
+        com.anysoftkeyboard.mirza.MirzaDiag.voice(isVoice)
         askShell?.visibility = if (isVoice) View.INVISIBLE else View.VISIBLE
         syncTopBarVisibility()
     }
@@ -2735,17 +2738,18 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.repeatCount == 0) {
             // With the keyboard dismissed the framework still sends BACK while a field is bound: the app must get it.
             // Not super: the framework's default answer consumes BACK even then (checked with the test harness).
-            if (!isInputViewShown) return false
+            if (!isInputViewShown) return false.also { com.anysoftkeyboard.mirza.MirzaDiag.hide(com.anysoftkeyboard.mirza.MirzaDiag.SRC_KEY, com.anysoftkeyboard.mirza.MirzaDiag.HIDE_NOT_SHOWN) }
             backPressHandled = true
-            if (handleCloseRequest()) return true
-            closeByBack()
+            if (handleCloseRequest()) return true.also { com.anysoftkeyboard.mirza.MirzaDiag.hide(com.anysoftkeyboard.mirza.MirzaDiag.SRC_KEY, com.anysoftkeyboard.mirza.MirzaDiag.HIDE_CLOSED_OTHER) }
+            closeByBack(com.anysoftkeyboard.mirza.MirzaDiag.SRC_KEY)
             return true
         }
         return super.onKeyDown(keyCode, event)
     }
 
     /** Back with no engine popup open: Mirza's pages and rows reset and the system is asked to hide the keyboard. */
-    private fun closeByBack() {
+    private fun closeByBack(source: Int = com.anysoftkeyboard.mirza.MirzaDiag.SRC_GESTURE) {
+        com.anysoftkeyboard.mirza.MirzaDiag.hide(source, com.anysoftkeyboard.mirza.MirzaDiag.HIDE_REQUESTED)
         quality?.uiAction("hide_tap")
         closePages()
         topBar?.closeRows()
@@ -2813,6 +2817,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             OverflowAction.CODE_PAGE -> onKey(MirzaCodeKeys.CODE_PAGE, null, 0, intArrayOf(MirzaCodeKeys.CODE_PAGE), true)
             OverflowAction.IRANIAN_TEXTS -> openIranianTexts(occasion = false)
             OverflowAction.SETTINGS -> openMirzaSettings()
+            OverflowAction.REPORT_PROBLEM -> runCatching {
+                startActivity(Intent(this, MirzaDiagReportActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
             OverflowAction.CONVERT_DIGITS -> convertSelectedDigits()
         }
     }
@@ -3246,6 +3253,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.setIncognito(enable, byUser)
         if (byUser) userPrivate = enable
         val on = privateNow()
+        com.anysoftkeyboard.mirza.MirzaDiag.sPaused = keepsNothing()
         if (on != was) {
             privacyBoundary()
             topBar?.setIranianTextsAvailable(!keepsNothing())
@@ -3753,6 +3761,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun handleCloseRequest(): Boolean = closeLanguageSheet() || super.handleCloseRequest()
+
+    override fun onWindowShown() {
+        super.onWindowShown()
+        com.anysoftkeyboard.mirza.MirzaDiag.window(true)
+    }
 
     private fun resolvePalette(): TopBarPalette = MirzaLook.palette(this)
 

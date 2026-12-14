@@ -78,6 +78,13 @@
             android:exported="false"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- «ارسال گزارش مشکل»: the consent text and the keys' diagnostic report, over whatever is open (MirzaDiagLog). -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaDiagReportActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Image access at first use, with a plain explanation, over whatever is open (spec ک۵). -->
         <activity
             android:name="app.getmirza.keyboard.full.MirzaImageAccessActivity"

@@ -184,7 +184,7 @@ class MirzaFeatureGuardTest {
         for (b in kb.buttons(bar)) assertTrue("${kb.name(b)} fills the bar's height, its icon centred", b.height == 46 && (b as ImageView).scaleType == ImageView.ScaleType.CENTER)
 
         kb.tap(bar, tr("بیشتر", "More"))
-        val more = listOf(tr("یک‌دستی", "1-hand"), tr("برگرد", "Undo"), tr("دوباره", "Redo"), tr("خصوصی", "Private"), tr("انتخاب", "Select"), tr("صفحه‌ی کد", "Code page"), tr("شعر و پیام", "Verses"), tr("تنظیمات", "Settings"))
+        val more = listOf(tr("یک‌دستی", "1-hand"), tr("برگرد", "Undo"), tr("دوباره", "Redo"), tr("خصوصی", "Private"), tr("انتخاب", "Select"), tr("صفحه‌ی کد", "Code page"), tr("شعر و پیام", "Verses"), MirzaDiagReportActivity.TITLE, tr("تنظیمات", "Settings"))
         assertEquals((more + tr("بستن", "Close") + mic).toSet(), kb.buttons(bar).map(kb::name).toSet())
         kb.tap(bar, tr("خصوصی", "Private"))
         assertTrue("private mode on", kb.service.isPrivateNow())
@@ -380,8 +380,10 @@ class MirzaFeatureGuardTest {
             sections.take(4).map { it.title },
         )
         // Spec ا۲ (owner's spec, 3 Azar): «حریم خصوصی» is its own page, before the licences.
-        assertEquals(6, sections.size)
+        // Owner, 14 Dec 2026: «ارسال گزارش مشکل» after it.
+        assertEquals(7, sections.size)
         assertEquals(MirzaPrivacyPage.TITLE, sections[4].title)
+        assertEquals(MirzaDiagReportActivity.TITLE, sections[5].title)
         fun rows(i: Int) = kb.views(sections[i].view!!).mapNotNull { it.contentDescription?.toString() }
         assertTrue(rows(0).containsAll(listOf("فارسی", "انگلیسی", "عربی")))
         assertTrue(rows(1).containsAll(listOf(tr("تایپ کشیدنی", "Swipe typing"), tr("پیشنهاد کلمه", "Word suggestions"), tr("اصلاح خودکار", "Auto-correct"), tr("سابقه‌ی کلیپ‌بورد", "Clipboard history"))))
