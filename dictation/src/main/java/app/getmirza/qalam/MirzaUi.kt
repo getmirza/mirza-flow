@@ -361,6 +361,40 @@ class ToggleRow(context: Context, title: String, caption: String? = null) : Line
     }
 }
 
+/**
+ * A line with a check box at its start, a title and a longer text under it: for a choice that needs its whole text
+ * read first (the detailed keyboard trace). Default unchecked; tap anywhere to flip.
+ */
+class ConsentCheckRow(context: Context, title: String, body: String) : LinearLayout(context) {
+    private val box = android.widget.CheckBox(context).apply {
+        buttonTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.Accent.primary)
+        isClickable = false
+        isFocusable = false
+    }
+    var onChange: ((Boolean) -> Unit)? = null
+    var isChecked: Boolean
+        get() = box.isChecked
+        set(value) { box.isChecked = value }
+
+    init {
+        orientation = VERTICAL
+        setPadding(0, context.dp(8), 0, context.dp(8))
+        addView(TextView(context).apply { text = body; applyType(MirzaTokens.Type.caption); setTextColor(MirzaTokens.textSecondary) })
+        addView(LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = context.dp(56)
+            isClickable = true
+            background = pressable(context)
+            contentDescription = title
+            setOnClickListener { box.toggle(); onChange?.invoke(box.isChecked) }
+            addView(box)
+            addView(TextView(context).apply { text = title; applyType(MirzaTokens.Type.body1); setTextColor(MirzaTokens.textPrimary) },
+                LayoutParams(0, WRAP, 1f).apply { marginStart = context.dp(8) })
+        })
+    }
+}
+
 /** A settings line that opens something: icon, title, optional value text, and a chevron pointing onward. */
 fun navRow(context: Context, icon: Icon?, title: String, value: String? = null, onClick: () -> Unit) = LinearLayout(context).apply {
     orientation = LinearLayout.HORIZONTAL

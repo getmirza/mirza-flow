@@ -5,10 +5,12 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
+import app.getmirza.qalam.ConsentCheckRow
 import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.QualityHub
 import app.getmirza.qalam.SettingsSection
 import app.getmirza.qalam.ToggleRow
+import app.getmirza.qalam.TraceConsentText
 import app.getmirza.qalam.card
 import app.getmirza.qalam.cardParams
 import app.getmirza.qalam.dp
@@ -59,6 +61,12 @@ object MirzaPrivacyPage {
             addView(ToggleRow(activity, QUALITY, tr("شمار و زمان تایپ و دیکته، و ترتیب کلی کارها (نوشتن، فاصله، پاک کردن، دیکته) با فاصله‌ی زمانی تقریبی؛ هرگز حرف‌ها و متن شما؛ هرگز در کادر رمز. خاموش کنید تا داده‌ی فرستاده‌نشده پاک شود.", "Counts and times of typing and dictation, and the rough order of actions (typing, space, delete, dictation) with approximate gaps; never your letters or text; never in password fields. Turning it off deletes unsent data.")).apply {
                 isChecked = QualityHub.consentOn(activity)
                 onChange = { QualityHub.setConsent(activity, it) }
+            })
+            // The detailed trace (docs/KEYBOARD_TRACE_V2_2026-12.md): its own box, default off, with the whole text above it.
+            addView(header(activity, tr(TraceConsentText.TITLE_FA, TraceConsentText.TITLE_EN)))
+            addView(ConsentCheckRow(activity, tr(TraceConsentText.CHECK_FA, TraceConsentText.CHECK_EN), tr(TraceConsentText.BODY_FA, TraceConsentText.BODY_EN)).apply {
+                isChecked = QualityHub.detailConsentOn(activity)
+                onChange = { QualityHub.setDetailConsent(activity, it) }
             })
         }
         if (MirzaWordReports.shown) {

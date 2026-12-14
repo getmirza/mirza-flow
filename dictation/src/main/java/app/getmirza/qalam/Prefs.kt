@@ -40,6 +40,23 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("mirza_quality_stats", false)
         set(value) = prefs.edit().putBoolean("mirza_quality_stats", value).apply()
 
+    /**
+     * The detailed keyboard trace (docs/KEYBOARD_TRACE_V2_2026-12.md): key identity, where the finger landed and the
+     * text of corrections. Off until the person ticks the box in the privacy text; unticking deletes the id below.
+     */
+    var qualityDetail: Boolean
+        get() = prefs.getBoolean("mirza_quality_detail", false)
+        set(value) = prefs.edit().putBoolean("mirza_quality_detail", value).apply()
+
+    /** The random id of the detailed trace ([TraceIdKeeper]); null while the box is unticked. */
+    var qualityTraceId: String?
+        get() = prefs.getString("mirza_quality_trace_id", null)
+        set(value) = prefs.edit().apply { if (value == null) remove("mirza_quality_trace_id") else putString("mirza_quality_trace_id", value) }.apply()
+
+    var qualityTraceIdAt: Long
+        get() = prefs.getLong("mirza_quality_trace_id_at", 0L)
+        set(value) = prefs.edit().putLong("mirza_quality_trace_id_at", value).apply()
+
     var englishToolExplained: Boolean
         get() = prefs.getBoolean("english_tool_explained", false)
         set(value) = prefs.edit().putBoolean("english_tool_explained", value).apply()

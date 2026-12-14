@@ -12,6 +12,8 @@ Status: test environment only. Off by default. Not enabled in production until t
 Consent switched off, or the flag off => in-memory accumulator dropped, persisted queue deleted, sender stopped.
 
 ## Never in telemetry
+(Exception, 14 Dec 2026, owner decision: the detailed trace `kind = keytrace` below carries key identity, touch offsets and the text of correction episodes, only after a separate box is ticked, default off. Everything else in this section holds for it too: no account id, device id, IP, host app, clipboard, ordered tap list, nor any text outside an episode.)
+
 Raw text, hashes of words, audio, clipboard, key codes or swipe paths, host app name/package, user/account id, device id, IP. Only counters, durations, bucketed numbers, platform, app version, schema version, random dedupe id.
 
 ## Schema v1 (`schema = 1`), one JSON object per summary
@@ -56,6 +58,11 @@ Purpose: see what the person does around a dictation or a correction (delete aft
 - What a trace still reveals (accepted by the owner, 13 Dec 2026): the length pattern of words (letters between spaces), the rhythm of typing at coarse gaps, and that a dictation was followed by deletes. It never carries which letter, any text, key codes, positions, or app names. Because order plus coarse timing can still be a personal pattern, the consent text must say it.
 - Consumer-side metrics (backend, never sent by the device): after each `V` event the next event decides `voice_after = deleted` (next is `B` or `D` with gap digit <= 4), `continued` (any other event with gap digit <= 4) or `idle` (nothing within 5 s, or end of trace).
 - Never: identity of a key, the order of letters, text, hashes of words, positions. A trace in a sensitive field is not recorded; if the field turns sensitive mid-trace it is discarded.
+
+### kind = "keytrace"  (schema 2, 14 Dec 2026, opt-in, full keyboard only)
+Full design, privacy rules, event names and how to read it: `docs/KEYBOARD_TRACE_V2_2026-12.md`. Gates: build flag, its own box `mirza_quality_detail` (default off, revocable), signed in (auth and rate limit only), a plain text field per `TraceFieldGate`, not private mode.
+Fields: the common ones with `schema:2`, plus `anon` (random UUID, not an account or device id, replaced after 30 days, deleted when the box is unticked), `lang` (`fa|en|ar|other`), `field` (`text|message|web`), the counters `taps, backspaces, bs_bursts, bs_burst_max, missed_suspects, slow_keys, slow_max_ms, suggest_accepted, suggest_rejected, voice_inserts, episodes_total, episodes_dropped, extra_keys`, `keys` (at most 40: `k, n, dx, dy, edge, out, bs, miss, gap`) and `episodes` (at most 10: `w, f, del, cost, ov, ms, et, td`). Text only in `w` and `f`, scrubbed by `TraceScrubber` (digits become `#`; e-mail, link, phone, code-like words drop the text, `td:true`). An item over 8192 bytes is not sent.
+Server: model `KeyTraceSummary` (`extra="forbid"`, re-checks the scrubbing), Rybbit events `kb_trace_summary`, `kb_key_stats`, `kb_correction`, `kb_problem_backspace_burst`, `kb_problem_missed_key`, `kb_problem_slow_key`, `anonymous_id` = `anon`.
 
 ## Device side
 - `QualityClock` interface (`nowMs()` monotonic, `System.nanoTime()/1e6`); tests inject a fake.
