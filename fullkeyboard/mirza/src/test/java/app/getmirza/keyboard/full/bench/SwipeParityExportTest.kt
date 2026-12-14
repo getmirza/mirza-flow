@@ -81,6 +81,7 @@ class SwipeParityExportTest {
             Triple(0.25, PersianTypingBench.SwipeErrors(0.10, 0.10), 3L),
         )
         val swipes = StringBuilder()
+        val allPoints = mutableListOf<List<Pair<Int, Int>>>()
         val expected = StringBuilder()
         var n = 0
         for ((jitter, errors, seed) in modes) {
@@ -90,11 +91,24 @@ class SwipeParityExportTest {
                 for ((x, y) in points) detector.addPoint(x, y)
                 val candidates = detector.candidates
                 val weights = detector.candidateWeights
+                allPoints += points
                 swipes.append(points.joinToString(" ") { "${it.first},${it.second}" }).append('\n')
                 expected.append(candidates.indices.joinToString("\t") { "${candidates[it]}|${weights[it]}" }).append('\n')
                 n++
             }
         }
+        // Speed of the Java decoder alone (same points, warm after one pass): ms per swipe, getCandidates plus its points.
+        var ms = 0.0
+        repeat(3) {
+            val start = System.nanoTime()
+            for (points in allPoints) {
+                detector.clearGesture()
+                for ((x, y) in points) detector.addPoint(x, y)
+                detector.candidates
+            }
+            ms = (System.nanoTime() - start) / 1e6 / allPoints.size
+        }
+        out.resolve("java_ms_per_swipe.txt").writeText("%.3f\n".format(ms))
         out.resolve("swipes.tsv").writeText(swipes.toString())
         out.resolve("expected.tsv").writeText(expected.toString())
         assertTrue("nothing exported", n > 0)

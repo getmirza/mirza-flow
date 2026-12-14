@@ -32,6 +32,19 @@ fn rust_matches_java() {
     );
     let swipes = read("swipes.tsv");
     let expected = read("expected.tsv");
+    // Speed: the same swipes, decoder only, warm after one pass (as the Java side measures).
+    let all: Vec<Vec<(i32, i32)>> = swipes.lines().map(|l| l.split(' ').filter(|p| !p.is_empty()).map(|p| { let (x, y) = p.split_once(',').unwrap(); (x.parse().unwrap(), y.parse().unwrap()) }).collect()).collect();
+    let mut ms = 0.0;
+    for _ in 0..3 {
+        let start = std::time::Instant::now();
+        for pts in &all {
+            d.clear_gesture();
+            for &(x, y) in pts { d.add_point(x, y); }
+            let _ = d.candidates();
+        }
+        ms = start.elapsed().as_secs_f64() * 1000.0 / all.len() as f64;
+    }
+    eprintln!("rust ms per swipe: {ms:.3}");
     let (mut top1_same, mut list_same, mut total, mut max_dw) = (0, 0, 0, 0.0f64);
     let mut first_bad: Vec<String> = Vec::new();
     for (sl, el) in swipes.lines().zip(expected.lines()) {
