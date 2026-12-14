@@ -83,6 +83,11 @@ Removed: every other language pack, the themes and quick-text add-on packs, stor
 Mirza's changes are listed in git history under this folder (`git log -- fullkeyboard`).
 Owner decision for this base: 2026-11-22 (Trello card «کیبرد کامل میرزا ۱.۰»).
 
+Release install (30 Nov 2026): R8 shrinks and drops unused resources (`mirza/proguard-rules.pro`; not obfuscated, the native
+dictionaries register classes by name); only the `fa` and `en` locales; only the Persian and English packs (the Arabic pack
+is in debug builds only; its settings row is hidden until a download exists); phone ABIs only (arm64-v8a, armeabi-v7a).
+Debug builds keep everything, for the emulator and the unit tests.
+
 Build (on uln, never on the workstation; the app module is `:mirza`, `:ime:app` is only the engine library):
 `cd fullkeyboard && ./gradlew --max-workers=4 :mirza:testDebugUnitTest :mirza:assembleDebug`
 → `mirza/build/outputs/apk/debug/mirza-debug.apk`. Emulator steps: `keyboard/EMULATOR_TESTING.md`.

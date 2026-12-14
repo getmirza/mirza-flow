@@ -106,7 +106,9 @@ dependencies {
     implementation project(':addons:base')
     implementation project(':addons:languages:english:pack')
     implementation project(':addons:languages:persian:pack')
-    implementation project(':addons:languages:arabic:pack')
+    // Arabic (word lists and keyboards, about 1.6 MB) is in debug and allAddOns builds only: the release install is
+    // Persian and English (owner, 30 Nov). Arabic is downloaded later, when the person turns it on (MirzaLanguages).
+    debugImplementation project(':addons:languages:arabic:pack')
     implementation project(':ime:base')
     implementation project(':ime:base-rx')
     implementation project(':ime:nextword')

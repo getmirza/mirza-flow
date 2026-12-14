@@ -321,10 +321,11 @@ object MirzaKeysSettings {
 
     private fun languages(activity: Activity): View = activity.card {
         val factory = AnyApplication.getKeyboardFactory(activity)
-        factory.allAddOns // load the add-on list before reading which ones are on
+        val present = factory.allAddOns.map { it.id }.toSet() // load the add-on list before reading which ones are on
 
         addView(header(activity, tr("زبان‌های کیبرد", "Keyboard languages")))
-        for (language in MirzaLanguages.ALL) {
+        // A language whose pack is not in this build (Arabic in the release install) has no row until its download exists.
+        for (language in MirzaLanguages.ALL.filter { it.id in present }) {
             val row = ToggleRow(activity, language.name)
             row.isChecked = factory.isAddOnEnabled(language.id)
             row.onChange = { on ->
