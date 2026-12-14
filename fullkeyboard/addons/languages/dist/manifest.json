@@ -108,6 +108,15 @@
       "size_bytes": 909390,
       "sha256": "2c2b5dd5b63e1707625f1580454d9700719f4813adbe9f959f4b3b6625718725",
       "url": "https://getmirza.ir/app/keyboard-full/packs/dict-nl-1.dict"
+    },
+    {
+      "locale": "pl",
+      "language": "polish",
+      "name": "dict-pl-1.dict",
+      "version": 1,
+      "size_bytes": 597705,
+      "sha256": "a775a14a953ab36611c77e486efed330b32653863861e32823657ae00b76144a",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-pl-1.dict"
     }
   ]
 }
