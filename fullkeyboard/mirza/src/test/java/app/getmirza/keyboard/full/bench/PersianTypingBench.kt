@@ -428,6 +428,8 @@ object PersianTypingBench {
     class SwipeScore(val words: Int) {
         var top1 = 0
         var top3 = 0
+        /** Extra user clicks over a perfect swipe: 0 if first, 1 to tap a shown suggestion, else delete + retype (length + 1). */
+        var clicks = 0
         val misses = mutableListOf<String>() // "word→written" when top 1 was wrong
     }
 
@@ -532,9 +534,13 @@ object PersianTypingBench {
             // Diagnosis (not part of the numbers): the word, its score, and the first three candidates with their scores.
             details?.add("$word\t${engine.frequencies[word] ?: 0}\t" + candidates.take(3).joinToString(" ") { "$it(${engine.frequencies[it.toString()] ?: 0})" } + "\trank=" + candidates.indexOfFirst { it.toString() == word } + "/" + candidates.size)
             if (word in candidates.take(MirzaSuggestionsPolicy.MAX_VISIBLE_SUGGESTIONS)) score.top3++
+            val rank = candidates.indexOfFirst { it.toString() == word }
+            score.clicks += when { rank == 0 -> 0; rank in 1 until MirzaSuggestionsPolicy.MAX_VISIBLE_SUGGESTIONS -> 1; else -> word.length + 1 }
         }
         return score
     }
+
+    fun clk(clicks: Int, words: Int): String = if (words == 0) "-" else String.format(Locale.ROOT, "%.2f", clicks.toDouble() / words)
 
     fun pct(part: Int, whole: Int): String = if (whole == 0) "-" else String.format(Locale.ROOT, "%.1f%%", 100.0 * part / whole)
 }

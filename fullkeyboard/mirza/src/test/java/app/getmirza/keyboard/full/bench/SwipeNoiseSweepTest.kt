@@ -55,9 +55,12 @@ class SwipeNoiseSweepTest {
                     "  %-22s".format(radius) + pct(f.sumOf { it.top1 }, f.sumOf { it.words }).padStart(15) +
                         pct(f.sumOf { it.top3 }, f.sumOf { it.words }).padStart(8) +
                         pct(r.sumOf { it.top1 }, r.sumOf { it.words }).padStart(14) +
-                        pct(r.sumOf { it.top3 }, r.sumOf { it.words }).padStart(8),
+                        pct(r.sumOf { it.top3 }, r.sumOf { it.words }).padStart(8) +
+                        PersianTypingBench.clk(f.sumOf { it.clicks }, f.sumOf { it.words }).padStart(15) +
+                        PersianTypingBench.clk(r.sumOf { it.clicks }, r.sumOf { it.words }).padStart(7),
                 )
             }
+            appendLine("clicks/word = extra clicks over a perfect swipe: 0 if first, 1 to tap a shown suggestion, else delete + retype (length + 1).")
         }
         println(report)
         File(moduleDir, "build/typing-bench").mkdirs()
@@ -90,7 +93,7 @@ class SwipeNoiseSweepTest {
         )
         val report = buildString {
             appendLine("Swipe finger errors, noise 0.25 key width disc, 3 seeds (a skipped letter is never the first or last)")
-            appendLine("  mode".padEnd(24) + "frequent top1".padStart(15) + "top3".padStart(8) + "rarer top1".padStart(14) + "top3".padStart(8))
+            appendLine("  mode".padEnd(24) + "frequent top1".padStart(15) + "top3".padStart(8) + "rarer top1".padStart(14) + "top3".padStart(8) + "clicks/word f".padStart(15) + "r".padStart(7))
             for ((label, errors) in modes) {
                 fun run(words: List<String>) = (1..3L).map { PersianTypingBench.swipe(engine, detector, words, 0.25, it, disc = true, errors = errors) }
                 val f = run(frequent)
@@ -144,7 +147,7 @@ class SwipeNoiseSweepTest {
         val saved = GestureTypingDetector.sMirzaShapePool
         val report = buildString {
             appendLine("Swipe candidate pool (sMirzaShapePool), top 1 on frequent / rarer words, 3 seeds; ms per swipe")
-            appendLine("  pool  mode".padEnd(38) + "frequent".padStart(10) + "rarer".padStart(9) + "ms/swipe".padStart(10))
+            appendLine("  pool  mode".padEnd(38) + "frequent".padStart(10) + "rarer".padStart(9) + "ms/swipe".padStart(10) + "clicks f".padStart(10) + "r".padStart(7))
             try {
                 for (pool in listOf(16, 32, 64, 128)) {
                     GestureTypingDetector.sMirzaShapePool = pool
@@ -158,7 +161,8 @@ class SwipeNoiseSweepTest {
                         val ms = (System.nanoTime() - start) / 1e6 / swipes
                         appendLine(
                             "  %-5d %-30s".format(pool, label) + pct(f.sumOf { it.top1 }, f.sumOf { it.words }).padStart(10) +
-                                pct(r.sumOf { it.top1 }, r.sumOf { it.words }).padStart(9) + "%.1f".format(ms).padStart(10),
+                                pct(r.sumOf { it.top1 }, r.sumOf { it.words }).padStart(9) + "%.1f".format(ms).padStart(10) +
+                                PersianTypingBench.clk(f.sumOf { it.clicks }, f.sumOf { it.words }).padStart(10) + PersianTypingBench.clk(r.sumOf { it.clicks }, r.sumOf { it.words }).padStart(7),
                         )
                     }
                 }
