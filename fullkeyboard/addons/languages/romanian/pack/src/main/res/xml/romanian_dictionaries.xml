@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/romanian_dictionary_description"
+        downloadedDictionary="true"
+        id="81aaef88-e182-4098-81d4-0737755fad4d"
+        initialSuggestions="@array/romanian_initial_suggestions"
+        locale="ro"
+        nameResId="@string/romanian_dictionary"
+        type="binary_resource" />
+</Dictionaries>

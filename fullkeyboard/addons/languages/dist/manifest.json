@@ -153,6 +153,15 @@
       "size_bytes": 821502,
       "sha256": "40beb36a8c25834f11c8fcc227c3b7397d3dd919d9210e63bb67a5750136535f",
       "url": "https://getmirza.ir/app/keyboard-full/packs/dict-sv-1.dict"
+    },
+    {
+      "locale": "ro",
+      "language": "romanian",
+      "name": "dict-ro-1.dict",
+      "version": 1,
+      "size_bytes": 618862,
+      "sha256": "96590cb8b3c60c18056ad1835fa53f780c9da53f795cdd4c5b02ab175d6201be",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-ro-1.dict"
     }
   ]
 }
