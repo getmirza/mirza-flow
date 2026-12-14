@@ -1,6 +1,6 @@
 # Adding a language to the Mirza full keyboard
 
-Pilot: Turkish (`addons/languages/turkish`, 13 Dec 2026). Copy that pack and change the names. Everything runs on `uln`
+Pilot: Turkish (`addons/languages/turkish`, 13 Dec 2026). Since 14 Dec use the generator script (section «Generated packs» below); the steps list what it writes. Everything runs on `uln`
 (nothing runs on the workstation); use a `feature/kb-lang-<code>` worktree.
 
 ## Files, in order
@@ -115,6 +115,43 @@ Urdu (`urdu`), Pashto (`pashto`) and Kurdish Sorani (`sorani`, locale `ckb`) are
 - Glyphs: every key and long-press letter is in the key fonts (Noto Sans Arabic, Vazirmatn), checked with fontTools.
 - Three-letter locale `ckb`: file `dict-ckb-1.dict`; the nginx rule needs `{2,3}` (`DEPLOYING_LANGUAGE_DICTS.md`).
 - The coming-soon list (`MirzaRequestedLanguages`) is empty now and settings hides its section.
+
+## Generated packs: es, it, pt, nl, pl, uk, hi, id, sv, ro, cs, el, he (14 Dec 2026)
+
+From these on, do not copy a pack by hand. Write a small spec (`addons/scripts/language_specs/<name>.json`: names, the three
+layout rows with long-press letters and shifted letters, corpora, letter class; the fields are listed at the top of the script)
+and run, from `fullkeyboard/` on `uln`:
+
+    python3 -I addons/scripts/new_language.py addons/scripts/language_specs/<name>.json --words ~/rjobs/<corpora folder>
+    ./gradlew :addons:languages:<name>:pack:makeDictionary
+    python3 -I addons/scripts/make_dist.py --rebuild
+
+The script writes the pack (steps 1-8 above except the word-list quality check), the status icons (needs `uv` and a bold
+Liberation Sans), and adds the language to the shared files at their `new-language:` marker lines (steps 9-11 and a row of
+`MirzaAddedLanguagesTest`); running it again keeps the ids. `make_dist.py` joins the 1 MB pieces of the built list (Greek is
+two), writes the manifest, and rewrites the `Entry` table of `MirzaLanguageDicts.kt`. The settings list sorts itself (Persian,
+English, Arabic, then the rest by Persian name, `PersianOrder`), so the order of lines in `MirzaLanguages` does not matter.
+`MirzaAddedLanguagesTest` is one test per behaviour looped over the languages (registered, off, letters, shifted codes,
+switchable, dictionary registered, in table and manifest, list order); the licence and download tests scan the pack folders.
+
+Notes from this batch:
+
+- Corpora: `<iso3>_wikipedia_2021_100K` plus the newest `<iso3>_news_*_100K` (2023; ron 2022, hin 2022, heb 2020); weights 0.5 / 0.5.
+  Word counts: es, it, pt, pl, uk, ro, cs, el, he 60,000; nl 59,585; id 54,709; hi 47,336; sv 60,000.
+- Layouts: es/it/pt/nl/pl/sv/ro/cs/id QWERTY (cs QWERTZ, sv with å ö ä, es with ñ, pt with ç), accents on long press after
+  the digit; uk JCUKEN (ґ and the apostrophe on long press; the list keeps inner apostrophes); el standard Greek with ς and a
+  `;` key (accented vowels on long press); he standard Hebrew in QWERTY key positions (no shift, backspace as the last key,
+  digits 1-8 on the first row and 9, 0 on the first two keys of the second); hi Devanagari InScript with a shift layer
+  (`ask:shiftedCodes`), Devanagari digits then Latin digits on long press, matras labelled with a dotted circle.
+- Romanian: the list folds the cedilla letters (ş ţ) into the comma letters (ș ț). Hindi: the list is NFC (precomposed nukta
+  letters are split), words start with a letter, not a mark.
+- Portuguese: the Leipzig `por` corpora mix Brazilian and European text; the layout is Brazilian (ABNT-like QWERTY with ç).
+- Key fonts: Vazirmatn covers every Latin letter used here (checked with fontTools) but has no Greek, Hebrew, Devanagari or
+  Cyrillic; those keys use Android's system fallback fonts, as Russian already does. Not checked on a device.
+- Candidate bar direction is set for fa and ar only (`MirzaFullKeyboardService.applyFont`); Hebrew, like Urdu, Pashto and
+  Sorani, has no right-to-left candidate bar yet.
+- Native review needed for every layout (all written from the national standard, none reviewed by a speaker); in particular
+  the Hindi InScript long-press set, the Greek `;` key, the Hebrew top row, and where ¿ ¡ sit on Spanish (long press of p).
 
 ## Languages still «به‌زودی» (not done)
 

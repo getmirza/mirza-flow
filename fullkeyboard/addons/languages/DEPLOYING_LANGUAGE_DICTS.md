@@ -59,3 +59,8 @@ layout alone and the person can tap to try again. Files already on phones stay i
 ## Note on the rule (14 Dec 2026)
 
 Kurdish Sorani has a three-letter code, `dict-ckb-1.dict`. The nginx rule must use `{2,3}` (as written above) or that one file answers 404.
+
+## Files added on 14 Dec 2026 (13 languages)
+
+`dict-es-1`, `it`, `pt`, `nl`, `pl`, `uk`, `hi`, `id`, `sv`, `ro`, `cs`, `el` (1.1 MB, the largest) and `he`, all `-1.dict`, are in
+`addons/languages/dist/files`; copy them with step A.2 before an app version that lists them reaches people.

@@ -30,14 +30,30 @@ import com.menny.android.anysoftkeyboard.AnyApplication
 import com.menny.android.anysoftkeyboard.R as AskR
 import com.anysoftkeyboard.nextword.R as NextWordR
 
+/** Persian alphabet order for sorting names; a space or other character sorts before the letters. */
+object PersianOrder : Comparator<String> {
+    private const val LETTERS = "آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی"
+    override fun compare(a: String, b: String): Int {
+        for (i in 0 until minOf(a.length, b.length)) {
+            val d = LETTERS.indexOf(a[i]) - LETTERS.indexOf(b[i])
+            if (d != 0) return d
+        }
+        return a.length - b.length
+    }
+}
+
 /** Keyboard languages the person can switch on and off in Mirza's settings (owner, 24 Nov). */
 object MirzaLanguages {
     data class Language(val id: String, val name: String, val englishName: String)
 
-    val ALL = listOf(
+    /** Persian, English and Arabic stay on top; the others follow, sorted by their Persian name (owner, 14 Dec 2026). */
+    private val FIRST = listOf(
         Language(MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, "فارسی", "Persian"),
         Language(MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID, "انگلیسی", "English"),
         Language(MirzaFullKeyboardApp.ARABIC_KEYBOARD_ID, "عربی", "Arabic"),
+    )
+
+    private val OTHERS = listOf(
         Language(MirzaFullKeyboardApp.TURKISH_KEYBOARD_ID, "ترکی استانبولی", "Turkish"),
         Language(MirzaFullKeyboardApp.GERMAN_KEYBOARD_ID, "آلمانی", "German"),
         Language(MirzaFullKeyboardApp.FRENCH_KEYBOARD_ID, "فرانسوی", "French"),
@@ -46,7 +62,10 @@ object MirzaLanguages {
         Language(MirzaFullKeyboardApp.URDU_KEYBOARD_ID, "اردو", "Urdu"),
         Language(MirzaFullKeyboardApp.PASHTO_KEYBOARD_ID, "پشتو", "Pashto"),
         Language(MirzaFullKeyboardApp.SORANI_KEYBOARD_ID, "کردی سورانی", "Kurdish (Sorani)"),
+        // new-language: add above this line (addons/scripts/new_language.py)
     )
+
+    val ALL: List<Language> = FIRST + OTHERS.sortedWith(compareBy(PersianOrder) { it.name })
 
     /** The «زبان‌ها» row's caption: the languages that are on, in the settings' order (owner, 26 Nov). */
     fun summary(enabled: Collection<String>): String {

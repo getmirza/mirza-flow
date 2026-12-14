@@ -147,6 +147,8 @@ object MirzaLicences {
 
     val FONT = "Arabic keys: Noto Sans Arabic by the Noto Project, SIL Open Font License 1.1, https://openfontlicense.org"
 
+    // new-language: notice texts above this line (addons/scripts/new_language.py)
+
     /** The Persian and English keys' typeface (owner, 4 Dec 2026): Vazirmatn v33.003, Regular and Bold. */
     val VAZIRMATN = "Persian and English keys: Vazirmatn v33.003 (https://github.com/rastikerdar/vazirmatn), " +
         "Copyright 2015 The Vazirmatn Project Authors, SIL Open Font License 1.1, https://openfontlicense.org"
@@ -205,6 +207,7 @@ object MirzaLicences {
         "addons/languages/dist/files/dict-ps-1.dict" to "PASHTO",
         "addons/languages/urdu/pack/dictionary/prebuilt/UrduPrebuild.xml" to "URDU",
         "addons/languages/dist/files/dict-ur-1.dict" to "URDU",
+        // new-language: data files above this line
         "addons/languages/english/pack/dictionary/en_wordlist.combined.gz" to "ENGLISH",
         "addons/languages/english/pack/dictionary/prebuilt/additionals.xml" to "ENGINE",
         "addons/languages/english/pack/dictionary/prebuilt/websites.xml" to "ENGINE",
@@ -241,6 +244,7 @@ object MirzaLicences {
         Notice(tr("فهرست واژه‌های کردی سورانی", "Kurdish (Sorani) word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), SORANI),
         Notice(tr("فهرست واژه‌های پشتو", "Pashto word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), PASHTO),
         Notice(tr("فهرست واژه‌های اردو", "Urdu word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), URDU),
+        // new-language: notices above this line
         Notice(tr("فهرست ایموجی‌ها", "Emoji list"), tr("یونیکد، مجوز Unicode v3", "Unicode, Unicode License v3"), UNICODE),
         Notice(tr("متن‌های ایرانی", "Iranian texts"), tr("پیام‌های خود میرزا و بیت‌ها از گنجور", "Mirza's own messages and verses from Ganjoor"), IRANIAN_TEXTS),
         Notice(tr("موتور کیبرد", "Keyboard engine"), tr("AnySoftKeyboard، مجوز Apache 2.0", "AnySoftKeyboard, Apache 2.0"), ENGINE),

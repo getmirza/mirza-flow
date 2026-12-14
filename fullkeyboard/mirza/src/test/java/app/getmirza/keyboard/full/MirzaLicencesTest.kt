@@ -57,7 +57,8 @@ class MirzaLicencesTest {
         val root = File("..")
         val shipped = buildList {
             File(root, "mirza/src/main/assets").listFiles()!!.forEach { add("mirza/src/main/assets/${it.name}") }
-            for (lang in listOf("persian", "arabic", "english", "turkish", "german", "french", "russian", "azerbaijani", "urdu", "pashto", "sorani")) {
+            // Every pack folder: a language added later must bring its licence entry and table row too.
+            for (lang in File(root, "addons/languages").listFiles()!!.filter { File(it, "pack").isDirectory }.map { it.name }.sorted()) {
                 val pack = "addons/languages/$lang/pack"
                 for ((dir, ext) in listOf("dictionary" to ".gz", "src/main/res/raw" to ".dict", "src/main/res/xml" to "_autotext.xml", "dictionary/prebuilt" to ".xml")) {
                     File(root, "$pack/$dir").listFiles()?.filter { it.isFile && it.name.endsWith(ext) }?.forEach { add("$pack/$dir/${it.name}") }

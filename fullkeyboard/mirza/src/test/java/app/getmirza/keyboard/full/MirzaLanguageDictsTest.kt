@@ -229,13 +229,17 @@ class MirzaLanguageDictsTest {
             assertEquals(e.sha256, MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) })
             assertTrue("${e.url} passes the pack address rules", MirzaPackPolicy.trusted(e.url, null))
         }
-        assertEquals(setOf(MirzaFullKeyboardApp.TURKISH_KEYBOARD_ID, MirzaFullKeyboardApp.GERMAN_KEYBOARD_ID, MirzaFullKeyboardApp.FRENCH_KEYBOARD_ID,
-            MirzaFullKeyboardApp.RUSSIAN_KEYBOARD_ID, MirzaFullKeyboardApp.AZERBAIJANI_KEYBOARD_ID, MirzaFullKeyboardApp.URDU_KEYBOARD_ID, MirzaFullKeyboardApp.PASHTO_KEYBOARD_ID, MirzaFullKeyboardApp.SORANI_KEYBOARD_ID), MirzaLanguageDicts.ALL.map { it.keyboardId }.toSet())
+        val bundled = setOf(MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID, MirzaFullKeyboardApp.ARABIC_KEYBOARD_ID)
+        assertEquals("every language but the three bundled ones downloads its word list",
+            MirzaLanguages.ALL.map { it.id }.toSet() - bundled, MirzaLanguageDicts.ALL.map { it.keyboardId }.toSet())
     }
 
     @Test
     fun `the APK holds no word list for the downloaded languages, and the bundled ones keep theirs`() {
-        for (name in listOf("turkish", "german", "french", "russian", "azerbaijani", "urdu", "pashto", "sorani")) {
+        val bundledPacks = setOf("persian", "english", "arabic")
+        val downloadedPacks = File("../addons/languages").listFiles()!!.filter { File(it, "pack").isDirectory }.map { it.name }.filter { it !in bundledPacks }.sorted()
+        assertTrue("the added packs are found", downloadedPacks.size >= 20)
+        for (name in downloadedPacks) {
             val raw = runCatching { Class.forName("com.anysoftkeyboard.language.$name.pack.R\$raw") }.getOrNull()
             assertTrue("$name: no raw dictionary resource compiled in", raw == null || raw.fields.none { it.name.startsWith("${name}_words") })
             val arrays = runCatching { Class.forName("com.anysoftkeyboard.language.$name.pack.R\$array") }.getOrNull()
