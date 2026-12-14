@@ -1,0 +1,72 @@
+{
+ "name": "ukrainian",
+ "locale": "uk",
+ "icon": "uk",
+ "english": "Ukrainian",
+ "persian": "اوکراینی",
+ "descEn": "Ukrainian layout (і ї є ґ)",
+ "descFa": "چیدمان اوکراینی (і ї є ґ)",
+ "layoutNote": "standard Ukrainian JCUKEN with ґ on long press of г",
+ "digits": "latin",
+ "shift": true,
+ "rows": [
+  [
+   "й",
+   "ц",
+   "у",
+   "к",
+   "е",
+   "н",
+   [
+    "г",
+    "ґ"
+   ],
+   "ш",
+   "щ",
+   "з",
+   "х",
+   "ї"
+  ],
+  [
+   "ф",
+   "і",
+   "в",
+   "а",
+   "п",
+   "р",
+   "о",
+   "л",
+   "д",
+   "ж",
+   "є"
+  ],
+  [
+   "я",
+   "ч",
+   "с",
+   "м",
+   "и",
+   "т",
+   [
+    "ь",
+    "'"
+   ],
+   "б",
+   "ю"
+  ]
+ ],
+ "corpora": [
+  [
+   "ukr_wikipedia_2021_100K",
+   0.5
+  ],
+  [
+   "ukr_news_2023_100K",
+   0.5
+  ]
+ ],
+ "letters": "а-щьюяєіїґ",
+ "single": "авзіойуя",
+ "size": 60000,
+ "apostrophe": true
+}

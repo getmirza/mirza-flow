@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Keyboards>
+    <Keyboard nameResId="@string/ukrainian_keyboard" iconResId="@drawable/ic_status_ukrainian"
+              layoutResId="@xml/ukrainian_qwerty" id="@string/main_ukrainian_keyboard_id"
+              defaultDictionaryLocale="uk" description="@string/ukrainian_keyboard_description"
+              index="1" defaultEnabled="false" />
+</Keyboards>
