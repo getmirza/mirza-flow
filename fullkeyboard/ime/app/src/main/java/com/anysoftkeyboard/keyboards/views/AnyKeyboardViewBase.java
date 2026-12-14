@@ -28,6 +28,7 @@ import android.graphics.Paint;
 import android.graphics.Paint.Align;
 import android.graphics.Paint.FontMetrics;
 import android.graphics.Rect;
+import android.graphics.RenderNode;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -449,6 +450,39 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
 
   // Drawing
   private Keyboard.Key[] mKeys;
+
+  /**
+   * Mirza (owner, 14 Dec 2026: drawing as native and fast as possible). Android 10+ with hardware drawing: each key's
+   * drawing is recorded once into its own RenderNode, which Android's native renderer replays; a key press records
+   * only the keys that changed. Before this every frame recorded every key again (the dirty-rectangle code below is
+   * ignored by hardware drawing: the clip is always the whole view), with a new StaticLayout for each long label.
+   */
+  @Nullable private RenderNode[] mKeyNodes;
+  @Nullable private Keyboard.Key[] mKeyNodesFor;
+  @Nullable private boolean[] mKeyNodeDirty;
+  private boolean mKeyNodesAllDirty = true;
+  private int mKeyNodesWidth;
+  private int mKeyNodesHeight;
+
+  /** A plain invalidate() may come from any change: every key is drawn again (invalidateKey marks only its key). */
+  @Override
+  public void invalidate() {
+    mKeyNodesAllDirty = true;
+    super.invalidate();
+  }
+
+  private void markKeyNodeDirty(Keyboard.Key key) {
+    final Keyboard.Key[] keys = mKeyNodesFor;
+    final boolean[] dirty = mKeyNodeDirty;
+    if (keys == null || dirty == null) return;
+    for (int i = 0; i < keys.length; i++) {
+      if (keys[i] == key) {
+        dirty[i] = true;
+        return;
+      }
+    }
+    mKeyNodesAllDirty = true;
+  }
   private KeyPreviewsController mKeyPreviewsManager = new NullKeyPreviewsManager();
   private long mLastTimeHadTwoFingers = 0;
 
@@ -1396,8 +1430,9 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
 
   @Override
   @CallSuper
-  public void onDraw(@NonNull final Canvas canvas) {
-    super.onDraw(canvas);
+  public void onDraw(@NonNull final Canvas viewCanvas) {
+    super.onDraw(viewCanvas);
+    Canvas canvas = viewCanvas;
     if (mKeyboardChanged
         || mMirzaLastDrawnKeyBorders != sMirzaShowKeyBorders
         || mMirzaLastDrawnSpaceLanguageArrows != sMirzaShowSpaceLanguageArrows) {
@@ -1440,6 +1475,25 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     final Keyboard.Key[] keys = mKeys;
     final Keyboard.Key invalidKey = mInvalidatedKey;
 
+    final boolean useNodes =
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
+            && viewCanvas.isHardwareAccelerated();
+    if (useNodes
+        && (mKeyNodesFor != keys
+            || mKeyNodes == null
+            || mKeyNodesWidth != getWidth()
+            || mKeyNodesHeight != getHeight())) {
+      mKeyNodesWidth = getWidth();
+      mKeyNodesHeight = getHeight();
+      mKeyNodes = new RenderNode[keys.length];
+      mKeyNodeDirty = new boolean[keys.length];
+      mKeyNodesFor = keys;
+      mKeyNodesAllDirty = true;
+    }
+    final boolean allNodesDirty = mKeyNodesAllDirty;
+    mKeyNodesAllDirty = false;
+    int keyIndex = -1;
+
     boolean drawSingleKey = false;
     // TODO we should use Rect.inset and Rect.contains here.
     // Is clipRegion completely contained within the invalidated key?
@@ -1453,13 +1507,29 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     }
 
     for (Keyboard.Key keyBase : keys) {
+      keyIndex++;
       final AnyKey key = (AnyKey) keyBase;
       final boolean keyIsSpace = isSpaceKey(key);
-
-      if (drawSingleKey && (invalidKey != key)) {
+      RenderNode node = null;
+      if (useNodes) {
+        node = mKeyNodes[keyIndex];
+        if (node == null) {
+          node = new RenderNode("mirza-key");
+          mKeyNodes[keyIndex] = node;
+        }
+        final boolean changed = allNodesDirty || mKeyNodeDirty[keyIndex] || !node.hasDisplayList();
+        mKeyNodeDirty[keyIndex] = false;
+        if (!changed) {
+          viewCanvas.drawRenderNode(node);
+          continue;
+        }
+        node.setPosition(0, 0, getWidth(), getHeight());
+        canvas = node.beginRecording();
+      } else if (drawSingleKey && (invalidKey != key)) {
         continue;
       }
-      if (!mDirtyRect.intersects(
+      try {
+      if (!useNodes && !mDirtyRect.intersects(
           key.x + kbdPaddingLeft,
           key.y + kbdPaddingTop,
           Keyboard.Key.getEndX(key) + kbdPaddingLeft,
@@ -1723,6 +1793,12 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       }
 
       canvas.translate(-key.x - kbdPaddingLeft, -key.y - kbdPaddingTop);
+      } finally {
+        if (node != null) {
+          node.endRecording();
+          viewCanvas.drawRenderNode(node);
+        }
+      }
     }
     mInvalidatedKey = null;
 
@@ -2150,6 +2226,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       return;
     }
     mInvalidatedKey = key;
+    markKeyNodeDirty(key);
     // TODO we should clean up this and record key's region to use in
     // onBufferDraw.
     mDirtyRect.union(

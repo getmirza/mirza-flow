@@ -17,9 +17,6 @@ android {
         minSdk = 26
     }
 
-    // The microphone through AAudio in Rust (native/voice-core, NativeMic), built by buildVoiceCore below.
-    sourceSets["main"].jniLibs.srcDir("native/voice-core/target/jniLibs")
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -50,6 +47,14 @@ val buildVoiceCore = tasks.register<Exec>("buildVoiceCore") {
     inputs.dir("native/voice-core/src")
     inputs.file("native/voice-core/Cargo.toml")
     outputs.dir("native/voice-core/target/jniLibs")
+    outputs.files(fileTree("src/main/jniLibs") { include("**/libmirza_voice_core.so") })
     commandLine(file("../fullkeyboard/scripts/build_swipe_core.sh").path, file("native/voice-core").path)
+    // Into src/main/jniLibs (git-ignored copies): this build's AGP refuses a second jniLibs folder in Kotlin script.
+    doLast {
+        copy {
+            from("native/voice-core/target/jniLibs")
+            into("src/main/jniLibs")
+        }
+    }
 }
 tasks.named("preBuild") { dependsOn(buildVoiceCore) }
