@@ -446,10 +446,10 @@ class VoicePanel(
         if (composingStart >= 0) { liveSeen = true; return }
         if (!liveSeen) return
         liveSeen = false
-        val waiting = controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }
-        // During the wait and the tidy, a chat app that only settled the live text keeps it: the final text takes its
-        // place ([replaceLive], P0 review 1). Gone from the field, or not readable: the app sent it, so nothing goes in.
-        if (waiting && fieldHoldsLive()) { liveSettled = true; return }
+        // While recording, during the wait and the tidy, a chat app that only settled the live text keeps it: the next
+        // words or the final text take its place ([replaceLive], P0 review 1; card 117 for the recording). Gone from the
+        // field, or not readable: the app sent it, so nothing goes in.
+        if (liveTextReport(controller.state, fieldHoldsLive()) == LiveTextReport.SETTLED) { liveSettled = true; return }
         liveTaken()
     }
 
@@ -2400,4 +2400,17 @@ private object ClipHistory {
         context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
             .putString(KEY, org.json.JSONArray(items).toString()).apply()
     }
+}
+
+/** What a field report that the live text is no composing text any more means ([VoicePanel.onSelectionReported]). */
+enum class LiveTextReport { SETTLED, TAKEN }
+
+/**
+ * The app settled the live text and it is still in the field: [LiveTextReport.SETTLED], the dictation goes on and its
+ * next words take its place by reading the field. Gone, or no dictation under way: the app took it. Also while
+ * recording (card 117, 14 Dec): before, any settle ended the recording and left the raw live text, never cleaned.
+ */
+fun liveTextReport(state: DictationState, fieldHoldsLive: Boolean): LiveTextReport {
+    val running = state is DictationState.Recording || state is DictationState.Finishing || state == DictationState.Cleaning
+    return if (running && fieldHoldsLive) LiveTextReport.SETTLED else LiveTextReport.TAKEN
 }
