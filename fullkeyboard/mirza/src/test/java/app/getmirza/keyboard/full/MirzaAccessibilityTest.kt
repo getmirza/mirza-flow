@@ -94,7 +94,8 @@ class MirzaAccessibilityTest {
         val root = keyView().accessibilityNodeProvider!!.createAccessibilityNodeInfo(View.NO_ID)!!
         val left = keyView().paddingLeft
         val top = keyView().paddingTop
-        assertTrue("$page: the key view has padding (else this check proves nothing)", left > 0 && top > 0)
+        // The top padding is 0 since 14 Dec 2026 (the row gap alone above the first row); the left one proves the offset.
+        assertTrue("$page: the key view has padding (else this check proves nothing)", left > 0)
         assertEquals("$page: one node per key", keys().size, root.childCount)
         keys().forEachIndexed { i, key ->
             val info = node(i)

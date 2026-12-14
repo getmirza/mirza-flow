@@ -34,7 +34,9 @@
         <item name="keyVerticalGap">6dp</item>
         <item name="android:paddingLeft">3dp</item>
         <item name="android:paddingRight">3dp</item>
-        <item name="android:paddingTop">4dp</item>
+        <!-- Owner, 14 Dec 2026: the room above the first row is the row gap alone (was 4dp more), and the view keeps the
+             same room under the last row, above the system bar (AnyKeyboardView.mirzaBottomPadding). -->
+        <item name="android:paddingTop">0dp</item>
         <item name="android:paddingBottom">6dp</item>
 
         <item name="keyTextSize">22sp</item>
