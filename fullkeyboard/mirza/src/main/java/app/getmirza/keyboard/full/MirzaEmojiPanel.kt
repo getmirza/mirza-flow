@@ -31,6 +31,7 @@ import app.getmirza.qalam.tr
 object MirzaEmoji {
     const val ASSET = "emoji.tsv"
     const val RECENT = "recent"
+    const val IRANIAN = "iranian"
     const val MAX_RECENT = 40
     /** Preference key of the pinned list; the pinned emoji sit in one row at the bottom of the page, above the tabs. */
     const val PINNED = "pinned"
@@ -39,6 +40,8 @@ object MirzaEmoji {
     /** Tab glyph and Persian name of each group, in the tab bar's order. */
     val TABS = listOf(
         Triple(RECENT, "🕘", "اخیر"),
+        // Owner, 14 Dec 2026: Iranian culture (Nowruz, food, religious, everyday), standard Unicode only.
+        Triple(IRANIAN, "🌷", "ایرانی"),
         Triple("smileys", "😀", "چهره‌ها"),
         Triple("people", "👋", "آدم‌ها"),
         Triple("nature", "🐻", "حیوان و طبیعت"),

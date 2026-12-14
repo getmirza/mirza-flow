@@ -336,6 +336,45 @@ class MirzaFeatureGuardTest {
         kb.backspace()
     }
 
+    /**
+     * Owner, 14 Dec 2026: an «ایرانی» tab of Iranian-culture emoji. Standard Unicode only (each one is also in a Unicode
+     * group, so the receiver's own font draws it), none of the left-out ones, and a tap writes it as text.
+     */
+    @Test
+    fun `the «ایرانی» tab lists standard emoji and a tap writes one`() {
+        val shipped = MirzaEmoji.parse(File("src/main/assets/emoji.tsv").readText())
+        val iranian = shipped.getValue(MirzaEmoji.IRANIAN)
+        val unicode = shipped.filterKeys { it != MirzaEmoji.IRANIAN }.values.flatten().toSet()
+        assertTrue("about seventy: ${iranian.size}", iranian.size in 50..120)
+        assertEquals("no repeats", iranian.size, iranian.toSet().size)
+        assertEquals("all standard Unicode", emptyList<String>(), iranian.filter { it !in unicode })
+        for (left in listOf("🍷", "🍺", "🐷", "👍", "👌")) assertFalse("$left left out", left in iranian)
+        assertEquals("second tab, after the recent ones", MirzaEmoji.IRANIAN, MirzaEmoji.TABS[1].first)
+        MirzaEmoji::class.java.getDeclaredField("groups").apply { isAccessible = true }.set(MirzaEmoji, shipped)
+        kb.tap(kb.topBar.view, tr("ایموجی", "Emoji"))
+        val page = kb.emojiPanel
+        kb.tap(page.view, "ایرانی")
+        val grid = kb.views(page.view).filterIsInstance<GridView>().single()
+        kb.waitFor("iranian listed") { grid.adapter.count == iranian.size }
+        assertEquals(iranian.first(), grid.adapter.getItem(0))
+        grid.performItemClick(grid, 0, 0)
+        kb.idle()
+        assertEquals(iranian.first(), kb.field.value)
+        kb.tap(page.view, tr("صفحه‌کلید", "Keyboard"))
+    }
+
+    /** An old phone that cannot draw an emoji (an empty box) does not list it, in the «ایرانی» tab as in the others. */
+    @Test
+    fun `emoji the phone cannot draw are left out of every tab`() {
+        MirzaEmoji::class.java.getDeclaredField("groups").apply { isAccessible = true }.set(MirzaEmoji, null)
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val paint = android.graphics.Paint()
+        val groups = MirzaEmoji.groups(context)
+        assertTrue("the tab is read", MirzaEmoji.IRANIAN in groups)
+        for ((key, list) in groups) assertTrue("$key: only drawable", list.all { paint.hasGlyph(it) })
+        MirzaEmoji::class.java.getDeclaredField("groups").apply { isAccessible = true }.set(MirzaEmoji, null)
+    }
+
     // ---- ب۶, ا۱: the «میرزا» row and its states ----
 
     /** ب۶, ا۱ (owner, 24 Nov): signed out the row offers «ورود»; in private mode «مرتب کن» sends nothing; text kept. */
