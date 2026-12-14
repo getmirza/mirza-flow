@@ -1,6 +1,6 @@
 # Keyboard trace v2: exact, anonymous, opt-in (14 Dec 2026)
 
-Status: implemented in code behind the existing build flag; not deployed, not enabled in production.
+Status: implemented in code behind the existing build flag; not deployed, not enabled in production. Updated 14 Dec 2026 (second owner request): environment context, host app category, struggle signals, session story, alert design (sections h to k).
 Owner request (14 Dec 2026): the keyboard log must be much more precise. Anonymise it, keep it exact: which keys were pressed, where the person had to press more keys, which phrase was typed wrongly or deleted. Say it in the privacy text with a checkbox; send only after the box is ticked. Put it on Rybbit so the funnel and the typing problems can be read.
 
 This is a deliberate change of the earlier choice in `keyboard/QUALITY_TELEMETRY.md` ("never a key identity"). That choice stays true for everyone who has not ticked the new box.
@@ -45,7 +45,7 @@ At most 10 episodes per item; more only add to `episodes_dropped`. Totals `episo
 
 ### a4. Context per item
 
-`lang` (`fa`, `en`, `ar`, `other`: the letters page), `field` (`text`, `message`, `web`: from the field's declared type, never the host app), `keyboard`, `app_version`, `platform`, `window_ms`, schema 2.
+`lang` (`fa`, `en`, `ar`, `other`: the letters page), `field` (`text`, `message`, `web`: from the field's declared type), `keyboard`, `app_version`, `platform`, `window_ms`, schema 2, and the optional blocks `host`, `env`, `ui` (sections h and i). Schema stays 2: the blocks are optional, an older device sends none.
 
 ### a5. Voice and dictation
 
@@ -53,7 +53,7 @@ Not part of this trace beyond `voice_inserts` and the existing `voice` items (st
 
 ### a6. What is not recorded, ever (F, tested)
 
-The ordered list of taps. Any text outside an episode. Host app name or package. Account id, device id, IP address. Clipboard. Text of a field that is not plain text.
+The ordered list of taps. Any text outside an episode. The package of an app that is not on the allow-list (section h). Account id, device id, advertising id, IP address. Clipboard. Text of a field that is not plain text. Section a4's earlier rule «never the host app» is replaced by section h: the owner decided (14 Dec) that behaviour differs by host app and the box text now says so.
 
 ## b. Anonymisation and gates
 
@@ -163,3 +163,124 @@ Numbers to watch (computed from the events): extra keystrokes per 100 taps `sum(
 - The Rybbit site, the funnels and the saved views (f1) are not created: they need an admin login; the server and the keyboard only produce the events.
 - No production setting changed; flags off; nothing deployed.
 - Not measured: the share of taps without an offset (touch bias moved the key), the load of the `onKey` timing wrapper on slow phones (A: two clock reads per key), the real scrubbing miss rate on real text (A: needs a review of a sample from the test group before any wider use).
+
+## h. Environment and host app (added 14 Dec 2026)
+
+Why: the keyboard behaves differently by host app (Telegram, Bale, Eitaa, messages, browsers) and by phone. A typing or struggle number without them cannot be acted on. Same gates as everything above: build flag, box ticked, signed in, an allowed field. Nothing here exists when the box is off (F: tests `envAndHostAreSentOnlyAfterConsent`, and the env is not even read).
+
+Each item is one typing period in one field of one app, so the per-app breakdown is the item itself: key stats, problems and corrections of an item all belong to its `host`. The server groups by `host`; no separate per-app item exists. D.
+
+### h1. `host`
+
+| Property | Meaning |
+|---|---|
+| `host.cat` | `telegram, bale, eitaa, whatsapp, sms, browser, notes, email, social, mirza, other` |
+| `host.pkg` | The package id, only for a package on the allow-list (`HostApps.kt`, mirrored in `quality.py`); absent for `other` |
+
+An unknown package is `other` with no package. The allow-list is code, so adding an app is a reviewed change on both sides. A package in the wrong category, or any package with `other`, makes the item invalid on the device (fail closed) and on the server (422). The package of the app comes from `EditorInfo.packageName` (F: Android sets it).
+
+### h2. `env` (once per item)
+
+| Property | Meaning | Form |
+|---|---|---|
+| `maker`, `model` | hardware maker (lower case) and model | `[a-z0-9 _.-]{1,24}`, `[A-Za-z0-9 _.+-]{1,40}` |
+| `sdk`, `os` | Android API level and release | 1..99, `[A-Za-z0-9.]{1,12}` |
+| `w`, `h`, `dpi` | screen width and height in dp, density | numbers |
+| `locale` | phone language and country, e.g. `fa-IR` | `[a-z]{2,3}(-XX)?` |
+| `build` | this keyboard's version code | number |
+| `set` | the keyboard's settings snapshot | allow-list below |
+| `imes` | package ids of the other enabled keyboards (never this one), at most 8 | package id form |
+
+Settings snapshot (`TraceEnvRules.SETTINGS`, mirrored in `quality.py`; no other key can be sent): `layout` (persian_full, persian_split), `theme` (phone, light, dark), `dark` (bool), `digits` (persian, latin, auto), `key_font` and `height` (50..200 percent), `number_row`, `borders`, `sound`, `offline_model`, `suggestions`, `swipe` (bool), `vibrate_ms` (0..500), `langs` (enabled languages, `ar-en-fa` form). Values are words from a fixed list, numbers or booleans: no field can carry text. A value outside its form is dropped on the device by `TraceEnvRules.clean`; a value that still got through fails the whole item.
+
+Not sent, ever: Android ID, serial, IMEI, advertising id, IP, account id, the phone's name, installed apps other than keyboards, a list of all apps. A: maker + model + OS version + screen size + locale is not unique in aggregate, but a rare model is a weak fingerprint; the server keeps no database and Prometheus caps the model label at 64 values. The 90-day Rybbit retention is the limit.
+
+The env is built at most every 5 minutes (`TraceEnvCache`), only when an item is made and the box is ticked. Size: the whole item may be 12288 bytes (it was 8192 before the new blocks); the largest possible item is under that (F: test `theBiggestPossibleItemStillFitsTheByteCap`).
+
+## i. Struggle signals (added 14 Dec 2026)
+
+Goal: find where a person struggles before they complain. The phone turns UI actions into signals (`StruggleDetector`) and sends names, whole seconds and counters. No text, no key, no coordinates. UI actions are recorded only where the trace may record (same field gate), so a password field never shows an emoji panel opened.
+
+### i1. UI actions (stable names; add, never rename)
+
+`emoji_open, emoji_tab, emoji_scroll, emoji_pick, emoji_close, lang_switch, lang_sheet_open, settings_open, settings_change, settings_leave, voice_start, voice_result, voice_insert, voice_cancel, rewrite_apply, rewrite_undo, clip_open, clip_paste, clip_close, hide_tap`.
+
+Wired in the full keyboard now (F, `MirzaFullKeyboardService`, `MirzaEmojiPanel`, `VoiceTurn`): all except `settings_change`, `settings_leave`, `rewrite_apply`, `rewrite_undo`. Those four are defined and tested in the detector but have no call site yet: settings change in another screen, and the rewrite undo, need hooks in code I did not touch. Until then `settings_bounce` and `rewrite_undo` stay at 0 in production data. `hide_tap` is wired to the back key that hides the keyboard (F: `closeByBack`); the keyboard has no separate hide button in the code I found (A).
+
+### i2. Signals (counters per item; the definition is the threshold)
+
+| Signal | Definition | Answers |
+|---|---|---|
+| `emoji_not_found` | emoji panel closed with no pick, after 3 or more tab taps or 6 or more scrolls | Cannot find the emoji they want: search missing, categories unclear |
+| `emoji_closed_no_pick` | panel closed with no pick, little browsing | Opened by accident, or the panel is in the way |
+| `emoji_tab_hopping` | 3 or more tab taps, then a pick | Finds it, but with effort |
+| `emoji_long_scroll` | 6 or more scroll gestures, then a pick | Long lists: a recent or search row would help |
+| `lang_toggle_repeat` | 3 language switches within 10 s | Typing in the wrong language; the switch key is hard to use |
+| `settings_bounce` | settings opened, left with no change | Did not find what they looked for |
+| `settings_reopen` | settings opened again within 5 min | Same |
+| `voice_cancel` | dictation started, then cancelled | Distrust, noise, or an accidental start |
+| `voice_redo` | dictation started again within 30 s with no insert between | The result was wrong or never came |
+| `voice_edit_immediate` | text deleted within 5 s of a dictation insert | The result needs fixing at once |
+| `rewrite_undo` | rewrite undone within 60 s | The rewrite is not what they wanted |
+| `clip_open_no_paste` | clipboard panel closed with no paste | The item they wanted is not there |
+| `hide_repeat` | 3 hide taps within 10 s | Cannot close the keyboard |
+| `abandon_emoji`, `abandon_clip`, `abandon_voice` | the period ended while the feature was open or unfinished | Gave up, or the keyboard went away |
+
+Typing signals come from the counters of section a3: `bs_bursts`, `missed_suspects`, `suggest_rejected` (retry after an error, many deletes, auto-correction turned down).
+
+Time to first result (`ttf`, ms): `emoji` open to first pick, `clip` open to first paste, `voice` start to insert. A long time with no signal is also a finding.
+
+### i3. Friction score (per item, 0 to 100)
+
+`friction = min(100, sum(weight(signal) * count) + 2 * bs_bursts + missed_suspects + suggest_rejected)`. Weights: `emoji_not_found` 3, `voice_redo` 3, `lang_toggle_repeat` 2, `settings_bounce` 2, `settings_reopen` 2, `voice_cancel` 2, `voice_edit_immediate` 2, `rewrite_undo` 2, `hide_repeat` 2, `abandon_emoji` 2, `abandon_voice` 2, the others 1. D: the weights are a first guess (A); look at the distribution after the first week and change them with a version note. The score is for ranking sessions and for alerts, not a measure of a person.
+
+### i4. `ui` block in the item
+
+`ui.tl` (at most 40 entries `name@second`, seconds since the first UI action of the period, consecutive scrolls folded into one), `ui.sig` (signal to count), `ui.ttf`, `ui.fr`. The server accepts only the names above.
+
+## j. Observability
+
+### j1. Rybbit events (names are the contract)
+
+Added to the existing `kb_*` events (section d). Every `kb_*` event of an item also carries `host`, `host_pkg` (when known), `device_model` and `sdk`, so any of them can be grouped by app or phone. One Rybbit property is at most 2048 characters (existing rule), so the large parts have their own events.
+
+| Event | One per | Properties |
+|---|---|---|
+| `kb_env` | item with env | `device_maker, os, screen_w, screen_h, dpi, locale, build, imes, set_<setting>` |
+| `kb_session_story` | item with UI actions | `story` (the `name@second` list), `actions`, `friction` |
+| `kb_struggle` | signal in the item | `signal, count, friction` |
+| `kb_feature_open` | feature opened in the item | `feature` (`emoji, clip, voice, settings`) |
+| `kb_feature_done` | feature reached its result | `feature` |
+| `kb_feature_time` | feature with a time to result | `feature, ms_to_result` |
+
+Per-feature funnels (Rybbit, the trace site): for each feature, step 1 `kb_feature_open` with `feature=<f>`, step 2 `kb_feature_done` with `feature=<f>`. Conversion below baseline is the feature's problem (for example emoji: open then pick). These are per item (one typing period), not per install: the trace has no install id (section d, D).
+
+### j2. Session story view
+
+Rybbit "Sessions"/events filtered by one `anonymous_id` (the random trace id), ordered by time: `kb_session_story` rows read as a timeline, `kb_correction`, `kb_problem_*` and `kb_struggle` rows in the same minutes show what went wrong. Only for the opted-in random id, no text outside correction episodes, never a person. To find an id from a report: the person cannot give it (it is not shown); use the version, phone model and time. D: do not add a screen that shows the id to the person; it would make the pseudonym a handle.
+
+### j3. Sentry
+
+While the box is ticked, the Sentry scope of the keyboard app carries the tag `kb_trace_session` with the random trace id (F: `QualityHub.tagSentry`); unticked, the tag is set empty. A crash or non-fatal error in Sentry can then be searched with the same id in Rybbit. Sentry also gets the app's usual tags and no text (existing scrubber). Not done: Sentry is not fed any UI action (A: breadcrumbs of UI actions would be useful for crashes but need a review of what the existing breadcrumb scrubber keeps; that is the next step, not a gate for this change).
+
+### j4. Alerts (designed, not enabled)
+
+Prometheus counters on the server (labels: platform, app_version, keyboard, plus the one named): `mirza_toolkit_keyboard_struggle_total{signal}`, `..._struggle_host_total{signal,host}`, `..._struggle_device_total{signal,device}`, `mirza_toolkit_keyboard_keytrace_total`, `..._keytrace_host_total{host}`, `..._keytrace_device_total{device}`, `..._friction_total`. The `device` label is the phone model, capped at 64 values (the rest is `other`). The rules in `docs/keyboard-trace-alert-rules.yml` of the toolkit repo fire when the 6-hour rate of a signal per item, for a version, host app or phone model, is more than twice its 7-day rate and at least 20 items were seen. They go through the existing Alertmanager, whose relay sends the text to the owner through the Mirza bot (same path as `monitoring/host-alerts`). Not enabled: the file is not in the loaded rules directory. To turn on: copy it to `monitoring/host-alerts/rules/`, run its test with `promtool test rules`, reload Prometheus. Needs a decision on the thresholds after one week of real data (A: the first thresholds are guesses).
+
+## k. How to read it: questions each signal answers
+
+1. Missed-key rate per host app: `kb_key_stats` sum of `miss` over sum of `n`, grouped by `host`. A high rate in `whatsapp` and not in `bale` points to that app's field (layout, suggestion bar), not to the keys.
+2. Missed-key rate per phone model: the same, grouped by `device_model`, filtered to models with at least 20 items. A model with a high `out` share and a high `screen_w` ratio points to key size on that screen.
+3. Where do people give up on emoji: funnel `kb_feature_open feature=emoji` then `kb_feature_done feature=emoji`, then `kb_struggle signal=emoji_not_found` grouped by `host`. A: if it is high everywhere, add emoji search; if only in one app, look at that app's field.
+4. Are language switches a problem: `kb_struggle signal=lang_toggle_repeat` per `host` and per `set_langs`. People with three languages on and repeated toggles need a better switch, not fewer languages.
+5. Is dictation trusted: `voice_cancel`, `voice_redo`, `voice_edit_immediate` per `app_version` and per `set_offline_model`. Offline model on with high `voice_redo` means the offline result is worse than the server's.
+6. Does a version make things worse: `kb_trace_summary` sum of `extra_keys` over `taps` and the friction mean by `app_version`; compare the week before and after.
+7. Does another keyboard on the phone matter: `kb_env` `imes` contains a known keyboard package versus not, compared on friction. A: a small effect, look only if the counts are large.
+
+Support page ("how to read", extends section f2): to read one session, filter Rybbit to the random id, open `kb_session_story` (the action list), then the `kb_struggle` and `kb_correction` rows of the same minutes; `friction` above 20 is a bad session, above 50 is a very bad one (A: first guess). Never try to learn who it is. If the data of one session looks personal (an episode text), report it to the owner so the scrubber is tightened.
+
+## l. Added decisions and what is not done (14 Dec 2026)
+
+- Production flag, Rybbit site and the alert file stay off. Not tested on a real phone here: the UI hooks run on a device only. The unit tests drive the same detector with scripted actions (F: `TraceContextTest`); the service wiring is checked by build only.
+- The privacy policy page and the store data-safety forms must list the new items (phone model and OS, keyboard settings, other keyboards, host app, UI actions) before a store build with the flag on. The in-app box text already lists them (`TraceConsentText`).
+- Open: the four unwired actions (i1), Sentry breadcrumbs of UI actions (j3), the weights and thresholds (i3, j4).

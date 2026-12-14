@@ -24,6 +24,10 @@ data class QualitySummary(
     val field: String? = null,
     val keys: List<KeyStat> = emptyList(),
     val episodes: List<Episode> = emptyList(),
+    // Context of the detailed trace (docs/KEYBOARD_TRACE_V2_2026-12.md, sections h and i); null for every other kind.
+    val host: TraceHost? = null,
+    val env: TraceEnv? = null,
+    val ui: UiTrace? = null,
 )
 
 /** Schema v1 wire format. The allow-list below is the only set of keys the serialiser ever writes. */
@@ -55,11 +59,11 @@ object QualityJson {
     val EPISODE_TYPES = listOf("substitution", "transposition", "omission", "extra", "same", "removed", "other", "unknown")
 
     /** A whole detailed item may not be longer than this many bytes (UTF-8); a longer one is not sent. */
-    const val KEYTRACE_MAX_BYTES = 8192
+    const val KEYTRACE_MAX_BYTES = 12288
 
     val ALLOWED_KEYS: Set<String> = setOf(
         "schema", "id", "kind", "platform", "keyboard", "app_version", "window_ms",
-        "turn", "stages", "change_pct_bucket", "events", "anon", "lang", "field", "keys", "episodes",
+        "turn", "stages", "change_pct_bucket", "events", "anon", "lang", "field", "keys", "episodes", "host", "env", "ui",
     ) + TYPING_COUNTS + TYPING_FLAGS + VOICE_COUNTS + KEYTRACE_COUNTS
 
     /** A trace event: class letter + gap digit (0-5), and a size digit (1-4) for the sized classes. */
@@ -148,7 +152,17 @@ object QualityJson {
             if (e.td) j.put("td", true)
             episodes.put(j)
         }
-        if (s.keys.isEmpty() && s.episodes.isEmpty() && s.counts.values.none { it > 0 }) return false
+        if (s.keys.isEmpty() && s.episodes.isEmpty() && s.counts.values.none { it > 0 } && s.ui == null) return false
+        val host = s.host?.let { h ->
+            if (h.cat !in HostApps.CATEGORIES) return false
+            if (h.pkg != null && (h.cat == HostApps.OTHER || h.pkg !in HostApps.packagesOf(h.cat))) return false
+            JSONObject().put("cat", h.cat).also { j -> h.pkg?.let { j.put("pkg", it) } }
+        }
+        val env = s.env?.let { e -> putEnv(e) ?: return false }
+        val ui = s.ui?.let { u -> putUi(u) ?: return false }
+        host?.let { o.put("host", it) }
+        env?.let { o.put("env", it) }
+        ui?.let { o.put("ui", it) }
         o.put("kind", "keytrace")
         o.put("anon", anon)
         o.put("lang", s.lang)
@@ -157,5 +171,30 @@ object QualityJson {
         o.put("keys", keys)
         o.put("episodes", episodes)
         return true
+    }
+
+    /** The env block, or null when any value is outside its allowed form (the item is then not sent). */
+    private fun putEnv(e: TraceEnv): JSONObject? {
+        if (!TraceEnvRules.valid(e)) return null
+        val set = JSONObject()
+        e.settings.toSortedMap().forEach { (k, v) -> set.put(k, v) }
+        return JSONObject().put("maker", e.maker).put("model", e.model).put("sdk", e.sdk).put("os", e.os)
+            .put("w", e.widthDp).put("h", e.heightDp).put("dpi", e.densityDpi).put("locale", e.locale).put("build", e.build)
+            .put("set", set).put("imes", JSONArray(e.imes))
+    }
+
+    /** The UI block: action names with whole seconds, signal counts, time-to-first-result, friction. Fails closed. */
+    private fun putUi(u: UiTrace): JSONObject? {
+        if (u.timeline.isEmpty() || u.timeline.size > UiTaxonomy.MAX_TIMELINE) return null
+        for (t in u.timeline) {
+            val m = UiTaxonomy.TIMELINE_RE.matchEntire(t) ?: return null
+            if (m.groupValues[1] !in UiTaxonomy.ACTIONS || m.groupValues[2].toInt() > UiTaxonomy.MAX_SECONDS) return null
+        }
+        if (u.signals.any { (k, v) -> k !in UiTaxonomy.SIGNALS || v !in 1..UiTaxonomy.MAX_SIGNAL }) return null
+        if (u.ttf.any { (k, v) -> k !in UiTaxonomy.TTF || v !in 0..UiTaxonomy.MAX_TTF_MS }) return null
+        if (u.friction !in 0..100) return null
+        val sig = JSONObject(); u.signals.forEach { (k, v) -> sig.put(k, v) }
+        val ttf = JSONObject(); u.ttf.forEach { (k, v) -> ttf.put(k, v) }
+        return JSONObject().put("tl", JSONArray(u.timeline)).put("sig", sig).put("ttf", ttf).put("fr", u.friction)
     }
 }

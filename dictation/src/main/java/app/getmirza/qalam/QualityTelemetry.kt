@@ -29,6 +29,7 @@ class QualityTelemetry(
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val detailConsent: () -> Boolean = { false },
     private val traceId: () -> String? = { null },
+    envProvider: () -> TraceEnv? = { null },
     worker: Executor = qualityWorker(),
 ) {
     private fun enabled(): Boolean = flagEnabled() && consent() && signedIn()
@@ -36,7 +37,7 @@ class QualityTelemetry(
 
     private val outbox = QualityOutbox(store, { enabled() || detailOn() }, send, clock, worker)
     private val acc = QualityAccumulator(clock, keyboard, appVersion, newId)
-    private val trace = KeyTraceAccumulator(clock, keyboard, appVersion, newId, traceId)
+    private val trace = KeyTraceAccumulator(clock, keyboard, appVersion, newId, traceId, envProvider)
     private var blocked = false
     private var lastMs: Long? = null
     private var detailField: String? = null
@@ -55,11 +56,11 @@ class QualityTelemetry(
      * field class from [TraceFieldGate.fieldClass], null when the detailed trace may not record here; [lang] is the
      * letters page's language.
      */
-    fun inputStarted(sensitive: Boolean, detailField: String? = null, lang: String = "other") {
+    fun inputStarted(sensitive: Boolean, detailField: String? = null, lang: String = "other", hostPackage: String? = null) {
         endPeriod()
         blocked = sensitive
         this.detailField = if (sensitive) null else detailField
-        this.detailField?.let { trace.context(lang, it) }
+        this.detailField?.let { trace.context(lang, it, HostApps.classify(hostPackage)) }
     }
 
     /** Keyboard closed or field changed: summarise and send what waits. */
@@ -118,6 +119,9 @@ class QualityTelemetry(
     /** [dxPct] and [dyPct]: the touch's distance from the key's centre in percent of its size; null when not known. */
     fun keyTap(label: String, dxPct: Int?, dyPct: Int?) = det { keyTap(label, dxPct, dyPct) }
     fun keyLatency(ms: Long) = det { keyLatency(ms) }
+
+    /** One UI action of a keyboard screen (emoji, language, clipboard, voice, settings, hide); see [UiTaxonomy.ACTIONS]. */
+    fun uiAction(name: String) = det { uiAction(name) }
     fun suggestionAccepted() = det { suggestionAccepted() }
     fun suggestionRejected() = det { suggestionRejected() }
 
@@ -126,7 +130,7 @@ class QualityTelemetry(
     fun mirzaEditorWordRewrite(before: String, after: String) = act { mirzaEditorWordRewrite(before, after) }
 
     /** One dictation turn. Its summary is kept only if the gates hold when the turn ends. */
-    fun voiceTurn(): VoiceTurn = VoiceTurn(clock, keyboard, appVersion, newId) { s ->
+    fun voiceTurn(): VoiceTurn = VoiceTurn(clock, keyboard, appVersion, newId, onStage = { uiAction(it) }) { s ->
         if (!blocked && enabled()) {
             QualityJson.serialise(s)?.let {
                 outbox.add(it)

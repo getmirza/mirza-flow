@@ -48,6 +48,7 @@ class QualityContractFixtureTest {
             newId = { uuidOf(++ids) },
             detailConsent = { detailOn },
             traceId = { if (detailOn) uuidOf(900) else null },
+            envProvider = { if (detailOn) FIXTURE_ENV else null },
             worker = Executor { it.run() },
         )
 
@@ -395,6 +396,28 @@ class QualityContractFixtureTest {
         assertFalse("the e-mail text is nowhere in the item", trace.toString().contains("me@x") || trace.toString().contains("x.ir"))
     }
 
+    @Test fun s21_detailedTraceWithHostEnvAndStruggle() {
+        val rig = fixture("21-detailed-trace-host-env-struggle", "Box ticked, in Bale: env block, host category with package, an emoji search that fails, a language toggled three times, a dictation redone.") {
+            detailOn = true
+            at(0) { inputStarted(false, "message", "fa", "ir.nasim") }
+            var ms = 0L
+            fun key(label: String) { ms += 250; at(ms) { keyTap(label, 0, 0); typed(label) } }
+            fun ui(name: String, gap: Long = 600) { ms += gap; at(ms) { uiAction(name) } }
+            key("س"); key("ل")
+            ui("emoji_open"); ui("emoji_tab"); ui("emoji_tab"); ui("emoji_tab"); ui("emoji_close")
+            ui("lang_switch", 1500); ui("lang_switch", 1500); ui("lang_switch", 1500)
+            ui("voice_start"); ui("voice_cancel"); ui("voice_start", 2000)
+            at(ms) { inputEnded() }
+        }
+        val trace = rig.posts.allItems().single { it.getString("kind") == "keytrace" }
+        assertEquals("bale", trace.getJSONObject("host").getString("cat"))
+        assertEquals("ir.nasim", trace.getJSONObject("host").getString("pkg"))
+        assertEquals("samsung", trace.getJSONObject("env").getString("maker"))
+        val sig = trace.getJSONObject("ui").getJSONObject("sig")
+        assertEquals(1, sig.getInt("emoji_not_found")); assertEquals(1, sig.getInt("lang_toggle_repeat"))
+        assertEquals(1, sig.getInt("voice_cancel")); assertEquals(1, sig.getInt("voice_redo"))
+    }
+
     @Test fun s20_detailBoxTickedInAPasswordFieldSendsNothingDetailed() {
         val rig = fixture("20-detail-refused-field-no-items", "Box ticked, but the field is refused (password, e-mail, number, search): no detailed item.") {
             detailOn = true
@@ -491,6 +514,15 @@ class QualityContractFixtureTest {
     }
 
     private companion object {
+    val FIXTURE_ENV = TraceEnvRules.clean(
+        TraceEnv(
+            maker = "samsung", model = "SM-A546E", sdk = 34, os = "14", widthDp = 411, heightDp = 914, densityDpi = 420, locale = "fa-IR", build = 131,
+            settings = mapOf("layout" to "persian_full", "theme" to "dark", "dark" to true, "digits" to "persian", "key_font" to 100, "height" to 100,
+                "number_row" to true, "borders" to false, "vibrate_ms" to 20, "sound" to false, "offline_model" to true, "langs" to "en-fa", "suggestions" to true, "swipe" to true),
+            imes = listOf("com.google.android.inputmethod.latin", "com.samsung.android.honeyboard"),
+        ),
+    )
+
         const val APP_VERSION = "1.0.37"
         const val REGENERATE =
             "QualityContractFixtureTest (dictation module). Regenerate on uln: QUALITY_FIXTURES_OUT=<dir> " +

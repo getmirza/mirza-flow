@@ -75,6 +75,8 @@ class MirzaEmojiPanel(
     private val onEmoji: (String) -> Unit,
     private val onDelete: () -> Unit,
     private val onKeys: () -> Unit,
+    /** UI action names for the struggle trace (emoji_tab, emoji_scroll); names only, never what was picked. */
+    private val onUi: (String) -> Unit = {},
 ) {
     private val prefs = context.getSharedPreferences("mirza_emoji", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
@@ -103,6 +105,12 @@ class MirzaEmojiPanel(
         stretchMode = GridView.STRETCH_COLUMN_WIDTH
         adapter = this@MirzaEmojiPanel.adapter
         isVerticalScrollBarEnabled = false
+        setOnScrollListener(object : android.widget.AbsListView.OnScrollListener {
+            override fun onScrollStateChanged(view: android.widget.AbsListView?, scrollState: Int) {
+                if (scrollState == android.widget.AbsListView.OnScrollListener.SCROLL_STATE_TOUCH_SCROLL) onUi("emoji_scroll")
+            }
+            override fun onScroll(view: android.widget.AbsListView?, first: Int, visible: Int, total: Int) {}
+        })
         setOnItemClickListener { view, _, position, _ ->
             val emoji = shown.getOrNull(position) ?: return@setOnItemClickListener
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -148,7 +156,7 @@ class MirzaEmojiPanel(
                 gravity = Gravity.CENTER
                 contentDescription = name
                 tag = key
-                setOnClickListener { select(key) }
+                setOnClickListener { onUi("emoji_tab"); select(key) }
             }
             tabViews += tabView
             bottom.addView(tabView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))

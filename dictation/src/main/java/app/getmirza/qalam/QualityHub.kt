@@ -20,7 +20,20 @@ object QualityHub {
     private var detailOn = false
 
     /** [flagEnabled] is the build flag (BuildConfig.QUALITY_TELEMETRY, default false). */
-    fun install(context: Context, keyboard: String, flagEnabled: Boolean, appVersion: String) {
+    @Volatile
+    private var keeperRef: TraceIdKeeper? = null
+
+    /**
+     * [settings] reads the keyboard's own settings as the allow-listed snapshot ([TraceEnvRules.SETTINGS]); it runs only
+     * when a detailed item is built, never when the box is off.
+     */
+    fun install(
+        context: Context,
+        keyboard: String,
+        flagEnabled: Boolean,
+        appVersion: String,
+        settings: (Context) -> Map<String, Any> = { emptyMap() },
+    ) {
         val app = context.applicationContext
         val file = File(app.filesDir, "quality-outbox.json")
         // Build flag off: no object, and a queue saved by an earlier build is deleted, not kept.
@@ -33,7 +46,10 @@ object QualityHub {
         // which can run before the first unlock (services are direct-boot aware).
         val api by lazy { MirzaApi(Prefs(app)) }
         // Before the first unlock the switch cannot be read: consent stays off, so nothing is counted or sent.
-        DirectBoot.whenUnlocked(app) { Prefs(app).let { consentOn = it.qualityStats; detailOn = it.qualityDetail } }
+        DirectBoot.whenUnlocked(app) {
+            Prefs(app).let { consentOn = it.qualityStats; detailOn = it.qualityDetail }
+            tagSentry()
+        }
         val keeper = TraceIdKeeper(object : TraceIdStorage {
             override var id: String?
                 get() = Prefs(app).qualityTraceId
@@ -42,6 +58,9 @@ object QualityHub {
                 get() = Prefs(app).qualityTraceIdAt
                 set(value) { Prefs(app).qualityTraceIdAt = value }
         })
+        keeperRef = keeper
+        tagSentry()
+        val envCache = TraceEnvCache { TraceEnvCollector.collect(app, appVersion, settings(app)) }
         telemetry = QualityTelemetry(
             flagEnabled = { true },
             consent = { consentOn },
@@ -53,6 +72,7 @@ object QualityHub {
             send = { json -> QualitySender(api).send(json) },
             detailConsent = { detailOn },
             traceId = { if (detailOn) keeper.current() else null },
+            envProvider = { if (detailOn) envCache.get() else null },
         )
     }
 
@@ -77,6 +97,18 @@ object QualityHub {
             prefs.qualityTraceIdAt = 0L
         }
         telemetry?.setDetailConsent(on)
+        tagSentry()
+    }
+
+    const val SENTRY_TAG = "kb_trace_session"
+
+    /**
+     * The crash reporter gets the trace's random session id while the box is ticked, so a crash and the session story
+     * (docs/KEYBOARD_TRACE_V2_2026-12.md, section j) can be read together. Unticked: the tag is cleared.
+     */
+    private fun tagSentry() {
+        val id = if (detailOn) keeperRef?.current() else null
+        Monitoring.errors?.setTag(SENTRY_TAG, id ?: "")
     }
 
     fun consentOn(context: Context): Boolean = Prefs(context.applicationContext).qualityStats

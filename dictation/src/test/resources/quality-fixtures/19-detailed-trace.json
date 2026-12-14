@@ -69,6 +69,37 @@
             "backspaces": 9,
             "bs_burst_max": 7,
             "bs_bursts": 1,
+            "env": {
+              "build": 131,
+              "dpi": 420,
+              "h": 914,
+              "imes": [
+                "com.google.android.inputmethod.latin",
+                "com.samsung.android.honeyboard"
+              ],
+              "locale": "fa-IR",
+              "maker": "samsung",
+              "model": "SM-A546E",
+              "os": "14",
+              "sdk": 34,
+              "set": {
+                "borders": false,
+                "dark": true,
+                "digits": "persian",
+                "height": 100,
+                "key_font": 100,
+                "langs": "en-fa",
+                "layout": "persian_full",
+                "number_row": true,
+                "offline_model": true,
+                "sound": false,
+                "suggestions": true,
+                "swipe": true,
+                "theme": "dark",
+                "vibrate_ms": 20
+              },
+              "w": 411
+            },
             "episodes": [
               {
                 "cost": 4,
@@ -92,6 +123,9 @@
             "episodes_total": 2,
             "extra_keys": 18,
             "field": "text",
+            "host": {
+              "cat": "other"
+            },
             "id": "00000000-0000-4000-8000-000000000003",
             "keyboard": "full",
             "keys": [

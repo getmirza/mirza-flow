@@ -49,7 +49,11 @@ class KeyTraceAccumulator(
     private val appVersion: String,
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val anonId: () -> String?,
+    private val envProvider: () -> TraceEnv? = { null },
 ) {
+    private val ui = StruggleDetector(clock)
+    private var host: TraceHost? = null
+
     private class Stat {
         var n = 0; var offN = 0; var sdx = 0L; var sdy = 0L; var edge = 0; var out = 0; var bs = 0; var miss = 0
         var gapN = 0; var gapSum = 0L
@@ -81,10 +85,14 @@ class KeyTraceAccumulator(
     private var field: String? = null
 
     /** The language and field class of the input context that follows. */
-    fun context(lang: String, field: String) {
+    fun context(lang: String, field: String, host: TraceHost? = null) {
         this.lang = if (lang in QualityJson.TRACE_LANGS) lang else "other"
         this.field = field
+        this.host = host
     }
+
+    /** One UI action of the keyboard's own screens ([UiTaxonomy.ACTIONS]); other names are ignored. */
+    fun uiAction(name: String) { begin(); ui.action(name) }
 
     fun keyTap(label: String, dxPct: Int?, dyPct: Int?) {
         val now = begin()
@@ -139,6 +147,7 @@ class KeyTraceAccumulator(
         if (count <= 0) return
         val now = begin()
         tick(now)
+        ui.deleted()
         ep?.let { if (it.retyped.isNotEmpty()) closeEpisode() }
         val e = ep ?: Ep(now).also { ep = it }
         repeat(count) {
@@ -182,7 +191,8 @@ class KeyTraceAccumulator(
         endBsRun()
         val anon = anonId()
         val f = field
-        val summary = if (anon != null && f != null && (stats.isNotEmpty() || episodes.isNotEmpty() || counts.values.any { it > 0 })) {
+        val uiTrace = ui.take(counts)
+        val summary = if (anon != null && f != null && (stats.isNotEmpty() || episodes.isNotEmpty() || counts.values.any { it > 0 } || uiTrace != null)) {
             val keys = stats.entries.sortedByDescending { it.value.n }.take(MAX_KEYS).map { (k, s) ->
                 KeyStat(
                     k = k, n = s.n,
@@ -201,6 +211,7 @@ class KeyTraceAccumulator(
                 counts = QualityJson.KEYTRACE_COUNTS.associateWith { counts[it] ?: 0L },
                 anon = anon, lang = lang, field = f,
                 keys = keys, episodes = episodes.toList(),
+                host = host, env = envProvider()?.let { TraceEnvRules.clean(it) }, ui = uiTrace,
             )
         } else {
             null
@@ -289,6 +300,7 @@ class KeyTraceAccumulator(
     }
 
     private fun reset() {
+        ui.discard()
         stats.clear(); counts.clear(); episodes.clear(); seg.clear()
         ep = null; prevTap = null; suspect = null; suspectBackspaced = false
         bsRun = 0; lastBsAt = -1L; startMs = -1L; lastMs = -1L

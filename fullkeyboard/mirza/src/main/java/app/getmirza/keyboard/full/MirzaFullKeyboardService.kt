@@ -396,9 +396,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val emoji = MirzaEmojiPanel(
             context = this,
             palette = resolvePalette(),
-            onEmoji = { beforeKeyboardEdit(selectionNow()); onText(null, it); if (toneLearns()) tone.text(it) },
+            onEmoji = { quality?.uiAction("emoji_pick"); beforeKeyboardEdit(selectionNow()); onText(null, it); if (toneLearns()) tone.text(it) },
             onDelete = { ownWordsEditAtCursor(); super.onKey(KeyCodes.DELETE, null, 0, intArrayOf(KeyCodes.DELETE), true) },
             onKeys = ::closePages,
+            onUi = { quality?.uiAction(it) },
         )
         emojiPanel = emoji
         clipSearch?.close()
@@ -585,7 +586,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         inputSession++
         // keyboard/QUALITY_TELEMETRY.md: a new input context. The detailed trace has the stricter field gate (docs/KEYBOARD_TRACE_V2_2026-12.md).
         val detailField = if (keepsNothing()) null else TraceFieldGate.fieldClass(currentInputEditorInfo?.inputType, currentInputEditorInfo?.imeOptions)
-        quality?.inputStarted(keepsNothing() || !QualityFieldGate.countsAllowed(currentInputEditorInfo?.inputType), detailField, MirzaTouchBias.shared.language)
+        quality?.inputStarted(keepsNothing() || !QualityFieldGate.countsAllowed(currentInputEditorInfo?.inputType), detailField, MirzaTouchBias.shared.language, currentInputEditorInfo?.packageName)
         lastWord.clear()
         clearOwnWords()
         words?.notFromKeys()
@@ -723,6 +724,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val q = quality
         if (q == null) return onKeyHandled(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI)
         val start = SystemClock.elapsedRealtimeNanos()
+        if (primaryCode == KeyCodes.KEYBOARD_CYCLE || primaryCode == KeyCodes.KEYBOARD_REVERSE_CYCLE) q.uiAction("lang_switch")
         onKeyHandled(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI)
         q.keyLatency((SystemClock.elapsedRealtimeNanos() - start) / 1_000_000)
     }
@@ -2300,6 +2302,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** Closes the emoji and clipboard pages, and the tool buttons show again (owner, 26 Nov). */
     private fun closePages() {
         discardRewrite()
+        if (emojiPanel?.isShowing == true) quality?.uiAction("emoji_close")
+        if (clipPanel?.isShowing == true) quality?.uiAction("clip_close")
         clipSearch?.close()
         emojiPanel?.hide()
         clipPanel?.hide()
@@ -2329,6 +2333,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         val opened = if (action == ToolbarAction.EMOJI) emojiPanel?.isShowing == true else clipPanel?.isShowing == true
         topBar?.setOpenPage(if (opened) action else null)
+        if (opened) quality?.uiAction(if (action == ToolbarAction.EMOJI) "emoji_open" else "clip_open")
     }
 
     /**
@@ -2350,6 +2355,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** Back with no engine popup open: Mirza's pages and rows reset and the system is asked to hide the keyboard. */
     private fun closeByBack() {
+        quality?.uiAction("hide_tap")
         closePages()
         topBar?.closeRows()
         requestHideSelf(0)
@@ -3012,6 +3018,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         ic.commitText(text, 1)
         ic.endBatchEdit()
         quality?.pasted(text)
+        quality?.uiAction("clip_paste")
     }
 
     // ---- Edit page, code page and code mode (spec پ۱۵–پ۱۷, keyboard/CODE_AND_MATH.md) -------------------------------
@@ -3235,6 +3242,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     private fun openMirzaSettings() {
+        quality?.uiAction("settings_open")
         val intent = Intent(VoicePanel.ACTION_SETTINGS).apply {
             setPackage(packageName)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -3252,6 +3260,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      */
     override fun showLanguageSelectionDialog() {
         closeLanguageSheet()
+        quality?.uiAction("lang_sheet_open")
         val token = (inputView as? View)?.windowToken ?: return
         // The sheet takes its colours from MirzaTokens while it is built; an app screen open in this process keeps its own.
         val appDark = app.getmirza.qalam.MirzaTokens.dark
