@@ -190,7 +190,7 @@ class MirzaCodeAndEditTest {
     }
 
     @Test
-    fun `پ۱۶ Ctrl then c sends Ctrl+C as a key event once, and the next letter is typed`() {
+    fun `پ۱۶ Ctrl then c copies through the app's menu once, and the next letter is typed`() {
         english()
         codePage()
         assertEquals("the key back to the English letters", "ABC", label(KeyCodes.KEYBOARD_MODE_CHANGE))
@@ -199,9 +199,9 @@ class MirzaCodeAndEditTest {
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE) // back to the letters: Ctrl stays armed
         newKeys()
         kb.press('c'.code)
-        assertEquals(listOf("Ctrl+C"), newKeys())
-        val event = kb.field.keyDowns.last()
-        assertTrue("META_CTRL_ON is set", event.metaState and KeyEvent.META_CTRL_ON != 0)
+        // Owner, 14 Dec 2026: Ctrl+C did nothing in many apps; in a text field it is the app's own copy.
+        assertEquals(listOf(android.R.id.copy), kb.field.menuActions)
+        assertEquals("no key event", emptyList<String>(), newKeys())
         assertEquals("no letter was written", "", kb.field.value)
         kb.press('c'.code)
         assertEquals("one shot: the next c is a letter", "c", kb.field.value)
@@ -255,13 +255,61 @@ class MirzaCodeAndEditTest {
         kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         newKeys()
         kb.press('ز'.code)
-        assertEquals("«ز» is on the C key of a Persian PC keyboard", listOf("Ctrl+C"), newKeys())
+        assertEquals("«ز» is on the C key of a Persian PC keyboard", listOf(android.R.id.copy), kb.field.menuActions)
         assertEquals("", kb.field.value)
         codePage()
         kb.press(MirzaCodeKeys.CTRL)
         kb.open(app("com.example.other"))
         kb.press('ز'.code)
         assertEquals("ز", kb.field.value)
+    }
+
+    // ---- Owner, 14 Dec 2026: the code keys row and shortcuts that work ----
+
+    private fun codeKeysRow(): List<View> = kb.buttons(bar()).filter { kb.name(it) in rowNames }
+    private val rowNames = MirzaCodeChipView.KEYS.map { it.third } + MirzaCodeChipView.SHORTCUTS.map { it.second }
+
+    @Test
+    fun `the code page shows a row of PC keys and shortcuts above the keyboard, and each one works`() {
+        kb.type("سلام")
+        kb.space()
+        codePage()
+        assertEquals("every key and shortcut is in the row", rowNames, codeKeysRow().map { kb.name(it) })
+        newKeys()
+        for (name in listOf("Esc", "Tab", tr("چپ", "Left"), "Home")) kb.tap(bar(), name)
+        assertEquals(listOf("ESCAPE", "TAB", "DPAD_LEFT", "MOVE_HOME"), newKeys())
+        kb.field.pasteText = "دنیا"
+        for (name in listOf("انتخاب همه", "کپی", "برش", "چسباندن")) kb.tap(bar(), tr(name, name))
+        assertEquals(listOf(android.R.id.selectAll, android.R.id.copy, android.R.id.cut, android.R.id.paste), kb.field.menuActions)
+        kb.tap(bar(), tr("برگرد", "Undo"))
+        assertEquals(listOf("Ctrl+Z"), newKeys())
+    }
+
+    @Test
+    fun `Ctrl in the row lights up, and Ctrl then a selects all in a text field`() {
+        codePage()
+        kb.tap(bar(), "Ctrl")
+        assertTrue("Ctrl is lit", codeKeysRow().first { kb.name(it) == "Ctrl" }.isSelected)
+        kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+        kb.press('a'.code)
+        assertEquals(listOf(android.R.id.selectAll), kb.field.menuActions)
+        assertEquals("", kb.field.value)
+    }
+
+    @Test
+    fun `in a terminal Ctrl then c stays a key event, so it can stop a program`() {
+        kb.open(EditorInfo().apply { packageName = "com.termux"; inputType = android.text.InputType.TYPE_NULL })
+        kb.tap(bar(), switchName(false)) // code mode on for the terminal: the row of keys shows on the letters
+        kb.tap(bar(), "Ctrl")
+        newKeys()
+        kb.press('c'.code)
+        assertEquals(listOf("Ctrl+C"), newKeys())
+        assertEquals(emptyList<Int>(), kb.field.menuActions)
+    }
+
+    @Test
+    fun `off code mode the row of keys is not shown`() {
+        assertEquals(emptyList<String>(), codeKeysRow().map { kb.name(it) })
     }
 
     // ---- پ۱۷: code mode ----

@@ -394,6 +394,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             resolvePalette(),
             onToggle = { if (armedOnLetters) disarm() else chooseCodeMode(!codeChoice) },
             onClose = { if (armedOnLetters) disarm() else chooseCodeMode(false) },
+            onKey = { code -> onKey(code, null, 0, intArrayOf(code), true) },
+            onEdit = { action -> handleEditAction(action) },
         )
             .also { bar.setCodeRow(it.view) }
         syncCodeRow()
@@ -3530,6 +3532,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             MirzaCodeKeys.CTRL, MirzaCodeKeys.ALT -> {
                 modifiers.toggle(primaryCode)
                 showModifiers()
+                syncCodeRow() // the code keys row lights Ctrl and Alt too
                 return true
             }
         }
@@ -3544,6 +3547,15 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         lastWord.clear()
         abortCorrectionAndResetPredictionState(false)
         val shift = stroke.shift || (primaryCode > 0 && Character.isLetter(primaryCode) && mShiftKeyState.isActive)
+        val info = currentInputEditorInfo
+        val raw = info == null || info.inputType == android.text.InputType.TYPE_NULL ||
+            MirzaCodeMode.isTerminal(fieldDigits.field.packageName)
+        val action = MirzaCodeKeys.shortcut(stroke.keyCode, modifiers.ctrl, modifiers.alt, shift, raw)
+        if (action != null) {
+            disarm()
+            handleEditAction(action)
+            return true
+        }
         sendDownUpKeyEvents(stroke.keyCode, modifiers.meta or if (shift) SHIFT_META else 0)
         disarm()
         return true
@@ -3621,6 +3633,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val armed = armedOnLetters
         if (armed) codeChip?.bindArmed(modifiers.ctrl, modifiers.alt)
         else codeChip?.bind(codeChoice, offer = (codeOffered || codeChoice) && !codePageOpen)
+        // Code mode on: the code keys row, with Ctrl and Alt lit while armed (owner, 14 Dec 2026).
+        if (codeOn) codeChip?.bindKeys(codeChoice, modifiers.ctrl, modifiers.alt)
         topBar?.showCode(codePageOpen || codeChoice || codeOffered || armed, overSuggestions = armed)
     }
 
