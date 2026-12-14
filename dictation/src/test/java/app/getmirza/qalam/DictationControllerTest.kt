@@ -40,9 +40,37 @@ class DictationControllerTest {
     // Owner, 4 Dec: no internet (the link never opens) and the offline model is on the phone: the same recording goes on
     // the phone's engine, with the audio said so far replayed into it. Nothing shows as failed.
 
+    // Card 117 (14 Dec): with the internet on, one failed open (a DNS miss through a VPN, a reset) moved the whole
+    // dictation to the phone's engine, which writes no punctuation. The server is tried again first.
+    @Test
+    fun `online, the first open fails once - the server is tried again, the phone is not used`() {
+        ports.phoneAvailable = true
+        controller.press()
+        ports.frameSink!!(ByteArray(640) { 1 }, 640)
+        ports.listener!!.onFailure(RuntimeException("Connection reset"))
+
+        assertEquals("the phone is not used for one failed open", 0, ports.phoneOpened)
+        assertEquals("a second server link", 2, ports.openCount)
+        assertEquals("the audio said so far goes to the new link", 640, ports.session.audio.size())
+        assertEquals(DictationState.Recording(""), controller.state)
+    }
+
+    @Test
+    fun `online, the link never opens after every retry - the phone's engine takes the recording`() {
+        ports.phoneAvailable = true
+        controller.press()
+        ports.frameSink!!(ByteArray(640) { 1 }, 640)
+        repeat(DictationController.MAX_RETRIES) { ports.listener!!.onFailure(RuntimeException("no route to host")) }
+
+        assertEquals("one phone session", 1, ports.phoneOpened)
+        assertEquals("the audio said so far is replayed", 640, ports.phoneSession.audio.size())
+        assertEquals(DictationState.Recording(""), controller.state)
+    }
+
     @Test
     fun `the link never opens and the phone has its model - the same recording goes on the phone with the audio said so far`() {
         ports.phoneAvailable = true
+        ports.internet = false
         controller.press()
         ports.frameSink!!(ByteArray(640) { 1 }, 640)
         ports.listener!!.onFailure(RuntimeException("no route to host"))
