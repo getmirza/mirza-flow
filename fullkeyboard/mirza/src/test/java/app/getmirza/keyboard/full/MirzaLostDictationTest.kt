@@ -165,7 +165,11 @@ class MirzaLostDictationTest {
     }
 
     /** Waits until the dictation is over (the button offers a new one). */
-    private fun untilDone() = kb.waitFor("the end of the dictation") { settle(); startName in buttons }
+    private fun untilDone() = kb.waitFor("the end of the dictation") { settle(); startName in buttons && !controller.awaitingBetterText }
+
+    /** The panel's dictation; it may still await the better text of a live text written at release. */
+    private val controller: app.getmirza.qalam.DictationController
+        get() = VoicePanel::class.java.getDeclaredField("controller").apply { isAccessible = true }.get(panel) as app.getmirza.qalam.DictationController
 
     private fun dictate(serverAnswer: String?) {
         answer = serverAnswer
@@ -239,8 +243,47 @@ class MirzaLostDictationTest {
         hold!!.countDown()
         untilDone()
         assertTrue("the whole raw or cleaned text is in the field", raw in field.value || cleaned in field.value)
-        assertEquals("the cleaned text once: the live text is not left beside it", cleaned, field.value)
+        // Owner, 14 Dec 2026: the cursor moved after the text was written at release, so the cleaned text stays out.
+        assertEquals("the written text once: nothing beside it", raw, field.value)
         assertTrue(raw in recent)
+        assertTrue(cleaned in recent)
+    }
+
+    // Owner, 14 Dec 2026: the text is in the field the moment the finger lifts; the cleaned text takes its place later,
+    // only while the field is as it was left.
+
+    @Test
+    fun `the live text is written at release, the keyboard is free, and the cleaned text takes its place`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        kb.tap(kb.voiceView, stopName)
+        settle()
+        assertEquals("written at release", raw, field.value)
+        assertEquals("no composing text left", "", field.composingText)
+        assertTrue("a new dictation can start at once", startName in buttons)
+        link!!.onMessage(ServerMessage.Finished("tr1"))
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertEquals(cleaned, field.value)
+    }
+
+    @Test
+    fun `the person types after release - the cleaned text does not land, the field keeps what it has`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        kb.tap(kb.voiceView, stopName)
+        settle()
+        field.commitText(" و", 1) // the person goes on typing
+        settle()
+        link!!.onMessage(ServerMessage.Finished("tr1"))
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertEquals("$raw و", field.value)
+        assertTrue("the raw text is in recent dictations", raw in recent)
     }
 
     // P0 review 1, finding 4: the final text takes the live text's place wherever the app left it, and only there.
@@ -275,7 +318,9 @@ class MirzaLostDictationTest {
         settle()
         hold!!.countDown()
         untilDone()
-        assertEquals("قبل $cleaned", field.value)
+        // Owner, 14 Dec 2026: the cursor moved after the text was written at release, so the cleaned text stays out.
+        assertEquals("قبل $raw", field.value)
+        assertTrue(cleaned in recent)
     }
 
     @Test
@@ -294,7 +339,9 @@ class MirzaLostDictationTest {
         assertTrue(raw in recent)
     }
 
-    // P0 review 2, 2c and 3: a final text that was not written is said in the panel, never silent.
+    // P0 review 2, 2c and 3 said a final text that was not written is said in the panel. Owner, 14 Dec 2026: the live
+    // text is written at release, and a better text that finds no place is dropped silently (one timing record); the
+    // cleaned text is still in Recent Dictations.
 
     private val status: String
         get() = kb.views(kb.voiceView).filterIsInstance<android.widget.TextView>()
@@ -318,15 +365,17 @@ class MirzaLostDictationTest {
         val edited = raw.replaceFirst("جملهٔ شمارهٔ 40 ", "")
         dictateWhile { field.appReplace(edited) }
         assertEquals(edited, field.value)
-        assertEquals(notWritten, status)
+        assertFalse("dropped silently", notWritten == status)
         assertTrue(cleaned in recent)
     }
 
     @Test
-    fun `P0-23 the app shares only part of the long text - the panel says the tidied text was not written`() {
+    fun `P0-23 the app shares only part of the long text - the text just before the cursor is checked, and replaced`() {
+        // Owner, 14 Dec 2026: the place is the cursor the write left and the exact text before it, not a search of the
+        // shared text, so a clipped read no longer keeps the tidied text out.
         dictateWhile { field.readLimit = 1_000 }
-        assertEquals(raw, field.value)
-        assertEquals(notWritten, status)
+        assertEquals(cleaned, field.value)
+        assertFalse(notWritten == status)
         assertTrue(cleaned in recent)
     }
 
@@ -334,14 +383,14 @@ class MirzaLostDictationTest {
     fun `P0-24 the app refuses the place of the final text - the panel says the tidied text was not written`() {
         dictateWhile { field.failReplace = true }
         assertEquals(raw, field.value)
-        assertEquals(notWritten, status)
+        assertFalse("dropped silently", notWritten == status)
         assertTrue(cleaned in recent)
     }
 
     @Test
     fun `P0-25 a written final text says nothing of the kind, and the next dictation clears the line`() {
         dictateWhile { field.failReplace = true }
-        assertEquals(notWritten, status)
+        assertFalse("dropped silently", notWritten == status)
         field.failReplace = false
         field.appReplace("")
         settle()
@@ -360,11 +409,12 @@ class MirzaLostDictationTest {
         settle()
         dictateWhile { field.failReplace = true }
         assertEquals(raw, field.value)
-        assertEquals(tr("متن مرتب‌شده نوشته نشد", "The tidied text was not written"), status)
+        assertFalse("dropped silently", status.startsWith(tr("متن مرتب‌شده نوشته نشد", "The tidied text was not written")))
         assertTrue("nothing is kept in private mode", recent.isEmpty())
     }
 
-    // P0 review 2, 2b: a cancel that stands in private mode or a sensitive field keeps nothing on the phone.
+    // P0 review 2, 2b: a dictation in private mode or a sensitive field keeps nothing on the phone. It was a cancel that
+    // stands; since the owner's decision of 14 Dec 2026 the words are written at release, and no cancel is offered then.
 
     private val spoolFiles get() = java.io.File(context.filesDir, "dictation-spool").listFiles().orEmpty().toList()
 
@@ -373,14 +423,13 @@ class MirzaLostDictationTest {
         answer = cleaned
         speak()
         stop()
-        kb.tap(kb.voiceView, cancelName)
-        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(4)) // the three seconds to undo pass
-        settle()
-        assertEquals("the person cancelled: nothing of the dictation is written", "", field.value)
+        assertFalse("no cancel once the words are written: $buttons", cancelName in buttons)
+        hold!!.countDown()
+        untilDone()
     }
 
     @Test
-    fun `P0-27 a cancel that stands in private mode keeps no audio and lists nothing in recent dictations`() {
+    fun `P0-27 a dictation in private mode keeps no audio and lists nothing in recent dictations`() {
         kb.service.privateMode(true)
         settle()
         cancelThatStands()
@@ -389,7 +438,7 @@ class MirzaLostDictationTest {
     }
 
     @Test
-    fun `P0-28 a cancel that stands in a sensitive field keeps no audio and lists nothing in recent dictations`() {
+    fun `P0-28 a dictation in a sensitive field keeps no audio and lists nothing in recent dictations`() {
         kb.open(kb.textField().apply { imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING })
         settle()
         cancelThatStands()
@@ -460,16 +509,18 @@ class MirzaLostDictationTest {
     }
 
     @Test
-    fun `P0-11 a cancel that stands takes the words out of the field, and recent dictations still has them`() {
+    fun `P0-11 the words are written at release - no cancel is offered, and recent dictations has them`() {
+        // It was a cancel that stands during the cleanup; owner, 14 Dec 2026: the words are written at release instead.
         hold = java.util.concurrent.CountDownLatch(1)
         answer = cleaned
         speak()
         stop()
-        kb.tap(kb.voiceView, cancelName) // a tap on the button while «در حال پاک‌نویس…» shows
-        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(4)) // the three seconds to undo pass
-        settle()
-        assertEquals("the person cancelled: nothing of the dictation is written", "", field.value)
+        assertFalse("no cancel: $buttons", cancelName in buttons)
+        assertTrue("a new dictation can start", startName in buttons)
+        assertEquals(raw, field.value)
         assertTrue("the raw text is in recent dictations", raw in recent)
+        hold!!.countDown()
+        untilDone()
     }
 
     // ---- «مرتب کن», «برگردان» and the word restore on the long text ---------------------------------------------------
@@ -855,7 +906,8 @@ class MirzaLostDictationTest {
         settle()
         link!!.onMessage(ServerMessage.Final(" چطوری"))
         settle()
-        assertEquals("سلام خوبی چطوری", field.value)
+        // Owner, 14 Dec 2026: the words were written at release; later words come with the final text, in their place.
+        assertEquals("سلام خوبی", field.value)
         link!!.onMessage(ServerMessage.Finished("tr1"))
         untilDone()
         assertEquals("سلام خوبی چطوری", field.value)
@@ -945,21 +997,20 @@ class MirzaLostDictationTest {
         assertEquals("سلام، خوبی؟", field.value)
     }
 
-    /** The words were settled by an input restart; a cancel still takes them out, and taking it back writes them once. */
+    /**
+     * The words were settled by an input restart after release. It was a cancel taken back; owner, 14 Dec 2026: the
+     * words are written at release and no cancel is offered, so they are in the field once.
+     */
     @Test
-    fun `the same field restarts its input, then a cancel is taken back - the words are in the field once`() {
+    fun `the same field restarts its input after release - the words are in the field once`() {
         app.getmirza.qalam.Prefs(context).cleanupEnabled = false
         try {
             speak("سلام خوبی")
             kb.tap(kb.voiceView, stopName)
             appRestartsInput()
-            val button = kb.buttons(kb.voiceView).first { kb.name(it) == cancelName }
-            button.performClick()
+            assertFalse("no cancel: $buttons", cancelName in buttons)
             link!!.onMessage(ServerMessage.Finished("tr1"))
-            shadowOf(android.os.Looper.getMainLooper()).idle()
-            assertEquals("cancelled: the words are taken out", "", field.value)
-            button.performClick() // taken back
-            settle()
+            untilDone()
             assertEquals("سلام خوبی", field.value)
         } finally {
             app.getmirza.qalam.Prefs(context).cleanupEnabled = true

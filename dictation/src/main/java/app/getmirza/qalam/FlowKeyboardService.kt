@@ -335,6 +335,9 @@ class VoicePanel(
                     if (insertDictation(written) && origin.onDevice) offlineWritten()
                 }
 
+                override fun writeEarly(text: String, origin: TextOrigin) = writeLiveEarly(text, origin)
+                override fun replaceEarly(text: String, origin: TextOrigin) = replaceLiveEarly(text)
+
                 override fun post(block: () -> Unit) {
                     main.post(block)
                 }
@@ -359,6 +362,8 @@ class VoicePanel(
             matchCommand = ::commandFor,
             // Private mode or a sensitive field when recording starts: no audio on the disk, no later try (C2 review 2).
             protectedNow = ::keepsNothing,
+            // Live text that is or may become a command stays in the panel ([showLiveInField]): it is not written early.
+            mayBeCommand = { voiceCommands && !liveInField && englishRecordSession == null && VoiceCommands.couldBe(it) },
         )
         if (keysClipboard == null) runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
         else clips = emptyList() // copies an older build kept here without the keys' privacy gate go
@@ -442,6 +447,10 @@ class VoicePanel(
      */
     fun onSelectionReported(start: Int, end: Int, composingStart: Int = -2) {
         if (ready && voiceCommands) commands.selectionReported(start, end)
+        // The person typed or moved the cursor after the live text was written at release: the better text stays out.
+        // An app that does not share its text: its first report is taken as the place the write left the cursor.
+        if (earlyText != null && earlyCursor < 0 && start == end) earlyCursor = start
+        else if (earlyText != null && (start != earlyCursor || end != earlyCursor)) earlyText = null
         if (!liveInField || composingStart == -2) return
         if (composingStart >= 0) { liveSeen = true; return }
         if (!liveSeen) return
@@ -548,6 +557,65 @@ class VoicePanel(
         TryMark.written(written && text.isNotBlank())
         FirstDictation.count(prefs, "keyboard")
         return written
+    }
+
+    /** What [writeLiveEarly] wrote, until the better text comes; null once the field is no longer as it was left. */
+    private var earlyText: String? = null
+    /** Where the cursor stood right after [earlyText] was written; -1 when the app does not say. */
+    private var earlyCursor = -1
+
+    /** The cursor of a field with no selection, as the app shares it; -1 when it does not, or text is selected. */
+    private fun cursorAt(ic: android.view.inputmethod.InputConnection): Int {
+        val read = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return -1
+        if (read.selectionStart != read.selectionEnd || read.selectionEnd < 0) return -1
+        return read.startOffset + read.selectionEnd
+    }
+
+    /**
+     * The live text goes into the field at release (owner, 14 Dec 2026), through the dictation insert path. Not in
+     * English mode (its review), for text decoded on the phone, or when the result must not reach the field.
+     */
+    private fun writeLiveEarly(text: String, origin: TextOrigin): Boolean {
+        earlyText = null
+        if (origin.onDevice || englishRecordSession != null || liveDropped || !ready) return false
+        val ic = currentInputConnection ?: return false
+        val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
+        voiceTurn?.result()
+        if (!insertDictation(text)) {
+            // Nothing was written in the live text's place: the final text is kept only, as it was before.
+            dropLive()
+            return false
+        }
+        earlyText = written
+        earlyCursor = cursorAt(ic)
+        return true
+    }
+
+    /**
+     * The better [text] takes the place of [earlyText], only while the field holds exactly it just before the cursor,
+     * the cursor is where it was left, and nothing was typed or moved since ([onSelectionReported]). False otherwise:
+     * the field keeps what it has. Either way [text] is in Recent Dictations.
+     */
+    private fun replaceLiveEarly(text: String): Boolean {
+        keepInRecent(text)
+        val old = earlyText ?: return false
+        earlyText = null
+        val ic = currentInputConnection ?: return false
+        if (liveDropped) return false
+        val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
+        if (!ic.getSelectedText(0).isNullOrEmpty()) return false
+        if (ic.getTextBeforeCursor(old.length, 0)?.toString() != old) return false
+        val cursor = cursorAt(ic)
+        if (cursor >= 0 && earlyCursor >= 0 && cursor != earlyCursor) return false
+        ic.beginBatchEdit()
+        val done = if (cursor >= 0) {
+            ic.setComposingRegion(cursor - old.length, cursor) && ic.setComposingText(written, 1).also { ic.finishComposingText() }
+        } else {
+            // The app does not share its text: the words just before the cursor, checked above, are the ones replaced.
+            ic.deleteSurroundingText(old.length, 0) && (ic.commitText(written, 1) || ic.commitText(old, 1).let { false })
+        }
+        ic.endBatchEdit()
+        return done
     }
 
     /**
@@ -822,7 +890,7 @@ class VoicePanel(
             DictationEngines.prepareAhead(ims, prefs, api.auth.isSignedIn)
         }
         // A new field: Android has already settled any live text left in the old one.
-        if (!restarting) { liveInField = false; closeTools() }
+        if (!restarting) { liveInField = false; earlyText = null; closeTools() }
         // Every start, restarting or not: a chat app may reuse one text box for another chat (review 2, finding 2).
         if (ready) leaveField()
         // The same field restarted its input and still has the live text (a chat app restarts on each text change): the
@@ -866,7 +934,8 @@ class VoicePanel(
         // result is kept in Recent Dictations only, never written into the next field (owner, 4 Dec).
         // The words shown were settled above; words the recogniser still sends are not drawn into the field again
         // ([dropLive]; review of 4 Dec: they stood there twice).
-        val waiting = controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }
+        // The live text written at release ([writeLiveEarly]) stays; its better text, still awaited, goes to Recent only.
+        val waiting = controller.awaitingBetterText || controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }
         if (waiting && !controller.cancelPending) { dropLive(); controller.leaveField() } else controller.cancel()
     }
 
