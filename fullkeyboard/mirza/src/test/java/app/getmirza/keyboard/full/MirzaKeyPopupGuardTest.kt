@@ -113,7 +113,7 @@ class MirzaKeyPopupGuardTest {
 
     @Test
     fun `105 after a long-press popup is used, the Back gesture and the hide button close the keyboard`() {
-        val key = kb.service.keys().keys.first { it.primaryCode == 0x6AF } // «گ», its popup of marks
+        val key = kb.service.keys().keys.first { it.primaryCode == '.'.code } // «.», its popup of marks
         val down = hold(key)
         assertTrue("while the popup is open, Back is held for it", engineField("mBackCallbackToken") != null)
         touch(down, MotionEvent.ACTION_UP, key)
@@ -128,7 +128,7 @@ class MirzaKeyPopupGuardTest {
 
     @Test
     fun `105 with a popup still open, the first Back closes the popup and the second hides the keyboard`() {
-        hold(kb.service.keys().keys.first { it.primaryCode == 0x6AF })
+        hold(kb.service.keys().keys.first { it.primaryCode == '.'.code })
         assertTrue(kb.back())
         assertFalse("the first press closes the popup", view().isPopupKeyboardShowing)
         assertEquals("and keeps the keyboard", 0, kb.service.hideRequests)

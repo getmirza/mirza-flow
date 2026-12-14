@@ -2,6 +2,7 @@ package app.getmirza.keyboard.full
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -50,15 +51,18 @@ class MirzaPersianLookTest {
         val period = Regex("<Key [^>]*android:codes=\"46\"[^>]*popupCharacters=\"([^\"]*)\"").find(layout)!!.groupValues[1]
         // Punctuation fills the cells nearest the finger («؟» first, Ali, 7 Dec); the diacritics are further up.
         assertTrue(period, period.startsWith("&#1567;!:-&#8230;&#171;&#187;" + diacritics))
-        // The popup holds 15 characters. «-» stays (the lead's decision, 4 Dec); «—», «_» and «·» made room for the diacritics.
+        // The popup holds 15 characters (3 rows of 5, its most). «-» stays (the lead's decision, 4 Dec); «—», «_» and «·» made room for the diacritics.
         assertTrue("«-» stays on the period: $period", period.contains("-"))
         for (dropped in listOf("&#8212;", "_", "&#183;")) assertTrue("$dropped left the period: $period", !period.contains(dropped))
         assertEquals("15 characters: $period", 15, Regex("&#\\d+;|.").findAll(period).count())
-        // Kept on ک and گ too: ک already had fatha, damma, kasra, shadda and sukun; گ has all eight.
+        // Owner, 14 Dec 2026 (Mr. Zare's feedback, «اعراب تکراری زیر گ و نقطه»): the marks live only under «.»; «ک» keeps
+        // only «ء», «گ» has no popup, and the small alef «ٰ», which was only on «گ» and does not fit under «.», is on «ا».
+        val alef = Regex("<Key android:codes=\"1575\"[^>]*>").find(layout)!!.value
+        assertTrue("«ٰ» is on «ا»: $alef", alef.contains("&#1648;"))
         val kaf = Regex("<Key android:codes=\"1705\"[^>]*>").find(layout)!!.value
         val gaf = Regex("<Key android:codes=\"1711\"[^>]*>").find(layout)!!.value
-        for (d in listOf("1614", "1615", "1616", "1617", "1618")) assertTrue("$d on ک", kaf.contains("&#$d;"))
-        for (d in listOf("1614", "1615", "1616", "1617", "1611", "1612", "1613", "1618")) assertTrue("$d on گ", gaf.contains("&#$d;"))
+        assertTrue("ک keeps only ء: $kaf", kaf.contains("android:popupCharacters=\"&#1569;\""))
+        assertFalse("گ has no popup: $gaf", gaf.contains("popupCharacters"))
     }
 
     /**
