@@ -33,6 +33,7 @@ class QualityContractFixtureTest {
         var flagOn = true
         var consentOn = true
         var accept = true
+        var detailOn = false
         private var ids = 0
 
         val t = QualityTelemetry(
@@ -45,6 +46,8 @@ class QualityContractFixtureTest {
             store = store,
             send = { json -> posts += Post(accept, JSONObject(json)); accept },
             newId = { uuidOf(++ids) },
+            detailConsent = { detailOn },
+            traceId = { if (detailOn) uuidOf(900) else null },
             worker = Executor { it.run() },
         )
 
@@ -364,6 +367,44 @@ class QualityContractFixtureTest {
         )
     }
 
+    @Test fun s19_detailedTraceWithKeysOffsetsAndACorrection() {
+        val rig = fixture("19-detailed-trace", "Box ticked, plain field: keys with offsets, a transposition fixed, an e-mail typed and deleted (text dropped).") {
+            detailOn = true
+            at(0) { inputStarted(false, "text", "fa") }
+            var ms = 0L
+            fun key(label: String, dx: Int?, dy: Int?) { ms += 250; at(ms) { keyTap(label, dx, dy); typed(label) } }
+            fun back() { ms += 250; at(ms) { keyTap("backspace", null, null); deleted(1) } }
+            "teh".forEachIndexed { i, c -> key(c.toString(), if (i == 1) 80 else 5 * i, -3) }
+            back(); back()
+            key("h", 10, 0); key("e", -10, 0)
+            ms += 250; at(ms) { keyTap("space", 0, 0); typed(" ") }
+            "me@x.ir".forEach { key(it.toString(), 0, 0) }
+            repeat(7) { back() }
+            ms += 4000; at(ms) { keyLatency(90) }
+            at(ms) { inputEnded() }
+        }
+        val trace = rig.posts.allItems().single { it.getString("kind") == "keytrace" }
+        assertEquals(2, trace.getInt("schema"))
+        assertEquals(uuidOf(900), trace.getString("anon"))
+        val episodes = trace.getJSONArray("episodes")
+        assertEquals(2, episodes.length())
+        assertEquals("transposition", episodes.getJSONObject(0).getString("et"))
+        assertEquals("eh", episodes.getJSONObject(0).getString("w"))
+        assertTrue(episodes.getJSONObject(1).getBoolean("td"))
+        assertFalse(episodes.getJSONObject(1).has("w"))
+        assertFalse("the e-mail text is nowhere in the item", trace.toString().contains("me@x") || trace.toString().contains("x.ir"))
+    }
+
+    @Test fun s20_detailBoxTickedInAPasswordFieldSendsNothingDetailed() {
+        val rig = fixture("20-detail-refused-field-no-items", "Box ticked, but the field is refused (password, e-mail, number, search): no detailed item.") {
+            detailOn = true
+            at(0) { inputStarted(false, null, "fa") }
+            "abc".forEachIndexed { i, c -> at(200L * (i + 1)) { keyTap(c.toString(), 0, 0); typed(c.toString()) } }
+            at(1000) { inputEnded() }
+        }
+        assertTrue(rig.posts.allItems().none { it.getString("kind") == "keytrace" })
+    }
+
     /** Runs one scenario, writes or compares its fixture, checks the wire contract, and returns the rig. */
     private fun fixture(
         name: String,
@@ -409,7 +450,7 @@ class QualityContractFixtureTest {
     }
 
     /** Delivered typing and voice items. The behaviour traces are in the fixtures too, but the scenarios assert on these. */
-    private fun List<Post>.items(): List<JSONObject> = allItems().filter { it.getString("kind") != "trace" }
+    private fun List<Post>.items(): List<JSONObject> = allItems().filter { it.getString("kind") != "trace" && it.getString("kind") != "keytrace" }
 
     private fun List<Post>.allItems(): List<JSONObject> = filter { it.delivered }.flatMap { post ->
         val arr = post.body.getJSONArray("items")

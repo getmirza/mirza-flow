@@ -18,11 +18,20 @@ data class QualitySummary(
     val stages: List<String> = emptyList(),
     val changePctBucket: String? = null,
     val events: List<String> = emptyList(),
+    // The detailed trace (kind "keytrace", schema 2); empty for every other kind.
+    val anon: String? = null,
+    val lang: String? = null,
+    val field: String? = null,
+    val keys: List<KeyStat> = emptyList(),
+    val episodes: List<Episode> = emptyList(),
 )
 
 /** Schema v1 wire format. The allow-list below is the only set of keys the serialiser ever writes. */
 object QualityJson {
     const val SCHEMA = 1
+
+    /** The detailed trace is schema 2 (key identity, touch offsets, correction episodes); the rest stays 1. */
+    const val SCHEMA_KEYTRACE = 2
 
     val TYPING_COUNTS = listOf(
         "typed_chars", "deleted_chars", "active_ms", "long_pauses", "swipe_chars", "paste_chars", "voice_chars",
@@ -36,10 +45,22 @@ object QualityJson {
     val CHANGE_BUCKETS = listOf("0", "1-10", "11-30", "31-60", "61-100")
     private val VOICE_COUNTS = listOf("result_ms")
 
+    val KEYTRACE_COUNTS = listOf(
+        "taps", "backspaces", "bs_bursts", "bs_burst_max", "missed_suspects", "slow_keys", "slow_max_ms",
+        "suggest_accepted", "suggest_rejected", "voice_inserts", "episodes_total", "episodes_dropped", "extra_keys",
+    )
+    val TRACE_LANGS = listOf("fa", "en", "ar", "other")
+    val TRACE_FIELDS = listOf("text", "message", "web")
+    val KEY_NAMES = setOf("space", "backspace", "enter", "tab", "shift", "mic", "other")
+    val EPISODE_TYPES = listOf("substitution", "transposition", "omission", "extra", "same", "removed", "other", "unknown")
+
+    /** A whole detailed item may not be longer than this many bytes (UTF-8); a longer one is not sent. */
+    const val KEYTRACE_MAX_BYTES = 8192
+
     val ALLOWED_KEYS: Set<String> = setOf(
         "schema", "id", "kind", "platform", "keyboard", "app_version", "window_ms",
-        "turn", "stages", "change_pct_bucket", "events",
-    ) + TYPING_COUNTS + TYPING_FLAGS + VOICE_COUNTS
+        "turn", "stages", "change_pct_bucket", "events", "anon", "lang", "field", "keys", "episodes",
+    ) + TYPING_COUNTS + TYPING_FLAGS + VOICE_COUNTS + KEYTRACE_COUNTS
 
     /** A trace event: class letter + gap digit (0-5), and a size digit (1-4) for the sized classes. */
     private val TRACE_EVENT_RE = Regex("[LSBCK][0-5]|[TWXVD][0-5][1-4]")
@@ -51,7 +72,7 @@ object QualityJson {
     private val VERSION_RE = Regex("[0-9]{1,3}(\\.[0-9]{1,3}){1,3}(-[a-z0-9]{1,16}){0,2}")
     private const val MAX_MS = 86_400_000L
     private const val MAX_COUNT = 1_000_000L
-    private val MS_COUNTS = setOf("active_ms", "result_ms")
+    private val MS_COUNTS = setOf("active_ms", "result_ms", "slow_max_ms")
 
     /** The item as JSON, or null when any value is not in its allowed form (fail closed: the item is not sent). */
     fun serialise(s: QualitySummary): String? {
@@ -60,7 +81,7 @@ object QualityJson {
         if (s.windowMs !in 0..MAX_MS || s.counts.any { (k, v) -> v !in 0..(if (k in MS_COUNTS) MAX_MS else MAX_COUNT) }) return null
         if (s.keyboard != QualityConfig.KEYBOARD_FULL && s.keyboard != QualityConfig.KEYBOARD_VOICE) return null
         val o = JSONObject()
-        o.put("schema", SCHEMA)
+        o.put("schema", if (s.kind == "keytrace") SCHEMA_KEYTRACE else SCHEMA)
         o.put("id", s.id)
         o.put("platform", "android")
         o.put("keyboard", s.keyboard)
@@ -90,8 +111,51 @@ object QualityJson {
                 o.put("kind", "trace")
                 o.put("events", JSONArray(s.events))
             }
+            "keytrace" -> if (!putKeytrace(o, s)) return null
             else -> return null
         }
-        return o.toString()
+        val text = o.toString()
+        return if (s.kind == "keytrace" && text.toByteArray(Charsets.UTF_8).size > KEYTRACE_MAX_BYTES) null else text
+    }
+
+    /**
+     * The detailed trace. Fails closed on anything outside the schema, and checks again, at the last step, that every
+     * text in an episode is already scrubbed ([TraceScrubber.scrub] leaves a clean text unchanged).
+     */
+    private fun putKeytrace(o: JSONObject, s: QualitySummary): Boolean {
+        val anon = s.anon ?: return false
+        if (!UUID_RE.matches(anon) || s.lang !in TRACE_LANGS || s.field !in TRACE_FIELDS) return false
+        if (s.keys.size > KeyTraceAccumulator.MAX_KEYS || s.episodes.size > KeyTraceAccumulator.MAX_EPISODES) return false
+        val keys = JSONArray()
+        for (k in s.keys) {
+            val clusters = TraceScrubber.split(k.k)
+            val nameOk = k.k in KEY_NAMES || (clusters.size == 1 && k.k.none { Character.isDigit(it) && it != '#' } && !k.k.all { it.isWhitespace() })
+            if (!nameOk) return false
+            val nums = listOf(k.n, k.edge, k.out, k.bs, k.miss, k.gap)
+            if (nums.any { it < 0 || it > MAX_COUNT } || k.dx !in -150..150 || k.dy !in -150..150) return false
+            keys.put(JSONObject().put("k", k.k).put("n", k.n).put("dx", k.dx).put("dy", k.dy).put("edge", k.edge)
+                .put("out", k.out).put("bs", k.bs).put("miss", k.miss).put("gap", k.gap))
+        }
+        val episodes = JSONArray()
+        for (e in s.episodes) {
+            if (e.et !in EPISODE_TYPES || e.del !in 1..MAX_COUNT.toInt() || e.cost !in 0..MAX_COUNT.toInt() || e.ov !in 0..MAX_COUNT.toInt() || e.ms !in 0..60_000) return false
+            for (t in listOf(e.w, e.f)) if (t != null && (t.isEmpty() || TraceScrubber.scrub(t) != t)) return false
+            if (e.td && (e.w != null || e.f != null)) return false
+            val j = JSONObject()
+            e.w?.let { j.put("w", it) }
+            e.f?.let { j.put("f", it) }
+            j.put("del", e.del).put("cost", e.cost).put("ov", e.ov).put("ms", e.ms).put("et", e.et)
+            if (e.td) j.put("td", true)
+            episodes.put(j)
+        }
+        if (s.keys.isEmpty() && s.episodes.isEmpty() && s.counts.values.none { it > 0 }) return false
+        o.put("kind", "keytrace")
+        o.put("anon", anon)
+        o.put("lang", s.lang)
+        o.put("field", s.field)
+        s.counts.forEach { (k, v) -> if (k in KEYTRACE_COUNTS) o.put(k, v.coerceAtLeast(0)) }
+        o.put("keys", keys)
+        o.put("episodes", episodes)
+        return true
     }
 }

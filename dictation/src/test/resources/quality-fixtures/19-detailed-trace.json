@@ -1,0 +1,229 @@
+{
+  "description": "Box ticked, plain field: keys with offsets, a transposition fixed, an e-mail typed and deleted (text dropped).",
+  "posts": [
+    {
+      "body": {
+        "items": [
+          {
+            "active_ms": 5250,
+            "app_version": "1.0.37",
+            "deleted_chars": 9,
+            "id": "00000000-0000-4000-8000-000000000001",
+            "keyboard": "full",
+            "kind": "typing",
+            "long_pauses": 0,
+            "paste_chars": 0,
+            "platform": "android",
+            "rewrites": 1,
+            "rewrites_same_word": 0,
+            "rewrites_same_word_known": false,
+            "schema": 1,
+            "swipe_accepted": 0,
+            "swipe_attempts": 0,
+            "swipe_chars": 0,
+            "swipe_corrected": 0,
+            "swipe_deleted": 0,
+            "swipe_inserted": 0,
+            "swipe_supported": true,
+            "swipe_unknown": 0,
+            "typed_chars": 13,
+            "voice_chars": 0,
+            "window_ms": 5250
+          },
+          {
+            "app_version": "1.0.37",
+            "events": [
+              "L0",
+              "L1",
+              "L1",
+              "B1",
+              "B1",
+              "L1",
+              "L1",
+              "S1",
+              "L1",
+              "L1",
+              "L1",
+              "L1",
+              "L1",
+              "L1",
+              "L1",
+              "B1",
+              "B1",
+              "B1",
+              "B1",
+              "B1",
+              "B1",
+              "B1"
+            ],
+            "id": "00000000-0000-4000-8000-000000000002",
+            "keyboard": "full",
+            "kind": "trace",
+            "platform": "android",
+            "schema": 1,
+            "window_ms": 5250
+          },
+          {
+            "anon": "00000000-0000-4000-8000-000000000900",
+            "app_version": "1.0.37",
+            "backspaces": 9,
+            "bs_burst_max": 7,
+            "bs_bursts": 1,
+            "episodes": [
+              {
+                "cost": 4,
+                "del": 2,
+                "et": "transposition",
+                "f": "he",
+                "ms": 750,
+                "ov": 0,
+                "w": "eh"
+              },
+              {
+                "cost": 14,
+                "del": 7,
+                "et": "removed",
+                "ms": 1500,
+                "ov": 0,
+                "td": true
+              }
+            ],
+            "episodes_dropped": 0,
+            "episodes_total": 2,
+            "extra_keys": 18,
+            "field": "text",
+            "id": "00000000-0000-4000-8000-000000000003",
+            "keyboard": "full",
+            "keys": [
+              {
+                "bs": 0,
+                "dx": 23,
+                "dy": -1,
+                "edge": 0,
+                "gap": 250,
+                "k": "e",
+                "miss": 0,
+                "n": 3,
+                "out": 1
+              },
+              {
+                "bs": 1,
+                "dx": 10,
+                "dy": -1,
+                "edge": 0,
+                "gap": 250,
+                "k": "h",
+                "miss": 0,
+                "n": 2,
+                "out": 0
+              },
+              {
+                "bs": 0,
+                "dx": 0,
+                "dy": -3,
+                "edge": 0,
+                "gap": 0,
+                "k": "t",
+                "miss": 0,
+                "n": 1,
+                "out": 0
+              },
+              {
+                "bs": 0,
+                "dx": 0,
+                "dy": 0,
+                "edge": 0,
+                "gap": 250,
+                "k": "space",
+                "miss": 0,
+                "n": 1,
+                "out": 0
+              },
+              {
+                "bs": 0,
+                "dx": 0,
+                "dy": 0,
+                "edge": 0,
+                "gap": 250,
+                "k": "m",
+                "miss": 0,
+                "n": 1,
+                "out": 0
+              },
+              {
+                "bs": 0,
+                "dx": 0,
+                "dy": 0,
+                "edge": 0,
+                "gap": 250,
+                "k": "@",
+                "miss": 0,
+                "n": 1,
+                "out": 0
+              },
+              {
+                "bs": 0,
+                "dx": 0,
+                "dy": 0,
+                "edge": 0,
+                "gap": 250,
+                "k": "x",
+                "miss": 0,
+                "n": 1,
+                "out": 0
+              },
+              {
+                "bs": 0,
+                "dx": 0,
+                "dy": 0,
+                "edge": 0,
+                "gap": 250,
+                "k": ".",
+                "miss": 0,
+                "n": 1,
+                "out": 0
+              },
+              {
+                "bs": 0,
+                "dx": 0,
+                "dy": 0,
+                "edge": 0,
+                "gap": 250,
+                "k": "i",
+                "miss": 0,
+                "n": 1,
+                "out": 0
+              },
+              {
+                "bs": 1,
+                "dx": 0,
+                "dy": 0,
+                "edge": 0,
+                "gap": 250,
+                "k": "r",
+                "miss": 0,
+                "n": 1,
+                "out": 0
+              }
+            ],
+            "kind": "keytrace",
+            "lang": "fa",
+            "missed_suspects": 0,
+            "platform": "android",
+            "schema": 2,
+            "slow_keys": 1,
+            "slow_max_ms": 90,
+            "suggest_accepted": 0,
+            "suggest_rejected": 0,
+            "taps": 22,
+            "voice_inserts": 0,
+            "window_ms": 9250
+          }
+        ]
+      },
+      "delivered": true
+    }
+  ],
+  "regenerate": "QualityContractFixtureTest (dictation module). Regenerate on uln: QUALITY_FIXTURES_OUT=<dir> ./gradlew :dictation:testDebugUnitTest --tests 'app.getmirza.qalam.QualityContractFixtureTest'; then copy to dictation/src/test/resources/quality-fixtures/ and ai-toolkit app/tests/unit/fixtures/quality/.",
+  "scenario": "19-detailed-trace"
+}

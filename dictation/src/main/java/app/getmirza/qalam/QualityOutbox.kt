@@ -74,6 +74,11 @@ class QualityOutbox(
         store.delete()
     }
 
+    /** Drops the waiting items for which [match] is true (the detailed trace when its box is unticked). */
+    fun drop(match: (String) -> Boolean) = task {
+        if (items.removeAll(match)) persist()
+    }
+
     private fun task(block: () -> Unit) {
         worker.execute {
             try {

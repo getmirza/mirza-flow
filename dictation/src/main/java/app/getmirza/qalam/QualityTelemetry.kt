@@ -9,6 +9,11 @@ import java.util.concurrent.Executor
  * never counted ([inputStarted] with true, or [fieldTurnedSensitive] mid-period, which discards the period).
  * Hooks are one-liners; a hook with a gate off does nothing.
  *
+ * The detailed trace (docs/KEYBOARD_TRACE_V2_2026-12.md) has its own gates, all of: [flagEnabled], [detailConsent]
+ * (the separate `mirza_quality_detail` box, default off), [signedIn] (only so the server can authenticate and rate limit;
+ * the account is never part of the data) and a field [TraceFieldGate] allows (set by [inputStarted]). Nothing of it is
+ * kept or sent when the box is not ticked; unticking it drops what is in memory and what waits in the outbox.
+ *
  * A typing period ends at [inputEnded] (keyboard closed, field changed) or after [QualityConfig.IDLE_FLUSH_MS] without
  * a hook: the idle check runs on the next hook, so no timer is needed.
  */
@@ -22,24 +27,39 @@ class QualityTelemetry(
     store: QualityStore,
     send: (json: String) -> Boolean,
     private val newId: () -> String = { UUID.randomUUID().toString() },
+    private val detailConsent: () -> Boolean = { false },
+    private val traceId: () -> String? = { null },
     worker: Executor = qualityWorker(),
 ) {
     private fun enabled(): Boolean = flagEnabled() && consent() && signedIn()
+    private fun detailOn(): Boolean = flagEnabled() && detailConsent() && signedIn()
 
-    private val outbox = QualityOutbox(store, ::enabled, send, clock, worker)
+    private val outbox = QualityOutbox(store, { enabled() || detailOn() }, send, clock, worker)
     private val acc = QualityAccumulator(clock, keyboard, appVersion, newId)
+    private val trace = KeyTraceAccumulator(clock, keyboard, appVersion, newId, traceId)
     private var blocked = false
     private var lastMs: Long? = null
+    private var detailField: String? = null
+    private var detailLastMs: Long? = null
 
     init {
-        // Flag or consent off: the saved queue is deleted at once.
-        if (!flagEnabled() || !consent()) outbox.clear()
+        // Flag off: the saved queue is deleted at once. Consent or the detail box off: that part of it is.
+        if (!flagEnabled()) outbox.clear() else {
+            if (!consent()) outbox.drop { !isKeytrace(it) }
+            if (!detailConsent()) outbox.drop(::isKeytrace)
+        }
     }
 
-    /** A new input context (keyboard opened, field changed). The last period is summarised first. */
-    fun inputStarted(sensitive: Boolean) {
+    /**
+     * A new input context (keyboard opened, field changed). The last period is summarised first. [detailField] is the
+     * field class from [TraceFieldGate.fieldClass], null when the detailed trace may not record here; [lang] is the
+     * letters page's language.
+     */
+    fun inputStarted(sensitive: Boolean, detailField: String? = null, lang: String = "other") {
         endPeriod()
         blocked = sensitive
+        this.detailField = if (sensitive) null else detailField
+        this.detailField?.let { trace.context(lang, it) }
     }
 
     /** Keyboard closed or field changed: summarise and send what waits. */
@@ -51,14 +71,19 @@ class QualityTelemetry(
     /** The field turned sensitive mid-period: the period is discarded, not sent. */
     fun fieldTurnedSensitive() {
         acc.sensitive()
+        trace.discard()
         blocked = true
+        detailField = null
         lastMs = null
+        detailLastMs = null
     }
 
     /** Signed out: memory and the saved queue are dropped; nothing more is sent until a new period is counted. */
     fun signedOut() {
         acc.sensitive()
+        trace.discard()
         lastMs = null
+        detailLastMs = null
         outbox.clear()
     }
 
@@ -67,19 +92,37 @@ class QualityTelemetry(
         if (on) return
         acc.sensitive()
         lastMs = null
-        outbox.clear()
+        if (detailConsent()) outbox.drop { !isKeytrace(it) } else outbox.clear()
     }
 
-    fun typed(text: String) = act { typed(text) }
-    fun deleted(count: Int) = act { deleted(count) }
+    /** Call when the detail box is unticked: the trace in memory and the detailed items in the outbox are deleted. */
+    fun setDetailConsent(on: Boolean) {
+        if (on) return
+        trace.discard()
+        detailLastMs = null
+        outbox.drop(::isKeytrace)
+    }
+
+    fun typed(text: String) { act { typed(text) }; det { typed(text) } }
+    fun deleted(count: Int) { act { deleted(count) }; det { deleted(count) } }
     fun keyEvent() = act { keyEvent() }
-    fun caretMoved() = act { caretMoved() }
+    fun caretMoved() { act { caretMoved() }; det { caretMoved() } }
     fun swipeAttempt() = act { swipeAttempt() }
-    fun swipeInserted(chars: Int) = act { swipeInserted(chars) }
+    fun swipeInserted(chars: Int) { act { swipeInserted(chars) }; det { textChangedElsewhere() } }
     fun swipePickedOther() = act { swipePickedOther() }
     fun swipeDeletedFirstBackspace() = act { swipeDeletedFirstBackspace() }
-    fun pasted(text: String) = act { pasted(text) }
-    fun voiceInserted(text: String) = act { voiceInserted(text) }
+    fun pasted(text: String) { act { pasted(text) }; det { textChangedElsewhere() } }
+    fun voiceInserted(text: String) { act { voiceInserted(text) }; det { textChangedElsewhere(voice = true) } }
+
+    // The detailed trace only (key identity, where the finger was, suggestions, how long a key took).
+    /** [dxPct] and [dyPct]: the touch's distance from the key's centre in percent of its size; null when not known. */
+    fun keyTap(label: String, dxPct: Int?, dyPct: Int?) = det { keyTap(label, dxPct, dyPct) }
+    fun keyLatency(ms: Long) = det { keyLatency(ms) }
+    fun suggestionAccepted() = det { suggestionAccepted() }
+    fun suggestionRejected() = det { suggestionRejected() }
+
+    /** A suggestion was put in the field: what the trace knows of the typed text is no longer true. */
+    fun textChangedElsewhere() = det { textChangedElsewhere() }
     fun mirzaEditorWordRewrite(before: String, after: String) = act { mirzaEditorWordRewrite(before, after) }
 
     /** One dictation turn. Its summary is kept only if the gates hold when the turn ends. */
@@ -102,15 +145,34 @@ class QualityTelemetry(
         if (acc.traceFull()) acc.takeTrace()?.let { queue(it) }
     }
 
+    /** Runs [block] on the detailed trace only when every gate of it holds. */
+    private fun det(block: KeyTraceAccumulator.() -> Unit) {
+        if (detailField == null || !detailOn()) return
+        val now = clock.nowMs()
+        detailLastMs?.let { if (now - it > QualityConfig.IDLE_FLUSH_MS) endDetail() }
+        detailLastMs = now
+        trace.block()
+        if (trace.full()) endDetail()
+    }
+
+    private fun endDetail() {
+        val s = trace.take()
+        detailLastMs = null
+        if (s != null && detailOn()) QualityJson.serialise(s)?.let { outbox.add(it) }
+    }
+
     private fun endPeriod() {
         val s = acc.flush()
-        val trace = acc.takeTrace()
+        val behaviour = acc.takeTrace()
         lastMs = null
         if (enabled()) {
             if (s != null) queue(s)
-            if (trace != null) queue(trace)
+            if (behaviour != null) queue(behaviour)
         }
+        endDetail()
     }
+
+    private fun isKeytrace(item: String) = item.contains("\"kind\":\"keytrace\"")
 
     private fun queue(s: QualitySummary) {
         if (enabled()) QualityJson.serialise(s)?.let { outbox.add(it) }

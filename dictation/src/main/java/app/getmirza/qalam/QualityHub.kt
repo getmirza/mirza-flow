@@ -16,6 +16,9 @@ object QualityHub {
     @Volatile
     private var consentOn = false
 
+    @Volatile
+    private var detailOn = false
+
     /** [flagEnabled] is the build flag (BuildConfig.QUALITY_TELEMETRY, default false). */
     fun install(context: Context, keyboard: String, flagEnabled: Boolean, appVersion: String) {
         val app = context.applicationContext
@@ -30,7 +33,15 @@ object QualityHub {
         // which can run before the first unlock (services are direct-boot aware).
         val api by lazy { MirzaApi(Prefs(app)) }
         // Before the first unlock the switch cannot be read: consent stays off, so nothing is counted or sent.
-        DirectBoot.whenUnlocked(app) { consentOn = Prefs(app).qualityStats }
+        DirectBoot.whenUnlocked(app) { Prefs(app).let { consentOn = it.qualityStats; detailOn = it.qualityDetail } }
+        val keeper = TraceIdKeeper(object : TraceIdStorage {
+            override var id: String?
+                get() = Prefs(app).qualityTraceId
+                set(value) { Prefs(app).qualityTraceId = value }
+            override var createdAtMs: Long
+                get() = Prefs(app).qualityTraceIdAt
+                set(value) { Prefs(app).qualityTraceIdAt = value }
+        })
         telemetry = QualityTelemetry(
             flagEnabled = { true },
             consent = { consentOn },
@@ -40,12 +51,32 @@ object QualityHub {
             clock = SystemQualityClock,
             store = FileQualityStore(file),
             send = { json -> QualitySender(api).send(json) },
+            detailConsent = { detailOn },
+            traceId = { if (detailOn) keeper.current() else null },
         )
     }
 
     /** Signed out: the queued and open summaries belong to that account and are dropped (a later sign-in sends none). */
     fun signedOut() {
         telemetry?.signedOut()
+    }
+
+    fun detailConsentOn(context: Context): Boolean = Prefs(context.applicationContext).qualityDetail
+
+    /**
+     * The detail box in the privacy text. Ticked: from now on the detailed trace may be recorded and sent. Unticked:
+     * the trace in memory and the unsent detailed items are deleted and the random id is deleted (a later tick makes
+     * a new one).
+     */
+    fun setDetailConsent(context: Context, on: Boolean) {
+        val prefs = Prefs(context.applicationContext)
+        prefs.qualityDetail = on
+        detailOn = on
+        if (!on) {
+            prefs.qualityTraceId = null
+            prefs.qualityTraceIdAt = 0L
+        }
+        telemetry?.setDetailConsent(on)
     }
 
     fun consentOn(context: Context): Boolean = Prefs(context.applicationContext).qualityStats

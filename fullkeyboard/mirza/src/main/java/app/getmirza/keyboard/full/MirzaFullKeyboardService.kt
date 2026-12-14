@@ -25,6 +25,7 @@ import app.getmirza.qalam.Prefs
 import app.getmirza.qalam.QualityAccumulator
 import app.getmirza.qalam.QualityFieldGate
 import app.getmirza.qalam.QualityHub
+import app.getmirza.qalam.TraceFieldGate
 import app.getmirza.qalam.VoicePanel
 import app.getmirza.qalam.tr
 import android.view.inputmethod.ExtractedTextRequest
@@ -582,7 +583,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         touchWordStart = cursorAtStart
         pushTouchContext()
         inputSession++
-        quality?.inputStarted(keepsNothing() || !QualityFieldGate.countsAllowed(currentInputEditorInfo?.inputType)) // keyboard/QUALITY_TELEMETRY.md: a new input context
+        // keyboard/QUALITY_TELEMETRY.md: a new input context. The detailed trace has the stricter field gate (docs/KEYBOARD_TRACE_V2_2026-12.md).
+        val detailField = if (keepsNothing()) null else TraceFieldGate.fieldClass(currentInputEditorInfo?.inputType, currentInputEditorInfo?.imeOptions)
+        quality?.inputStarted(keepsNothing() || !QualityFieldGate.countsAllowed(currentInputEditorInfo?.inputType), detailField, MirzaTouchBias.shared.language)
         lastWord.clear()
         clearOwnWords()
         words?.notFromKeys()
@@ -716,6 +719,21 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         nearByKeyCodes: IntArray?,
         fromUI: Boolean,
     ) {
+        // The detailed trace times each key from its press to its character in the field (docs/KEYBOARD_TRACE_V2_2026-12.md).
+        val q = quality
+        if (q == null) return onKeyHandled(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI)
+        val start = SystemClock.elapsedRealtimeNanos()
+        onKeyHandled(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI)
+        q.keyLatency((SystemClock.elapsedRealtimeNanos() - start) / 1_000_000)
+    }
+
+    private fun onKeyHandled(
+        primaryCode: Int,
+        key: Keyboard.Key?,
+        multiTapIndex: Int,
+        nearByKeyCodes: IntArray?,
+        fromUI: Boolean,
+    ) {
         // This key ends a slide from «۱۲۳» (read once; an early return below leaves the page as it is).
         val afterSlide = symbolsBySlide && primaryCode != KeyCodes.MODE_SYMBOLS
         if (afterSlide) symbolsBySlide = false
@@ -763,6 +781,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         // Another key ends the whole-word backspace; a separator may start a new one (an auto-correction).
         if (primaryCode != KeyCodes.DELETE) lastWord.clear()
+        traceTap(primaryCode, fromUI)
         countKey(primaryCode)
         clip?.onTyping()
         shots?.shots?.onTyping()
@@ -1443,6 +1462,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.pickSuggestionManually(index, suggestion, withAutoSpaceEnabled)
         // Another suggestion for the swiped word: a correction (the other choice is not counted).
         if (!handlingKey && swiped && suggestion.toString() != typed) quality?.swipePickedOther()
+        // The detailed trace: a pick of the person's own typed word is a suggestion turned down; any other pick takes one.
+        quality?.apply {
+            if (!handlingKey && typed.isNotEmpty()) if (suggestion.toString() == typed) suggestionRejected() else suggestionAccepted()
+            textChangedElsewhere()
+        }
         // D2: the person chose their own typed word from the bar: a sure sign it is meant, so it is learned now.
         if (!handlingKey && typed.isNotEmpty() && suggestion.toString() == typed) learn(typed)
         if (!handlingKey && typed.isNotEmpty()) reportWord(WordReporter.Kind.PICK, typed, suggestion.toString(), suggestion.toString())
@@ -1470,6 +1494,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.commitWordToInput(committed, typedWord)
         // Space or punctuation wrote another word than the one typed: an auto-correction.
         if (handlingKey) lastWord.corrected(typedWord.toString(), written.toString(), fromKeys = words?.typingFromKeys == true && !privacyFence)
+        if (handlingKey && !unchanged) quality?.apply { suggestionAccepted(); textChangedElsewhere() } // an auto-correction took a suggestion
         if (handlingKey && !unchanged) reportWord(WordReporter.Kind.AUTO_CORRECT, typedWord.toString(), written.toString(), written.toString())
     }
 
@@ -1487,6 +1512,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             return super.revertLastWord() // with nothing to revert, the engine sends one backspace
         }
         val restoring = length > 0
+        if (restoring) quality?.apply { suggestionRejected(); textChangedElsewhere() } // the person undid an auto-correction
         val typed = lastWord.typed
         val written = lastWord.text
         val typedFromKeys = lastWord.typedFromKeys
@@ -1911,6 +1937,34 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun typingDaily() = MirzaTypingDaily.get(this)
     /** The keyboard quality counters (keyboard/QUALITY_TELEMETRY.md); null when the build flag or the switch is off. */
     private val quality get() = QualityHub.telemetry
+    /**
+     * The detailed trace's view of one key press: which key, and how far from its centre the finger landed, in percent
+     * of the key's size. The offset is known only for a touch on the screen whose key is the one written (a touch the
+     * touch areas moved to a neighbour has no offset: it is measured against another key).
+     */
+    private fun traceTap(primaryCode: Int, fromUI: Boolean) {
+        val q = quality ?: return
+        val label = when {
+            primaryCode == KeyCodes.DELETE -> "backspace"
+            primaryCode == KeyCodes.SPACE -> "space"
+            primaryCode == KeyCodes.ENTER -> "enter"
+            primaryCode == KeyCodes.TAB -> "tab"
+            primaryCode == KeyCodes.SHIFT -> "shift"
+            primaryCode == KeyCodes.VOICE_INPUT -> "mic"
+            primaryCode > 0 && Character.isValidCodePoint(primaryCode) -> String(Character.toChars(primaryCode))
+            else -> "other"
+        }
+        val w = MirzaTouchAreas.sLastKeyW
+        val h = MirzaTouchAreas.sLastKeyH
+        val last = MirzaTouchAreas.sLastKeyCode
+        val sameKey = last == primaryCode || (primaryCode > 0 && last > 0 && Character.toLowerCase(last) == Character.toLowerCase(primaryCode))
+        if (fromUI && w > 0 && h > 0 && sameKey) {
+            q.keyTap(label, (MirzaTouchAreas.sLastTouchX - MirzaTouchAreas.sLastKeyX) * 100 / w, (MirzaTouchAreas.sLastTouchY - MirzaTouchAreas.sLastKeyY) * 100 / h)
+        } else {
+            q.keyTap(label, null, null)
+        }
+    }
+
     /** A key that is not a whole-word delete: a character is typed, a backspace deletes one, a cursor key moves the caret. */
     private fun countKey(primaryCode: Int) {
         val q = quality ?: return
