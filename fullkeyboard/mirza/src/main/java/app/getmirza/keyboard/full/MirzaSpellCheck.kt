@@ -20,10 +20,12 @@ import java.util.Locale
  */
 object MirzaSpellCheck {
     /**
-     * Owner, 6 Dec 2026: misspelled words must stay visibly underlined in the text field (turning marks off hid typos).
-     * Keep Persian top-bar add-to-dictionary prompts alongside the system mark.
+     * Owner, 14 Dec 2026: off by default. The system draws the mark as a thick red band and opens its own pop-up box,
+     * which hid the word and annoyed (owner screenshot on the phone, joined word "یهمشکلی"); Samsung's keyboard marks
+     * nothing. This reverses the 6 Dec decision (marks on, because turning them off hid typos). The suggestion bar
+     * and the top-bar add-to-dictionary prompts stay.
      */
-    @Volatile @JvmField var systemMarksEnabled: Boolean = true
+    @Volatile @JvmField var systemMarksEnabled: Boolean = false
 
     private const val MIN_LENGTH = 2
     private const val MAX_LENGTH = Dictionary.MAX_WORD_LENGTH
