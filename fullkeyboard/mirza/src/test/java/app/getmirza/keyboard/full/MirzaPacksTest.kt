@@ -865,7 +865,11 @@ class MirzaPacksTest {
         assertEquals(setOf(half), s.boot().trial)
         val app = File("src/main/java/app/getmirza/keyboard/full/MirzaFullKeyboardApp.kt").readText()
         val service = File("src/main/java/app/getmirza/keyboard/full/MirzaFullKeyboardService.kt").readText()
-        assertFalse("the app class reads no pack table", "MirzaPacks.install(this)" in app || "installTables()" in app)
+        // As strict as the first rule (no `.install(this)` at all): every install the app class makes is listed here, and
+        // each listed one reads no file at the start (MirzaLanguageDicts only sets where a word list would be found).
+        val installs = Regex("""(\w+)\.install\(this""").findAll(app).map { it.groupValues[1] }.toSet()
+        assertEquals("the app class installs only what reads no table: $installs", emptySet<String>(), installs - setOf("MirzaLanguageDicts", "QualityHub"))
+        assertFalse("the app class reads no pack table", "installTables()" in app)
         assertTrue("the keyboard service does", "MirzaPacks.installTables()" in service)
     }
 
