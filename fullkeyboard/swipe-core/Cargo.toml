@@ -8,7 +8,11 @@ description = "Mirza keyboard swipe decoder, a port of GestureTypingDetector (pa
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+jni = ["dep:jni"]
+
 [dependencies]
+jni = { version = "=0.21.1", optional = true }
 
 [profile.release]
 opt-level = 3

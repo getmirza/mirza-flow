@@ -31,7 +31,9 @@ class SwipeParityExportTest {
         val context = ApplicationProvider.getApplicationContext<com.menny.android.anysoftkeyboard.AnyApplication>()
         SharedPrefsHelper.setPrefsValue("settings_key_use_contacts_dictionary", false)
         val engine = PersianTypingBench.Engine(context, lib!!)
-        val detector = PersianTypingBench.gestureDetector(engine)
+        // The Java decoder answers here: this file is what the Rust one is checked against.
+        GestureTypingDetector.sMirzaNative = false
+        val detector = try { PersianTypingBench.gestureDetector(engine) } finally { GestureTypingDetector.sMirzaNative = true }
         val out = File(moduleDir, "build/swipe-parity").apply { mkdirs() }
 
         val keys = engine.keyboard.keys

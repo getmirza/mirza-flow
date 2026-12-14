@@ -21,7 +21,7 @@ fn rust_matches_java() {
     let chars: HashMap<u16, usize> = read("chars.tsv").lines().map(|l| { let (a, b) = l.split_once('\t').unwrap(); (a.parse().unwrap(), b.parse().unwrap()) }).collect();
     let fold: HashMap<u16, u16> = read("fold.tsv").lines().map(|l| { let (a, b) = l.split_once('\t').unwrap(); (a.parse().unwrap(), b.parse().unwrap()) }).collect();
     let cfg: Vec<f64> = read("config.tsv").lines().map(|v| v.parse().unwrap()).collect();
-    let tuning = Tuning { coverage_factor: cfg[4], coverage_tolerance: cfg[5], shape_factor: cfg[6], shape_free: cfg[7], shape_pool: cfg[8] as usize };
+    let tuning = Tuning { coverage_factor: cfg[4], coverage_tolerance: cfg[5], shape_factor: cfg[6], shape_free: cfg[7], shape_pool: cfg[8] as usize, ..Tuning::default() };
     let mut d = Decoder::new(cfg[0], cfg[1] as usize, cfg[2] as i32, cfg[3] as i32, keys, chars, fold, tuning);
     d.set_words(
         read("words.tsv")
@@ -45,6 +45,36 @@ fn rust_matches_java() {
         ms = start.elapsed().as_secs_f64() * 1000.0 / all.len() as f64;
     }
     eprintln!("rust ms per swipe: {ms:.3}");
+    // Where the time goes: the same swipes with the reranking steps off, and with the skip tolerance on.
+    let time = |d: &mut Decoder, t: Tuning| {
+        d.set_tuning(t);
+        let start = std::time::Instant::now();
+        for pts in &all {
+            d.clear_gesture();
+            for &(x, y) in pts { d.add_point(x, y); }
+            let _ = d.candidates();
+        }
+        start.elapsed().as_secs_f64() * 1000.0 / all.len() as f64
+    };
+    let no_rerank = time(&mut d, Tuning { coverage_factor: 0.0, shape_factor: 0.0, ..tuning });
+    let fast = Tuning { skip_corner_penalty: 60.0, log_prior: 640.0, ..tuning };
+    let skip = time(&mut d, fast);
+    d.set_threads(1);
+    let skip1 = time(&mut d, fast);
+    eprintln!("rust ms per swipe without reranking {no_rerank:.3}; skip 60 + log prior 640: {skip:.3} on cores, {skip1:.3} on one");
+    // The split over cores gives exactly the one-thread answer.
+    let answers = |d: &mut Decoder| -> Vec<(Vec<String>, Vec<f64>)> {
+        all.iter().take(700).map(|pts| {
+            d.clear_gesture();
+            for &(x, y) in pts { d.add_point(x, y); }
+            let c = d.candidates();
+            (c, d.weights().to_vec())
+        }).collect()
+    };
+    let one = answers(&mut d);
+    d.set_threads(4);
+    assert!(one == answers(&mut d), "the split over cores changed the answer");
+    d.set_tuning(tuning);
     let (mut top1_same, mut list_same, mut total, mut max_dw) = (0, 0, 0, 0.0f64);
     let mut first_bad: Vec<String> = Vec::new();
     for (sl, el) in swipes.lines().zip(expected.lines()) {

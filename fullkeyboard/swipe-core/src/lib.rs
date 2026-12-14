@@ -6,6 +6,9 @@
 
 use std::collections::HashMap;
 
+#[cfg(feature = "jni")]
+mod bridge;
+
 const CURVATURE_THRESHOLD: f64 = 170.0 * std::f64::consts::PI / 180.0;
 const CURVATURE_NEIGHBORHOOD: usize = 1;
 const MINIMUM_DISTANCE_FILTER: f64 = 1_000_000.0;
@@ -16,6 +19,7 @@ const END_DIST_THRESHOLD_MULTIPLIER: i64 = 25;
 const SHAPE_POINTS: usize = 32;
 const MAX_GESTURE_LENGTH: usize = 1024;
 const ZWNJ: u16 = 0x200C;
+const NO_KEY: u16 = u16::MAX;
 
 /// The tunables the Java class keeps as `sMirza*` statics.
 #[derive(Clone, Copy, Debug)]
@@ -31,11 +35,14 @@ pub struct Tuning {
     /// 0 = off. Above 0: the frequency bonus is `log_prior * ln(1 + frequency)` (a log prior, the MAP term) instead of the
     /// linear `frequency_factor * frequency`.
     pub log_prior: f64,
+    /// With `skip_corner_penalty`: align only words with more corners than the path (the ones the Java rule rejects);
+    /// the rest keep the Java distance. Much cheaper.
+    pub skip_only_longer: bool,
 }
 
 impl Default for Tuning {
     fn default() -> Self {
-        Tuning { coverage_factor: 0.0, coverage_tolerance: 1.0, shape_factor: 0.0, shape_free: 0.35, shape_pool: 128, skip_corner_penalty: 0.0, log_prior: 0.0 }
+        Tuning { coverage_factor: 0.0, coverage_tolerance: 1.0, shape_factor: 0.0, shape_free: 0.35, shape_pool: 128, skip_corner_penalty: 0.0, log_prior: 0.0, skip_only_longer: false }
     }
 }
 
@@ -86,6 +93,8 @@ pub struct Word {
 struct IndexedWord {
     word: usize,
     corners: Vec<i16>,
+    /// The key of the word's last letter (found once here, not on every swipe).
+    end_key: Option<usize>,
 }
 
 pub struct Decoder {
@@ -97,15 +106,19 @@ pub struct Decoder {
     keys: Vec<Key>,
     /// Key indices by row then column: the fixed order the Java bench gives its start-key map (ties between equal words).
     key_order: Vec<usize>,
-    key_by_char: HashMap<u16, usize>,
-    /// `Dictionary.toLowerCase`: maps a letter to its base letter (default: itself).
-    fold: HashMap<u16, u16>,
+    /// Key index by UTF-16 unit (NO_KEY: none), a direct table instead of a hash map (lookups are the hot path).
+    key_tab: Vec<u16>,
+    /// `Dictionary.toLowerCase` (the base letter; default: the lower case) and the lower case, by UTF-16 unit.
+    base_tab: Vec<u16>,
+    lower_tab: Vec<u16>,
     words: Vec<Word>,
     indexed: Vec<IndexedWord>,
     by_start_key: Vec<Vec<usize>>, // key index -> indices into `indexed`
     xs: Vec<i32>,
     ys: Vec<i32>,
     candidates: Vec<usize>, // indices into `words`
+    /// Cores used for the costly alignment (1 = this thread only).
+    threads: usize,
     weights: Vec<f64>,
 }
 
@@ -133,6 +146,14 @@ impl Decoder {
         tuning: Tuning,
     ) -> Self {
         let n = keys.len();
+        let lower_tab: Vec<u16> = (0..=u16::MAX).map(lower).collect();
+        let base_tab: Vec<u16> = (0..=u16::MAX).map(|c| *fold.get(&c).unwrap_or(&lower_tab[c as usize])).collect();
+        let mut key_tab = vec![NO_KEY; 1 << 16];
+        for (&c, &k) in &key_by_char {
+            if k < n && k < NO_KEY as usize {
+                key_tab[c as usize] = k as u16;
+            }
+        }
         let mut key_order: Vec<usize> = (0..n).collect();
         key_order.sort_by_key(|&i| (keys[i].y, keys[i].x));
         Decoder {
@@ -143,8 +164,9 @@ impl Decoder {
             tuning,
             keys,
             key_order,
-            key_by_char,
-            fold,
+            key_tab,
+            base_tab,
+            lower_tab,
             words: Vec::new(),
             indexed: Vec::new(),
             by_start_key: vec![Vec::new(); n],
@@ -152,7 +174,13 @@ impl Decoder {
             ys: Vec::with_capacity(MAX_GESTURE_LENGTH),
             candidates: Vec::new(),
             weights: Vec::new(),
+            threads: std::thread::available_parallelism().map(|n| n.get().min(4)).unwrap_or(1),
         }
+    }
+
+    /// Cores for the costly alignment (at least 1).
+    pub fn set_threads(&mut self, threads: usize) {
+        self.threads = threads.max(1);
     }
 
     pub fn set_tuning(&mut self, tuning: Tuning) {
@@ -160,12 +188,21 @@ impl Decoder {
     }
 
     fn base(&self, c: u16) -> u16 {
-        *self.fold.get(&c).unwrap_or(&lower(c))
+        self.base_tab[c as usize]
+    }
+
+    fn lower(&self, c: u16) -> u16 {
+        self.lower_tab[c as usize]
+    }
+
+    fn key_of(&self, c: u16) -> Option<usize> {
+        let k = self.key_tab[c as usize];
+        if k == NO_KEY { None } else { Some(k as usize) }
     }
 
     fn key_for(&self, c: u16) -> Option<usize> {
-        let l = lower(c);
-        self.key_by_char.get(&l).copied().or_else(|| self.key_by_char.get(&self.base(l)).copied())
+        let l = self.lower(c);
+        self.key_of(l).or_else(|| self.key_of(self.base(l)))
     }
 
     /// `generatePath` and the start-key index of `generateCornersInBackground`.
@@ -185,12 +222,12 @@ impl Decoder {
                 if raw == ZWNJ {
                     continue;
                 }
-                let c = lower(raw);
+                let c = self.lower(raw);
                 if last_letter == c {
                     continue;
                 }
-                let key = match self.key_by_char.get(&c).or_else(|| self.key_by_char.get(&self.base(c))) {
-                    Some(&k) => k,
+                let key = match self.key_of(c).or_else(|| self.key_of(self.base(c))) {
+                    Some(k) => k,
                     None => continue,
                 };
                 last_letter = c;
@@ -200,11 +237,12 @@ impl Decoder {
             let corners = path_corners(&xs, &ys);
             let idx = self.indexed.len();
             if let Some(&first) = self.words[wi].chars.first() {
-                if let Some(&sk) = self.key_by_char.get(&self.base(lower(first))) {
+                if let Some(sk) = self.key_of(self.base(self.lower(first))) {
                     self.by_start_key[sk].push(idx);
                 }
             }
-            self.indexed.push(IndexedWord { word: wi, corners });
+            let end_key = self.words[wi].chars.last().and_then(|&last| self.key_of(self.base(self.lower(last))));
+            self.indexed.push(IndexedWord { word: wi, corners, end_key });
         }
     }
 
@@ -253,7 +291,9 @@ impl Decoder {
         let t = self.tuning;
         let pool = if t.shape_factor > 0.0 { self.max_suggestions.max(t.shape_pool) } else { self.max_suggestions };
 
-        for ki in self.key_order.clone() {
+        // The words to weigh, in the order the Java decoder visits them (ties keep this order), with their start penalty.
+        let mut todo: Vec<(usize, f64)> = Vec::new();
+        for &ki in &self.key_order {
             if self.by_start_key[ki].is_empty() {
                 continue;
             }
@@ -265,48 +305,36 @@ impl Decoder {
                 }
                 prox = d2 as f64 * PROXIMITY_PENALTY_FACTOR;
             }
-            for &iw in &self.by_start_key[ki] {
-                let entry = &self.indexed[iw];
-                let word = &self.words[entry.word];
-                let mut end_prox = 0.0;
-                if let Some(&last) = word.chars.last() {
-                    if let Some(&ek) = self.key_by_char.get(&self.base(lower(last))) {
-                        let e2 = self.keys[ek].squared_distance_from(gex, gey) as i64;
-                        if e2 > self.start_threshold_squared as i64 * END_DIST_THRESHOLD_MULTIPLIER {
-                            continue;
-                        }
-                        end_prox = e2 as f64 * END_PROXIMITY_PENALTY_FACTOR;
-                    }
-                }
-                let bonus = if t.log_prior > 0.0 { t.log_prior * (1.0 + word.frequency.max(0) as f64).ln() } else { self.frequency_factor * word.frequency as f64 };
-                let fail_fast = if self.weights.len() >= pool {
-                    MINIMUM_DISTANCE_FILTER.min(self.weights[pool - 1] + bonus - prox - end_prox)
-                } else {
-                    MINIMUM_DISTANCE_FILTER
-                };
-                let d = if t.skip_corner_penalty > 0.0 {
-                    distance_aligned(&corners, &entry.corners, fail_fast, t.skip_corner_penalty)
-                } else {
-                    distance_between(&corners, &entry.corners, fail_fast)
-                };
-                if d > MINIMUM_DISTANCE_FILTER {
-                    continue;
-                }
-                let weight = d - bonus + prox + end_prox;
-                let mut at = 0;
-                while at < self.weights.len() && self.weights[at] <= weight {
-                    at += 1;
-                }
-                if at < pool {
-                    self.weights.insert(at, weight);
-                    self.candidates.insert(at, entry.word);
-                    if self.weights.len() > pool {
-                        self.weights.pop();
-                        self.candidates.pop();
-                    }
-                }
-            }
+            todo.extend(self.by_start_key[ki].iter().map(|&iw| (iw, prox)));
         }
+        // Split over a few cores when the costly alignment is on. Each part keeps its own best `pool` (its cut-off is
+        // never tighter than the single-thread one, so no word that belongs in the result is dropped) and the merge
+        // sorts by (weight, visit order): the same list as one thread.
+        let threads = if t.skip_corner_penalty > 0.0 && todo.len() > 2048 { self.threads } else { 1 };
+        let ends = (gex, gey);
+        let mut best: Vec<(f64, usize, usize)> = if threads <= 1 {
+            self.weigh(&todo, 0, &corners, ends, pool)
+        } else {
+            let chunk = todo.len().div_ceil(threads);
+            let this = &*self;
+            let corners = &corners;
+            std::thread::scope(|sc| {
+                let parts: Vec<_> = todo
+                    .chunks(chunk)
+                    .enumerate()
+                    .map(|(c, part)| sc.spawn(move || this.weigh(part, c * chunk, corners, ends, pool)))
+                    .collect();
+                let mut all = Vec::new();
+                for p in parts {
+                    all.extend(p.join().unwrap_or_default());
+                }
+                all
+            })
+        };
+        best.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal).then(a.1.cmp(&b.1)));
+        best.truncate(pool);
+        self.weights = best.iter().map(|b| b.0).collect();
+        self.candidates = best.iter().map(|b| b.2).collect();
 
         if t.coverage_factor > 0.0 && self.candidates.len() > 1 {
             self.rerank(|d, w| t.coverage_factor * d.coverage_distance(w));
@@ -319,6 +347,53 @@ impl Decoder {
         }
         self.candidates.truncate(self.max_suggestions);
         self.weights.truncate(self.max_suggestions);
+    }
+
+    /// The best `pool` of `todo` as (weight, visit order, word), best first; `first` is the visit order of todo[0].
+    fn weigh(&self, todo: &[(usize, f64)], first: usize, corners: &[i16], (gex, gey): (i32, i32), pool: usize) -> Vec<(f64, usize, usize)> {
+        let t = self.tuning;
+        let mut weights: Vec<f64> = Vec::with_capacity(pool + 1);
+        let mut out: Vec<(f64, usize, usize)> = Vec::with_capacity(pool + 1);
+        for (n, &(iw, prox)) in todo.iter().enumerate() {
+            let entry = &self.indexed[iw];
+            let word = &self.words[entry.word];
+            let mut end_prox = 0.0;
+            if let Some(ek) = entry.end_key {
+                let e2 = self.keys[ek].squared_distance_from(gex, gey) as i64;
+                if e2 > self.start_threshold_squared as i64 * END_DIST_THRESHOLD_MULTIPLIER {
+                    continue;
+                }
+                end_prox = e2 as f64 * END_PROXIMITY_PENALTY_FACTOR;
+            }
+            let bonus = if t.log_prior > 0.0 { t.log_prior * (1.0 + word.frequency.max(0) as f64).ln() } else { self.frequency_factor * word.frequency as f64 };
+            let fail_fast = if weights.len() >= pool {
+                MINIMUM_DISTANCE_FILTER.min(weights[pool - 1] + bonus - prox - end_prox)
+            } else {
+                MINIMUM_DISTANCE_FILTER
+            };
+            let d = if t.skip_corner_penalty > 0.0 && (!t.skip_only_longer || entry.corners.len() > corners.len()) {
+                distance_aligned(corners, &entry.corners, fail_fast, t.skip_corner_penalty)
+            } else {
+                distance_between(corners, &entry.corners, fail_fast)
+            };
+            if d > MINIMUM_DISTANCE_FILTER {
+                continue;
+            }
+            let weight = d - bonus + prox + end_prox;
+            let mut at = 0;
+            while at < weights.len() && weights[at] <= weight {
+                at += 1;
+            }
+            if at < pool {
+                weights.insert(at, weight);
+                out.insert(at, (weight, first + n, entry.word));
+                if weights.len() > pool {
+                    weights.pop();
+                    out.pop();
+                }
+            }
+        }
+        out
     }
 
     /// Adds `extra(word)` to each weight and sorts again (stable), like `rankByCoverage` and `rankByShape`.
@@ -544,34 +619,56 @@ pub fn distance_aligned(user: &[i16], word: &[i16], max_distance: f64, skip: f64
             1.0
         }
     };
-    let mut prev = vec![INF; m + 1];
-    prev[0] = 0.0;
+    // Two rows on the stack for usual words (no allocation per word); long ones fall back to the heap.
+    const STACK: usize = 64;
+    let mut stack = [INF; 2 * STACK];
+    let mut heap = Vec::new();
+    let buf: &mut [f64] = if m + 1 <= STACK {
+        &mut stack[..2 * (m + 1)]
+    } else {
+        heap.resize(2 * (m + 1), INF);
+        &mut heap
+    };
+    let (mut prev, mut cur) = buf.split_at_mut(m + 1);
     // the first user corner is matched to some word corner j (earlier ones skipped)
-    let mut row = vec![INF; m + 1];
+    let mut row_min = INF;
     for j in 1..=m {
-        row[j] = (j as f64 - 1.0) * skip + dist(ux(0), uy(0), wx(j - 1), wy(j - 1));
+        prev[j] = (j as f64 - 1.0) * skip + dist(ux(0), uy(0), wx(j - 1), wy(j - 1));
+        row_min = row_min.min(prev[j]);
     }
-    prev = row;
+    if row_min > max_distance {
+        return f64::MAX; // every cost only grows from here
+    }
     for i in 1..n {
-        let mut cur = vec![INF; m + 1];
+        cur[0] = INF;
+        row_min = INF;
         for j in 1..=m {
             let d = dist(ux(i), uy(i), wx(j - 1), wy(j - 1));
             let mut best = INF;
-            // diagonal: the next user corner is the next word corner
-            if j >= 2 && prev[j - 1] < INF {
-                best = best.min(prev[j - 1] + d * mult(i, j - 1));
-            }
             // an extra user corner stays on the same word corner
             if prev[j] < INF {
-                best = best.min(prev[j] + d);
+                best = prev[j] + d;
             }
-            // the finger skipped word corner j-2 (matched j-1 after j-2... one corner skipped)
-            if j >= 3 && prev[j - 2] < INF {
-                best = best.min(prev[j - 2] + skip + d * mult(i, j - 1));
+            let diag = j >= 2 && prev[j - 1] < INF;
+            let skipped = j >= 3 && prev[j - 2] < INF;
+            if diag || skipped {
+                let dm = d * mult(i, j - 1); // one direction weight for both moves into word corner j-1
+                // diagonal: the next user corner is the next word corner
+                if diag {
+                    best = best.min(prev[j - 1] + dm);
+                }
+                // the finger skipped word corner j-2 (matched j-1 after j-2... one corner skipped)
+                if skipped {
+                    best = best.min(prev[j - 2] + skip + dm);
+                }
             }
             cur[j] = best;
+            row_min = row_min.min(best);
         }
-        prev = cur;
+        if row_min > max_distance {
+            return f64::MAX;
+        }
+        std::mem::swap(&mut prev, &mut cur);
     }
     // trailing word corners the path never reached are skipped at `skip`, but a finger that ends on the last corner is best
     let mut best = INF;

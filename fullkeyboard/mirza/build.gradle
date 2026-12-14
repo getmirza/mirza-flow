@@ -69,6 +69,8 @@ android {
             java.srcDirs = ["${kb}/src/main/java", 'src/main/java'] + (store ? ["${kb}/src/${store}/java"] : [])
             kotlin.srcDirs = ["${kb}/src/main/java", 'src/main/java'] + (store ? ["${kb}/src/${store}/java"] : [])
             res.srcDirs = ['src/main/res', "${kb}/src/main/res"]
+            // The Rust swipe decoder (swipe-core, NativeSwipeDecoder), built by buildSwipeCore below.
+            jniLibs.srcDirs += [rootProject.file('swipe-core/target/jniLibs')]
         }
         // The keyboard service, app class and full-keyboard strings/defaults override the voice keyboard's.
         debug {
@@ -150,6 +152,8 @@ android {
                 maxParallelForks = 4 // one fork took 14 minutes (owner, 11 Dec 2026)
                 // Day-to-day runs: -PskipBench leaves out the typing-quality bench (4 of 14 minutes). CI and releases run it.
                 if (project.hasProperty('skipBench')) exclude '**/bench/**'
+                // The Rust swipe decoder for this machine (scripts/build_swipe_core.sh); NativeSwipeDecoderTest needs it.
+                systemProperty 'mirza.swipe.lib', rootProject.file('swipe-core/target/release/libmirza_swipe_core.so').path
             }
         }
     }
@@ -251,6 +255,17 @@ def verifyNextWordModel = tasks.register('verifyNextWordModel') {
     }
 }
 tasks.named('preBuild') { dependsOn verifyNextWordModel }
+
+// The Rust swipe decoder (owner, 14 Dec 2026: the keyboard core in Rust). Needs cargo and the NDK; a build without them
+// stops here, so no APK ships without the library by accident (the Java decoder is only the runtime fallback).
+def buildSwipeCore = tasks.register('buildSwipeCore', Exec) {
+    inputs.dir(rootProject.file('swipe-core/src'))
+    inputs.file(rootProject.file('swipe-core/Cargo.toml'))
+    outputs.dir(rootProject.file('swipe-core/target/jniLibs'))
+    outputs.file(rootProject.file('swipe-core/target/release/libmirza_swipe_core.so'))
+    commandLine rootProject.file('scripts/build_swipe_core.sh')
+}
+tasks.named('preBuild') { dependsOn buildSwipeCore }
 
 // Full keyboard publication on uln uses this task. It measures the exact signed APK just assembled.
 tasks.register('checkReleaseSpeed', Exec) {

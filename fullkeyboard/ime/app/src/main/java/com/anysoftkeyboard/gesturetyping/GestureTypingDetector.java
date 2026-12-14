@@ -8,6 +8,7 @@ import com.anysoftkeyboard.dictionaries.Dictionary;
 import com.anysoftkeyboard.keyboards.Keyboard;
 import com.anysoftkeyboard.rx.RxSchedulers;
 import com.menny.android.anysoftkeyboard.BuildConfig;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
@@ -89,6 +90,21 @@ public class GestureTypingDetector {
   /** How many candidates the corner step keeps for the shape step to rank again (never fewer than the list asked). */
   public static volatile int sMirzaShapePool = 128;
 
+  /**
+   * Mirza (owner 14 Dec 2026, «the keyboard core in Rust»): answer with the Rust decoder (NativeSwipeDecoder, same
+   * results, parity-tested) once it is built; the Java code below answers until then and when the library is missing.
+   */
+  public static volatile boolean sMirzaNative = true;
+
+  /**
+   * Mirza (Rust decoder only): a word corner the finger skipped costs this many px instead of rejecting the word (0 =
+   * off, the Java behaviour). Bench (swipe-core/tests/clicks.rs): about 35% fewer clicks per word at 30 to 100.
+   */
+  public static volatile double sMirzaSkipCornerPenalty = 0;
+
+  /** Mirza (Rust decoder only): frequency bonus = this x ln(1 + frequency), a log prior (MAP); 0 = the linear bonus. */
+  public static volatile double sMirzaLogPrior = 0;
+
   private static final int SHAPE_POINTS = 32;
 
   // How far away do two points of the gesture have to be (distance squared)?
@@ -116,6 +132,9 @@ public class GestureTypingDetector {
   @NonNull private List<int[]> mWordFrequencies = Collections.emptyList();
 
   @NonNull private Disposable mGeneratingDisposable = Disposables.empty();
+  @NonNull private Disposable mNativeDisposable = Disposables.empty();
+  /** Used and swapped only on the main thread. */
+  @androidx.annotation.Nullable private NativeSwipeDecoder mNative;
   private int mMaxSuggestions;
 
   public enum LoadingState {
@@ -225,11 +244,61 @@ public class GestureTypingDetector {
     mGeneratingDisposable =
         generateCornersInBackground(
                 mWords, mWordsCorners, mKeys, mKeysByCharacter, mWordsByStartKey, mWorkspaceData)
-            .subscribe(mGenerateStateSubject::onNext, mGenerateStateSubject::onError);
+            .subscribe(
+                state -> {
+                  mGenerateStateSubject.onNext(state);
+                  if (state == LoadingState.LOADED) buildNative();
+                },
+                mGenerateStateSubject::onError);
+  }
+
+  /** Builds the Rust decoder in the background from the words and the key map the Java step made. */
+  private void buildNative() {
+    mNativeDisposable.dispose();
+    if (!sMirzaNative || !NativeSwipeDecoder.isAvailable()) return;
+    final List<Keyboard.Key> keys = new ArrayList<>();
+    for (Keyboard.Key k : mKeys) keys.add(k);
+    final SparseArray<Keyboard.Key> byChar = mKeysByCharacter.clone();
+    final List<char[][]> words = mWords;
+    final List<int[]> frequencies = mWordFrequencies;
+    final double frequencyFactor = mFrequencyFactor;
+    final int maxSuggestions = mMaxSuggestions;
+    final int minPointDistance = (int) Math.round(Math.sqrt(mMinPointDistanceSquared));
+    final int startThreshold = (int) Math.round(Math.sqrt(mStartKeyProximityThresholdSquared));
+    mNativeDisposable =
+        Maybe.fromCallable(
+                () ->
+                    NativeSwipeDecoder.build(
+                        frequencyFactor,
+                        maxSuggestions,
+                        minPointDistance,
+                        startThreshold,
+                        keys,
+                        byChar,
+                        words,
+                        frequencies))
+            .subscribeOn(RxSchedulers.background())
+            .observeOn(RxSchedulers.mainThread())
+            .subscribe(
+                built -> {
+                  // A swipe may be under way: give the new decoder the points so far.
+                  for (int i = 0; i < mWorkspaceData.mCurrentGestureArraySize; i++) {
+                    built.addPoint(mWorkspaceData.mCurrentGestureXs[i], mWorkspaceData.mCurrentGestureYs[i]);
+                  }
+                  final NativeSwipeDecoder old = mNative;
+                  mNative = built;
+                  if (old != null) old.destroy();
+                },
+                e -> Logger.e(TAG, e, "Rust swipe decoder build failed"));
   }
 
   public void destroy() {
     mGeneratingDisposable.dispose();
+    mNativeDisposable.dispose();
+    if (mNative != null) {
+      mNative.destroy();
+      mNative = null;
+    }
     mGenerateStateSubject.onNext(LoadingState.NOT_LOADED);
     mGenerateStateSubject.onComplete();
     mWords = Collections.emptyList();
@@ -434,11 +503,13 @@ public class GestureTypingDetector {
     }
 
     mWorkspaceData.addPoint(x, y);
+    if (mNative != null) mNative.addPoint(x, y);
     return distance;
   }
 
   public void clearGesture() {
     mWorkspaceData.reset();
+    if (mNative != null) mNative.clear();
   }
 
   private static short[] getPathCorners(WorkspaceData workspaceData) {
@@ -507,6 +578,20 @@ public class GestureTypingDetector {
   public ArrayList<String> getCandidates() {
     mCandidates.clear();
     if (mGenerateStateSubject.getValue() != LoadingState.LOADED) {
+      return mCandidates;
+    }
+
+    final NativeSwipeDecoder nativeDecoder = mNative;
+    if (nativeDecoder != null && sMirzaNative) {
+      nativeDecoder.setTuning(
+          sMirzaCoverageFactor,
+          sMirzaCoverageTolerance,
+          sMirzaShapeFactor,
+          sMirzaShapeFree,
+          sMirzaShapePool,
+          sMirzaSkipCornerPenalty,
+          sMirzaLogPrior);
+      nativeDecoder.candidates(mCandidates, mCandidateWeights);
       return mCandidates;
     }
 

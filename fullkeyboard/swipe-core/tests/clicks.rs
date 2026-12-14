@@ -69,10 +69,14 @@ fn clicks_table() {
     let base = Tuning { coverage_factor: f.cfg[4], coverage_tolerance: f.cfg[5], shape_factor: f.cfg[6], shape_free: f.cfg[7], shape_pool: f.cfg[8] as usize, ..Tuning::default() };
     let grid: Vec<(String, Tuning)> = {
         let mut g = vec![("java-equivalent".to_string(), base)];
-        for skip in [30.0, 60.0, 100.0] {
+        for skip in [60.0] {
             g.push((format!("skip {skip}"), Tuning { skip_corner_penalty: skip, ..base }));
+            g.push((format!("skip {skip} pool 32"), Tuning { skip_corner_penalty: skip, shape_pool: 32, ..base }));
+            for lp in [320.0, 640.0] {
+                g.push((format!("skip {skip} logprior {lp}"), Tuning { skip_corner_penalty: skip, log_prior: lp, ..base }));
+            }
         }
-        for lp in [5.0, 10.0, 20.0] {
+        for lp in [640.0, 1280.0] {
             g.push((format!("logprior {lp}"), Tuning { log_prior: lp, ..base }));
         }
         g
@@ -80,7 +84,9 @@ fn clicks_table() {
     for (name, t) in grid {
         eprintln!("== {name}");
         eprintln!("   {:10} {:>9} {:>9} {:>9} {:>9}", "mode", "top1 f%", "top1 r%", "clicks f", "clicks r");
+        let start = std::time::Instant::now();
         let rows = evaluate(&f, t);
+        eprintln!("   ({:.2} ms per swipe)", start.elapsed().as_secs_f64() * 1000.0 / 3500.0);
         let (mut cf, mut cr) = (0.0, 0.0);
         for (label, v) in &rows {
             eprintln!("   {:10} {:9.1} {:9.1} {:9.2} {:9.2}", label, v[0], v[1], v[2], v[3]);
