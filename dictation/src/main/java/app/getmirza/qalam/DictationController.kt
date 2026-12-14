@@ -677,14 +677,18 @@ class DictationController(
             return
         }
 
-        // No link of this recording ever opened: the phone's engine takes it; with no internet and no model, say so now.
-        // A link that opened once and was lost keeps the usual retries: the speech goes on (review 3 of 4 Dec).
-        if (!everOpened && !onPhoneAttempt) {
+        // No link of this recording ever opened and the phone is offline: the phone's engine takes it; with no model,
+        // say so now. Online, the server is tried again first: one failed open (a DNS miss, a reset) moved whole
+        // dictations to the phone's engine, which writes no punctuation (card 117, 14 Dec). A link that opened once
+        // and was lost keeps the usual retries: the speech goes on (review 3 of 4 Dec).
+        if (!everOpened && !onPhoneAttempt && !ports.online()) {
             if (fallBackToPhone()) return
-            if (!ports.online()) return fail(NoInternet.needsModel(), code = "no_internet")
+            return fail(NoInternet.needsModel(), code = "no_internet")
         }
 
         retryCount++
+        // Every retry failed to open: the phone's engine takes the recording, as with no internet.
+        if (retryCount >= MAX_RETRIES && !everOpened && !onPhoneAttempt && fallBackToPhone()) return
         // A long recording cannot be replayed over a new socket (OkHttp drops a send queue past 16 MiB).
         val tooLongToReplay = synchronized(audioLock) { asyncAudioBuffer.sumOf { it.size.toLong() } } > REPLAY_LIMIT_BYTES
         if (staysOnPhone() && (retryCount >= MAX_RETRIES || tooLongToReplay)) {
