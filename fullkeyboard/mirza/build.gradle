@@ -33,8 +33,8 @@ android {
         applicationId 'app.getmirza.keyboard'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 137
-        versionName '1.2.0-alpha1'
+        versionCode 138
+        versionName '1.2.0-alpha2'
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
         buildConfigField 'String', 'SENTRY_DSN', "\"${flowProp('sentryDsn')}\""
         buildConfigField 'String', 'USAGE_URL', "\"${flowProp('usageUrl')}\""
@@ -155,6 +155,27 @@ android {
                 // The Rust swipe decoder for this machine (scripts/build_swipe_core.sh); NativeSwipeDecoderTest needs it.
                 systemProperty 'mirza.swipe.lib', rootProject.file('swipe-core/target/release/libmirza_swipe_core.so').path
             }
+        }
+    }
+
+    // A JVM loads a native library into one class loader only, and each Robolectric sandbox has its own: when a swipe
+    // test of another sandbox loads the Rust decoder first, NativeSwipeDecoderTest cannot (14 Dec 2026). It runs in a
+    // JVM of its own, after the other tests, with the same classpath and settings.
+    afterEvaluate {
+        def unit = tasks.named('testDebugUnitTest')
+        def nativeSwipe = tasks.register('testNativeSwipeDecoder', Test) {
+            def u = unit.get()
+            testClassesDirs = u.testClassesDirs
+            classpath = u.classpath
+            jvmArgs u.allJvmArgs.findAll { !it.startsWith('-Xmx') }
+            maxHeapSize = '2048m'
+            systemProperties u.systemProperties
+            filter { includeTestsMatching '*.bench.NativeSwipeDecoderTest' }
+            onlyIf { !project.hasProperty('skipBench') }
+        }
+        unit.configure {
+            filter { excludeTestsMatching '*.bench.NativeSwipeDecoderTest'; failOnNoMatchingTests = false }
+            finalizedBy nativeSwipe
         }
     }
 
