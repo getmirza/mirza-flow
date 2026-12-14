@@ -1,0 +1,76 @@
+{
+ "name": "portuguese",
+ "locale": "pt",
+ "icon": "pt",
+ "english": "Portuguese",
+ "persian": "پرتغالی",
+ "descEn": "Brazilian Portuguese QWERTY layout (ç á à â ã é ê í ó ô õ ú ü)",
+ "descFa": "چیدمان QWERTY پرتغالی برزیلی (ç á à â ã é ê í ó ô õ ú ü)",
+ "layoutNote": "Brazilian Portuguese QWERTY with ç after l",
+ "digits": "latin",
+ "shift": true,
+ "rows": [
+  [
+   "q",
+   "w",
+   [
+    "e",
+    "éê€"
+   ],
+   "r",
+   "t",
+   "y",
+   [
+    "u",
+    "úü"
+   ],
+   [
+    "i",
+    "í"
+   ],
+   [
+    "o",
+    "óôõ"
+   ],
+   "p"
+  ],
+  [
+   [
+    "a",
+    "áàâã"
+   ],
+   "s",
+   "d",
+   "f",
+   "g",
+   "h",
+   "j",
+   "k",
+   "l",
+   "ç"
+  ],
+  [
+   "z",
+   "x",
+   "c",
+   "v",
+   "b",
+   "n",
+   "m"
+  ]
+ ],
+ "corpora": [
+  [
+   "por_wikipedia_2021_100K",
+   0.5
+  ],
+  [
+   "por_news_2023_100K",
+   0.5
+  ]
+ ],
+ "letters": "a-záàâãçéêíóôõúü",
+ "single": "aeo",
+ "size": 60000,
+ "extraInfo": "The Leipzig Portuguese corpora mix Brazilian and European writing; the word list is not limited to Brazilian spelling."
+}

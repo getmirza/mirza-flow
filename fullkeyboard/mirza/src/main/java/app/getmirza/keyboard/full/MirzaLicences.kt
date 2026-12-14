@@ -151,6 +151,8 @@ object MirzaLicences {
 
     val ITALIAN = "Italian word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora ita_wikipedia_2021_100K and ita_news_2023_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
 
+    val PORTUGUESE = "Portuguese word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora por_wikipedia_2021_100K and por_news_2023_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
     // new-language: notice texts above this line (addons/scripts/new_language.py)
 
     /** The Persian and English keys' typeface (owner, 4 Dec 2026): Vazirmatn v33.003, Regular and Bold. */
@@ -215,6 +217,8 @@ object MirzaLicences {
         "addons/languages/dist/files/dict-es-1.dict" to "SPANISH",
         "addons/languages/italian/pack/dictionary/prebuilt/ItalianPrebuild.xml" to "ITALIAN",
         "addons/languages/dist/files/dict-it-1.dict" to "ITALIAN",
+        "addons/languages/portuguese/pack/dictionary/prebuilt/PortuguesePrebuild.xml" to "PORTUGUESE",
+        "addons/languages/dist/files/dict-pt-1.dict" to "PORTUGUESE",
         // new-language: data files above this line
         "addons/languages/english/pack/dictionary/en_wordlist.combined.gz" to "ENGLISH",
         "addons/languages/english/pack/dictionary/prebuilt/additionals.xml" to "ENGINE",
@@ -254,6 +258,7 @@ object MirzaLicences {
         Notice(tr("فهرست واژه‌های اردو", "Urdu word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), URDU),
         Notice(tr("فهرست واژه‌های اسپانیایی", "Spanish word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), SPANISH),
         Notice(tr("فهرست واژه‌های ایتالیایی", "Italian word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), ITALIAN),
+        Notice(tr("فهرست واژه‌های پرتغالی", "Portuguese word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), PORTUGUESE),
         // new-language: notices above this line
         Notice(tr("فهرست ایموجی‌ها", "Emoji list"), tr("یونیکد، مجوز Unicode v3", "Unicode, Unicode License v3"), UNICODE),
         Notice(tr("متن‌های ایرانی", "Iranian texts"), tr("پیام‌های خود میرزا و بیت‌ها از گنجور", "Mirza's own messages and verses from Ganjoor"), IRANIAN_TEXTS),

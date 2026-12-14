@@ -90,6 +90,15 @@
       "size_bytes": 646003,
       "sha256": "cb89339803a5dfbe1f29f6ec41168a39967c44627dc378f5b8867c3f1026656f",
       "url": "https://getmirza.ir/app/keyboard-full/packs/dict-it-1.dict"
+    },
+    {
+      "locale": "pt",
+      "language": "portuguese",
+      "name": "dict-pt-1.dict",
+      "version": 1,
+      "size_bytes": 667283,
+      "sha256": "49f9a5a36e2fdfc64664b9b2d3782059e7d57c5913b91d9368a100af5feebb12",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-pt-1.dict"
     }
   ]
 }
