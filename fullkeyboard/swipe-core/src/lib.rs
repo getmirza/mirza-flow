@@ -1,0 +1,589 @@
+//! Port of `GestureTypingDetector` (AnySoftKeyboard fork, Mirza). Same arithmetic, same constants, same candidate
+//! order; the Java class stays the reference until the parity bench passes on every word of the test lists.
+//!
+//! Differences on purpose: no Rx loading state (the caller builds the decoder with its words), keys come in as plain
+//! rectangles, and word/key lookup is by UTF-16 code unit like the Java `char`.
+
+use std::collections::HashMap;
+
+const CURVATURE_THRESHOLD: f64 = 170.0 * std::f64::consts::PI / 180.0;
+const CURVATURE_NEIGHBORHOOD: usize = 1;
+const MINIMUM_DISTANCE_FILTER: f64 = 1_000_000.0;
+const DIRECTION_PENALTY_FACTOR: f64 = 1.0;
+const PROXIMITY_PENALTY_FACTOR: f64 = 0.000667;
+const END_PROXIMITY_PENALTY_FACTOR: f64 = 0.000333;
+const END_DIST_THRESHOLD_MULTIPLIER: i64 = 25;
+const SHAPE_POINTS: usize = 32;
+const MAX_GESTURE_LENGTH: usize = 1024;
+const ZWNJ: u16 = 0x200C;
+
+/// The tunables the Java class keeps as `sMirza*` statics.
+#[derive(Clone, Copy, Debug)]
+pub struct Tuning {
+    pub coverage_factor: f64,
+    pub coverage_tolerance: f64,
+    pub shape_factor: f64,
+    pub shape_free: f64,
+    pub shape_pool: usize,
+}
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Tuning { coverage_factor: 0.0, coverage_tolerance: 1.0, shape_factor: 0.0, shape_free: 0.35, shape_pool: 128 }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Key {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub edge_left: bool,
+    pub edge_right: bool,
+    pub edge_top: bool,
+    pub edge_bottom: bool,
+}
+
+impl Key {
+    pub fn center_x(&self) -> i32 {
+        self.x + self.width / 2
+    }
+    pub fn center_y(&self) -> i32 {
+        self.y + self.height / 2
+    }
+    /// `Keyboard.Key.isInside`.
+    pub fn is_inside(&self, x: i32, y: i32) -> bool {
+        (x >= self.x || (self.edge_left && x <= self.x + self.width))
+            && (x < self.x + self.width || (self.edge_right && x >= self.x))
+            && (y >= self.y || (self.edge_top && y <= self.y + self.height))
+            && (y < self.y + self.height || (self.edge_bottom && y >= self.y))
+    }
+    /// `Keyboard.Key.squaredDistanceFrom`.
+    pub fn squared_distance_from(&self, x: i32, y: i32) -> i32 {
+        let cx = if x < self.x { self.x } else if x > self.x + self.width { self.x + self.width } else { x };
+        let cy = if y < self.y { self.y } else if y > self.y + self.height { self.y + self.height } else { y };
+        let dx = cx - x;
+        let dy = cy - y;
+        dx * dx + dy * dy
+    }
+    fn smaller_side(&self) -> f64 {
+        self.width.min(self.height) as f64
+    }
+}
+
+pub struct Word {
+    pub chars: Vec<u16>,
+    pub frequency: i32,
+}
+
+struct IndexedWord {
+    word: usize,
+    corners: Vec<i16>,
+}
+
+pub struct Decoder {
+    frequency_factor: f64,
+    max_suggestions: usize,
+    min_point_distance_squared: i32,
+    start_threshold_squared: i32,
+    tuning: Tuning,
+    keys: Vec<Key>,
+    /// Key indices by row then column: the fixed order the Java bench gives its start-key map (ties between equal words).
+    key_order: Vec<usize>,
+    key_by_char: HashMap<u16, usize>,
+    /// `Dictionary.toLowerCase`: maps a letter to its base letter (default: itself).
+    fold: HashMap<u16, u16>,
+    words: Vec<Word>,
+    indexed: Vec<IndexedWord>,
+    by_start_key: Vec<Vec<usize>>, // key index -> indices into `indexed`
+    xs: Vec<i32>,
+    ys: Vec<i32>,
+    candidates: Vec<usize>, // indices into `words`
+    weights: Vec<f64>,
+}
+
+fn lower(c: u16) -> u16 {
+    char::from_u32(c as u32)
+        .and_then(|ch| {
+            let mut it = ch.to_lowercase();
+            let first = it.next()?;
+            if it.next().is_some() { None } else { Some(first as u32) }
+        })
+        .filter(|&u| u <= 0xFFFF)
+        .map(|u| u as u16)
+        .unwrap_or(c)
+}
+
+impl Decoder {
+    pub fn new(
+        frequency_factor: f64,
+        max_suggestions: usize,
+        min_point_distance: i32,
+        start_key_proximity_threshold: i32,
+        keys: Vec<Key>,
+        key_by_char: HashMap<u16, usize>,
+        fold: HashMap<u16, u16>,
+        tuning: Tuning,
+    ) -> Self {
+        let n = keys.len();
+        let mut key_order: Vec<usize> = (0..n).collect();
+        key_order.sort_by_key(|&i| (keys[i].y, keys[i].x));
+        Decoder {
+            frequency_factor,
+            max_suggestions,
+            min_point_distance_squared: min_point_distance * min_point_distance,
+            start_threshold_squared: start_key_proximity_threshold * start_key_proximity_threshold,
+            tuning,
+            keys,
+            key_order,
+            key_by_char,
+            fold,
+            words: Vec::new(),
+            indexed: Vec::new(),
+            by_start_key: vec![Vec::new(); n],
+            xs: Vec::with_capacity(MAX_GESTURE_LENGTH),
+            ys: Vec::with_capacity(MAX_GESTURE_LENGTH),
+            candidates: Vec::new(),
+            weights: Vec::new(),
+        }
+    }
+
+    pub fn set_tuning(&mut self, tuning: Tuning) {
+        self.tuning = tuning;
+    }
+
+    fn base(&self, c: u16) -> u16 {
+        *self.fold.get(&c).unwrap_or(&lower(c))
+    }
+
+    fn key_for(&self, c: u16) -> Option<usize> {
+        let l = lower(c);
+        self.key_by_char.get(&l).copied().or_else(|| self.key_by_char.get(&self.base(l)).copied())
+    }
+
+    /// `generatePath` and the start-key index of `generateCornersInBackground`.
+    pub fn set_words(&mut self, words: Vec<Word>) {
+        self.indexed.clear();
+        for v in &mut self.by_start_key {
+            v.clear();
+        }
+        self.words = words;
+        let mut xs: Vec<i32> = Vec::new();
+        let mut ys: Vec<i32> = Vec::new();
+        for wi in 0..self.words.len() {
+            xs.clear();
+            ys.clear();
+            let mut last_letter: u16 = 0;
+            for &raw in &self.words[wi].chars {
+                if raw == ZWNJ {
+                    continue;
+                }
+                let c = lower(raw);
+                if last_letter == c {
+                    continue;
+                }
+                let key = match self.key_by_char.get(&c).or_else(|| self.key_by_char.get(&self.base(c))) {
+                    Some(&k) => k,
+                    None => continue,
+                };
+                last_letter = c;
+                xs.push(self.keys[key].center_x());
+                ys.push(self.keys[key].center_y());
+            }
+            let corners = path_corners(&xs, &ys);
+            let idx = self.indexed.len();
+            if let Some(&first) = self.words[wi].chars.first() {
+                if let Some(&sk) = self.key_by_char.get(&self.base(lower(first))) {
+                    self.by_start_key[sk].push(idx);
+                }
+            }
+            self.indexed.push(IndexedWord { word: wi, corners });
+        }
+    }
+
+    pub fn add_point(&mut self, x: i32, y: i32) -> i32 {
+        let mut distance = 0;
+        if let (Some(&px), Some(&py)) = (self.xs.last(), self.ys.last()) {
+            let dx = px - x;
+            let dy = py - y;
+            distance = dx * dx + dy * dy;
+            if distance <= self.min_point_distance_squared {
+                return 0;
+            }
+        }
+        if self.xs.len() == MAX_GESTURE_LENGTH {
+            return distance; // Java discards the point and still returns the distance
+        }
+        self.xs.push(x);
+        self.ys.push(y);
+        distance
+    }
+
+    pub fn clear_gesture(&mut self) {
+        self.xs.clear();
+        self.ys.clear();
+    }
+
+    pub fn weights(&self) -> &[f64] {
+        &self.weights
+    }
+
+    pub fn candidates(&mut self) -> Vec<String> {
+        self.compute();
+        self.candidates.iter().map(|&w| String::from_utf16_lossy(&self.words[w].chars)).collect()
+    }
+
+    fn compute(&mut self) {
+        self.candidates.clear();
+        self.weights.clear();
+        let corners = path_corners(&self.xs, &self.ys);
+        if corners.len() < 2 {
+            return;
+        }
+        let (gsx, gsy) = (corners[0] as i32, corners[1] as i32);
+        let (gex, gey) = (corners[corners.len() - 2] as i32, corners[corners.len() - 1] as i32);
+        let start_key = self.keys.iter().position(|k| k.is_inside(gsx, gsy));
+        let t = self.tuning;
+        let pool = if t.shape_factor > 0.0 { self.max_suggestions.max(t.shape_pool) } else { self.max_suggestions };
+
+        for ki in self.key_order.clone() {
+            if self.by_start_key[ki].is_empty() {
+                continue;
+            }
+            let mut prox = 0.0;
+            if Some(ki) != start_key {
+                let d2 = self.keys[ki].squared_distance_from(gsx, gsy);
+                if d2 > self.start_threshold_squared {
+                    continue;
+                }
+                prox = d2 as f64 * PROXIMITY_PENALTY_FACTOR;
+            }
+            for &iw in &self.by_start_key[ki] {
+                let entry = &self.indexed[iw];
+                let word = &self.words[entry.word];
+                let mut end_prox = 0.0;
+                if let Some(&last) = word.chars.last() {
+                    if let Some(&ek) = self.key_by_char.get(&self.base(lower(last))) {
+                        let e2 = self.keys[ek].squared_distance_from(gex, gey) as i64;
+                        if e2 > self.start_threshold_squared as i64 * END_DIST_THRESHOLD_MULTIPLIER {
+                            continue;
+                        }
+                        end_prox = e2 as f64 * END_PROXIMITY_PENALTY_FACTOR;
+                    }
+                }
+                let bonus = self.frequency_factor * word.frequency as f64;
+                let fail_fast = if self.weights.len() >= pool {
+                    MINIMUM_DISTANCE_FILTER.min(self.weights[pool - 1] + bonus - prox - end_prox)
+                } else {
+                    MINIMUM_DISTANCE_FILTER
+                };
+                let d = distance_between(&corners, &entry.corners, fail_fast);
+                if d > MINIMUM_DISTANCE_FILTER {
+                    continue;
+                }
+                let weight = d - bonus + prox + end_prox;
+                let mut at = 0;
+                while at < self.weights.len() && self.weights[at] <= weight {
+                    at += 1;
+                }
+                if at < pool {
+                    self.weights.insert(at, weight);
+                    self.candidates.insert(at, entry.word);
+                    if self.weights.len() > pool {
+                        self.weights.pop();
+                        self.candidates.pop();
+                    }
+                }
+            }
+        }
+
+        if t.coverage_factor > 0.0 && self.candidates.len() > 1 {
+            self.rerank(|d, w| t.coverage_factor * d.coverage_distance(w));
+        }
+        if t.shape_factor > 0.0 && self.candidates.len() > 1 {
+            if let Some(user) = resample(&self.xs, &self.ys, self.xs.len()) {
+                let f = t.shape_factor;
+                self.rerank(|d, w| f * d.shape_distance(&user, w));
+            }
+        }
+        self.candidates.truncate(self.max_suggestions);
+        self.weights.truncate(self.max_suggestions);
+    }
+
+    /// Adds `extra(word)` to each weight and sorts again (stable), like `rankByCoverage` and `rankByShape`.
+    fn rerank<F: Fn(&Decoder, usize) -> f64>(&mut self, extra: F) {
+        let n = self.candidates.len();
+        let w: Vec<f64> = (0..n).map(|i| self.weights[i] + extra(self, self.candidates[i])).collect();
+        let mut order: Vec<usize> = (0..n).collect();
+        order.sort_by(|&a, &b| w[a].partial_cmp(&w[b]).unwrap_or(std::cmp::Ordering::Equal));
+        let c: Vec<usize> = order.iter().map(|&i| self.candidates[i]).collect();
+        self.weights = order.iter().map(|&i| w[i]).collect();
+        self.candidates = c;
+    }
+
+    /// Distinct keys of a word in order (no ZWNJ, no repeats, unknown letters skipped).
+    fn word_keys(&self, word: usize) -> Vec<usize> {
+        let mut out = Vec::new();
+        let mut last = None;
+        for &ch in &self.words[word].chars {
+            if ch == ZWNJ {
+                continue;
+            }
+            let Some(k) = self.key_for(ch) else { continue };
+            if Some(k) == last {
+                continue;
+            }
+            last = Some(k);
+            out.push(k);
+        }
+        out
+    }
+
+    fn shape_distance(&self, user: &[f64], word: usize) -> f64 {
+        let ks = self.word_keys(word);
+        if ks.len() < 2 {
+            return 0.0;
+        }
+        let xs: Vec<i32> = ks.iter().map(|&k| self.keys[k].center_x()).collect();
+        let ys: Vec<i32> = ks.iter().map(|&k| self.keys[k].center_y()).collect();
+        let Some(ideal) = resample(&xs, &ys, xs.len()) else { return 0.0 };
+        let key_size = self.keys[*ks.last().unwrap()].smaller_side();
+        let free = self.tuning.shape_free * key_size;
+        let mut total = 0.0;
+        for i in 0..SHAPE_POINTS {
+            let dx = user[2 * i] - ideal[2 * i];
+            let dy = user[2 * i + 1] - ideal[2 * i + 1];
+            total += ((dx * dx + dy * dy).sqrt() - free).max(0.0);
+        }
+        total / SHAPE_POINTS as f64
+    }
+
+    fn coverage_distance(&self, word: usize) -> f64 {
+        let count = self.xs.len();
+        if count == 0 {
+            return 0.0;
+        }
+        let mut total = 0.0;
+        let mut from = 0;
+        for k in self.word_keys(word) {
+            let key = &self.keys[k];
+            let (kx, ky) = (key.center_x() as i64, key.center_y() as i64);
+            let free = self.tuning.coverage_tolerance * key.smaller_side() / 2.0;
+            let free_sq = free * free;
+            let mut best = i64::MAX;
+            let mut hit: Option<usize> = None;
+            for i in from..count {
+                let dx = self.xs[i] as i64 - kx;
+                let dy = self.ys[i] as i64 - ky;
+                let d = dx * dx + dy * dy;
+                if (d as f64) <= free_sq {
+                    hit = Some(i);
+                    break;
+                }
+                if d < best {
+                    best = d;
+                }
+            }
+            match hit {
+                Some(i) => from = i,
+                None => total += (best as f64).sqrt() - free,
+            }
+        }
+        total
+    }
+}
+
+fn path_corners(xs: &[i32], ys: &[i32]) -> Vec<i16> {
+    let n = xs.len();
+    let mut out: Vec<i16> = Vec::new();
+    if n > 0 {
+        out.push(xs[0] as i16);
+        out.push(ys[0] as i16);
+    }
+    for i in 1..n.saturating_sub(1) {
+        if has_enough_curvature(xs, ys, i) {
+            out.push(xs[i] as i16);
+            out.push(ys[i] as i16);
+        }
+    }
+    if n > 1 {
+        out.push(xs[n - 1] as i16);
+        out.push(ys[n - 1] as i16);
+    }
+    out
+}
+
+pub fn has_enough_curvature(xs: &[i32], ys: &[i32], mid: usize) -> bool {
+    let s = mid - CURVATURE_NEIGHBORHOOD;
+    let e = mid + CURVATURE_NEIGHBORHOOD;
+    arc_between(xs[s], ys[s], xs[mid], ys[mid], xs[e], ys[e]) <= CURVATURE_THRESHOLD
+}
+
+fn arc_between(sx: i32, sy: i32, mx: i32, my: i32, ex: i32, ey: i32) -> f64 {
+    let (fx, fy) = (sx - mx, sy - my);
+    let first = ((fx * fx + fy * fy) as f64).sqrt();
+    let (gx, gy) = (ex - mx, ey - my);
+    let second = ((gx * gx + gy * gy) as f64).sqrt();
+    let dot = (fx * gx + fy * gy) as f64;
+    (dot / first / second).acos() // NaN (zero-length side) compares false, as in Java
+}
+
+fn dist(x1: f64, y1: f64, x2: f64, y2: f64) -> f64 {
+    ((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)).sqrt()
+}
+
+fn direction_multiplier(gx: f64, gy: f64, wx: f64, wy: f64) -> f64 {
+    1.0 + DIRECTION_PENALTY_FACTOR * (1.0 - cosine(gx, gy, wx, wy))
+}
+
+pub fn cosine(v1x: f64, v1y: f64, v2x: f64, v2y: f64) -> f64 {
+    let m1 = v1x * v1x + v1y * v1y;
+    let m2 = v2x * v2x + v2y * v2y;
+    if m1 == 0.0 || m2 == 0.0 {
+        return 1.0;
+    }
+    ((v1x * v2x + v1y * v2y) / (m1 * m2).sqrt()).clamp(-1.0, 1.0)
+}
+
+/// `calculateDistanceBetweenUserPathAndWord`; `f64::MAX` stands for Java's `Double.MAX_VALUE`.
+pub fn distance_between(user: &[i16], word: &[i16], max_distance: f64) -> f64 {
+    if user.len() < 2 || word.is_empty() {
+        return f64::MAX;
+    }
+    if word.len() > user.len() {
+        return f64::MAX;
+    }
+    let mut cum = 0.0;
+    let mut wi = 0usize;
+    let (mut last_gx, mut last_gy, mut has_last) = (0.0, 0.0, false);
+    let mut ui = 0usize;
+    while ui < user.len() {
+        let ux = user[ui] as f64;
+        let uy = user[ui + 1] as f64;
+        let mut wx = word[wi] as f64;
+        let mut wy = word[wi + 1] as f64;
+        let mut d = dist(ux, uy, wx, wy);
+        if wi < word.len() - 2 {
+            let nx = word[wi + 2] as f64;
+            let ny = word[wi + 3] as f64;
+            let dn = dist(ux, uy, nx, ny);
+            if dn < d {
+                wi += 2;
+                d = dn;
+                wx = nx;
+                wy = ny;
+            }
+        }
+        let mut mult = 1.0;
+        if ui >= 2 && wi >= 2 {
+            let gx = ux - user[ui - 2] as f64;
+            let gy = uy - user[ui - 1] as f64;
+            let ax = wx - word[wi - 2] as f64;
+            let ay = wy - word[wi - 1] as f64;
+            mult = direction_multiplier(gx, gy, ax, ay);
+            last_gx = gx;
+            last_gy = gy;
+            has_last = true;
+        }
+        cum += d * mult;
+        if cum > max_distance {
+            return f64::MAX;
+        }
+        ui += 2;
+    }
+    let lux = user[user.len() - 2] as f64;
+    let luy = user[user.len() - 1] as f64;
+    while wi < word.len() {
+        let wx = word[wi] as f64;
+        let wy = word[wi + 1] as f64;
+        let d = dist(lux, luy, wx, wy);
+        let mut mult = 1.0;
+        if has_last && wi >= 2 {
+            let ax = wx - word[wi - 2] as f64;
+            let ay = wy - word[wi - 1] as f64;
+            mult = direction_multiplier(last_gx, last_gy, ax, ay);
+        }
+        cum += d * mult;
+        if cum > max_distance {
+            return f64::MAX;
+        }
+        wi += 2;
+    }
+    cum
+}
+
+/// `SHAPE_POINTS` points spaced evenly along the polyline; `None` for a path of no length.
+fn resample(xs: &[i32], ys: &[i32], count: usize) -> Option<Vec<f64>> {
+    if count < 2 {
+        return None;
+    }
+    let seg_len = |i: usize| ((xs[i] - xs[i - 1]) as f64).hypot((ys[i] - ys[i - 1]) as f64);
+    let length: f64 = (1..count).map(seg_len).sum();
+    if length <= 0.0 {
+        return None;
+    }
+    let step = length / (SHAPE_POINTS - 1) as f64;
+    let mut out = vec![0.0; 2 * SHAPE_POINTS];
+    let mut seg = 1usize;
+    let mut walked = 0.0;
+    for k in 0..SHAPE_POINTS {
+        let target = k as f64 * step;
+        while seg < count - 1 && walked + seg_len(seg) < target {
+            walked += seg_len(seg);
+            seg += 1;
+        }
+        let sl = seg_len(seg);
+        let t = if sl == 0.0 { 0.0 } else { ((target - walked) / sl).clamp(0.0, 1.0) };
+        out[2 * k] = xs[seg - 1] as f64 + t * (xs[seg] - xs[seg - 1]) as f64;
+        out[2 * k + 1] = ys[seg - 1] as f64 + t * (ys[seg] - ys[seg - 1]) as f64;
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row() -> (Vec<Key>, HashMap<u16, usize>) {
+        let mut keys = Vec::new();
+        let mut map = HashMap::new();
+        for (i, c) in "abcdefghij".chars().enumerate() {
+            keys.push(Key { x: i as i32 * 100, y: 0, width: 100, height: 100, ..Default::default() });
+            map.insert(c as u16, i);
+        }
+        (keys, map)
+    }
+
+    fn w(s: &str, f: i32) -> Word {
+        Word { chars: s.encode_utf16().collect(), frequency: f }
+    }
+
+    #[test]
+    fn straight_swipe_finds_the_word() {
+        let (keys, map) = row();
+        let mut d = Decoder::new(0.0, 3, 1, 150, keys, map, HashMap::new(), Tuning::default());
+        d.set_words(vec![w("ab", 1), w("ae", 1), w("ai", 1)]);
+        for x in (50..=450).step_by(10) {
+            d.add_point(x, 50);
+        }
+        assert_eq!(d.candidates().first().map(String::as_str), Some("ae"));
+    }
+
+    #[test]
+    fn a_far_start_key_is_not_a_candidate() {
+        let (keys, map) = row();
+        let mut d = Decoder::new(0.0, 3, 1, 150, keys, map, HashMap::new(), Tuning::default());
+        d.set_words(vec![w("je", 1)]);
+        for x in (50..=450).step_by(10) {
+            d.add_point(x, 50);
+        }
+        assert!(d.candidates().is_empty());
+    }
+
+    #[test]
+    fn cosine_edge_cases() {
+        assert_eq!(cosine(0.0, 0.0, 1.0, 0.0), 1.0);
+        assert!((cosine(1.0, 0.0, -1.0, 0.0) + 1.0).abs() < 1e-12);
+    }
+}
