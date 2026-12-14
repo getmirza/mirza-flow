@@ -176,4 +176,53 @@ class MirzaKeyboardProfileTest {
         assertTrue("Persian layout setting: $texts", tr("چیدمان حروف فارسی", "Persian letter layout") in texts)
         assertTrue("key borders setting: $texts", tr("کادر دور حروف", "Key borders") in texts)
     }
+
+    /**
+     * Owner, 13 Dec 2026 (card «چیدمان از روی کیبرد قبلی»): the settings show the templates Samsung, Google, Apple and
+     * Custom. Picking one sets the three layout settings; changing one setting after that shows «سفارشی», and the change
+     * stays after the keyboard is closed and opened again.
+     */
+    @Test
+    fun `layout template picker sets the three settings and a later change shows custom and is kept`() {
+        MirzaKeyboardProfile.setForTests(context, MirzaKeyboardProfile.Preset.SAMSUNG)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val page = MirzaKeysSettings.sections(activity)[2].view!!
+        fun tap(label: String) {
+            val view = kb.views(page).first { (it as? TextView)?.text?.toString() == label }
+            view.performClick()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+        val texts = kb.views(page).mapNotNull { (it as? TextView)?.text?.toString() }
+        assertTrue("template picker on the page: $texts", tr("قالب چیدمان", "Layout template") in texts)
+        for (name in listOf(tr("سامسونگ", "Samsung"), tr("گوگل", "Google"), tr("اپل", "Apple"), tr("سفارشی", "Custom"))) {
+            assertTrue("template «$name» listed: $texts", name in texts)
+        }
+        assertEquals(MirzaKeyboardProfile.Template.SAMSUNG, MirzaKeyboardProfile.currentTemplate(context))
+
+        tap(tr("اپل", "Apple"))
+        assertEquals(MirzaKeyboardProfile.Template.APPLE, MirzaKeyboardProfile.currentTemplate(context))
+        assertFalse("Apple: language key", MirzaSpaceLanguage.isOn(context))
+        assertTrue("Apple: all letters", MirzaPersianLayout.isFull(context))
+        assertTrue("Apple: boxed keys", MirzaKeyBorders.isOn(context))
+
+        tap(tr("گوگل", "Google"))
+        assertEquals(MirzaKeyboardProfile.Template.GOOGLE, MirzaKeyboardProfile.currentTemplate(context))
+        assertFalse("Google: no key borders", MirzaKeyBorders.isOn(context))
+
+        // One change after the template: the picker reads «سفارشی».
+        tap(tr("با شیفت", "With Shift"))
+        assertEquals(null, MirzaKeyboardProfile.currentTemplate(context))
+        assertFalse(MirzaPersianLayout.isFull(context))
+
+        // Close and open the keyboard: the change is kept (Shift is back, the language key stays from Google).
+        MirzaPersianLayout.load(context)
+        MirzaSpaceLanguage.load(context)
+        MirzaKeyBorders.load(context)
+        kb.start()
+        kb.closeAndOpen()
+        val codes = kb.service.keys().keys.map { it.primaryCode }.toSet()
+        assertTrue("custom: Shift kept after reopening", KeyCodes.SHIFT in codes)
+        assertTrue("custom: language key kept after reopening", KeyCodes.MODE_ALPHABET in codes)
+        assertEquals(null, MirzaKeyboardProfile.currentTemplate(context))
+    }
 }

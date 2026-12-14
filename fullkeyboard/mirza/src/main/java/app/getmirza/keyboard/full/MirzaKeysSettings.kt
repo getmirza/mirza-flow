@@ -118,6 +118,30 @@ object MirzaKeyboardProfile {
         return detected
     }
 
+    /**
+     * Layout templates (owner, 13 Dec 2026, card «چیدمان از روی کیبرد قبلی»): one tap sets the three layout settings
+     * below like a known keyboard. Apple: all letters, the language key and boxed keys, as on the iPhone's Persian keys.
+     * Changing any one of the three afterwards makes the picker show «سفارشی»; each setting keeps its own saved value.
+     */
+    enum class Template(val spaceSlide: Boolean, val fullPersian: Boolean, val borders: Boolean) {
+        SAMSUNG(spaceSlide = true, fullPersian = false, borders = true),
+        GOOGLE(spaceSlide = false, fullPersian = true, borders = false),
+        APPLE(spaceSlide = false, fullPersian = true, borders = true),
+    }
+
+    /** The template the three settings match now, or null for «سفارشی». */
+    fun currentTemplate(context: Context): Template? = Template.entries.firstOrNull {
+        it.spaceSlide == MirzaSpaceLanguage.isOn(context) &&
+            it.fullPersian == MirzaPersianLayout.isFull(context) &&
+            it.borders == MirzaKeyBorders.isOn(context)
+    }
+
+    fun applyTemplate(context: Context, template: Template) {
+        MirzaSpaceLanguage.set(context, template.spaceSlide)
+        MirzaPersianLayout.set(context, template.fullPersian)
+        MirzaKeyBorders.set(context, template.borders)
+    }
+
     internal fun setForTests(context: Context, preset: Preset?) {
         val ed = DirectBootAwareSharedPreferences.create(context).edit()
         if (preset == null) ed.remove(PREF) else ed.putString(PREF, preset.name)
@@ -360,27 +384,10 @@ object MirzaKeysSettings {
 
     private fun keys(activity: Activity): View = activity.card {
         val prefs = AnyApplication.prefs(activity)
-        // Owner, 6 Dec: 3 Samsung-vs-Google layout settings at the top of «چیدمان و کلیدها».
+        // Owner, 6 Dec: 3 Samsung-vs-Google layout settings at the top of «چیدمان و کلیدها»; 13 Dec: a template picker above them.
         addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, activity.dp(8), 0, activity.dp(8))
-            addView(activity.text(tr("روش تغییر زبان", "Language switching"), MirzaTokens.Type.body1))
-            addView(activity.text(tr("کشیدن روی کلید فاصله یا نمایش دکمه‌ی تغییر زبان", "Slide space bar or show the language key"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
-            addView(segmented(activity, listOf(tr("کشیدن فاصله", "Space slide"), tr("دکمه‌ی زبان", "Language key")), if (MirzaSpaceLanguage.isOn(activity)) 0 else 1) { i ->
-                MirzaSpaceLanguage.set(activity, i == 0)
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(8) })
-        })
-        addView(LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, activity.dp(8), 0, activity.dp(8))
-            addView(activity.text(tr("چیدمان حروف فارسی", "Persian letter layout"), MirzaTokens.Type.body1))
-            addView(activity.text(tr("با کلید شیفت برای ۵ حرف نادر، یا همه‌ی ۳۲ حرف بدون شیفت", "Shift for 5 rare letters, or all 32 letters without Shift"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
-            addView(segmented(activity, listOf(tr("با شیفت", "With Shift"), tr("همه‌ی حروف", "All letters")), if (MirzaPersianLayout.isFull(activity)) 1 else 0) { i ->
-                MirzaPersianLayout.set(activity, i == 1)
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(8) })
-        })
-        addView(toggle(activity, tr("کادر دور حروف", "Key borders"), tr("نمایش کادر دور هر حرف", "Show borders around letter keys"), MirzaKeyBorders.isOn(activity)) {
-            MirzaKeyBorders.set(activity, it)
+            layoutRows(activity, this)
         })
         val preview = prefs.getBoolean(AskR.string.settings_key_key_press_shows_preview_popup, AskR.bool.settings_default_key_press_shows_preview_popup)
         addView(toggle(activity, tr("نمایش حرف بالای کلید", "Show letter above key"), tr("هنگام زدن هر کلید، حرفش بزرگ بالای آن دیده می‌شود", "A pressed key shows its letter above it"), preview.get()) { preview.set(it) })
@@ -540,6 +547,51 @@ object MirzaKeysSettings {
             MirzaStats.reset(activity)
             show()
         }.apply { contentDescription = tr("صفر کردن آمار", "Reset my stats") })
+    }
+
+    /** The template picker and the three settings it sets; filled again after each change so both sides agree. */
+    private fun layoutRows(activity: Activity, box: LinearLayout) {
+        box.removeAllViews()
+        val refill = { box.post { layoutRows(activity, box) } }
+        val templates = MirzaKeyboardProfile.Template.entries
+        val current = MirzaKeyboardProfile.currentTemplate(activity)
+        box.addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, activity.dp(8), 0, activity.dp(8))
+            addView(activity.text(tr("قالب چیدمان", "Layout template"), MirzaTokens.Type.body1))
+            addView(activity.text(tr("مثل کیبردی که به آن عادت داری؛ بعد هر تنظیم را می‌شود عوض کرد", "Like the keyboard you are used to; each setting below can still be changed"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            val names = listOf(tr("سامسونگ", "Samsung"), tr("گوگل", "Google"), tr("اپل", "Apple"), tr("سفارشی", "Custom"))
+            addView(segmented(activity, names, current?.let { templates.indexOf(it) } ?: templates.size) { i ->
+                if (i < templates.size) {
+                    MirzaKeyboardProfile.applyTemplate(activity, templates[i])
+                    refill()
+                }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(8) })
+        })
+        box.addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, activity.dp(8), 0, activity.dp(8))
+            addView(activity.text(tr("روش تغییر زبان", "Language switching"), MirzaTokens.Type.body1))
+            addView(activity.text(tr("کشیدن روی کلید فاصله یا نمایش دکمه‌ی تغییر زبان", "Slide space bar or show the language key"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            addView(segmented(activity, listOf(tr("کشیدن فاصله", "Space slide"), tr("دکمه‌ی زبان", "Language key")), if (MirzaSpaceLanguage.isOn(activity)) 0 else 1) { i ->
+                MirzaSpaceLanguage.set(activity, i == 0)
+                refill()
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(8) })
+        })
+        box.addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, activity.dp(8), 0, activity.dp(8))
+            addView(activity.text(tr("چیدمان حروف فارسی", "Persian letter layout"), MirzaTokens.Type.body1))
+            addView(activity.text(tr("با کلید شیفت برای ۵ حرف نادر، یا همه‌ی ۳۲ حرف بدون شیفت", "Shift for 5 rare letters, or all 32 letters without Shift"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            addView(segmented(activity, listOf(tr("با شیفت", "With Shift"), tr("همه‌ی حروف", "All letters")), if (MirzaPersianLayout.isFull(activity)) 1 else 0) { i ->
+                MirzaPersianLayout.set(activity, i == 1)
+                refill()
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(8) })
+        })
+        box.addView(toggle(activity, tr("کادر دور حروف", "Key borders"), tr("نمایش کادر دور هر حرف", "Show borders around letter keys"), MirzaKeyBorders.isOn(activity)) {
+            MirzaKeyBorders.set(activity, it)
+            refill()
+        })
     }
 
     private fun header(activity: Activity, title: String) = activity.text(title, MirzaTokens.Type.subtitle2).apply {
