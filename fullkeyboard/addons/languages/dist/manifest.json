@@ -72,6 +72,15 @@
       "size_bytes": 830524,
       "sha256": "9cfa4a592b13e9f9dde6227a14d960f046ca6ea6ac7deba65c6ea318aee2b377",
       "url": "https://getmirza.ir/app/keyboard-full/packs/dict-ckb-1.dict"
+    },
+    {
+      "locale": "es",
+      "language": "spanish",
+      "name": "dict-es-1.dict",
+      "version": 1,
+      "size_bytes": 662376,
+      "sha256": "1dffb3ee99f7aef20a6e5762e804251211843645462bd03331c316065e6199a6",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-es-1.dict"
     }
   ]
 }

@@ -29,6 +29,7 @@ class MirzaAddedLanguagesTest {
     private data class Case(val pack: String, val locale: String, val id: String, val english: String, val letters: String, val shifts: String, val hasShift: Boolean)
 
     private val cases = listOf(
+        Case("spanish", "es", MirzaFullKeyboardApp.SPANISH_KEYBOARD_ID, "Spanish", "qweértyuúüiíoópaásdfghjklñzxcvbnm", "qQ", true),
         // new-language: cases
     )
 
