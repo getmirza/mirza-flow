@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/czech_dictionary_description"
+        downloadedDictionary="true"
+        id="134f1ef3-844d-4912-a91a-dc8f5eb74f60"
+        initialSuggestions="@array/czech_initial_suggestions"
+        locale="cs"
+        nameResId="@string/czech_dictionary"
+        type="binary_resource" />
+</Dictionaries>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Keyboards>
+    <Keyboard nameResId="@string/czech_keyboard" iconResId="@drawable/ic_status_czech"
+              layoutResId="@xml/czech_qwerty" id="@string/main_czech_keyboard_id"
+              defaultDictionaryLocale="cs" description="@string/czech_keyboard_description"
+              index="1" defaultEnabled="false" />
+</Keyboards>

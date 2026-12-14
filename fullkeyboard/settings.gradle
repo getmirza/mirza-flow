@@ -27,6 +27,7 @@ include ':addons:languages:hindi:pack'
 include ':addons:languages:indonesian:pack'
 include ':addons:languages:swedish:pack'
 include ':addons:languages:romanian:pack'
+include ':addons:languages:czech:pack'
 
 include ':ime'
 include ':ime:base', ':ime:base-rx', ':ime:base-test', ':ime:prefs'

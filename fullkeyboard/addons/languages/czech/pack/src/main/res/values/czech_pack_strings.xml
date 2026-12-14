@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="czech_dictionary">Czech</string>
+    <string name="czech_dictionary_description">Czech word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="czech_keyboard">Czech</string>
+    <string name="czech_keyboard_description">Czech QWERTZ layout (á č ď é ě í ň ó ř š ť ú ů ý ž)</string>
+    <string name="main_czech_keyboard_id" translatable="false">99596c3c-bbdb-4ba9-a784-2657d79bc7d8</string>
+
+    <string-array name="czech_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

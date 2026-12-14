@@ -39,6 +39,7 @@ class MirzaAddedLanguagesTest {
         Case("indonesian", "id", MirzaFullKeyboardApp.INDONESIAN_KEYBOARD_ID, "Indonesian", "qwertyuiopasdfghjklzxcvbnm", "qQ", true),
         Case("swedish", "sv", MirzaFullKeyboardApp.SWEDISH_KEYBOARD_ID, "Swedish", "qweértyuüiopåasdfghjklöäzxcvbnm", "qQ", true),
         Case("romanian", "ro", MirzaFullKeyboardApp.ROMANIAN_KEYBOARD_ID, "Romanian", "qwertyuiîopaăâsșdfghjklzxcvbnm", "qQ", true),
+        Case("czech", "cs", MirzaFullKeyboardApp.CZECH_KEYBOARD_ID, "Czech", "qweéěrřtťzžuúůiíoópaásšdďfghjklyýxcčvbnňm", "qQ", true),
         // new-language: cases
     )
 

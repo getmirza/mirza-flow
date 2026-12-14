@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="czech_dictionary">چکی</string>
+    <string name="czech_dictionary_description">فهرست واژه‌های چکی (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="czech_keyboard">چکی</string>
+    <string name="czech_keyboard_description">چیدمان QWERTZ چکی (á č ď é ě í ň ó ř š ť ú ů ý ž)</string>
+</resources>

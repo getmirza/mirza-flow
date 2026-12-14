@@ -162,6 +162,15 @@
       "size_bytes": 618862,
       "sha256": "96590cb8b3c60c18056ad1835fa53f780c9da53f795cdd4c5b02ab175d6201be",
       "url": "https://getmirza.ir/app/keyboard-full/packs/dict-ro-1.dict"
+    },
+    {
+      "locale": "cs",
+      "language": "czech",
+      "name": "dict-cs-1.dict",
+      "version": 1,
+      "size_bytes": 559365,
+      "sha256": "2ae3e5328cd2e7ae6e1ac08d9d148702add3ef8439ef1442eeaf98df06af408e",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-cs-1.dict"
     }
   ]
 }
