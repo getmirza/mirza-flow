@@ -212,6 +212,11 @@ class PointerTracker {
     return isModifierInternal(mKeyDetector.getKeyIndexAndNearbyCodes(x, y, null));
   }
 
+  boolean isOnRepeatableKey(int x, int y) {
+    Keyboard.Key key = getKey(mKeyDetector.getKeyIndexAndNearbyCodes(x, y, null));
+    return key != null && key.repeatable;
+  }
+
   private void updateKey(int keyIndex) {
     if (mKeyAlreadyProcessed) {
       return;

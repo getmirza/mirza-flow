@@ -99,6 +99,12 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   public static final int MIRZA_SPACE_HOLD_MS = 600;
 
   /**
+   * Mirza (owner, 14 Dec 2026): a held key (backspace) repeats no sooner than this, whatever the long-press delay. A
+   * deliberate press of 350 ms deleted two characters. AOSP's keyboard waits 400 ms (config_key_repeat_start_timeout).
+   */
+  static final int MIRZA_KEY_REPEAT_START_MS = 400;
+
+  /**
    * Mirza: the key font size setting, a factor on the theme's letter and label size. Read when a theme is set on a
    * view (not while drawing); the key height does not depend on it. Set by the Mirza app from its settings.
    */
@@ -629,9 +635,11 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
             .asObservable()
             .map(Integer::parseInt)
             .subscribe(
-                value ->
-                    mSharedPointerTrackersData.delayBeforeKeyRepeatStart =
-                        mSharedPointerTrackersData.longPressKeyTimeout = value,
+                value -> {
+                  mSharedPointerTrackersData.longPressKeyTimeout = value;
+                  mSharedPointerTrackersData.delayBeforeKeyRepeatStart =
+                      Math.max(value, MIRZA_KEY_REPEAT_START_MS);
+                },
                 GenericOnError.onError("failed to get settings_key_long_press_timeout")));
     mDisposables.add(
         rxSharedPrefs
@@ -641,9 +649,11 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
             .asObservable()
             .map(Integer::parseInt)
             .subscribe(
-                value ->
-                    mSharedPointerTrackersData.delayBeforeKeyRepeatStart =
-                        mSharedPointerTrackersData.longPressKeyTimeout = value,
+                value -> {
+                  mSharedPointerTrackersData.longPressKeyTimeout = value;
+                  mSharedPointerTrackersData.delayBeforeKeyRepeatStart =
+                      Math.max(value, MIRZA_KEY_REPEAT_START_MS);
+                },
                 GenericOnError.onError("failed to get settings_key_long_press_timeout")));
     mDisposables.add(
         rxSharedPrefs
@@ -2303,7 +2313,11 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       // Key repeating timer will be canceled if 2 or more keys are in
       // action, and current
       // event (UP or DOWN) is non-modifier key.
-      if (pointerCount > 1 && !tracker.isModifier()) {
+      // Mirza (owner, 14 Dec 2026): not the lift of a finger already let go when the repeating key went down
+      // (onDownEvent): a letter thumb lifting must not stop a held backspace.
+      if (pointerCount > 1
+          && !tracker.isModifier()
+          && (action != MotionEvent.ACTION_POINTER_UP || mPointerQueue.lastIndexOf(tracker) >= 0)) {
         mKeyPressTimingHandler.cancelKeyRepeatTimer();
       }
       // Up event will pass through.
@@ -2349,6 +2363,11 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       // already being tracked
       // should be released.
       mPointerQueue.releaseAllPointersExcept(tracker, eventTime);
+    } else if (tracker.isOnRepeatableKey(x, y)) {
+      // Mirza (owner, 14 Dec 2026): a repeatable key (backspace) acts on its down, a letter on its lift. A letter
+      // still held when backspace goes down (fast two-thumb typing) is typed first, so backspace deletes it and not
+      // the character before it. Modifiers stay held (Shift + backspace deletes a word).
+      mPointerQueue.releaseAllPointersOlderThan(tracker, eventTime);
     }
     tracker.onDownEvent(x, y, eventTime);
     mPointerQueue.add(tracker);
