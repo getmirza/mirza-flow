@@ -76,15 +76,19 @@ class SwipeParityExportTest {
         val frequent = fixed ?: PersianTypingBench.commonWords(engine, 200)
         val rarer = PersianTypingBench.commonWords(engine, 1500).filter { w -> w !in frequent.toSet() && w.all { it == '‌' || engine.keyFor(it) != null } }.take(500)
         val modes = listOf(
-            Triple(0.0, PersianTypingBench.SwipeErrors.NONE, 1L),
-            Triple(0.25, PersianTypingBench.SwipeErrors.NONE, 2L),
-            Triple(0.25, PersianTypingBench.SwipeErrors(0.10, 0.10), 3L),
+            Triple("exact", 0.0 to PersianTypingBench.SwipeErrors.NONE, 1L),
+            Triple("noise25", 0.25 to PersianTypingBench.SwipeErrors.NONE, 2L),
+            Triple("skip10", 0.25 to PersianTypingBench.SwipeErrors(0.10, 0.0), 4L),
+            Triple("neigh10", 0.25 to PersianTypingBench.SwipeErrors(0.0, 0.10), 5L),
+            Triple("both10", 0.25 to PersianTypingBench.SwipeErrors(0.10, 0.10), 3L),
         )
+        val truth = StringBuilder()
         val swipes = StringBuilder()
         val allPoints = mutableListOf<List<Pair<Int, Int>>>()
         val expected = StringBuilder()
         var n = 0
-        for ((jitter, errors, seed) in modes) {
+        for ((label, setting, seed) in modes) {
+            val (jitter, errors) = setting
             for ((i, word) in (frequent + rarer).withIndex()) {
                 detector.clearGesture()
                 val points = PersianTypingBench.path(engine, word, jitter, Random(seed * 1_000_003L + i), jitter > 0, errors)
@@ -92,6 +96,7 @@ class SwipeParityExportTest {
                 val candidates = detector.candidates
                 val weights = detector.candidateWeights
                 allPoints += points
+                truth.append(label).append('\t').append(word).append('\n')
                 swipes.append(points.joinToString(" ") { "${it.first},${it.second}" }).append('\n')
                 expected.append(candidates.indices.joinToString("\t") { "${candidates[it]}|${weights[it]}" }).append('\n')
                 n++
@@ -109,6 +114,7 @@ class SwipeParityExportTest {
             ms = (System.nanoTime() - start) / 1e6 / allPoints.size
         }
         out.resolve("java_ms_per_swipe.txt").writeText("%.3f\n".format(ms))
+        out.resolve("truth.tsv").writeText(truth.toString())
         out.resolve("swipes.tsv").writeText(swipes.toString())
         out.resolve("expected.tsv").writeText(expected.toString())
         assertTrue("nothing exported", n > 0)

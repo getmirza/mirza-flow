@@ -25,11 +25,17 @@ pub struct Tuning {
     pub shape_factor: f64,
     pub shape_free: f64,
     pub shape_pool: usize,
+    /// 0 = off (exact Java behaviour). Above 0: corners of the word the finger skipped cost this many px each, found by
+    /// aligning the two corner lists (a word may have more corners than the path).
+    pub skip_corner_penalty: f64,
+    /// 0 = off. Above 0: the frequency bonus is `log_prior * ln(1 + frequency)` (a log prior, the MAP term) instead of the
+    /// linear `frequency_factor * frequency`.
+    pub log_prior: f64,
 }
 
 impl Default for Tuning {
     fn default() -> Self {
-        Tuning { coverage_factor: 0.0, coverage_tolerance: 1.0, shape_factor: 0.0, shape_free: 0.35, shape_pool: 128 }
+        Tuning { coverage_factor: 0.0, coverage_tolerance: 1.0, shape_factor: 0.0, shape_free: 0.35, shape_pool: 128, skip_corner_penalty: 0.0, log_prior: 0.0 }
     }
 }
 
@@ -272,13 +278,17 @@ impl Decoder {
                         end_prox = e2 as f64 * END_PROXIMITY_PENALTY_FACTOR;
                     }
                 }
-                let bonus = self.frequency_factor * word.frequency as f64;
+                let bonus = if t.log_prior > 0.0 { t.log_prior * (1.0 + word.frequency.max(0) as f64).ln() } else { self.frequency_factor * word.frequency as f64 };
                 let fail_fast = if self.weights.len() >= pool {
                     MINIMUM_DISTANCE_FILTER.min(self.weights[pool - 1] + bonus - prox - end_prox)
                 } else {
                     MINIMUM_DISTANCE_FILTER
                 };
-                let d = distance_between(&corners, &entry.corners, fail_fast);
+                let d = if t.skip_corner_penalty > 0.0 {
+                    distance_aligned(&corners, &entry.corners, fail_fast, t.skip_corner_penalty)
+                } else {
+                    distance_between(&corners, &entry.corners, fail_fast)
+                };
                 if d > MINIMUM_DISTANCE_FILTER {
                     continue;
                 }
@@ -511,6 +521,66 @@ pub fn distance_between(user: &[i16], word: &[i16], max_distance: f64) -> f64 {
         wi += 2;
     }
     cum
+}
+
+/// Like [`distance_between`] but a word corner the finger skipped may stay unmatched at `skip` px, and an extra finger
+/// corner (a wobble) costs its distance to the word corner it sits next to. Corner lists are aligned by dynamic
+/// programming; a matched pair is weighed by the direction of the two segments that end in it, as in the original.
+pub fn distance_aligned(user: &[i16], word: &[i16], max_distance: f64, skip: f64) -> f64 {
+    let (n, m) = (user.len() / 2, word.len() / 2);
+    if n < 1 || m == 0 || user.len() < 2 {
+        return f64::MAX;
+    }
+    const INF: f64 = f64::MAX;
+    // cost[i][j]: user corners 0..i against word corners 0..j, the last user corner matched to word corner j-1.
+    let ux = |i: usize| user[2 * i] as f64;
+    let uy = |i: usize| user[2 * i + 1] as f64;
+    let wx = |j: usize| word[2 * j] as f64;
+    let wy = |j: usize| word[2 * j + 1] as f64;
+    let mult = |i: usize, j: usize| {
+        if i >= 1 && j >= 1 {
+            direction_multiplier(ux(i) - ux(i - 1), uy(i) - uy(i - 1), wx(j) - wx(j - 1), wy(j) - wy(j - 1))
+        } else {
+            1.0
+        }
+    };
+    let mut prev = vec![INF; m + 1];
+    prev[0] = 0.0;
+    // the first user corner is matched to some word corner j (earlier ones skipped)
+    let mut row = vec![INF; m + 1];
+    for j in 1..=m {
+        row[j] = (j as f64 - 1.0) * skip + dist(ux(0), uy(0), wx(j - 1), wy(j - 1));
+    }
+    prev = row;
+    for i in 1..n {
+        let mut cur = vec![INF; m + 1];
+        for j in 1..=m {
+            let d = dist(ux(i), uy(i), wx(j - 1), wy(j - 1));
+            let mut best = INF;
+            // diagonal: the next user corner is the next word corner
+            if j >= 2 && prev[j - 1] < INF {
+                best = best.min(prev[j - 1] + d * mult(i, j - 1));
+            }
+            // an extra user corner stays on the same word corner
+            if prev[j] < INF {
+                best = best.min(prev[j] + d);
+            }
+            // the finger skipped word corner j-2 (matched j-1 after j-2... one corner skipped)
+            if j >= 3 && prev[j - 2] < INF {
+                best = best.min(prev[j - 2] + skip + d * mult(i, j - 1));
+            }
+            cur[j] = best;
+        }
+        prev = cur;
+    }
+    // trailing word corners the path never reached are skipped at `skip`, but a finger that ends on the last corner is best
+    let mut best = INF;
+    for j in 1..=m {
+        if prev[j] < INF {
+            best = best.min(prev[j] + (m - j) as f64 * skip);
+        }
+    }
+    if best > max_distance { f64::MAX } else { best }
 }
 
 /// `SHAPE_POINTS` points spaced evenly along the polyline; `None` for a path of no length.
