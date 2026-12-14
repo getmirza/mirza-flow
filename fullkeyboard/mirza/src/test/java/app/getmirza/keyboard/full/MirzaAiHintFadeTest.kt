@@ -75,6 +75,17 @@ class MirzaAiHintFadeTest {
     }
 
     @Test
+    fun `every hint with nothing to do goes away by itself`() {
+        // Card 114 follow-up: «متن مرتب بود» and «متن عوض شد؛ دوباره بزنید» stayed like «اول چیزی بنویسید» did.
+        val source = java.io.File("src/main/java/app/getmirza/keyboard/full/MirzaFullKeyboardService.kt").readText()
+        for (line in listOf(hint, "متن مرتب بود", "متن عوض شد؛ دوباره بزنید")) {
+            val calls = Regex("""setAiState\("${Regex.escape(line)}"[^\n]*""").findAll(source).map { it.value }.toList()
+            assertTrue("«$line» is shown somewhere", calls.isNotEmpty())
+            for (call in calls) assertTrue("«$line» fades: $call", "fadeAfterMs = MirzaTopBar.AI_HINT_MS" in call)
+        }
+    }
+
+    @Test
     fun `a newer state is not cleared by the old hint's timer`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val bar = MirzaTopBar(context, TopBarPalette.LIGHT, onToolbarAction = {}, onOverflowAction = {})
