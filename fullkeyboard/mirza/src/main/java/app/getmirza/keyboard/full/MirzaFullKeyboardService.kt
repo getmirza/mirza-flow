@@ -700,6 +700,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         super.onConfigureWindow(win, isFullscreen, isCandidatesOnly)
         voicePanel.configureWindow(win)
+        // Taps on the system's navigation bar under the keys go to the keys (MirzaNavBarStripTouches).
+        val callback = win.callback
+        if (callback != null && callback !is MirzaNavBarStripTouches) {
+            win.callback = MirzaNavBarStripTouches(callback) { inputView as? View }
+        }
     }
 
     override fun onComputeInsets(outInsets: Insets) {
