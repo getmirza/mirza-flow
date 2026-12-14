@@ -35,6 +35,7 @@ class MirzaAddedLanguagesTest {
         Case("dutch", "nl", MirzaFullKeyboardApp.DUTCH_KEYBOARD_ID, "Dutch", "qweéëèêrtyuúüûùiíïîìoóöôòpaáäâàsdfghjklzxcçvbnñm", "qQ", true),
         Case("polish", "pl", MirzaFullKeyboardApp.POLISH_KEYBOARD_ID, "Polish", "qweęrtyuioópaąsśdfghjklłzżźxcćvbnńm", "qQ", true),
         Case("ukrainian", "uk", MirzaFullKeyboardApp.UKRAINIAN_KEYBOARD_ID, "Ukrainian", "йцукенгґшщзхїфівапролджєячсмитьбю", "йЙ", true),
+        Case("hindi", "hi", MirzaFullKeyboardApp.HINDI_KEYBOARD_ID, "Hindi", "ौैाीूबहगदजडञ़ोॉऑेॅ्िुृऋपरकतचटंःऽॐमनवलसषय", "ौऔैऐाआीईूऊबभहङगघदधजझडढोओेए्अिइुउपफरऱकखतथचछटठंँमणनऩवऴलळसश", true),
         // new-language: cases
     )
 

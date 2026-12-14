@@ -126,6 +126,15 @@
       "size_bytes": 864088,
       "sha256": "f73131e4edb993b35a529563bf7ffe71a6f41803860802d85ab7a60da0c2f72f",
       "url": "https://getmirza.ir/app/keyboard-full/packs/dict-uk-1.dict"
+    },
+    {
+      "locale": "hi",
+      "language": "hindi",
+      "name": "dict-hi-1.dict",
+      "version": 1,
+      "size_bytes": 758593,
+      "sha256": "49f44364f5ff51f55ba0315dc48eb8b5f3725fb26834c09713bd0cad56e945d5",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-hi-1.dict"
     }
   ]
 }

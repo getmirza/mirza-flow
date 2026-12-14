@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hindi_dictionary">هندی</string>
+    <string name="hindi_dictionary_description">فهرست واژه‌های هندی (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="hindi_keyboard">هندی</string>
+    <string name="hindi_keyboard_description">چیدمان این‌اسکریپت هندی (دیوناگری)</string>
+</resources>
