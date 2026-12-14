@@ -54,6 +54,15 @@
       "size_bytes": 476029,
       "sha256": "4fd51c23957e5d0df1670bee6fb4767cc346fef792b69e6cfa0a94e99b1e6988",
       "url": "https://getmirza.ir/app/keyboard-full/packs/dict-ur-1.dict"
+    },
+    {
+      "locale": "ps",
+      "language": "pashto",
+      "name": "dict-ps-1.dict",
+      "version": 1,
+      "size_bytes": 409709,
+      "sha256": "54523846e955c3ba5fa08bb5a45728b698dbd1c9c2a9de85d6c62b65285083a5",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-ps-1.dict"
     }
   ]
 }

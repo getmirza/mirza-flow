@@ -44,6 +44,7 @@ object MirzaLanguages {
         Language(MirzaFullKeyboardApp.RUSSIAN_KEYBOARD_ID, "روسی", "Russian"),
         Language(MirzaFullKeyboardApp.AZERBAIJANI_KEYBOARD_ID, "ترکی آذربایجانی", "Azerbaijani"),
         Language(MirzaFullKeyboardApp.URDU_KEYBOARD_ID, "اردو", "Urdu"),
+        Language(MirzaFullKeyboardApp.PASHTO_KEYBOARD_ID, "پشتو", "Pashto"),
     )
 
     /** The «زبان‌ها» row's caption: the languages that are on, in the settings' order (owner, 26 Nov). */
@@ -83,7 +84,6 @@ object MirzaRequestedLanguages {
 
     val ALL = listOf(
         "ku" to "کردی",
-        "ps" to "پشتو",
     )
 
     /** The event's properties: only the language code. */
