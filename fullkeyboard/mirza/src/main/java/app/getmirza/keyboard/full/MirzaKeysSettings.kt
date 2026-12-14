@@ -65,6 +65,7 @@ object MirzaLanguages {
         Language(MirzaFullKeyboardApp.SPANISH_KEYBOARD_ID, "اسپانیایی", "Spanish"),
         Language(MirzaFullKeyboardApp.ITALIAN_KEYBOARD_ID, "ایتالیایی", "Italian"),
         Language(MirzaFullKeyboardApp.PORTUGUESE_KEYBOARD_ID, "پرتغالی", "Portuguese"),
+        Language(MirzaFullKeyboardApp.DUTCH_KEYBOARD_ID, "هلندی", "Dutch"),
         // new-language: add above this line (addons/scripts/new_language.py)
     )
 

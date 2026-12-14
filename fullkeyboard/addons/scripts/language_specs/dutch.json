@@ -1,0 +1,80 @@
+{
+ "name": "dutch",
+ "locale": "nl",
+ "icon": "nl",
+ "english": "Dutch",
+ "persian": "هلندی",
+ "descEn": "Dutch QWERTY layout (é ë ï ö ü)",
+ "descFa": "چیدمان QWERTY هلندی (é ë ï ö ü)",
+ "layoutNote": "standard Dutch QWERTY",
+ "digits": "latin",
+ "shift": true,
+ "rows": [
+  [
+   "q",
+   "w",
+   [
+    "e",
+    "éëèê€"
+   ],
+   "r",
+   "t",
+   "y",
+   [
+    "u",
+    "úüûù"
+   ],
+   [
+    "i",
+    "íïîì"
+   ],
+   [
+    "o",
+    "óöôò"
+   ],
+   "p"
+  ],
+  [
+   [
+    "a",
+    "áäâà"
+   ],
+   "s",
+   "d",
+   "f",
+   "g",
+   "h",
+   "j",
+   "k",
+   "l"
+  ],
+  [
+   "z",
+   "x",
+   [
+    "c",
+    "ç"
+   ],
+   "v",
+   "b",
+   [
+    "n",
+    "ñ"
+   ],
+   "m"
+  ]
+ ],
+ "corpora": [
+  [
+   "nld_wikipedia_2021_100K",
+   0.5
+  ],
+  [
+   "nld_news_2023_100K",
+   0.5
+  ]
+ ],
+ "letters": "a-zàáâäçèéêëìíîïñòóôöùúûü",
+ "single": "u",
+ "size": 60000
+}

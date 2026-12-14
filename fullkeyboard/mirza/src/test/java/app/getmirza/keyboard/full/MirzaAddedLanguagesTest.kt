@@ -32,6 +32,7 @@ class MirzaAddedLanguagesTest {
         Case("spanish", "es", MirzaFullKeyboardApp.SPANISH_KEYBOARD_ID, "Spanish", "qweértyuúüiíoópaásdfghjklñzxcvbnm", "qQ", true),
         Case("italian", "it", MirzaFullKeyboardApp.ITALIAN_KEYBOARD_ID, "Italian", "qweèértyuùúiìíoòópaàsdfghjklzxcvbnm", "qQ", true),
         Case("portuguese", "pt", MirzaFullKeyboardApp.PORTUGUESE_KEYBOARD_ID, "Portuguese", "qweéêrtyuúüiíoóôõpaáàâãsdfghjklçzxcvbnm", "qQ", true),
+        Case("dutch", "nl", MirzaFullKeyboardApp.DUTCH_KEYBOARD_ID, "Dutch", "qweéëèêrtyuúüûùiíïîìoóöôòpaáäâàsdfghjklzxcçvbnñm", "qQ", true),
         // new-language: cases
     )
 

@@ -118,6 +118,7 @@ dependencies {
     implementation project(':addons:languages:spanish:pack')
     implementation project(':addons:languages:italian:pack')
     implementation project(':addons:languages:portuguese:pack')
+    implementation project(':addons:languages:dutch:pack')
     implementation project(':ime:base')
     implementation project(':ime:base-rx')
     implementation project(':ime:nextword')

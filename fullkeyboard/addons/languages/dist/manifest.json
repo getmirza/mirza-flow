@@ -99,6 +99,15 @@
       "size_bytes": 667283,
       "sha256": "49f9a5a36e2fdfc64664b9b2d3782059e7d57c5913b91d9368a100af5feebb12",
       "url": "https://getmirza.ir/app/keyboard-full/packs/dict-pt-1.dict"
+    },
+    {
+      "locale": "nl",
+      "language": "dutch",
+      "name": "dict-nl-1.dict",
+      "version": 1,
+      "size_bytes": 909390,
+      "sha256": "2c2b5dd5b63e1707625f1580454d9700719f4813adbe9f959f4b3b6625718725",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-nl-1.dict"
     }
   ]
 }
