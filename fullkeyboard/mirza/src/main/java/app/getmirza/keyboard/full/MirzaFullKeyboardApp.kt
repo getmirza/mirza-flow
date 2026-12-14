@@ -94,6 +94,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         const val FRENCH_KEYBOARD_ID = "699d8ac7-25ff-4c58-8d1a-4420783cbd81"
         const val RUSSIAN_KEYBOARD_ID = "06724cef-91f7-4f34-b709-d77f214a0346"
         const val AZERBAIJANI_KEYBOARD_ID = "df4da69a-9e3c-4043-816d-f703df30ca47"
+        const val SORANI_KEYBOARD_ID = "a680671c-4e9e-4e88-b5c9-da7d7bf8ce74"
         const val PASHTO_KEYBOARD_ID = "1a2ec7bf-a8fe-4c36-8b58-469692a997d1"
         const val URDU_KEYBOARD_ID = "853cedd1-26e8-4685-8c7b-de22c3b1815e"
         const val THEME_MIRZA_DARK = "f4b8c1d0-6a9e-4b3a-9d21-100000000001"

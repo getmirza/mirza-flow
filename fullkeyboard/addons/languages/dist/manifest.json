@@ -63,6 +63,15 @@
       "size_bytes": 409709,
       "sha256": "54523846e955c3ba5fa08bb5a45728b698dbd1c9c2a9de85d6c62b65285083a5",
       "url": "https://getmirza.ir/app/keyboard-full/packs/dict-ps-1.dict"
+    },
+    {
+      "locale": "ckb",
+      "language": "sorani",
+      "name": "dict-ckb-1.dict",
+      "version": 1,
+      "size_bytes": 830524,
+      "sha256": "9cfa4a592b13e9f9dde6227a14d960f046ca6ea6ac7deba65c6ea318aee2b377",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-ckb-1.dict"
     }
   ]
 }

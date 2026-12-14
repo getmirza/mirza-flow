@@ -1,6 +1,6 @@
-# Publishing the downloaded word lists (tr, de, fr, ru, az)
+# Publishing the downloaded word lists (tr, de, fr, ru, az, ur, ps, ckb)
 
-The five added languages keep their layout in the APK; the word list (`.dict`, 0.6-0.95 MB each, 3.66 MB in all) is
+The eight added languages keep their layout in the APK; the word list (`.dict`, 0.4-0.95 MB each, 5.4 MB in all) is
 downloaded when the person switches the language on. This file is the checklist to put the lists on the site. Nothing
 here has been done yet: no file is uploaded and no site setting changed.
 
@@ -18,14 +18,14 @@ Files in this repo (`addons/languages/dist/`):
 
 1. Check that the files match the manifest and the app table. Run in `fullkeyboard/`:
    `python3 -I addons/scripts/make_dist.py` and compare the printed lines with `dist/manifest.json` (no change in git).
-2. On `uln`, copy the five files to the downloads folder of the site (served by the `downloads` container):
+2. On `uln`, copy the eight files to the downloads folder of the site (served by the `downloads` container):
    `mkdir -p <mirza>/mirza-web/downloads/keyboard-full/packs` then
    `cp addons/languages/dist/files/dict-*.dict <mirza>/mirza-web/downloads/keyboard-full/packs/`
    (`<mirza>` is the repository root on `uln`; the folder is not in git).
 3. Add the nginx rule once to `mirza-web/downloads.conf`, above `location / { return 404; }` (today no `packs/` rule
    exists, so the files would answer 404):
    ```
-   location ~ ^/app/keyboard-full/packs/(?<dname>dict-[a-z]{2}-[0-9]+\.dict)$ {
+   location ~ ^/app/keyboard-full/packs/(?<dname>dict-[a-z]{2,3}-[0-9]+\.dict)$ {
        add_header Content-Disposition 'attachment; filename="$dname"';
        add_header X-Content-Type-Options nosniff;
        add_header Cache-Control "public, max-age=31536000, immutable";
@@ -53,5 +53,9 @@ Files in this repo (`addons/languages/dist/`):
 
 ## Rollback
 
-Delete the five files from `packs/`. A language switched on then shows «واژه‌نامه دریافت نشد»; typing works on the
+Delete the files from `packs/`. A language switched on then shows «واژه‌نامه دریافت نشد»; typing works on the
 layout alone and the person can tap to try again. Files already on phones stay in use.
+
+## Note on the rule (14 Dec 2026)
+
+Kurdish Sorani has a three-letter code, `dict-ckb-1.dict`. The nginx rule must use `{2,3}` (as written above) or that one file answers 404.

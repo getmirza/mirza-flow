@@ -45,6 +45,7 @@ object MirzaLanguages {
         Language(MirzaFullKeyboardApp.AZERBAIJANI_KEYBOARD_ID, "ترکی آذربایجانی", "Azerbaijani"),
         Language(MirzaFullKeyboardApp.URDU_KEYBOARD_ID, "اردو", "Urdu"),
         Language(MirzaFullKeyboardApp.PASHTO_KEYBOARD_ID, "پشتو", "Pashto"),
+        Language(MirzaFullKeyboardApp.SORANI_KEYBOARD_ID, "کردی سورانی", "Kurdish (Sorani)"),
     )
 
     /** The «زبان‌ها» row's caption: the languages that are on, in the settings' order (owner, 26 Nov). */
@@ -82,9 +83,8 @@ object MirzaLanguageDictStatus {
 object MirzaRequestedLanguages {
     const val EVENT = "keyboard_language_request"
 
-    val ALL = listOf(
-        "ku" to "کردی",
-    )
+    /** Empty since 14 Dec 2026 (Urdu, Pashto, Kurdish Sorani became real packs); settings hides the section while it is empty. */
+    val ALL: List<Pair<String, String>> = emptyList()
 
     /** The event's properties: only the language code. */
     fun props(code: String): Map<String, Any?> = mapOf("language" to code)

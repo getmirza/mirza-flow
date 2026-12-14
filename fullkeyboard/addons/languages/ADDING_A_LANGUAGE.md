@@ -101,7 +101,21 @@ Size: 60,000 Turkish words = 620 KB.
 - Corpora are fetched into `~/rjobs/kb-lang-more-data` (outside the repo); each pack's `wordlist.py` is a copy with its own
   alphabet, so a fix in one must be copied to the others.
 
+## Right-to-left packs: ur, ps, ckb (14 Dec 2026)
+
+Urdu (`urdu`), Pashto (`pashto`) and Kurdish Sorani (`sorani`, locale `ckb`) are done with the same steps; differences:
+
+- Layout: three rows of 10 keys, backspace as the tenth key of row 3, no shift (Arabic pack's shape); rare letters and
+  the language's punctuation on long press; the first long-press key of each top-row letter is the digit (the language's
+  own digits, then Latin). Urdu: phonetic QWERTY order; Pashto: the Arabic key order; Sorani: phonetic QWERTY order.
+  All three are written for Mirza, not copied from a vendor layout: a native speaker should review them.
+- Corpora: `urd_wikipedia_2021_100K` + `urd_newscrawl_2016_100K` (39,259 words), `pus_news_2020_100K` +
+  `pus_wikipedia_2021_10K` (35,720), `ckb_wikipedia_2021_100K` (57,005). The `wordlist.py` of each folds look-alike letters
+  (Urdu `ي ى ك ه` to `ی ی ک ہ`; Pashto `ك ہ` to `ک ه`; Sorani `ي ى ك ھ` to `ی ی ک ه`). Pashto keeps both `ی` and `ي` (both are common).
+- Glyphs: every key and long-press letter is in the key fonts (Noto Sans Arabic, Vazirmatn), checked with fontTools.
+- Three-letter locale `ckb`: file `dict-ckb-1.dict`; the nginx rule needs `{2,3}` (`DEPLOYING_LANGUAGE_DICTS.md`).
+- The coming-soon list (`MirzaRequestedLanguages`) is empty now and settings hides its section.
+
 ## Languages still «به‌زودی» (not done)
 
-- **ku** (Kurmanji Latin `ç ê î ş û` or Sorani Arabic script: decide with the owner first), **ur** and **ps** (right-to-left,
-  Arabic-script layouts, key font check; follow the Arabic pack; Leipzig probe, 13 Dec: `urd_wikipedia_2021_100K`, `urd_newscrawl_2016_100K`, `pus_news_2020_100K`, `pus_wikipedia_2021_10K`, `ckb_wikipedia_2021_100K` (Sorani) exist; Kurmanji (`kmr`) has no 100K corpus).
+- **ku** Kurmanji (Latin `ç ê î ş û`): no Leipzig 100K corpus (`kmr`); decide with the owner first.

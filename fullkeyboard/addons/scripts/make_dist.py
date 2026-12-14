@@ -8,7 +8,7 @@ dict-<locale>-<version>.dict (the version is the one already in the manifest; ra
 import hashlib, json, pathlib, shutil, sys
 
 DIST = pathlib.Path(__file__).resolve().parents[1] / "languages" / "dist"
-LANGUAGES = {"tr": "turkish", "de": "german", "fr": "french", "ru": "russian", "az": "azerbaijani", "ur": "urdu", "ps": "pashto"}
+LANGUAGES = {"tr": "turkish", "de": "german", "fr": "french", "ru": "russian", "az": "azerbaijani", "ur": "urdu", "ps": "pashto", "ckb": "sorani"}
 BASE = "https://getmirza.ir/app/keyboard-full/packs/"
 MANIFEST = DIST / "manifest.json"
 

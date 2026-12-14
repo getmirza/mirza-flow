@@ -230,12 +230,12 @@ class MirzaLanguageDictsTest {
             assertTrue("${e.url} passes the pack address rules", MirzaPackPolicy.trusted(e.url, null))
         }
         assertEquals(setOf(MirzaFullKeyboardApp.TURKISH_KEYBOARD_ID, MirzaFullKeyboardApp.GERMAN_KEYBOARD_ID, MirzaFullKeyboardApp.FRENCH_KEYBOARD_ID,
-            MirzaFullKeyboardApp.RUSSIAN_KEYBOARD_ID, MirzaFullKeyboardApp.AZERBAIJANI_KEYBOARD_ID, MirzaFullKeyboardApp.URDU_KEYBOARD_ID, MirzaFullKeyboardApp.PASHTO_KEYBOARD_ID), MirzaLanguageDicts.ALL.map { it.keyboardId }.toSet())
+            MirzaFullKeyboardApp.RUSSIAN_KEYBOARD_ID, MirzaFullKeyboardApp.AZERBAIJANI_KEYBOARD_ID, MirzaFullKeyboardApp.URDU_KEYBOARD_ID, MirzaFullKeyboardApp.PASHTO_KEYBOARD_ID, MirzaFullKeyboardApp.SORANI_KEYBOARD_ID), MirzaLanguageDicts.ALL.map { it.keyboardId }.toSet())
     }
 
     @Test
     fun `the APK holds no word list for the downloaded languages, and the bundled ones keep theirs`() {
-        for (name in listOf("turkish", "german", "french", "russian", "azerbaijani", "urdu", "pashto")) {
+        for (name in listOf("turkish", "german", "french", "russian", "azerbaijani", "urdu", "pashto", "sorani")) {
             val raw = runCatching { Class.forName("com.anysoftkeyboard.language.$name.pack.R\$raw") }.getOrNull()
             assertTrue("$name: no raw dictionary resource compiled in", raw == null || raw.fields.none { it.name.startsWith("${name}_words") })
             val arrays = runCatching { Class.forName("com.anysoftkeyboard.language.$name.pack.R\$array") }.getOrNull()
