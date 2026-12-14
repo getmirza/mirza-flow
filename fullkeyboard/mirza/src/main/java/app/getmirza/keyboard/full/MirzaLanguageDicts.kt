@@ -64,6 +64,7 @@ object MirzaLanguageDicts {
         Entry("sv", MirzaFullKeyboardApp.SWEDISH_KEYBOARD_ID, 1, 821502, "40beb36a8c25834f11c8fcc227c3b7397d3dd919d9210e63bb67a5750136535f"),
         Entry("ro", MirzaFullKeyboardApp.ROMANIAN_KEYBOARD_ID, 1, 618862, "96590cb8b3c60c18056ad1835fa53f780c9da53f795cdd4c5b02ab175d6201be"),
         Entry("cs", MirzaFullKeyboardApp.CZECH_KEYBOARD_ID, 1, 559365, "2ae3e5328cd2e7ae6e1ac08d9d148702add3ef8439ef1442eeaf98df06af408e"),
+        Entry("el", MirzaFullKeyboardApp.GREEK_KEYBOARD_ID, 1, 1100425, "f21925423602663ead3f7b658c057a1479da6c407f9a319c84b6b831622921f1"),
     )
 
     fun forKeyboard(keyboardId: String) = ALL.firstOrNull { it.keyboardId == keyboardId }

@@ -169,6 +169,8 @@ object MirzaLicences {
 
     val CZECH = "Czech word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora ces_wikipedia_2021_100K and ces_news_2023_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
 
+    val GREEK = "Greek word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora ell_wikipedia_2021_100K and ell_news_2023_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
     // new-language: notice texts above this line (addons/scripts/new_language.py)
 
     /** The Persian and English keys' typeface (owner, 4 Dec 2026): Vazirmatn v33.003, Regular and Bold. */
@@ -251,6 +253,8 @@ object MirzaLicences {
         "addons/languages/dist/files/dict-ro-1.dict" to "ROMANIAN",
         "addons/languages/czech/pack/dictionary/prebuilt/CzechPrebuild.xml" to "CZECH",
         "addons/languages/dist/files/dict-cs-1.dict" to "CZECH",
+        "addons/languages/greek/pack/dictionary/prebuilt/GreekPrebuild.xml" to "GREEK",
+        "addons/languages/dist/files/dict-el-1.dict" to "GREEK",
         // new-language: data files above this line
         "addons/languages/english/pack/dictionary/en_wordlist.combined.gz" to "ENGLISH",
         "addons/languages/english/pack/dictionary/prebuilt/additionals.xml" to "ENGINE",
@@ -299,6 +303,7 @@ object MirzaLicences {
         Notice(tr("فهرست واژه‌های سوئدی", "Swedish word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), SWEDISH),
         Notice(tr("فهرست واژه‌های رومانیایی", "Romanian word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), ROMANIAN),
         Notice(tr("فهرست واژه‌های چکی", "Czech word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), CZECH),
+        Notice(tr("فهرست واژه‌های یونانی", "Greek word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), GREEK),
         // new-language: notices above this line
         Notice(tr("فهرست ایموجی‌ها", "Emoji list"), tr("یونیکد، مجوز Unicode v3", "Unicode, Unicode License v3"), UNICODE),
         Notice(tr("متن‌های ایرانی", "Iranian texts"), tr("پیام‌های خود میرزا و بیت‌ها از گنجور", "Mirza's own messages and verses from Ganjoor"), IRANIAN_TEXTS),

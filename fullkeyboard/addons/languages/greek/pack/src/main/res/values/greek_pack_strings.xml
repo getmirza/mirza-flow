@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="greek_dictionary">Greek</string>
+    <string name="greek_dictionary_description">Greek word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="greek_keyboard">Greek</string>
+    <string name="greek_keyboard_description">Greek layout (ά έ ή ί ό ύ ώ ς)</string>
+    <string name="main_greek_keyboard_id" translatable="false">ccf25512-1729-4706-a0eb-b558bb1ca678</string>
+
+    <string-array name="greek_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>
