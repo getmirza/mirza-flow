@@ -1,1 +1,1 @@
-/home/mahdi/Projects/mirza-worktrees/release-keyboard-1.0.38/fullkeyboard/ime/dictionaries/jnidictionaryv1/CMakeLists.txt
+/home/mahdi/rjobs/kb-one-package/fullkeyboard/ime/dictionaries/jnidictionaryv1/CMakeLists.txt

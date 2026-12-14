@@ -1,4 +1,4 @@
 # ninja log v5
-0	54	1796821661778380391	CMakeFiles/anysoftkey_jni.dir/src/main/jni/source/com_anysoftkeyboard_dictionaries_BinaryDictionary.cpp.o	151b7bec1fee4405
-0	79	1796821661802471903	CMakeFiles/anysoftkey_jni.dir/src/main/jni/source/dictionary.cpp.o	f3fc5b49921b33a5
-79	98	1796821661822999011	../../../../build/intermediates/cxx/RelWithDebInfo/631z3rja/obj/arm64-v8a/libanysoftkey_jni.so	4ab06a031fabd71f
+0	99	1797226412214236343	CMakeFiles/anysoftkey_jni.dir/src/main/jni/source/com_anysoftkeyboard_dictionaries_BinaryDictionary.cpp.o	3d135d5eaf0c1c4b
+0	137	1797226412254236475	CMakeFiles/anysoftkey_jni.dir/src/main/jni/source/dictionary.cpp.o	8b26487bce3f5923
+137	172	1797226412290903263	../../../../build/intermediates/cxx/RelWithDebInfo/631z3rja/obj/arm64-v8a/libanysoftkey_jni.so	4ab06a031fabd71f

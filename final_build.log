@@ -1,0 +1,20 @@
+Generated version 5.2.1 (version-code 1). Using StaticVersionGenerator for versioning.
+Generated version 1.14.1 (version-code 1). Using StaticVersionGenerator for versioning.
+crash report email is: null
+Found prebuilt word-list folder for :addons:languages:english:pack with 2 files.
+Found text inputs for :addons:languages:english:pack with 144 files.
+Found prebuilt word-list folder for :addons:languages:persian:pack with 1 files.
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: /home/mahdi/rjobs/kb-one-package/fullkeyboard/ime/overlay/src/main/java/com/anysoftkeyboard/overlay/ThemeOverlayCombiner.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: /home/mahdi/rjobs/kb-one-package/fullkeyboard/ime/releaseinfo/src/main/java/com/anysoftkeyboard/releaseinfo/TesterNotification.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+checkReleaseNoDebugMic: [mirza-release.apk] carry no debug microphone (every entry scanned)
+build_exit=0

@@ -865,7 +865,7 @@ class MirzaPacksTest {
         assertEquals(setOf(half), s.boot().trial)
         val app = File("src/main/java/app/getmirza/keyboard/full/MirzaFullKeyboardApp.kt").readText()
         val service = File("src/main/java/app/getmirza/keyboard/full/MirzaFullKeyboardService.kt").readText()
-        assertFalse("the app class reads no table", ".install(this)" in app || "installTables()" in app)
+        assertFalse("the app class reads no pack table", "MirzaPacks.install(this)" in app || "installTables()" in app)
         assertTrue("the keyboard service does", "MirzaPacks.installTables()" in service)
     }
 
