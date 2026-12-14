@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Owner, 14 Dec 2026 («وقتی باتری کم است نباید رنگ یا رفتار کیبورد عوض شود»): low battery and Android's battery saver
+     change nothing in the keyboard (colours, sound, vibration, animation). The engine's default was on_low_battery.
+     A person who turns power saving on in the settings still gets it. -->
+<resources>
+    <string name="settings_default_power_save_mode_value" translatable="false">never</string>
+</resources>
