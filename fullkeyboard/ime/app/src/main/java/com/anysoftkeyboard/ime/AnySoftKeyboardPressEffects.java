@@ -314,7 +314,12 @@ public abstract class AnySoftKeyboardPressEffects extends AnySoftKeyboardClipboa
   private void performKeyVibration(int primaryCode, boolean longPress) {
     try {
       if (primaryCode != 0) {
-        mVibrator.vibrate(longPress);
+        final InputViewBinder inputView = getInputView();
+        if (longPress
+            || !mVibrator.tapThroughView(
+                inputView instanceof View ? (View) inputView : null)) {
+          mVibrator.vibrate(longPress);
+        }
       }
     } catch (Exception e) {
       Logger.w(TAG, "Failed to interact with vibrator! Disabling for now.");

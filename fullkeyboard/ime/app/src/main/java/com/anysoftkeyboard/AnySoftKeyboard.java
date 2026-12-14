@@ -1453,13 +1453,40 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
       int candidatesEnd) {
     // only updating if the cursor moved
     if (oldSelStart != newSelStart) {
-      updateShiftStateNow();
+      updateShiftState(
+          cursorAfterLetterOfComposedWord(newSelStart, newSelEnd, candidatesStart, candidatesEnd));
     }
     super.onUpdateSelection(
         oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd);
   }
 
+  /**
+   * Mirza (owner, 14 Dec 2026: the keys feel slow): the app's report of a letter typed into the word being composed. The
+   * cursor is at the end of that word, right after a letter or digit, so the field's capitals mode there is known
+   * without asking the app (TextUtils.getCapsMode gives none after a letter, unless every character is a capital). Each
+   * ask is a round trip to the app's main thread, which is busy drawing that letter (LatinIME also works it out itself).
+   */
+  private boolean cursorAfterLetterOfComposedWord(
+      int newSelStart, int newSelEnd, int candidatesStart, int candidatesEnd) {
+    if (newSelStart != newSelEnd || candidatesStart < 0 || candidatesEnd != newSelEnd) return false;
+    final com.anysoftkeyboard.dictionaries.WordComposer word = getCurrentComposedWord();
+    final CharSequence typed = word.getTypedWord();
+    final int length = typed.length();
+    if (length == 0
+        || candidatesEnd - candidatesStart != length
+        || word.cursorPosition() != word.charCount()) return false;
+    final EditorInfo ei = getCurrentInputEditorInfo();
+    if (ei == null || (ei.inputType & android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0) {
+      return false;
+    }
+    return Character.isLetterOrDigit(Character.codePointBefore(typed, length));
+  }
+
   private void updateShiftStateNow() {
+    updateShiftState(false);
+  }
+
+  private void updateShiftState(boolean noCapsAtCursor) {
     final InputConnection ic = getEditConnection();
     EditorInfo ei = getCurrentInputEditorInfo();
     final int caps;
@@ -1468,7 +1495,7 @@ public abstract class AnySoftKeyboard extends AnySoftKeyboardColorizeNavBar {
         && ic != null
         && ei != null
         && ei.inputType != EditorInfo.TYPE_NULL) {
-      caps = ic.getCursorCapsMode(ei.inputType);
+      caps = noCapsAtCursor ? 0 : ic.getCursorCapsMode(ei.inputType);
     } else {
       caps = 0;
     }

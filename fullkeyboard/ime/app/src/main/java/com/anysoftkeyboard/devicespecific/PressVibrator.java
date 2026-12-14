@@ -37,6 +37,14 @@ public abstract class PressVibrator {
 
   public abstract void vibrate(boolean longPress);
 
+  /**
+   * Mirza (owner, 14 Dec 2026: the keys feel slow): a key tap's system vibration through {@code view}. True when it was
+   * handled here (also when nothing was to be felt); false: call {@link #vibrate(boolean)}.
+   */
+  public boolean tapThroughView(@androidx.annotation.Nullable android.view.View view) {
+    return false;
+  }
+
   public static void suppressNextVibration() {
     mSkip = true;
   }

@@ -151,6 +151,13 @@ class MirzaTopBar(
     private val micButton: ImageView
     /** The start-edge toggle (owner, 26 Nov): between the suggestions and the tool buttons while typing. */
     private val suggestionToggle: ImageView
+    /**
+     * The toggle's two arrows, each made once (owner, 14 Dec 2026: the keys feel slow). They swap at each word: after a
+     * space and at its first letter, inside the key's handling; a new drawable from its resource each time was the
+     * costliest step of the space.
+     */
+    private val chevronEnd by lazy(LazyThreadSafetyMode.NONE) { context.getDrawable(DictR.drawable.sol_chevron_end) }
+    private val chevronStart by lazy(LazyThreadSafetyMode.NONE) { context.getDrawable(DictR.drawable.sol_chevron_start) }
     /** Suggestions can show now (the engine has some and the cursor is on a word). */
     private var suggestionsAllowed = false
     /** The person asked for the tool buttons over the suggestions; the next typed letter gives the suggestions back. */
@@ -688,14 +695,6 @@ class MirzaTopBar(
     }
 
     private fun sync() {
-        primaryRow.visibility = View.GONE
-        overflowRow.visibility = View.GONE
-        aiRow.visibility = View.GONE
-        clipRow?.visibility = View.GONE
-        updateRow?.visibility = View.GONE
-        occasionRow?.visibility = View.GONE
-        codeRow?.visibility = View.GONE
-        symbolRow.visibility = View.GONE
         // On a symbols page its row stands where the suggestions would (spec م۲). With no symbols (owner, 28 Nov) the
         // page shows the tools only: no word suggestions and no toggle.
         val symbolRowShown = symbolsOpen && symbols.isNotEmpty()
@@ -715,7 +714,7 @@ class MirzaTopBar(
         val toolsOffered = showSuggestions || ((symbolRowShown || codeBanner) && !toolsOnPurpose && !pageOpen)
         if (toolsOffered != lastToolsOffered) {
             lastToolsOffered = toolsOffered
-            suggestionToggle.setImageResource(if (toolsOffered) DictR.drawable.sol_chevron_end else DictR.drawable.sol_chevron_start)
+            suggestionToggle.setImageDrawable(if (toolsOffered) chevronEnd else chevronStart)
             suggestionToggle.contentDescription = when {
                 toolsOffered -> tr("ابزارها", "Tools")
                 symbolsOpen -> tr("نشانه‌ها", "Symbols")
@@ -725,22 +724,27 @@ class MirzaTopBar(
         }
         val armedRow = showingCode && codeOverSuggestions && codeRow != null
         if (!showingAi && (toneOpen || comparing)) aiClosed()
-        when {
-            showSuggestions -> Unit
-            showingOverflow -> overflowRow.visibility = View.VISIBLE
-            showingAi -> aiRow.visibility = View.VISIBLE
+        val shownRow: View? = when {
+            showSuggestions -> null
+            showingOverflow -> overflowRow
+            showingAi -> aiRow
             // An armed Ctrl or Alt must stay in sight (K1 review 2): it wins over the tools the person chose.
-            armedRow && !pageOpen -> codeRow?.visibility = View.VISIBLE
-            toolsWanted -> primaryRow.visibility = View.VISIBLE
-            showingCode && codeRow != null -> codeRow?.visibility = View.VISIBLE
-            symbolRowShown -> symbolRow.visibility = View.VISIBLE
-            showingClip && clipRow != null -> clipRow?.visibility = View.VISIBLE
-            showingUpdate && updateRow != null -> updateRow?.visibility = View.VISIBLE
-            showingOccasion && occasionRow != null -> occasionRow?.visibility = View.VISIBLE
-            else -> primaryRow.visibility = View.VISIBLE
+            armedRow && !pageOpen -> codeRow
+            toolsWanted -> primaryRow
+            showingCode && codeRow != null -> codeRow
+            symbolRowShown -> symbolRow
+            showingClip && clipRow != null -> clipRow
+            showingUpdate && updateRow != null -> updateRow
+            showingOccasion && occasionRow != null -> occasionRow
+            else -> primaryRow
+        }
+        // Every keystroke syncs (owner, 14 Dec 2026: the keys feel slow): a view's visibility is set only when it changes.
+        // Hiding every row and showing one again asked for a layout of the whole keyboard window on each key.
+        for (row in listOf(primaryRow, overflowRow, aiRow, clipRow, updateRow, occasionRow, codeRow, symbolRow)) {
+            row?.let { setShown(it, it === shownRow) }
         }
         // The toggle is there whenever suggestions can show, except while «بیشتر» or the «میرزا» row is open.
-        suggestionToggle.visibility = if (togglable && !showingOverflow && !showingAi && !pageOpen && !armedRow) View.VISIBLE else View.GONE
+        setShown(suggestionToggle, togglable && !showingOverflow && !showingAi && !pageOpen && !armedRow)
         // The rows start after the toggle's room while suggestions can show, so the layout does not jump between them.
         val start = if (togglable) toggleSlotWidthPx else 0
         startRoom(primaryRow, start)
@@ -751,6 +755,11 @@ class MirzaTopBar(
         updateRow?.let { startRoom(it, start) }
         occasionRow?.let { startRoom(it, start) }
         codeRow?.let { startRoom(it, start) }
+    }
+
+    private fun setShown(v: View, shown: Boolean) {
+        val wanted = if (shown) View.VISIBLE else View.GONE
+        if (v.visibility != wanted) v.visibility = wanted
     }
 
     private fun startRoom(row: View, start: Int) {

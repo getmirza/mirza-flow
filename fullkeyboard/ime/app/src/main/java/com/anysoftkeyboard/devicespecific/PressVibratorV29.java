@@ -62,6 +62,25 @@ public class PressVibratorV29 extends PressVibratorV26 {
     }
   }
 
+  /**
+   * Android 14 and later send View.performHapticFeedback to the system without waiting for it (a one-way call); {@link
+   * Vibrator#vibrate} waits for the system's answer, on the main thread, before the key is drawn pressed. The same
+   * click (KEYBOARD_TAP is the system's keyboard click), the same settings: only the system's own vibration.
+   */
+  @Override
+  public boolean tapThroughView(@androidx.annotation.Nullable android.view.View view) {
+    // A view off the screen, or one that refuses haptics, would stay silent: the old way vibrates then.
+    if (!mSystemVibe
+        || view == null
+        || android.os.Build.VERSION.SDK_INT < 34
+        || !view.isAttachedToWindow()
+        || !view.isHapticFeedbackEnabled()) return false;
+    if (mSystemHapticEnabled && !checkSuppressed()) {
+      view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+    }
+    return true;
+  }
+
   @Override
   public void vibrate(boolean longPress) {
     if (mSystemVibe && !mSystemHapticEnabled) return;
