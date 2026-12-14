@@ -87,7 +87,7 @@ public class GestureTypingDetector {
   public static volatile double sMirzaShapeFree = 0.35;
 
   /** How many candidates the corner step keeps for the shape step to rank again (never fewer than the list asked). */
-  public static volatile int sMirzaShapePool = 16;
+  public static volatile int sMirzaShapePool = 128;
 
   private static final int SHAPE_POINTS = 32;
 
