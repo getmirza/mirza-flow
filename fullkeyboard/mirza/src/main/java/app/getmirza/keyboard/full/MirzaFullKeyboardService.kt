@@ -180,7 +180,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** Digits follow the field: the number row's shape, the per-app choice, paste shapes (spec پ۹, ع۱–ع۵; B1, B2). */
     private val fieldDigits = MirzaFieldDigits({ MirzaDigitMemoryStore.peek() }) { MirzaLetterDigits.shape() }
     private val digitHandler by lazy { android.os.Handler(mainLooper) }
-    private val digitRefresh = Runnable { refreshDigitRow() }
+    private val digitRefresh = Runnable { refreshDigitRowOffMain() }
     /** The selected text the «بیشتر» row offered to convert (ع۴); the tap converts only this exact selection. */
     private var digitOffer: SelectionSnapshot? = null
     /**
@@ -274,6 +274,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide === spaceLanguageSlide) com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = null
         if (com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSymbolsSlide === symbolsSlide) com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSymbolsSlide = null
         digitHandler.removeCallbacks(digitRefresh)
+        digitAsk++ // a read on its way labels nothing
         occasionBar.onClose()
         if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
         endEditorSession()
@@ -671,6 +672,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         MirzaNextWordLm.savePersonal(this) // card 133dcxZR: the personal layer, on the model's thread
         toneFlush() // K3: the same for «لحن‌یاد»
         digitHandler.removeCallbacks(digitRefresh)
+        digitAsk++ // a read on its way labels nothing
         fieldDigits.finish()
         digitOffer = null
         digitUndo = null
@@ -913,7 +915,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         if (afterSlide) lettersAfterSlide(primaryCode)
         if (code != primaryCode || (code < 0x10000 && Digits.isDigit(code.toChar()))) {
-            Digits.shapeOf(code.toChar())?.let { shape -> labelDigitRow(letters, fieldDigits.shapeAfterDigit(shape, letters)) }
+            Digits.shapeOf(code.toChar())?.let { shape -> digitAsk++; labelDigitRow(letters, fieldDigits.shapeAfterDigit(shape, letters)) }
         }
         if (toneLearns()) { if (code > 0) tone.key(code) else if (primaryCode == KeyCodes.DELETE) tone.delete() } // K3, constant time
         // A6: a separator starts a word; a backspace leaves unknown what is before the cursor.
@@ -2520,6 +2522,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // The text around the cursor may now want the other digits (ع۱): checked once typing pauses, off the key path.
         if (MirzaFieldDigits.rowKeys(if (isInAlphabetKeyboardMode) currentKeyboard else null).isNotEmpty()) {
             digitHandler.removeCallbacks(digitRefresh)
+            digitAsk++ // an answer read before this report is stale
             digitHandler.postDelayed(digitRefresh, DIGIT_REFRESH_MS)
         }
     }
@@ -2529,8 +2532,31 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** Labels the Persian number row for the field and the text before the cursor (one read of the field). */
     private fun refreshDigitRow(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard? = if (isInAlphabetKeyboardMode) currentKeyboard else null) {
         if (MirzaFieldDigits.rowKeys(keyboard).isEmpty()) return
+        digitAsk++ // this read is newer than one on its way
         val before = runCatching { currentInputConnection?.getTextBeforeCursor(DIGIT_LOOK_BEHIND, 0) }.getOrNull() ?: ""
         labelDigitRow(keyboard, fieldDigits.wanted(before, keyboard))
+    }
+
+    /** Counts the reads for the number row: only the answer to the last one labels it. */
+    private var digitAsk = 0
+
+    /**
+     * The same refresh once typing pauses (after each cursor report), with the field read on the reading worker (owner,
+     * 14 Dec 2026: «the keyboard feels slow»). The read is a round trip to the app, which is busy drawing the letter just
+     * typed; on the main thread it held up the next touch. The labels are set on the main thread, if nothing changed.
+     */
+    private fun refreshDigitRowOffMain() {
+        val keyboard = if (isInAlphabetKeyboardMode) currentKeyboard else null
+        if (MirzaFieldDigits.rowKeys(keyboard).isEmpty()) return
+        val ic = currentInputConnection ?: return refreshDigitRow(keyboard)
+        val ask = ++digitAsk
+        beforeWordReader().execute {
+            val before = runCatching { ic.getTextBeforeCursor(DIGIT_LOOK_BEHIND, 0) }.getOrNull() ?: ""
+            mainHandler.post {
+                val now = if (isInAlphabetKeyboardMode) currentKeyboard else null
+                if (ask == digitAsk && now === keyboard && currentInputConnection === ic) labelDigitRow(keyboard, fieldDigits.wanted(before, keyboard))
+            }
+        }
     }
 
     private fun labelDigitRow(keyboard: com.anysoftkeyboard.keyboards.AnyKeyboard?, shape: DigitShape?) {
