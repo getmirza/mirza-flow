@@ -541,8 +541,23 @@ class MirzaTopBar(
         sync()
     }
 
-    /** The AI row's status line ([text] null clears it), whether «برگردان» is offered, and the server button. */
-    fun setAiState(text: String?, canRestore: Boolean, button: ServerActionState.Button = ServerActionState.Button.NONE) {
+    /** Clears the status line [fadeAfterMs] set, unless another state has replaced it since (card 114). */
+    private val fadeStatus = Runnable { setAiState(null, restoreOffered) }
+    private val fadeHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * The AI row's status line ([text] null clears it), whether «برگردان» is offered, and the server button. With
+     * [fadeAfterMs] the line goes away by itself and the row's actions come back (card 114: «اول چیزی بنویسید» stayed
+     * 50 s and hid «لحن», «ترجمه» and «فهرست»).
+     */
+    fun setAiState(
+        text: String?,
+        canRestore: Boolean,
+        button: ServerActionState.Button = ServerActionState.Button.NONE,
+        fadeAfterMs: Long = 0,
+    ) {
+        fadeHandler.removeCallbacks(fadeStatus)
+        if (fadeAfterMs > 0) fadeHandler.postDelayed(fadeStatus, fadeAfterMs)
         comparing = false
         rewriteRunning = false
         toneOpen = false
@@ -575,6 +590,7 @@ class MirzaTopBar(
     }
 
     fun showProposal(hasRewrite: Boolean, usePersian: Boolean) {
+        fadeHandler.removeCallbacks(fadeStatus)
         comparing = true
         rewriteRunning = false
         toneOpen = false
@@ -612,14 +628,12 @@ class MirzaTopBar(
         aiRestore.show(actions && restoreOffered)
         aiStatus.text = statusText
         aiStatus.show(!toneOpen && !quiet && (!comparing || !hasRewrite))
-        // Beside a message the old fixed widths; without one, every chip takes its text's width and a share of the rest.
+        // «مرتب کن» keeps one width, so it stays in its place with a message or without (card 114: it jumped). «برگردان»
+        // has the old fixed width beside a message; without one it takes its text's width and a share of the rest.
         val share = toneOpen || quiet
-        for (chip in listOf(aiTidy, aiRestore)) {
-            val fixed = context.dp(if (chip === aiTidy) 84 else 72)
-            chip.layoutParams = (chip.layoutParams as LinearLayout.LayoutParams).apply {
-                width = if (share) LinearLayout.LayoutParams.WRAP_CONTENT else fixed
-                weight = if (share) 1f else 0f
-            }
+        aiRestore.layoutParams = (aiRestore.layoutParams as LinearLayout.LayoutParams).apply {
+            width = if (share) LinearLayout.LayoutParams.WRAP_CONTENT else context.dp(72)
+            weight = if (share) 1f else 0f
         }
     }
 
@@ -905,6 +919,8 @@ class MirzaTopBar(
 
     companion object {
         const val NOTICE_TAG = "notice"
+        /** How long a hint with nothing to do («اول چیزی بنویسید») stays in the «میرزا» row (card 114). */
+        const val AI_HINT_MS = 3_000L
         /** The tag of each entry of the «…» row (tests find them by it). */
         const val OVERFLOW_TAG = "overflow-entry"
         /** The tag of each entry of the «میرزا» AI row (tests find them by it). */
