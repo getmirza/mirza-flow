@@ -277,10 +277,10 @@ class MirzaOwner27cTest {
     // ---- 5. Status texts ----
 
     @Test
-    fun `before recording the status says to tap the microphone`() {
+    fun `before recording the idle status is the hint of the account state, signed out (owner 13 Dec)`() {
         kb.start()
         layout()
-        assertEquals("برای گفتن، میکروفون را بزن", status().text.toString())
+        assertEquals(app.getmirza.qalam.NoInternet.signedOut(), status().text.toString())
     }
 
     @Test

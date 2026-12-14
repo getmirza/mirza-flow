@@ -136,12 +136,15 @@ class MirzaEmojiRemoveRecentTest {
     }
 
     @Test
-    fun `a long press on the other groups does nothing new`() {
+    fun `a long press on the other groups pins the emoji, and again unpins it`() {
         val grid = openRecent()
         kb.tap(kb.emojiPanel.view, "چهره‌ها")
         kb.waitFor("faces listed") { grid.adapter.count > 50 }
-        assertFalse("not handled, as before", longPress(grid, 3))
-        assertNull(kb.emojiPanel.removeAction)
-        assertEquals(seeded, MirzaEmoji.loadRecent(prefs))
+        assertTrue("handled: the emoji is pinned", longPress(grid, 3))
+        assertNull("no remove popup outside the recent group", kb.emojiPanel.removeAction)
+        assertEquals("the recent list is untouched", seeded, MirzaEmoji.loadRecent(prefs))
+        assertTrue("one emoji pinned", prefs.getString(MirzaEmoji.PINNED, "").orEmpty().isNotBlank())
+        assertTrue(longPress(grid, 3))
+        assertEquals("pressed again: unpinned", "", prefs.getString(MirzaEmoji.PINNED, "").orEmpty())
     }
 }

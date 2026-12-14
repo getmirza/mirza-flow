@@ -350,7 +350,8 @@ class MirzaLostDictationTest {
         assertFalse("the line goes when the next dictation starts", notWritten == status)
         stop()
         kb.waitFor("the end of the next dictation") { settle(); startName in buttons && field.value == answer }
-        assertEquals(tr("برای گفتن، میکروفون را بزن", "Tap the microphone to speak"), status)
+        // Signed in, no offline model on the phone: the idle line under the microphone suggests the download (owner, 13 Dec).
+        assertEquals(NoInternet.suggestDownload(), status)
     }
 
     @Test
