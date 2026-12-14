@@ -78,6 +78,18 @@ interface DictationPorts {
     fun commit(text: String, origin: TextOrigin) = commit(text)
 
     /**
+     * Writes the live [text] at release, before the final text (owner, 14 Dec 2026). True when it is in the field;
+     * false (the default) leaves the wait as before and nothing was written.
+     */
+    fun writeEarly(text: String, origin: TextOrigin): Boolean = false
+
+    /**
+     * Puts the better [text] in place of what [writeEarly] wrote, only while the field still holds exactly that text at
+     * the same place and the person has not typed or moved the cursor since. True when replaced; false leaves the field.
+     */
+    fun replaceEarly(text: String, origin: TextOrigin): Boolean = false
+
+    /**
      * Runs a voice command (spec ص۷). Called only for a dictation the person stopped, whose final raw text is one command
      * phrase; never for partial text, an error path, a failed microphone or server cleanup output (reviews 1 and 3).
      */
@@ -157,6 +169,8 @@ class DictationController(
      * sensitive field). Read once, in [press], before the microphone starts: the attempt keeps that answer.
      */
     private val protectedNow: () -> Boolean = { false },
+    /** True when the live text at release is, or may still become, a voice command: it is not written early then. */
+    private val mayBeCommand: (String) -> Boolean = { matchCommand(it) != null },
 ) {
     private var spool: FileSpool? = null
 
@@ -190,7 +204,7 @@ class DictationController(
      * protected, and the audio already on the disk goes. An attempt that already ended keeps what it kept.
      */
     fun protect() {
-        if (attemptProtected || state is DictationState.Idle || state is DictationState.Failed) return
+        if (attemptProtected || phase is DictationState.Idle || phase is DictationState.Failed) return
         attemptProtected = true
         val id = operationId
         keepSpool()
@@ -275,8 +289,15 @@ class DictationController(
     }
 
     private fun deliver(text: String, origin: TextOrigin) {
+        val e = early
         // Cancelled, but the undo window is still open: hold the text instead of writing it.
         when {
+            // The live text is already in the field: the better text takes its place only where the field is as it was left.
+            e != null -> e.outcome = when {
+                text == e.text -> "same"
+                ports.replaceEarly(text, origin) -> "replaced"
+                else -> "dropped"
+            }
             cancelPending -> hold(text, origin)
             toRecentOnly -> ports.heard(text)
             else -> ports.commit(text, origin)
@@ -288,8 +309,50 @@ class DictationController(
         }
     }
 
-    var state: DictationState = DictationState.Idle
-        private set
+    /** Where the dictation really is; [state] is what the person sees (Idle while the better text is awaited). */
+    private var phase: DictationState = DictationState.Idle
+
+    val state: DictationState get() = if (early != null) DictationState.Idle else phase
+
+    /**
+     * The live text written at release ([writeEarly]; owner, 14 Dec 2026): the keyboard is free while the final text
+     * and its cleanup are awaited, and the better text takes its place only through [DictationPorts.replaceEarly].
+     */
+    private class Early(val text: String, val atMs: Long) {
+        /** same, replaced or dropped, once the better text came ([deliver]). */
+        var outcome: String? = null
+    }
+    private var early: Early? = null
+
+    /** The live text was written at release and its better text is still awaited ([writeEarly]). */
+    val awaitingBetterText: Boolean get() = early != null
+
+    /** The wait for the better text is over: one timing record says how it ended. */
+    private fun endEarly(fallback: String) {
+        val e = early ?: return
+        early = null
+        ports.timing(
+            mapOf(
+                "live_text_final" to (e.outcome ?: fallback),
+                "release_to_first_text_ms" to (e.atMs - releasedAtMs).takeIf { releasedAtMs > 0 },
+                "release_to_end_ms" to (ports.nowMs() - releasedAtMs).takeIf { releasedAtMs > 0 },
+            ),
+        )
+    }
+
+    /**
+     * At release, the live text goes into the field at once (owner, 14 Dec 2026: «متن را همان لحظه‌ی رها کردن ببینم»).
+     * Not for a recording on the phone's engine, a text that is or may become a voice command, or text not wanted in
+     * the field now; the port may refuse too. Then the wait is as before.
+     */
+    private fun writeEarly() {
+        if (cancelPending || toRecentOnly || inAsyncMode || finishedViaAsync || onPhoneAttempt || session?.onDevice != false) return
+        val text = cleanText(transcript.liveText.trim())
+        if (text.isEmpty() || (stoppedByPerson && !micBroke && mayBeCommand(text))) return
+        if (!ports.writeEarly(text, liveOrigin())) return
+        early = Early(text, ports.nowMs())
+        onState(DictationState.Idle)
+    }
 
     private val transcript = TranscriptAccumulator()
     @Volatile private var session: RealtimeSession? = null
@@ -329,14 +392,21 @@ class DictationController(
 
     private fun set(next: DictationState) {
         // Only the kind of state is logged, never the text it carries.
-        if (next::class != state::class) AppLog.d("dictation", "${state::class.simpleName} -> ${next::class.simpleName} (op ${operationId.takeLast(8)})")
-        state = next
+        if (next::class != phase::class) AppLog.d("dictation", "${phase::class.simpleName} -> ${next::class.simpleName} (op ${operationId.takeLast(8)})")
+        phase = next
+        if (early != null) {
+            // The live text is written: the wait goes on unseen, and its end (a failure too) shows as idle.
+            if (next is DictationState.Finishing || next == DictationState.Cleaning) return
+            endEarly(if (next is DictationState.Failed) "failed" else "none")
+            return onState(DictationState.Idle)
+        }
         onState(next)
     }
 
     fun press() {
         if (cancelPending) confirmCancel() // a new dictation ends the undo window of the last one
-        if (state !is DictationState.Idle && state !is DictationState.Failed) return
+        if (early != null) cancel() // a new dictation: the better text of the last one is not awaited any more
+        if (phase !is DictationState.Idle && phase !is DictationState.Failed) return
         toRecentOnly = false
         transcript.reset()
         operationId = Report.newOperationId()
@@ -391,8 +461,8 @@ class DictationController(
     }
 
     fun release() {
-        if (state is DictationState.Connecting || state is DictationState.Recording || state is DictationState.AsyncRecording) stoppedByPerson = true
-        when (state) {
+        if (phase is DictationState.Connecting || phase is DictationState.Recording || phase is DictationState.AsyncRecording) stoppedByPerson = true
+        when (phase) {
             DictationState.Connecting -> stopBeforeLink()
             is DictationState.Recording -> if (!hasOpenedSession) stopBeforeLink() else finish()
             is DictationState.AsyncRecording -> finishAsync()
@@ -415,7 +485,7 @@ class DictationController(
         set(DictationState.Finishing(CONNECTING_AFTER_RELEASE))
         val gen = generation
         ports.postDelayed(OPEN_AFTER_RELEASE_MS) {
-            if (gen == generation && !hasOpenedSession && state is DictationState.Finishing && !finishedViaAsync) {
+            if (gen == generation && !hasOpenedSession && phase is DictationState.Finishing && !finishedViaAsync) {
                 if (!everOpened && !onPhoneAttempt && !ports.online()) {
                     if (fallBackToPhone()) return@postDelayed
                     fail(NoInternet.needsModel(), code = "no_internet")
@@ -442,16 +512,16 @@ class DictationController(
     private fun watchDeadline(op: String) {
         ports.postDelayed(DEADLINE_CHECK_MS) {
             if (op != operationId || releasedAtMs == 0L) return@postDelayed
-            val waiting = state is DictationState.Finishing || state == DictationState.Cleaning
+            val waiting = phase is DictationState.Finishing || phase == DictationState.Cleaning
             if (!waiting) return@postDelayed
             val waited = ports.nowMs() - releasedAtMs
             if (waited < answerDeadlineMs(recordedBytes)) {
                 watchDeadline(op)
                 return@postDelayed
             }
-            report("dictation_deadline", "no answer ${waited} ms after letting go in ${state::class.simpleName}; recorded ${recordedBytes / BYTES_PER_SECOND} s")
+            report("dictation_deadline", "no answer ${waited} ms after letting go in ${phase::class.simpleName}; recorded ${recordedBytes / BYTES_PER_SECOND} s")
             val plain = plainText
-            if (state == DictationState.Cleaning && plain != null) {
+            if (phase == DictationState.Cleaning && plain != null) {
                 // The words are there; only the rewrite is late. Insert them as they are.
                 deliver(plain, plainOrigin)
                 fail(tr("بازنویسی دیر شد؛ متن خام درج شد", "Cleanup took too long; the raw text was inserted"), code = "cleanup_slow", retry = false)
@@ -469,8 +539,8 @@ class DictationController(
      */
     private fun micFailed(error: Throwable) {
         micBroke = true
-        report("dictation_mic", "microphone stopped during ${state::class.simpleName}", error)
-        when (state) {
+        report("dictation_mic", "microphone stopped during ${phase::class.simpleName}", error)
+        when (phase) {
             is DictationState.Recording -> if (hasOpenedSession) finish() else stopBeforeLink()
             is DictationState.AsyncRecording -> finishAsync()
             else -> Unit
@@ -481,6 +551,13 @@ class DictationController(
     fun cancel() {
         // The keyboard closed inside the undo window: the cancel stands ([keepCancelled]).
         if (cancelPending) { keepCancelled(); cancelPending = false; heldText = null; heldCommand = null }
+        // The live text is in the field: nothing is lost, so no audio is kept for a later try.
+        // The words that came after it are kept in Recent Dictations.
+        early?.let { e ->
+            cleanText(transcript.liveText.trim()).takeIf { it.isNotBlank() && it != e.text }?.let(ports::heard)
+            discardSpool()
+            endEarly("abandoned")
+        }
         ports.stopMic()
         generation++
         micGeneration++
@@ -490,7 +567,7 @@ class DictationController(
         keepSpool() // aborted before any text was inserted: recovery may still turn it into text
         handOnKeptAudio(onPhone)
         inAsyncMode = false
-        if (state !is DictationState.Idle) set(DictationState.Idle)
+        if (phase !is DictationState.Idle) set(DictationState.Idle)
     }
 
     /**
@@ -510,14 +587,14 @@ class DictationController(
      * kept, or the audio when the text had not come yet ([keepCancelled]).
      */
     fun cancelProcessing() {
-        if (cancelPending) return
-        if (state !is DictationState.Finishing && state != DictationState.Cleaning) return
+        if (cancelPending || early != null) return
+        if (phase !is DictationState.Finishing && phase != DictationState.Cleaning) return
         cancelPending = true
         heldText = null
         heldCommand = null
-        cancelledDuring = if (state == DictationState.Cleaning) "cleanup" else "finishing"
+        cancelledDuring = if (phase == DictationState.Cleaning) "cleanup" else "finishing"
         val op = operationId
-        onState(state) // the UI shows "cancelled; tap to undo"
+        onState(phase) // the UI shows "cancelled; tap to undo"
         ports.postDelayed(UNDO_MS) { if (cancelPending && op == operationId) confirmCancel() }
     }
 
@@ -531,18 +608,18 @@ class DictationController(
      * it wrote the text again"): nothing more goes into the field; the words stay in Recent Dictations.
      */
     fun acceptNow(write: Boolean = true): Boolean {
-        if (cancelPending) return false
+        if (cancelPending || early != null) return false
         val plain = plainText
         val text: String
         val origin: TextOrigin
         val during: String
         when {
-            state == DictationState.Cleaning && plain != null -> { text = plain; origin = plainOrigin; during = "cleanup" }
-            (state is DictationState.Recording || state is DictationState.Finishing) && !inAsyncMode &&
+            phase == DictationState.Cleaning && plain != null -> { text = plain; origin = plainOrigin; during = "cleanup" }
+            (phase is DictationState.Recording || phase is DictationState.Finishing) && !inAsyncMode &&
                 cleanText(transcript.liveText.trim()).isNotBlank() -> {
                 text = cleanText(transcript.liveText.trim())
                 origin = liveOrigin()
-                during = if (state is DictationState.Recording) "recording" else "finishing"
+                during = if (phase is DictationState.Recording) "recording" else "finishing"
                 if (releasedAtMs == 0L) markReleased()
                 ports.stopMic()
                 micGeneration++
@@ -565,7 +642,8 @@ class DictationController(
      * landed in the middle of what was typed next. True when a wait was under way.
      */
     fun leaveField(): Boolean {
-        if (state !is DictationState.Finishing && state != DictationState.Cleaning) return false
+        if (early != null) return false
+        if (phase !is DictationState.Finishing && phase != DictationState.Cleaning) return false
         toRecentOnly = true
         return true
     }
@@ -582,7 +660,7 @@ class DictationController(
         heldText = null
         if (text != null) ports.commit(text, heldOrigin)
         heldCommand?.let { heldCommand = null; ports.runCommand(it) }
-        onState(state)
+        onState(phase)
     }
 
     /** The undo window has passed: nothing is written ([keepCancelled] says what is kept). */
@@ -599,8 +677,8 @@ class DictationController(
                 "release_to_cancel_ms" to (ports.nowMs() - releasedAtMs).takeIf { releasedAtMs > 0 },
             ),
         )
-        val busy = state is DictationState.Finishing || state == DictationState.Cleaning
-        if (busy) cancel() else onState(state)
+        val busy = phase is DictationState.Finishing || phase == DictationState.Cleaning
+        if (busy) cancel() else onState(phase)
     }
 
     private fun openNewSession(): RealtimeSession {
@@ -635,8 +713,8 @@ class DictationController(
      * also when a later link does not open) or the audio went as one file.
      */
     private fun fallBackToPhone(): Boolean {
-        val released = state is DictationState.Finishing && releasedWhileConnecting && !finishedViaAsync && !inAsyncMode
-        if ((state !is DictationState.Recording && !released) || everOpened || onPhoneAttempt) return false
+        val released = phase is DictationState.Finishing && releasedWhileConnecting && !finishedViaAsync && !inAsyncMode
+        if ((phase !is DictationState.Recording && !released) || everOpened || onPhoneAttempt) return false
         val mine = ++generation
         val phone = ports.openOnPhone(listenerFor(mine)) ?: return false
         report("dictation_phone_fallback", "link did not open; the phone's engine takes this recording")
@@ -658,21 +736,21 @@ class DictationController(
     }
 
     private fun handleConnectionFailure(error: Throwable) {
-        report("dictation_connection", "realtime link failed in state ${state::class.simpleName}", error)
+        report("dictation_connection", "realtime link failed in state ${phase::class.simpleName}", error)
         // Auth errors are not retriable
         if (error is ApiException && error.code == 401) {
             fail(errorText(error), code = UserErrors.code(error))
             return
         }
         // Link lost after release: the audio is still buffered, so transcribe it in batch.
-        if (state is DictationState.Finishing) {
+        if (phase is DictationState.Finishing) {
             if (fallBackToPhone()) return // let go before the link opened, and it never did
             if (!everOpened && !onPhoneAttempt && !ports.online()) return fail(NoInternet.needsModel(), code = "no_internet")
             if (!finishedViaAsync) sendWholeAudio("link lost after release")
             return
         }
         // Only retry while still recording (not cleaning/etc.)
-        if (state !is DictationState.Recording) {
+        if (phase !is DictationState.Recording) {
             fail(errorText(error), code = UserErrors.code(error))
             return
         }
@@ -731,7 +809,7 @@ class DictationController(
             }
         }
         if (left) return fail(onPhoneFailed(), code = "on_phone_failed")
-        if (state is DictationState.Recording) set(DictationState.Recording(""))
+        if (phase is DictationState.Recording) set(DictationState.Recording(""))
     }
 
     /** True once this dictation was tried again without hints ([retryWithoutHints]). */
@@ -744,8 +822,8 @@ class DictationController(
      * False when neither applies.
      */
     private fun retryWithoutHints(): Boolean {
-        val recording = state is DictationState.Recording
-        val finishing = state is DictationState.Finishing && !finishedViaAsync
+        val recording = phase is DictationState.Recording
+        val finishing = phase is DictationState.Finishing && !finishedViaAsync
         if (!recording && !finishing) return false
         hintsRetried = true
         ports.dropHints()
@@ -783,6 +861,7 @@ class DictationController(
             return
         }
         session?.end()
+        writeEarly()
 
         // The server sends "finished" once it has turned all the audio into text. Recognition can run seconds behind
         // the microphone on a long dictation, so the wait grows with the length of the recording: stopping early
@@ -801,7 +880,7 @@ class DictationController(
     private fun awaitEnd(wait: Long, waited: Long) {
         val gen = generation
         ports.postDelayed(wait) {
-            if (gen == generation && state is DictationState.Finishing && !finishedViaAsync) {
+            if (gen == generation && phase is DictationState.Finishing && !finishedViaAsync) {
                 val total = waited + wait
                 val onPhone = session?.onDevice == true
                 if (hasText() && !onPhone && total < FINISH_WAIT_CAP_MS) {
@@ -819,7 +898,7 @@ class DictationController(
 
     /** The server closed the link normally while the last words were awaited: nothing more will come. */
     private fun handleClosed() {
-        if (state !is DictationState.Finishing || finishedViaAsync) return
+        if (phase !is DictationState.Finishing || finishedViaAsync) return
         if (!hasText() && recordedBytes >= MIN_SPEECH_BYTES) sendWholeAudio("link closed with no text")
         else onFinished(null, completed = false)
     }
@@ -864,11 +943,11 @@ class DictationController(
         ports.transcribeAsync(audio, operationId) { result ->
             ports.post {
                 // An answer for an earlier dictation (given up at its deadline) never lands in this one.
-                if (op != operationId || state !is DictationState.Finishing) return@post
+                if (op != operationId || phase !is DictationState.Finishing) return@post
                 result.fold(
                     onSuccess = { text ->
                         val cleaned = cleanText(text.trim())
-                        val command = if (cleaned.isEmpty()) null else commandIn(cleaned)
+                        val command = if (cleaned.isEmpty() || early != null) null else commandIn(cleaned)
                         if (cleaned.isEmpty()) {
                             discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard"), code = "no_speech") }
                         } else if (command != null) {
@@ -885,7 +964,7 @@ class DictationController(
                                     textOut to KeptWords.enough(cleaned, textOut)
                                 }
                                 ports.post {
-                                    if (op != operationId || state != DictationState.Cleaning) return@post
+                                    if (op != operationId || phase != DictationState.Cleaning) return@post
                                     prepared.fold(
                                         onSuccess = { (textOut, enough) -> deliverCleaned(cleaned, TextOrigin.SERVER, textOut, enough) },
                                         onFailure = {
@@ -906,7 +985,7 @@ class DictationController(
                         if (seen.isNotEmpty()) {
                             // The live link had already shown some words: insert them rather than nothing. The audio
                             // file stays, so the full text can still come later.
-                            if (cancelPending) hold(seen, liveOrigin()) else ports.commit(seen, liveOrigin())
+                            if (early != null) Unit else if (cancelPending) hold(seen, liveOrigin()) else ports.commit(seen, liveOrigin())
                             fail(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"), code = "slow_end", retry = false)
                         } else if (error is ApiException && error.code == 402) {
                             // Refused for no credit, as the live link's insufficient_quota (review, 1 Dec, finding 5).
@@ -940,7 +1019,7 @@ class DictationController(
         when (message) {
             is ServerMessage.Partial, is ServerMessage.Final -> {
                 transcript.apply(message)
-                when (val s = state) {
+                when (val s = phase) {
                     is DictationState.Recording -> set(s.copy(live = transcript.liveText))
                     is DictationState.Finishing -> set(s.copy(live = transcript.liveText))
                     else -> Unit
@@ -978,7 +1057,7 @@ class DictationController(
     private fun onFinished(taskUid: String?, completed: Boolean) {
         generation++ // the socket is done; later close/failure callbacks are irrelevant
         session = null
-        if (state !is DictationState.Finishing && state !is DictationState.Recording) return
+        if (phase !is DictationState.Finishing && phase !is DictationState.Recording) return
         markReleased()
         ports.stopMic()
         val raw = cleanText(transcript.liveText.trim())
@@ -987,7 +1066,8 @@ class DictationController(
             return
         }
         // A command is a final transcript with no unresolved tail: the end does not make a partial final (review 3, finding 4).
-        val command = if (completed && transcript.partial.isBlank()) commandIn(raw) else null
+        // Never once the live text is written as text ([writeEarly]).
+        val command = if (completed && transcript.partial.isBlank() && early == null) commandIn(raw) else null
         if (command != null) {
             deliverCommand(command)
             set(DictationState.Idle)
@@ -1010,7 +1090,7 @@ class DictationController(
                 textOut to KeptWords.enough(raw, textOut)
             }
             ports.post {
-                if (op != operationId || state != DictationState.Cleaning) return@post
+                if (op != operationId || phase != DictationState.Cleaning) return@post
                 val now = ports.nowMs()
                 ports.timing(
                     mapOf(
@@ -1018,6 +1098,7 @@ class DictationController(
                         "release_to_finished_ms" to (finishedAt - releasedAtMs).takeIf { releasedAtMs > 0 },
                         "cleanup_ms" to now - finishedAt,
                         "release_to_text_ms" to (now - releasedAtMs).takeIf { releasedAtMs > 0 },
+                        "release_to_first_text_ms" to ((early?.atMs ?: now) - releasedAtMs).takeIf { releasedAtMs > 0 },
                         "cleanup_ok" to prepared.isSuccess,
                         "text_length" to raw.length,
                     ),
@@ -1036,12 +1117,12 @@ class DictationController(
 
     /** The person chose another way on after a failure (offline after no credit): the failure is over. */
     fun clearFailure() {
-        if (state is DictationState.Failed) set(DictationState.Idle)
+        if (phase is DictationState.Failed) set(DictationState.Idle)
     }
 
     /** [retry]: nothing was written, so «دوباره» is offered; false when the raw text was inserted or the audio is kept. */
     private fun fail(message: String, noCredit: Boolean = false, code: String = "", retry: Boolean = true) {
-        if (state is DictationState.Failed) return
+        if (phase is DictationState.Failed) return
         report("dictation_failed", message)
         ports.stopMic()
         generation++

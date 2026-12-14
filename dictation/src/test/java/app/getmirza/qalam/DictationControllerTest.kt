@@ -1372,6 +1372,145 @@ class DictationControllerTest {
 
         assertEquals(5 * 32_000, ports.asyncAudio!!.size)
     }
+
+    // Owner, 14 Dec 2026: the text shows the moment the finger lifts (it waited about 2 s for "finished" and the
+    // cleanup); the better text takes its place later, only where the field is as it was left.
+
+    private val longRaw = "امروز صبح زود رفتم بازار و کمی میوه و نان تازه خریدم برای خانه"
+
+    /** The keyboard writes early ([FakePorts.earlyOn]); the person says [live] and lets go at 1,000 ms. */
+    private fun sayAndRelease(vararg live: ServerMessage) {
+        ports.earlyOn = true
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(*live)
+        ports.clockMs = 1_000
+        controller.release()
+    }
+
+    @Test
+    fun `the live text is written at release and the keyboard is free while the better text is awaited`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+
+        assertEquals("written the moment the finger lifts", "سلام دنیا", ports.field)
+        assertEquals(DictationState.Idle, controller.state)
+        assertEquals(DictationState.Idle, states.last())
+        assertTrue("nothing goes through the late path yet", ports.committed.isEmpty())
+        assertTrue("the end of the link is still awaited", ports.session.ended && !ports.session.cancelled)
+
+        ports.clockMs = 2_500
+        speak(ServerMessage.Finished("t1"))
+        assertEquals("the cleanup still runs", "سلام دنیا" to "t1", ports.cleanupArgs)
+        ports.clockMs = 3_000
+        ports.cleanupDone!!(Result.success("سلام، دنیا."))
+
+        assertEquals("the better text took its place", "سلام، دنیا.", ports.field)
+        assertTrue(ports.committed.isEmpty())
+        val first = ports.timings.first { "release_to_text_ms" in it }
+        assertEquals(0L, first["release_to_first_text_ms"])
+        assertEquals(2_000L, first["release_to_text_ms"])
+        assertEquals("replaced", ports.timings.last()["live_text_final"])
+    }
+
+    @Test
+    fun `a final text that differs from the live text replaces it, also with no cleanup`() {
+        cleanupOn = false
+        sayAndRelease(ServerMessage.Final("سلام "), ServerMessage.Partial("دنی"))
+        assertEquals("سلام دنی", ports.field)
+
+        speak(ServerMessage.Final("دنیا"), ServerMessage.Finished("t1"))
+
+        assertEquals("سلام دنیا", ports.field)
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    @Test
+    fun `the person typed after release - the better text is dropped silently, with one record`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        ports.type(" و")
+
+        speak(ServerMessage.Finished("t1"))
+        ports.cleanupDone!!(Result.success("سلام، دنیا."))
+
+        assertEquals("what the person has stays", "سلام دنیا و", ports.field)
+        assertTrue(ports.committed.isEmpty())
+        assertEquals("never a failure shown", DictationState.Idle, states.last())
+        assertEquals(listOf("dropped"), ports.timings.mapNotNull { it["live_text_final"] })
+    }
+
+    @Test
+    fun `a cleanup that drops words is not used - the written text stays and no failure shows`() {
+        sayAndRelease(ServerMessage.Final(longRaw))
+
+        speak(ServerMessage.Finished("t1"))
+        ports.cleanupDone!!(Result.success("رفتم بازار."))
+
+        assertEquals(longRaw, ports.field)
+        assertTrue(ports.replaced.isEmpty())
+        assertEquals(DictationState.Idle, states.last())
+    }
+
+    @Test
+    fun `live text that may be a voice command is not written early - the command runs as before`() {
+        withCommands()
+        sayAndRelease(ServerMessage.Final("خط بعد."))
+
+        assertEquals("nothing written early", "", ports.field)
+        assertTrue("the wait is shown as before", controller.state is DictationState.Finishing)
+        speak(ServerMessage.Finished("tr1"))
+
+        assertEquals(listOf(VoiceCommand.NEW_LINE), ports.commands)
+        assertEquals("", ports.field)
+        assertTrue(ports.committed.isEmpty())
+    }
+
+    @Test
+    fun `a recording on the phone's engine is not written early`() {
+        ports.onDevice = true
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+
+        assertEquals("", ports.field)
+        assertTrue(controller.state is DictationState.Finishing)
+    }
+
+    @Test
+    fun `the link fails after the early write - the whole audio still goes, and its text replaces the live text`() {
+        sayAndRelease(ServerMessage.Final("سلام دنی"))
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        ports.listener!!.onFailure(RuntimeException("reset"))
+
+        ports.asyncDone!!(Result.success("سلام دنیا"))
+        ports.cleanupDone!!(Result.success("سلام دنیا."))
+
+        assertEquals("سلام دنیا.", ports.field)
+        assertTrue(ports.committed.isEmpty())
+    }
+
+    @Test
+    fun `the whole audio fails after the early write - the live text is not written twice`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        ports.listener!!.onFailure(RuntimeException("reset"))
+
+        ports.asyncDone!!(Result.failure(RuntimeException("timeout")))
+
+        assertEquals("سلام دنیا", ports.field)
+        assertTrue(ports.committed.isEmpty())
+        assertEquals(DictationState.Idle, states.last())
+    }
+
+    @Test
+    fun `a new dictation while the better text is awaited - the old one is left, nothing lands later`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        val oldListener = ports.listener!!
+
+        controller.press()
+        oldListener.onMessage(ServerMessage.Finished("t1"))
+
+        assertEquals("no cleanup for the dictation left", null, ports.cleanupArgs)
+        assertTrue(controller.state is DictationState.Recording)
+        assertEquals("abandoned", ports.timings.last()["live_text_final"])
+    }
 }
 
 internal class FakeSession {
@@ -1479,6 +1618,33 @@ internal class FakePorts : DictationPorts {
     override fun commit(text: String, origin: TextOrigin) {
         committed.add(text)
         origins.add(origin)
+    }
+
+    /** The keyboard writes the live text at release ([DictationPorts.writeEarly]). */
+    var earlyOn = false
+    /** The field's text before the cursor. */
+    var field = ""
+    private var early: String? = null
+    private var touched = false
+    val replaced = mutableListOf<String>()
+
+    /** The person types in the field. */
+    fun type(text: String) { field += text; touched = true }
+
+    override fun writeEarly(text: String, origin: TextOrigin): Boolean {
+        if (!earlyOn) return false
+        field += text
+        early = text
+        return true
+    }
+
+    override fun replaceEarly(text: String, origin: TextOrigin): Boolean {
+        val old = early ?: return false
+        early = null
+        if (touched || !field.endsWith(old)) return false
+        field = field.dropLast(old.length) + text
+        replaced.add(text)
+        return true
     }
 
     /** Every raw text the controller handed over to be kept (Recent Dictations). */
