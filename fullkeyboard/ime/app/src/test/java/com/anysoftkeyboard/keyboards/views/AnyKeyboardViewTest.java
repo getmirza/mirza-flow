@@ -127,7 +127,7 @@ public class AnyKeyboardViewTest extends AnyKeyboardViewWithMiniKeyboardTest {
     inOrder.verify(mMockKeyboardListener).onPress(KeyCodes.DELETE);
     inOrder
         .verify(
-            mMockKeyboardListener, Mockito.times(35 /*this could change if timeouts are changed*/))
+            mMockKeyboardListener, Mockito.times(34 /*this could change if timeouts are changed: Mirza repeats from 400 ms*/))
         .onKey(eq(KeyCodes.DELETE), same(key), eq(0), any(int[].class), eq(true));
     inOrder.verify(mMockKeyboardListener).onRelease(KeyCodes.DELETE);
     inOrder.verifyNoMoreInteractions();
@@ -703,7 +703,7 @@ public class AnyKeyboardViewTest extends AnyKeyboardViewWithMiniKeyboardTest {
     ViewTestUtils.navigateFromTo(mViewUnderTest, key, key, 1000, true, true);
 
     captor = ArgumentCaptor.forClass(Integer.class);
-    Mockito.verify(mMockKeyboardListener, Mockito.times(16))
+    Mockito.verify(mMockKeyboardListener, Mockito.times(15)) // Mirza: repeats from 400 ms
         .onKey(
             captor.capture(),
             same(key),
