@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/greek_dictionary_description"
+        downloadedDictionary="true"
+        id="084a24cc-f316-49fb-81a7-babd2d0f5ea5"
+        initialSuggestions="@array/greek_initial_suggestions"
+        locale="el"
+        nameResId="@string/greek_dictionary"
+        type="binary_resource" />
+</Dictionaries>

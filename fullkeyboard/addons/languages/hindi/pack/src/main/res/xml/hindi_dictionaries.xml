@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/hindi_dictionary_description"
+        downloadedDictionary="true"
+        id="a2ab3bbf-8a06-48cb-9c84-7a7217ae61c3"
+        initialSuggestions="@array/hindi_initial_suggestions"
+        locale="hi"
+        nameResId="@string/hindi_dictionary"
+        type="binary_resource" />
+</Dictionaries>

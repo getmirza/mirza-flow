@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spanish_dictionary">اسپانیایی</string>
+    <string name="spanish_dictionary_description">فهرست واژه‌های اسپانیایی (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="spanish_keyboard">اسپانیایی</string>
+    <string name="spanish_keyboard_description">چیدمان QWERTY اسپانیایی (ñ á é í ó ú ü ¿ ¡)</string>
+</resources>

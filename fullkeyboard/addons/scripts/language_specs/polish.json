@@ -1,0 +1,83 @@
+{
+ "name": "polish",
+ "locale": "pl",
+ "icon": "pl",
+ "english": "Polish",
+ "persian": "لهستانی",
+ "descEn": "Polish QWERTY layout (ą ć ę ł ń ó ś ź ż)",
+ "descFa": "چیدمان QWERTY لهستانی (ą ć ę ł ń ó ś ź ż)",
+ "layoutNote": "Polish programmer QWERTY with the Polish letters on long press",
+ "digits": "latin",
+ "shift": true,
+ "rows": [
+  [
+   "q",
+   "w",
+   [
+    "e",
+    "ę€"
+   ],
+   "r",
+   "t",
+   "y",
+   "u",
+   "i",
+   [
+    "o",
+    "ó"
+   ],
+   "p"
+  ],
+  [
+   [
+    "a",
+    "ą"
+   ],
+   [
+    "s",
+    "ś"
+   ],
+   "d",
+   "f",
+   "g",
+   "h",
+   "j",
+   "k",
+   [
+    "l",
+    "ł"
+   ]
+  ],
+  [
+   [
+    "z",
+    "żź"
+   ],
+   "x",
+   [
+    "c",
+    "ć"
+   ],
+   "v",
+   "b",
+   [
+    "n",
+    "ń"
+   ],
+   "m"
+  ]
+ ],
+ "corpora": [
+  [
+   "pol_wikipedia_2021_100K",
+   0.5
+  ],
+  [
+   "pol_news_2023_100K",
+   0.5
+  ]
+ ],
+ "letters": "a-ząćęłńóśźż",
+ "single": "aiouwz",
+ "size": 60000
+}

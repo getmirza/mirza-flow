@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="german_dictionary">German</string>
+    <string name="german_dictionary_description">German word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="german_keyboard">German</string>
+    <string name="german_keyboard_description">German QWERTZ layout (ä ö ü ß)</string>
+    <string name="main_german_keyboard_id" translatable="false">3c4f9386-5a8d-4cce-be69-1e73e5907ba6</string>
+
+    <string-array name="german_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

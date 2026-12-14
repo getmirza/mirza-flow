@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="italian_dictionary">Italian</string>
+    <string name="italian_dictionary_description">Italian word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="italian_keyboard">Italian</string>
+    <string name="italian_keyboard_description">Italian QWERTY layout (à è é ì ò ù)</string>
+    <string name="main_italian_keyboard_id" translatable="false">e1b99b9b-e4e4-479d-b3e1-545e7da5b961</string>
+
+    <string-array name="italian_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

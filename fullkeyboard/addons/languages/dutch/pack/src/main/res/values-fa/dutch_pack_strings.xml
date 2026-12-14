@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dutch_dictionary">هلندی</string>
+    <string name="dutch_dictionary_description">فهرست واژه‌های هلندی (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="dutch_keyboard">هلندی</string>
+    <string name="dutch_keyboard_description">چیدمان QWERTY هلندی (é ë ï ö ü)</string>
+</resources>

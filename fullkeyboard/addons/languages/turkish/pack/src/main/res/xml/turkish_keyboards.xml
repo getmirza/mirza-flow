@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Keyboards>
+    <Keyboard nameResId="@string/turkish_keyboard" iconResId="@drawable/ic_status_turkish"
+              layoutResId="@xml/turkish_qwerty" id="@string/main_turkish_keyboard_id"
+              defaultDictionaryLocale="tr" description="@string/turkish_keyboard_description"
+              index="1" defaultEnabled="false" />
+</Keyboards>

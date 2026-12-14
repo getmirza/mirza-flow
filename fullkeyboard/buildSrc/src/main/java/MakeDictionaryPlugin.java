@@ -158,7 +158,17 @@ public class MakeDictionaryPlugin implements Plugin<Project> {
 
     project.afterEvaluate(
         evalProject -> {
-          if (getExtValue(project, "shouldGenerateDictionary", true)) {
+          if (getExtValue(project, "dictionaryDownloaded", false)) {
+            // Mirza: the word list is downloaded by the app, never put into the APK. It is built only on
+            // request (./gradlew :addons:languages:<name>:pack:makeDictionary) into the git-ignored
+            // addons/languages/dist/build/<name>/raw, from where scripts/make_dist.py takes it.
+            final File out = new File(project.getRootDir(), "addons/languages/dist/build/" + languageName);
+            makeTask.configure(
+                task -> {
+                  task.setResourcesFolder(out);
+                  task.doFirst(t -> out.mkdirs());
+                });
+          } else if (getExtValue(project, "shouldGenerateDictionary", true)) {
             project
                 .getTasks()
                 .named("preBuild")

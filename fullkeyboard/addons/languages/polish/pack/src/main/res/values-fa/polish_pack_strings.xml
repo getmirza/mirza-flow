@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="polish_dictionary">لهستانی</string>
+    <string name="polish_dictionary_description">فهرست واژه‌های لهستانی (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="polish_keyboard">لهستانی</string>
+    <string name="polish_keyboard_description">چیدمان QWERTY لهستانی (ą ć ę ł ń ó ś ź ż)</string>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="romanian_dictionary">Romanian</string>
+    <string name="romanian_dictionary_description">Romanian word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="romanian_keyboard">Romanian</string>
+    <string name="romanian_keyboard_description">Romanian QWERTY layout (ă â î ș ț)</string>
+    <string name="main_romanian_keyboard_id" translatable="false">c8619204-52ef-4d0d-b27d-4a82a2ed7320</string>
+
+    <string-array name="romanian_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

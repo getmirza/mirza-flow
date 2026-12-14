@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Keyboards>
+    <Keyboard nameResId="@string/indonesian_keyboard" iconResId="@drawable/ic_status_indonesian"
+              layoutResId="@xml/indonesian_qwerty" id="@string/main_indonesian_keyboard_id"
+              defaultDictionaryLocale="id" description="@string/indonesian_keyboard_description"
+              index="1" defaultEnabled="false" />
+</Keyboards>

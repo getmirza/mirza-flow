@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/german_dictionary_description"
+        downloadedDictionary="true"
+        id="2b0e4778-f743-4da8-b669-144b3cfe4999"
+        initialSuggestions="@array/german_initial_suggestions"
+        locale="de"
+        nameResId="@string/german_dictionary"
+        type="binary_resource" />
+</Dictionaries>

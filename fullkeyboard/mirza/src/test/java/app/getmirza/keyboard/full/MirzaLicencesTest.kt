@@ -57,12 +57,15 @@ class MirzaLicencesTest {
         val root = File("..")
         val shipped = buildList {
             File(root, "mirza/src/main/assets").listFiles()!!.forEach { add("mirza/src/main/assets/${it.name}") }
-            for (lang in listOf("persian", "arabic", "english")) {
+            // Every pack folder: a language added later must bring its licence entry and table row too.
+            for (lang in File(root, "addons/languages").listFiles()!!.filter { File(it, "pack").isDirectory }.map { it.name }.sorted()) {
                 val pack = "addons/languages/$lang/pack"
                 for ((dir, ext) in listOf("dictionary" to ".gz", "src/main/res/raw" to ".dict", "src/main/res/xml" to "_autotext.xml", "dictionary/prebuilt" to ".xml")) {
                     File(root, "$pack/$dir").listFiles()?.filter { it.isFile && it.name.endsWith(ext) }?.forEach { add("$pack/$dir/${it.name}") }
                 }
             }
+            // The added languages' word lists are not in the APK: they are published from here (DEPLOYING_LANGUAGE_DICTS.md).
+            File(root, "addons/languages/dist/files").listFiles()!!.filter { it.name.endsWith(".dict") }.forEach { add("addons/languages/dist/files/${it.name}") }
             add("addons/languages/english/pack/dictionary/inputs")
         }
         assertTrue("no data files found", shipped.size > 15)

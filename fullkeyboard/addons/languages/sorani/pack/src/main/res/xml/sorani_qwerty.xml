@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Mirza Kurdish Sorani layout: phonetic QWERTY order (q=ق w=و e=ە r=ر t=ت y=ی u=ئ i=ۆ o=پ p=ێ / a=ا s=س d=د f=ف g=گ h=ه j=ژ k=ک l=ل ;=ڵ / z=ز x=ش c=چ v=ج b..). Long press: ڕ ڤ ھ خ غ and the Kurdish punctuation ؟ ، ؛. The first long-press key of the top row is the digit (Arabic-Indic).
+-->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:ask="http://schemas.android.com/apk/res-auto"
+          android:keyWidth="10%p"
+          android:keyHeight="@integer/key_normal_height">
+    <Row android:keyWidth="10%p">
+        <Key android:codes="1602" android:keyLabel="ق" android:popupCharacters="١1" android:keyEdgeFlags="left"/>
+        <Key android:codes="1608" android:keyLabel="و" android:popupCharacters="٢2"/>
+        <Key android:codes="1749" android:keyLabel="ە" android:popupCharacters="٣3"/>
+        <Key android:codes="1585" android:keyLabel="ر" android:popupCharacters="٤4ڕ"/>
+        <Key android:codes="1578" android:keyLabel="ت" android:popupCharacters="٥5"/>
+        <Key android:codes="1740" android:keyLabel="ی" android:popupCharacters="٦6"/>
+        <Key android:codes="1574" android:keyLabel="ئ" android:popupCharacters="٧7"/>
+        <Key android:codes="1734" android:keyLabel="ۆ" android:popupCharacters="٨8"/>
+        <Key android:codes="1662" android:keyLabel="پ" android:popupCharacters="٩9"/>
+        <Key android:codes="1742" android:keyLabel="ێ" android:popupCharacters="٠0" android:keyEdgeFlags="right"/>
+    </Row>
+    <Row android:keyWidth="10%p">
+        <Key android:codes="1575" android:keyLabel="ا" android:keyEdgeFlags="left"/>
+        <Key android:codes="1587" android:keyLabel="س"/>
+        <Key android:codes="1583" android:keyLabel="د"/>
+        <Key android:codes="1601" android:keyLabel="ف" android:popupCharacters="ڤ"/>
+        <Key android:codes="1711" android:keyLabel="گ"/>
+        <Key android:codes="1607" android:keyLabel="ه" android:popupCharacters="ھ"/>
+        <Key android:codes="1688" android:keyLabel="ژ"/>
+        <Key android:codes="1705" android:keyLabel="ک"/>
+        <Key android:codes="1604" android:keyLabel="ل"/>
+        <Key android:codes="1717" android:keyLabel="ڵ" android:keyEdgeFlags="right"/>
+    </Row>
+    <Row android:keyWidth="10%p">
+        <Key android:codes="1586" android:keyLabel="ز" android:popupCharacters="؟،؛"/>
+        <Key android:codes="1588" android:keyLabel="ش"/>
+        <Key android:codes="1670" android:keyLabel="چ"/>
+        <Key android:codes="1580" android:keyLabel="ج"/>
+        <Key android:codes="1581" android:keyLabel="ح" android:popupCharacters="خ"/>
+        <Key android:codes="1593" android:keyLabel="ع" android:popupCharacters="غ"/>
+        <Key android:codes="1576" android:keyLabel="ب"/>
+        <Key android:codes="1606" android:keyLabel="ن"/>
+        <Key android:codes="1605" android:keyLabel="م"/>
+        <Key android:codes="-5" android:keyEdgeFlags="right" android:isRepeatable="true" />
+    </Row>
+</Keyboard>

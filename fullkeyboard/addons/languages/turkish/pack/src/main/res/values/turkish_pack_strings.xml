@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="turkish_dictionary">Turkish</string>
+    <string name="turkish_dictionary_description">Turkish word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="turkish_keyboard">Turkish</string>
+    <string name="turkish_keyboard_description">Turkish Q layout (ç ğ ı İ ö ş ü)</string>
+    <string name="main_turkish_keyboard_id" translatable="false">9416caed-c83a-4d8f-baa4-5aa024a23d8f</string>
+
+    <string-array name="turkish_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

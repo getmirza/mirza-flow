@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Mirza Pashto layout: the Arabic key order (ض ص ق ف غ ع ه خ ح ج / ش س ی ب ل ا ت ن م ک / ظ ط ذ د ز ر و ء ث). Pashto letters on long press: ټ ډ ړ ږ ڼ ښ ګ ځ څ چ ې ۍ ۀ ي ئ. The first long-press key of the top row is the digit.
+-->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:ask="http://schemas.android.com/apk/res-auto"
+          android:keyWidth="10%p"
+          android:keyHeight="@integer/key_normal_height">
+    <Row android:keyWidth="10%p">
+        <Key android:codes="1590" android:keyLabel="ض" android:popupCharacters="۱1" android:keyEdgeFlags="left"/>
+        <Key android:codes="1589" android:keyLabel="ص" android:popupCharacters="۲2"/>
+        <Key android:codes="1602" android:keyLabel="ق" android:popupCharacters="۳3"/>
+        <Key android:codes="1601" android:keyLabel="ف" android:popupCharacters="۴4"/>
+        <Key android:codes="1594" android:keyLabel="غ" android:popupCharacters="۵5"/>
+        <Key android:codes="1593" android:keyLabel="ع" android:popupCharacters="۶6"/>
+        <Key android:codes="1607" android:keyLabel="ه" android:popupCharacters="۷7ۀہ"/>
+        <Key android:codes="1582" android:keyLabel="خ" android:popupCharacters="۸8ښ"/>
+        <Key android:codes="1581" android:keyLabel="ح" android:popupCharacters="۹9"/>
+        <Key android:codes="1580" android:keyLabel="ج" android:popupCharacters="۰0چځڅ" android:keyEdgeFlags="right"/>
+    </Row>
+    <Row android:keyWidth="10%p">
+        <Key android:codes="1588" android:keyLabel="ش" android:keyEdgeFlags="left"/>
+        <Key android:codes="1587" android:keyLabel="س" android:popupCharacters="ښ"/>
+        <Key android:codes="1740" android:keyLabel="ی" android:popupCharacters="يېۍئ"/>
+        <Key android:codes="1576" android:keyLabel="ب" android:popupCharacters="پ"/>
+        <Key android:codes="1604" android:keyLabel="ل"/>
+        <Key android:codes="1575" android:keyLabel="ا" android:popupCharacters="آأ"/>
+        <Key android:codes="1578" android:keyLabel="ت" android:popupCharacters="ټ"/>
+        <Key android:codes="1606" android:keyLabel="ن" android:popupCharacters="ڼ"/>
+        <Key android:codes="1605" android:keyLabel="م"/>
+        <Key android:codes="1705" android:keyLabel="ک" android:popupCharacters="ګ" android:keyEdgeFlags="right"/>
+    </Row>
+    <Row android:keyWidth="10%p">
+        <Key android:codes="1592" android:keyLabel="ظ" android:popupCharacters="؟،؛"/>
+        <Key android:codes="1591" android:keyLabel="ط"/>
+        <Key android:codes="1584" android:keyLabel="ذ"/>
+        <Key android:codes="1583" android:keyLabel="د" android:popupCharacters="ډ"/>
+        <Key android:codes="1586" android:keyLabel="ز" android:popupCharacters="ژږ"/>
+        <Key android:codes="1585" android:keyLabel="ر" android:popupCharacters="ړ"/>
+        <Key android:codes="1608" android:keyLabel="و" android:popupCharacters="ؤ"/>
+        <Key android:codes="1569" android:keyLabel="ء" android:popupCharacters="ئ"/>
+        <Key android:codes="1579" android:keyLabel="ث"/>
+        <Key android:codes="-5" android:keyEdgeFlags="right" android:isRepeatable="true" />
+    </Row>
+</Keyboard>

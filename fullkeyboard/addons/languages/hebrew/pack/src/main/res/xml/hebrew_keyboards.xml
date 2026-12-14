@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Keyboards>
+    <Keyboard nameResId="@string/hebrew_keyboard" iconResId="@drawable/ic_status_hebrew"
+              layoutResId="@xml/hebrew_qwerty" id="@string/main_hebrew_keyboard_id"
+              defaultDictionaryLocale="he" description="@string/hebrew_keyboard_description"
+              index="1" defaultEnabled="false" />
+</Keyboards>

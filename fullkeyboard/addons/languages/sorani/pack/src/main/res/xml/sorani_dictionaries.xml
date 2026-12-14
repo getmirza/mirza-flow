@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/sorani_dictionary_description"
+        downloadedDictionary="true"
+        id="e32dd60d-1fa6-46ea-aa49-b81c61a82da5"
+        initialSuggestions="@array/sorani_initial_suggestions"
+        locale="ckb"
+        nameResId="@string/sorani_dictionary"
+        type="binary_resource" />
+</Dictionaries>

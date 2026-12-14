@@ -29,6 +29,8 @@ import com.anysoftkeyboard.base.utils.Logger;
 import com.anysoftkeyboard.dictionaries.Dictionary;
 import com.anysoftkeyboard.dictionaries.GetWordsCallback;
 import com.anysoftkeyboard.dictionaries.KeyCodesProvider;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -53,6 +55,8 @@ public class ResourceBinaryDictionary extends Dictionary {
   private static final boolean ENABLE_MISSED_CHARACTERS = true;
   private final Context mOriginPackageContext;
   private final int mDictResId;
+  /** Mirza: a dictionary downloaded after install, read from the app's files instead of a raw resource. */
+  @Nullable private final File mDictFile;
   private final int[] mInputCodes = new int[MAX_WORD_LENGTH * MAX_ALTERNATIVES];
   private final char[] mOutputChars = new char[MAX_WORD_LENGTH * MAX_WORDS];
   private final int[] mFrequencies = new int[MAX_WORDS];
@@ -80,6 +84,19 @@ public class ResourceBinaryDictionary extends Dictionary {
     loadNativeLibrary(originPackageContext);
     mOriginPackageContext = originPackageContext;
     mDictResId = resId;
+    mDictFile = null;
+  }
+
+  /** Mirza: the same binary dictionary, read from a downloaded file (already checked by the caller). */
+  public ResourceBinaryDictionary(
+      @NonNull CharSequence dictionaryName,
+      @NonNull Context originPackageContext,
+      @NonNull File dictionaryFile) {
+    super(dictionaryName);
+    loadNativeLibrary(originPackageContext);
+    mOriginPackageContext = originPackageContext;
+    mDictResId = 0;
+    mDictFile = dictionaryFile;
   }
 
   protected void loadNativeLibrary(@NonNull Context originPackageContext) {
@@ -109,6 +126,20 @@ public class ResourceBinaryDictionary extends Dictionary {
 
   @Override
   protected void loadAllResources() {
+    if (mDictFile != null) {
+      if (isClosed()) return;
+      GCUtils.getInstance()
+          .performOperationWithMemRetry(
+              TAG,
+              () -> {
+                try {
+                  loadDictionaryFromStreams(new InputStream[] {new FileInputStream(mDictFile)});
+                } catch (IOException | UnsatisfiedLinkError ex) {
+                  Log.w(TAG, "Failed to load the downloaded dictionary: " + ex.getMessage());
+                }
+              });
+      return;
+    }
     Resources pkgRes = mOriginPackageContext.getResources();
     final int[] resId;
     // is it an array of dictionaries? Or a ref to raw?
@@ -144,19 +175,25 @@ public class ResourceBinaryDictionary extends Dictionary {
 
   private void loadDictionaryFromResource(int[] resId) {
     final InputStream[] is = new InputStream[resId.length];
+    for (int i = 0; i < resId.length; i++) {
+      // http://ponystyle.com/blog/2010/03/26/dealing-with-asset-compression-in-android-apps/
+      // NOTE: the resource file can not be larger than 1MB
+      is[i] = mOriginPackageContext.getResources().openRawResource(resId[i]);
+    }
+    loadDictionaryFromStreams(is);
+  }
+
+  private void loadDictionaryFromStreams(InputStream[] is) {
     try {
       // merging separated dictionary into one if dictionary is separated
       int total = 0;
-      for (int i = 0; i < resId.length; i++) {
-        // http://ponystyle.com/blog/2010/03/26/dealing-with-asset-compression-in-android-apps/
-        // NOTE: the resource file can not be larger than 1MB
-        is[i] = mOriginPackageContext.getResources().openRawResource(resId[i]);
+      for (int i = 0; i < is.length; i++) {
         if (isClosed()) return;
         final int dictSize = is[i].available();
         Log.d(
             TAG,
-            "Will load a resource dictionary id "
-                + resId[i]
+            "Will load a dictionary stream "
+                + i
                 + " whose size is "
                 + dictSize
                 + " bytes.");
@@ -165,7 +202,7 @@ public class ResourceBinaryDictionary extends Dictionary {
 
       mNativeDictDirectBuffer = ByteBuffer.allocateDirect(total).order(ByteOrder.nativeOrder());
       int got = 0;
-      for (int i = 0; i < resId.length; i++) {
+      for (int i = 0; i < is.length; i++) {
         got += Channels.newChannel(is[i]).read(mNativeDictDirectBuffer);
         if (isClosed()) return;
       }

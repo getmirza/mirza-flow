@@ -34,6 +34,62 @@ object MirzaLicences {
         Source: https://wortschatz.uni-leipzig.de/en/download (terms: https://wortschatz.uni-leipzig.de/en/usage)
     """.trimIndent().replace("\n", " ")
 
+    val TURKISH = "Turkish word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; " +
+        "Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora tur_news_2020_100K and tur_wikipedia_2021_300K. " +
+        "What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. " +
+        "Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: " +
+        "From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), " +
+        "https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val GERMAN = "German word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; " +
+        "Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora deu_news_2023_100K and deu_wikipedia_2021_100K. " +
+        "What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. " +
+        "Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: " +
+        "From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), " +
+        "https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val FRENCH = "French word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; " +
+        "Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora fra_news_2023_100K and fra_wikipedia_2021_100K. " +
+        "What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. " +
+        "Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: " +
+        "From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), " +
+        "https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val RUSSIAN = "Russian word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; " +
+        "Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora rus_news_2023_100K and rus_wikipedia_2021_100K. " +
+        "What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. " +
+        "Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: " +
+        "From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), " +
+        "https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val AZERBAIJANI = "Azerbaijani word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; " +
+        "Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora aze_wikipedia_2021_100K and aze_newscrawl_2013_100K. " +
+        "What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. " +
+        "Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: " +
+        "From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), " +
+        "https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val URDU = "Urdu word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; " +
+        "Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora urd_wikipedia_2021_100K and urd_newscrawl_2016_100K. " +
+        "What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. " +
+        "Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: " +
+        "From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), " +
+        "https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val PASHTO = "Pashto word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; " +
+        "Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora pus_news_2020_100K and pus_wikipedia_2021_10K. " +
+        "What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. " +
+        "Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: " +
+        "From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), " +
+        "https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val SORANI = "Kurdish (Sorani) word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; " +
+        "Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora ckb_wikipedia_2021_100K. " +
+        "What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. " +
+        "Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: " +
+        "From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), " +
+        "https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
     val UNICODE = "Emoji list (emoji.tsv): derived from Unicode emoji-test.txt, https://unicode.org/Public/emoji/15.1/emoji-test.txt. " +
         "Copyright © 1991-2023 Unicode, Inc. Licensed under the Unicode License v3, https://www.unicode.org/license.txt. " +
         "Permission is hereby granted, free of charge, to any person obtaining a copy of data files and any associated " +
@@ -91,6 +147,34 @@ object MirzaLicences {
 
     val FONT = "Arabic keys: Noto Sans Arabic by the Noto Project, SIL Open Font License 1.1, https://openfontlicense.org"
 
+    val SPANISH = "Spanish word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora spa_wikipedia_2021_100K and spa_news_2023_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val ITALIAN = "Italian word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora ita_wikipedia_2021_100K and ita_news_2023_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val PORTUGUESE = "Portuguese word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora por_wikipedia_2021_100K and por_news_2023_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val DUTCH = "Dutch word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora nld_wikipedia_2021_100K and nld_news_2023_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val POLISH = "Polish word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora pol_wikipedia_2021_100K and pol_news_2023_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val UKRAINIAN = "Ukrainian word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora ukr_wikipedia_2021_100K and ukr_news_2023_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val HINDI = "Hindi word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora hin_wikipedia_2021_100K and hin_news_2022_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val INDONESIAN = "Indonesian word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora ind_wikipedia_2021_100K and ind_news_2023_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val SWEDISH = "Swedish word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora swe_wikipedia_2021_100K and swe_news_2023_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val ROMANIAN = "Romanian word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora ron_wikipedia_2021_100K and ron_news_2022_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val CZECH = "Czech word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora ces_wikipedia_2021_100K and ces_news_2023_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val GREEK = "Greek word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora ell_wikipedia_2021_100K and ell_news_2023_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    val HEBREW = "Hebrew word list: derived from the Leipzig Corpora Collection (Deutscher Wortschatz, Universität Leipzig; Sächsische Akademie der Wissenschaften zu Leipzig; InfAI), corpora heb_wikipedia_2021_100K and heb_news_2020_100K. What was derived: word frequencies only, turned into scores; the app holds no corpus sentences. Citation: D. Goldhahn, T. Eckart, U. Quasthoff, \"Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages\", LREC 2012. Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Source: https://wortschatz.uni-leipzig.de/en/download"
+
+    // new-language: notice texts above this line (addons/scripts/new_language.py)
+
     /** The Persian and English keys' typeface (owner, 4 Dec 2026): Vazirmatn v33.003, Regular and Bold. */
     val VAZIRMATN = "Persian and English keys: Vazirmatn v33.003 (https://github.com/rastikerdar/vazirmatn), " +
         "Copyright 2015 The Vazirmatn Project Authors, SIL Open Font License 1.1, https://openfontlicense.org"
@@ -133,6 +217,49 @@ object MirzaLicences {
         "addons/languages/arabic/pack/src/main/res/raw/arabic_words_2.dict" to "ARABIC",
         "addons/languages/arabic/pack/src/main/res/raw/arabic_words_3.dict" to "ARABIC",
         "addons/languages/arabic/pack/src/main/res/xml/arabic_autotext.xml" to "ENGINE",
+        "addons/languages/turkish/pack/dictionary/prebuilt/TurkishPrebuild.xml" to "TURKISH",
+        "addons/languages/dist/files/dict-tr-1.dict" to "TURKISH",
+        "addons/languages/german/pack/dictionary/prebuilt/GermanPrebuild.xml" to "GERMAN",
+        "addons/languages/dist/files/dict-de-1.dict" to "GERMAN",
+        "addons/languages/french/pack/dictionary/prebuilt/FrenchPrebuild.xml" to "FRENCH",
+        "addons/languages/dist/files/dict-fr-1.dict" to "FRENCH",
+        "addons/languages/russian/pack/dictionary/prebuilt/RussianPrebuild.xml" to "RUSSIAN",
+        "addons/languages/dist/files/dict-ru-1.dict" to "RUSSIAN",
+        "addons/languages/azerbaijani/pack/dictionary/prebuilt/AzerbaijaniPrebuild.xml" to "AZERBAIJANI",
+        "addons/languages/dist/files/dict-az-1.dict" to "AZERBAIJANI",
+        "addons/languages/sorani/pack/dictionary/prebuilt/SoraniPrebuild.xml" to "SORANI",
+        "addons/languages/dist/files/dict-ckb-1.dict" to "SORANI",
+        "addons/languages/pashto/pack/dictionary/prebuilt/PashtoPrebuild.xml" to "PASHTO",
+        "addons/languages/dist/files/dict-ps-1.dict" to "PASHTO",
+        "addons/languages/urdu/pack/dictionary/prebuilt/UrduPrebuild.xml" to "URDU",
+        "addons/languages/dist/files/dict-ur-1.dict" to "URDU",
+        "addons/languages/spanish/pack/dictionary/prebuilt/SpanishPrebuild.xml" to "SPANISH",
+        "addons/languages/dist/files/dict-es-1.dict" to "SPANISH",
+        "addons/languages/italian/pack/dictionary/prebuilt/ItalianPrebuild.xml" to "ITALIAN",
+        "addons/languages/dist/files/dict-it-1.dict" to "ITALIAN",
+        "addons/languages/portuguese/pack/dictionary/prebuilt/PortuguesePrebuild.xml" to "PORTUGUESE",
+        "addons/languages/dist/files/dict-pt-1.dict" to "PORTUGUESE",
+        "addons/languages/dutch/pack/dictionary/prebuilt/DutchPrebuild.xml" to "DUTCH",
+        "addons/languages/dist/files/dict-nl-1.dict" to "DUTCH",
+        "addons/languages/polish/pack/dictionary/prebuilt/PolishPrebuild.xml" to "POLISH",
+        "addons/languages/dist/files/dict-pl-1.dict" to "POLISH",
+        "addons/languages/ukrainian/pack/dictionary/prebuilt/UkrainianPrebuild.xml" to "UKRAINIAN",
+        "addons/languages/dist/files/dict-uk-1.dict" to "UKRAINIAN",
+        "addons/languages/hindi/pack/dictionary/prebuilt/HindiPrebuild.xml" to "HINDI",
+        "addons/languages/dist/files/dict-hi-1.dict" to "HINDI",
+        "addons/languages/indonesian/pack/dictionary/prebuilt/IndonesianPrebuild.xml" to "INDONESIAN",
+        "addons/languages/dist/files/dict-id-1.dict" to "INDONESIAN",
+        "addons/languages/swedish/pack/dictionary/prebuilt/SwedishPrebuild.xml" to "SWEDISH",
+        "addons/languages/dist/files/dict-sv-1.dict" to "SWEDISH",
+        "addons/languages/romanian/pack/dictionary/prebuilt/RomanianPrebuild.xml" to "ROMANIAN",
+        "addons/languages/dist/files/dict-ro-1.dict" to "ROMANIAN",
+        "addons/languages/czech/pack/dictionary/prebuilt/CzechPrebuild.xml" to "CZECH",
+        "addons/languages/dist/files/dict-cs-1.dict" to "CZECH",
+        "addons/languages/greek/pack/dictionary/prebuilt/GreekPrebuild.xml" to "GREEK",
+        "addons/languages/dist/files/dict-el-1.dict" to "GREEK",
+        "addons/languages/hebrew/pack/dictionary/prebuilt/HebrewPrebuild.xml" to "HEBREW",
+        "addons/languages/dist/files/dict-he-1.dict" to "HEBREW",
+        // new-language: data files above this line
         "addons/languages/english/pack/dictionary/en_wordlist.combined.gz" to "ENGLISH",
         "addons/languages/english/pack/dictionary/prebuilt/additionals.xml" to "ENGINE",
         "addons/languages/english/pack/dictionary/prebuilt/websites.xml" to "ENGINE",
@@ -161,6 +288,28 @@ object MirzaLicences {
         Notice(tr("گفتار به نوشتار بدون اینترنت", "Offline speech to text"), tr("مدل شنوا ریزه ۱٫۵ و موتور tinyasr، مجوز GPL-3.0؛ با نشانی کد منبع", "Shenava Rizeh 1.5 and tinyasr, GPL-3.0; with where the source is"), RIZEH_ASR),
         Notice(tr("فهرست واژه‌های انگلیسی", "English word list"), tr("AnySoftKeyboard، MASC و ویکی‌پدیا", "AnySoftKeyboard, MASC and Wikipedia"), ENGLISH),
         Notice(tr("فهرست واژه‌های عربی", "Arabic word list"), tr("lulua، OpenSubtitles و تنزیل", "lulua, OpenSubtitles and Tanzil"), ARABIC),
+        Notice(tr("فهرست واژه‌های ترکی استانبولی", "Turkish word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), TURKISH),
+        Notice(tr("فهرست واژه‌های آلمانی", "German word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), GERMAN),
+        Notice(tr("فهرست واژه‌های فرانسوی", "French word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), FRENCH),
+        Notice(tr("فهرست واژه‌های روسی", "Russian word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), RUSSIAN),
+        Notice(tr("فهرست واژه‌های ترکی آذربایجانی", "Azerbaijani word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), AZERBAIJANI),
+        Notice(tr("فهرست واژه‌های کردی سورانی", "Kurdish (Sorani) word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), SORANI),
+        Notice(tr("فهرست واژه‌های پشتو", "Pashto word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), PASHTO),
+        Notice(tr("فهرست واژه‌های اردو", "Urdu word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), URDU),
+        Notice(tr("فهرست واژه‌های اسپانیایی", "Spanish word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), SPANISH),
+        Notice(tr("فهرست واژه‌های ایتالیایی", "Italian word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), ITALIAN),
+        Notice(tr("فهرست واژه‌های پرتغالی", "Portuguese word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), PORTUGUESE),
+        Notice(tr("فهرست واژه‌های هلندی", "Dutch word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), DUTCH),
+        Notice(tr("فهرست واژه‌های لهستانی", "Polish word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), POLISH),
+        Notice(tr("فهرست واژه‌های اوکراینی", "Ukrainian word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), UKRAINIAN),
+        Notice(tr("فهرست واژه‌های هندی", "Hindi word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), HINDI),
+        Notice(tr("فهرست واژه‌های اندونزیایی", "Indonesian word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), INDONESIAN),
+        Notice(tr("فهرست واژه‌های سوئدی", "Swedish word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), SWEDISH),
+        Notice(tr("فهرست واژه‌های رومانیایی", "Romanian word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), ROMANIAN),
+        Notice(tr("فهرست واژه‌های چکی", "Czech word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), CZECH),
+        Notice(tr("فهرست واژه‌های یونانی", "Greek word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), GREEK),
+        Notice(tr("فهرست واژه‌های عبری", "Hebrew word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), HEBREW),
+        // new-language: notices above this line
         Notice(tr("فهرست ایموجی‌ها", "Emoji list"), tr("یونیکد، مجوز Unicode v3", "Unicode, Unicode License v3"), UNICODE),
         Notice(tr("متن‌های ایرانی", "Iranian texts"), tr("پیام‌های خود میرزا و بیت‌ها از گنجور", "Mirza's own messages and verses from Ganjoor"), IRANIAN_TEXTS),
         Notice(tr("موتور کیبرد", "Keyboard engine"), tr("AnySoftKeyboard، مجوز Apache 2.0", "AnySoftKeyboard, Apache 2.0"), ENGINE),

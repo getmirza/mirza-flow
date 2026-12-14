@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/pashto_dictionary_description"
+        downloadedDictionary="true"
+        id="49d6888e-9fa2-41e7-af95-9327818b7651"
+        initialSuggestions="@array/pashto_initial_suggestions"
+        locale="ps"
+        nameResId="@string/pashto_dictionary"
+        type="binary_resource" />
+</Dictionaries>

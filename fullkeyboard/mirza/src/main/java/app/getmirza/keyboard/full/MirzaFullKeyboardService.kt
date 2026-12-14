@@ -193,6 +193,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** The shape of the chip's first choice (ع۳); null: the chip pastes the text as copied only. */
     private var chipDigitShape: DigitShape? = null
 
+    private val dictsChanged: () -> Unit = { runCatching { setDictionariesForCurrentKeyboard() } }
+
     override fun onCreate() {
         // Owner, 27 Nov: the phone lists one Mirza keyboard, not one per language (set before the engine reports them).
         MirzaOneSystemEntry.start(this)
@@ -202,6 +204,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         com.anysoftkeyboard.ime.AnySoftKeyboardPopText.sMirzaNoPopText = true
         super.onCreate()
         MirzaPacks.installTables()
+        // A downloaded word list is used the moment it is checked: the engine rebuilds its dictionaries then.
+        MirzaLanguageDicts.listen(dictsChanged)
+        MirzaLanguageDicts.ensure(this, com.menny.android.anysoftkeyboard.AnyApplication.getKeyboardFactory(this).enabledIds)
         MirzaNextWordLm.start(this) // the language model's next words (test build): loaded off the main thread
         MirzaSwipeRanking.install() // A7: swipe candidates ranked by letter coverage too
         com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = spaceLanguageSlide // A7, ن۲: the space-bar slide (language or cursor)
@@ -264,6 +269,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun onDestroy() {
+        MirzaLanguageDicts.unlisten(dictsChanged)
         if (beforeWordLazy.isInitialized()) beforeWord.reset() // a late answer never reaches a destroyed service
         if (com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide === spaceLanguageSlide) com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = null
         if (com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSymbolsSlide === symbolsSlide) com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSymbolsSlide = null

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="greek_dictionary">یونانی</string>
+    <string name="greek_dictionary_description">فهرست واژه‌های یونانی (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="greek_keyboard">یونانی</string>
+    <string name="greek_keyboard_description">چیدمان یونانی (ά έ ή ί ό ύ ώ ς)</string>
+</resources>

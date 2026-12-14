@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/portuguese_dictionary_description"
+        downloadedDictionary="true"
+        id="901fad1c-a6f5-4a05-bcf6-7438d56e20a6"
+        initialSuggestions="@array/portuguese_initial_suggestions"
+        locale="pt"
+        nameResId="@string/portuguese_dictionary"
+        type="binary_resource" />
+</Dictionaries>

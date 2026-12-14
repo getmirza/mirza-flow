@@ -30,15 +30,55 @@ import com.menny.android.anysoftkeyboard.AnyApplication
 import com.menny.android.anysoftkeyboard.R as AskR
 import com.anysoftkeyboard.nextword.R as NextWordR
 
+/** Persian alphabet order for sorting names; a space or other character sorts before the letters. */
+object PersianOrder : Comparator<String> {
+    private const val LETTERS = "آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی"
+    override fun compare(a: String, b: String): Int {
+        for (i in 0 until minOf(a.length, b.length)) {
+            val d = LETTERS.indexOf(a[i]) - LETTERS.indexOf(b[i])
+            if (d != 0) return d
+        }
+        return a.length - b.length
+    }
+}
+
 /** Keyboard languages the person can switch on and off in Mirza's settings (owner, 24 Nov). */
 object MirzaLanguages {
     data class Language(val id: String, val name: String, val englishName: String)
 
-    val ALL = listOf(
+    /** Persian, English and Arabic stay on top; the others follow, sorted by their Persian name (owner, 14 Dec 2026). */
+    private val FIRST = listOf(
         Language(MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, "فارسی", "Persian"),
         Language(MirzaFullKeyboardApp.ENGLISH_KEYBOARD_ID, "انگلیسی", "English"),
         Language(MirzaFullKeyboardApp.ARABIC_KEYBOARD_ID, "عربی", "Arabic"),
     )
+
+    private val OTHERS = listOf(
+        Language(MirzaFullKeyboardApp.TURKISH_KEYBOARD_ID, "ترکی استانبولی", "Turkish"),
+        Language(MirzaFullKeyboardApp.GERMAN_KEYBOARD_ID, "آلمانی", "German"),
+        Language(MirzaFullKeyboardApp.FRENCH_KEYBOARD_ID, "فرانسوی", "French"),
+        Language(MirzaFullKeyboardApp.RUSSIAN_KEYBOARD_ID, "روسی", "Russian"),
+        Language(MirzaFullKeyboardApp.AZERBAIJANI_KEYBOARD_ID, "ترکی آذربایجانی", "Azerbaijani"),
+        Language(MirzaFullKeyboardApp.URDU_KEYBOARD_ID, "اردو", "Urdu"),
+        Language(MirzaFullKeyboardApp.PASHTO_KEYBOARD_ID, "پشتو", "Pashto"),
+        Language(MirzaFullKeyboardApp.SORANI_KEYBOARD_ID, "کردی سورانی", "Kurdish (Sorani)"),
+        Language(MirzaFullKeyboardApp.SPANISH_KEYBOARD_ID, "اسپانیایی", "Spanish"),
+        Language(MirzaFullKeyboardApp.ITALIAN_KEYBOARD_ID, "ایتالیایی", "Italian"),
+        Language(MirzaFullKeyboardApp.PORTUGUESE_KEYBOARD_ID, "پرتغالی", "Portuguese"),
+        Language(MirzaFullKeyboardApp.DUTCH_KEYBOARD_ID, "هلندی", "Dutch"),
+        Language(MirzaFullKeyboardApp.POLISH_KEYBOARD_ID, "لهستانی", "Polish"),
+        Language(MirzaFullKeyboardApp.UKRAINIAN_KEYBOARD_ID, "اوکراینی", "Ukrainian"),
+        Language(MirzaFullKeyboardApp.HINDI_KEYBOARD_ID, "هندی", "Hindi"),
+        Language(MirzaFullKeyboardApp.INDONESIAN_KEYBOARD_ID, "اندونزیایی", "Indonesian"),
+        Language(MirzaFullKeyboardApp.SWEDISH_KEYBOARD_ID, "سوئدی", "Swedish"),
+        Language(MirzaFullKeyboardApp.ROMANIAN_KEYBOARD_ID, "رومانیایی", "Romanian"),
+        Language(MirzaFullKeyboardApp.CZECH_KEYBOARD_ID, "چکی", "Czech"),
+        Language(MirzaFullKeyboardApp.GREEK_KEYBOARD_ID, "یونانی", "Greek"),
+        Language(MirzaFullKeyboardApp.HEBREW_KEYBOARD_ID, "عبری", "Hebrew"),
+        // new-language: add above this line (addons/scripts/new_language.py)
+    )
+
+    val ALL: List<Language> = FIRST + OTHERS.sortedWith(compareBy(PersianOrder) { it.name })
 
     /** The «زبان‌ها» row's caption: the languages that are on, in the settings' order (owner, 26 Nov). */
     fun summary(enabled: Collection<String>): String {
@@ -50,6 +90,23 @@ object MirzaLanguages {
     fun canTurnOff(id: String, enabled: Collection<String>) = id !in enabled || ALL.count { it.id in enabled } > 1
 }
 
+/** The short line under a language's switch while its word list is on the way (owner, 13 Dec 2026). */
+object MirzaLanguageDictStatus {
+    /** The line for [state]; null when nothing is to be said (the language is off, or no download was asked yet). */
+    fun text(state: MirzaLanguageDicts.State, on: Boolean): String? = when {
+        !on -> null
+        state == MirzaLanguageDicts.State.DOWNLOADING -> tr("در حال دریافت واژه‌نامه… (تایپ از همین حالا کار می‌کند)", "Downloading the dictionary… (typing already works)")
+        state == MirzaLanguageDicts.State.READY -> tr("واژه‌نامه آماده است", "Dictionary ready")
+        state == MirzaLanguageDicts.State.FAILED -> tr("واژه‌نامه دریافت نشد؛ تایپ بدون پیشنهاد کار می‌کند. تلاش دوباره", "Dictionary not downloaded; typing works without suggestions. Try again")
+        else -> null
+    }
+
+    fun show(context: Context, row: ToggleRow, entry: MirzaLanguageDicts.Entry, on: () -> Boolean) {
+        val state = MirzaLanguageDicts.state(context, entry)
+        row.setCaption(text(state, on()), if (on() && state == MirzaLanguageDicts.State.FAILED) ({ MirzaLanguageDicts.request(context, entry) }) else null)
+    }
+}
+
 /**
  * Languages shown as «به‌زودی» to measure demand before building them (owner, 24 Nov: Persian first; add the other
  * choices but watch whether anyone taps them). A tap only sends [EVENT] with the language code; nothing is installed.
@@ -58,16 +115,8 @@ object MirzaLanguages {
 object MirzaRequestedLanguages {
     const val EVENT = "keyboard_language_request"
 
-    val ALL = listOf(
-        "tr" to "ترکی استانبولی",
-        "az" to "ترکی آذربایجانی",
-        "ku" to "کردی",
-        "ur" to "اردو",
-        "ps" to "پشتو",
-        "fr" to "فرانسوی",
-        "de" to "آلمانی",
-        "ru" to "روسی",
-    )
+    /** Empty since 14 Dec 2026 (Urdu, Pashto, Kurdish Sorani became real packs); settings hides the section while it is empty. */
+    val ALL: List<Pair<String, String>> = emptyList()
 
     /** The event's properties: only the language code. */
     fun props(code: String): Map<String, Any?> = mapOf("language" to code)
@@ -348,22 +397,37 @@ object MirzaKeysSettings {
         val present = factory.allAddOns.map { it.id }.toSet() // load the add-on list before reading which ones are on
 
         addView(header(activity, tr("زبان‌های کیبرد", "Keyboard languages")))
-        // A language whose pack is not in this build (Arabic in the release install) has no row until its download exists.
+        val dictRows = ArrayList<() -> Unit>()
+        // A language whose pack is not in this build has no row.
         for (language in MirzaLanguages.ALL.filter { it.id in present }) {
             val row = ToggleRow(activity, language.name)
             row.isChecked = factory.isAddOnEnabled(language.id)
+            val dict = MirzaLanguageDicts.forKeyboard(language.id)
             row.onChange = { on ->
                 if (!on && !MirzaLanguages.canTurnOff(language.id, factory.enabledIds)) {
                     row.post { row.performClick() } // flip back with the switch's own animation
                     Toast.makeText(activity, tr("دست‌کم یک زبان باید روشن بماند.", "Keep at least one language on."), Toast.LENGTH_SHORT).show()
                 } else {
                     factory.setAddOnEnabled(language.id, on)
+                    // The layout is in the app; the word list is downloaded now (typing never waits for it).
+                    if (dict != null) if (on) MirzaLanguageDicts.request(activity, dict) else MirzaLanguageDicts.release(activity, dict)
                 }
             }
+            if (dict != null) dictRows += { MirzaLanguageDictStatus.show(activity, row, dict) { row.isChecked } }
             addView(row)
         }
+        if (dictRows.isNotEmpty()) {
+            val refresh = { dictRows.forEach { it() } }
+            refresh()
+            MirzaLanguageDicts.listen(refresh)
+            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+                override fun onViewDetachedFromWindow(v: View) { MirzaLanguageDicts.unlisten(refresh) }
+            })
+        }
 
-        addView(header(activity, tr("زبان‌های دیگر (به‌زودی)", "More languages (coming soon)")))
+        // The coming-soon section is only there while the list has languages in it.
+        if (MirzaRequestedLanguages.ALL.isNotEmpty()) addView(header(activity, tr("زبان‌های دیگر (به‌زودی)", "More languages (coming soon)")))
         for ((code, name) in MirzaRequestedLanguages.ALL) {
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL

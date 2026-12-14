@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="dutch_dictionary">Dutch</string>
+    <string name="dutch_dictionary_description">Dutch word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="dutch_keyboard">Dutch</string>
+    <string name="dutch_keyboard_description">Dutch QWERTY layout (é ë ï ö ü)</string>
+    <string name="main_dutch_keyboard_id" translatable="false">7e95f07f-2b36-4166-9183-f5c8d3163de0</string>
+
+    <string-array name="dutch_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

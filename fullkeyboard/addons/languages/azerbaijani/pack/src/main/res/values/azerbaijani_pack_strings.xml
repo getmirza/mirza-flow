@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="azerbaijani_dictionary">Azerbaijani</string>
+    <string name="azerbaijani_dictionary_description">Azerbaijani word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="azerbaijani_keyboard">Azerbaijani</string>
+    <string name="azerbaijani_keyboard_description">Azerbaijani Latin layout (ə ı ö ü ç ş ğ)</string>
+    <string name="main_azerbaijani_keyboard_id" translatable="false">df4da69a-9e3c-4043-816d-f703df30ca47</string>
+
+    <string-array name="azerbaijani_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

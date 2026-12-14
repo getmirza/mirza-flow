@@ -343,6 +343,16 @@ class ToggleRow(context: Context, title: String, caption: String? = null) : Line
         get() = toggle.isChecked
         set(value) { toggle.isChecked = value }
 
+    private val captionView = TextView(context).apply { applyType(MirzaTokens.Type.caption); setTextColor(MirzaTokens.textSecondary); visibility = GONE }
+
+    /** The line under the title; null hides it. A tap on it runs [onTap] (when given) and does not flip the switch. */
+    fun setCaption(text: String?, onTap: (() -> Unit)? = null) {
+        captionView.text = text
+        captionView.visibility = if (text == null) GONE else VISIBLE
+        captionView.isClickable = onTap != null
+        captionView.setOnClickListener(onTap?.let { tap -> View.OnClickListener { tap() } })
+    }
+
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -352,10 +362,11 @@ class ToggleRow(context: Context, title: String, caption: String? = null) : Line
         background = pressable(context)
         contentDescription = title
         setOnClickListener { toggle.toggle() }
+        setCaption(caption)
         addView(LinearLayout(context).apply {
             orientation = VERTICAL
             addView(TextView(context).apply { text = title; applyType(MirzaTokens.Type.body1); setTextColor(MirzaTokens.textPrimary) })
-            if (caption != null) addView(TextView(context).apply { text = caption; applyType(MirzaTokens.Type.caption); setTextColor(MirzaTokens.textSecondary) })
+            addView(captionView)
         }, LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(12) })
         addView(toggle)
     }

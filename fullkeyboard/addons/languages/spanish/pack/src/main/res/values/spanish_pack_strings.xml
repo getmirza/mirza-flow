@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="spanish_dictionary">Spanish</string>
+    <string name="spanish_dictionary_description">Spanish word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="spanish_keyboard">Spanish</string>
+    <string name="spanish_keyboard_description">Spanish QWERTY layout (ñ á é í ó ú ü ¿ ¡)</string>
+    <string name="main_spanish_keyboard_id" translatable="false">1143bf1e-f5fd-4a32-9c0d-10014d512371</string>
+
+    <string-array name="spanish_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

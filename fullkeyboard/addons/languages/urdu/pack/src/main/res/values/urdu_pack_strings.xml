@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="urdu_dictionary">Urdu</string>
+    <string name="urdu_dictionary_description">Urdu word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="urdu_keyboard">Urdu</string>
+    <string name="urdu_keyboard_description">Urdu layout (phonetic QWERTY order; ٹ ڈ ڑ ں ھ ے ۃ on long press)</string>
+    <string name="main_urdu_keyboard_id" translatable="false">853cedd1-26e8-4685-8c7b-de22c3b1815e</string>
+
+    <string-array name="urdu_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

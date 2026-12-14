@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Keyboards>
+    <Keyboard nameResId="@string/polish_keyboard" iconResId="@drawable/ic_status_polish"
+              layoutResId="@xml/polish_qwerty" id="@string/main_polish_keyboard_id"
+              defaultDictionaryLocale="pl" description="@string/polish_keyboard_description"
+              index="1" defaultEnabled="false" />
+</Keyboards>

@@ -1,0 +1,72 @@
+{
+ "name": "romanian",
+ "locale": "ro",
+ "icon": "ro",
+ "english": "Romanian",
+ "persian": "رومانیایی",
+ "descEn": "Romanian QWERTY layout (ă â î ș ț)",
+ "descFa": "چیدمان QWERTY رومانیایی (ă â î ș ț)",
+ "layoutNote": "standard Romanian QWERTY with the Romanian letters on long press",
+ "digits": "latin",
+ "shift": true,
+ "rows": [
+  [
+   "q",
+   "w",
+   "e",
+   "r",
+   "t",
+   "y",
+   "u",
+   [
+    "i",
+    "î"
+   ],
+   "o",
+   "p"
+  ],
+  [
+   [
+    "a",
+    "ăâ"
+   ],
+   [
+    "s",
+    "ș"
+   ],
+   "d",
+   "f",
+   "g",
+   "h",
+   "j",
+   "k",
+   "l"
+  ],
+  [
+   "z",
+   "x",
+   "c",
+   "v",
+   "b",
+   "n",
+   "m"
+  ]
+ ],
+ "corpora": [
+  [
+   "ron_wikipedia_2021_100K",
+   0.5
+  ],
+  [
+   "ron_news_2022_100K",
+   0.5
+  ]
+ ],
+ "letters": "a-zăâîșț",
+ "single": "ai",
+ "size": 60000,
+ "fold": {
+  "ş": "ș",
+  "ţ": "ț"
+ }
+}

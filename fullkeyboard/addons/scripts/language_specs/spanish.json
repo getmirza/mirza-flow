@@ -1,0 +1,78 @@
+{
+ "name": "spanish",
+ "locale": "es",
+ "icon": "es",
+ "english": "Spanish",
+ "persian": "اسپانیایی",
+ "descEn": "Spanish QWERTY layout (ñ á é í ó ú ü ¿ ¡)",
+ "descFa": "چیدمان QWERTY اسپانیایی (ñ á é í ó ú ü ¿ ¡)",
+ "layoutNote": "standard Spanish QWERTY with ñ after l",
+ "digits": "latin",
+ "shift": true,
+ "rows": [
+  [
+   "q",
+   "w",
+   [
+    "e",
+    "é€"
+   ],
+   "r",
+   "t",
+   "y",
+   [
+    "u",
+    "úü"
+   ],
+   [
+    "i",
+    "í"
+   ],
+   [
+    "o",
+    "ó"
+   ],
+   [
+    "p",
+    "¿¡"
+   ]
+  ],
+  [
+   [
+    "a",
+    "á"
+   ],
+   "s",
+   "d",
+   "f",
+   "g",
+   "h",
+   "j",
+   "k",
+   "l",
+   "ñ"
+  ],
+  [
+   "z",
+   "x",
+   "c",
+   "v",
+   "b",
+   "n",
+   "m"
+  ]
+ ],
+ "corpora": [
+  [
+   "spa_wikipedia_2021_100K",
+   0.5
+  ],
+  [
+   "spa_news_2023_100K",
+   0.5
+  ]
+ ],
+ "letters": "a-záéíóúüñ",
+ "single": "aoyeu",
+ "size": 60000
+}

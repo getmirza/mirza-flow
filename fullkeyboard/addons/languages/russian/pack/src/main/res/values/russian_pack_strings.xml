@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="russian_dictionary">Russian</string>
+    <string name="russian_dictionary_description">Russian word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="russian_keyboard">Russian</string>
+    <string name="russian_keyboard_description">Russian ЙЦУКЕН layout (ё and ъ on long press)</string>
+    <string name="main_russian_keyboard_id" translatable="false">06724cef-91f7-4f34-b709-d77f214a0346</string>
+
+    <string-array name="russian_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>
