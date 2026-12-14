@@ -32,7 +32,7 @@ public abstract class AnySoftKeyboardPowerSaving extends AnySoftKeyboardNightMod
         PowerSaving.observePowerSavingState(
                 getApplicationContext(),
                 R.string.settings_key_power_save_mode_theme_control,
-                R.bool.settings_default_true)
+                R.bool.settings_default_power_save_mode_theme_control)
             .subscribe(
                 mToggleOverlayCreator::setToggle, GenericOnError.onError("Power-Saving theme")));
   }
