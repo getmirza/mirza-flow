@@ -144,6 +144,15 @@
       "size_bytes": 680618,
       "sha256": "a22c8e1551f5c6efbe47473571403e18b9e42d71610104b866f6f9f5b72b068c",
       "url": "https://getmirza.ir/app/keyboard-full/packs/dict-id-1.dict"
+    },
+    {
+      "locale": "sv",
+      "language": "swedish",
+      "name": "dict-sv-1.dict",
+      "version": 1,
+      "size_bytes": 821502,
+      "sha256": "40beb36a8c25834f11c8fcc227c3b7397d3dd919d9210e63bb67a5750136535f",
+      "url": "https://getmirza.ir/app/keyboard-full/packs/dict-sv-1.dict"
     }
   ]
 }

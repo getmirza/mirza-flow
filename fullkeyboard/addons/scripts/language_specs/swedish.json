@@ -1,0 +1,68 @@
+{
+ "name": "swedish",
+ "locale": "sv",
+ "icon": "sv",
+ "english": "Swedish",
+ "persian": "سوئدی",
+ "descEn": "Swedish QWERTY layout (å ä ö)",
+ "descFa": "چیدمان QWERTY سوئدی (å ä ö)",
+ "layoutNote": "standard Swedish QWERTY with å ö ä at the row ends",
+ "digits": "latin",
+ "shift": true,
+ "rows": [
+  [
+   "q",
+   "w",
+   [
+    "e",
+    "é€"
+   ],
+   "r",
+   "t",
+   "y",
+   [
+    "u",
+    "ü"
+   ],
+   "i",
+   "o",
+   "p",
+   "å"
+  ],
+  [
+   "a",
+   "s",
+   "d",
+   "f",
+   "g",
+   "h",
+   "j",
+   "k",
+   "l",
+   "ö",
+   "ä"
+  ],
+  [
+   "z",
+   "x",
+   "c",
+   "v",
+   "b",
+   "n",
+   "m"
+  ]
+ ],
+ "corpora": [
+  [
+   "swe_wikipedia_2021_100K",
+   0.5
+  ],
+  [
+   "swe_news_2023_100K",
+   0.5
+  ]
+ ],
+ "letters": "a-zåäöé",
+ "single": "iå",
+ "size": 60000
+}
