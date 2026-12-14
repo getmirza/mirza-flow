@@ -208,6 +208,26 @@ class MirzaLanguageModelPacksTest {
     }
 
     @Test
+    fun `a build with no model of its own and no pack keeps the tables and counts no start`() {
+        val oldAsset = MirzaNextWordLm.hasAsset
+        try {
+            MirzaNextWordLm.hasAsset = { false }
+            context.getSharedPreferences("mirza_nextword_lm", Context.MODE_PRIVATE).edit().clear().commit()
+            repeat(5) { // more starts than the loader's limit: none may switch the model off or report it
+                start()
+                MirzaNextWordLm.words = null
+                MirzaNextWordLm.load(context)
+                assertNull(MirzaNextWordLm.words)
+            }
+            val prefs = context.getSharedPreferences("mirza_nextword_lm", Context.MODE_PRIVATE)
+            assertEquals(0, prefs.getInt("tries", 0))
+            assertTrue("no event: $events", events.isEmpty())
+        } finally {
+            MirzaNextWordLm.hasAsset = oldAsset
+        }
+    }
+
+    @Test
     fun `a model the phone ran out of memory for is dropped but not refused, so it can come back`() {
         publishModel(B + 1)
         downloadAfterPersian()

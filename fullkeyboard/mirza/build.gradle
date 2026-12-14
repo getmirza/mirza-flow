@@ -23,6 +23,7 @@ def flowProp = { String key -> providers.gradleProperty(key).getOrElse(flowProps
 def store = providers.gradleProperty('store').getOrElse('')
 // Next-word LM test build for the owner (-PlmTest=true): release-signed, own package, never installs updates.
 def lmTest = providers.gradleProperty('lmTest').getOrElse('false').toBoolean()
+def bundleLm = lmTest || providers.gradleProperty('bundleLm').getOrElse('false').toBoolean()
 if (!(store in ['', 'bazaar', 'myket'])) throw new GradleException("store must be bazaar or myket, not '${store}'")
 
 android {
@@ -226,6 +227,10 @@ androidComponents {
         if (store) variant.sources.manifests.addStaticManifestFile("${kb}/src/${store}/AndroidManifest.xml")
     }
     onVariants(selector().withBuildType('release')) { variant ->
+        // The next-word model is NOT in the release install file (owner, 14 Dec 2026): the keyboard downloads it as a
+        // language_model pack on an unmetered network, and the word tables answer until it is there. The files stay in
+        // src/main/assets (git, tests, packs are made from them). -PbundleLm=true puts them back in (the -PlmTest build does).
+        if (!bundleLm) variant.androidResources.ignoreAssetsPatterns.add('!nextword_lm*')
         // Phones are arm64: the model's engine for the x86_64 emulator (15 MB) stays in debug builds only; without it the tables answer.
         variant.packaging.jniLibs.excludes.add('lib/x86_64/libonnxruntime*.so')
         if (!providers.gradleProperty('floatingButton').getOrElse('false').toBoolean()) {
