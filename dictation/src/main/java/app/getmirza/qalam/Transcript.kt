@@ -27,6 +27,8 @@ sealed interface ServerMessage {
      * "no_seconds": no hours left).
      */
     data class Session(val billing: String, val reason: String?, val secondsLeft: Long?) : ServerMessage
+    /** How much of this link's audio the server has received, in ms (sent every half second while audio comes). */
+    data class Progress(val receivedMs: Long) : ServerMessage
     data object Unknown : ServerMessage
 }
 
@@ -39,6 +41,7 @@ fun parseServerMessage(raw: String): ServerMessage {
     return when (json.optString("type")) {
         "partial" -> ServerMessage.Partial(json.optString("text"))
         "final" -> ServerMessage.Final(json.optString("text"), timedPieces(json.optJSONArray("tokens")))
+        "progress" -> ServerMessage.Progress(json.optLong("received_ms"))
         "finished" -> ServerMessage.Finished(json.optString("task_uid").ifEmpty { null })
         "error" -> ServerMessage.Error(
             json.optString("detail").ifEmpty { "error" },

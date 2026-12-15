@@ -347,6 +347,10 @@ class DictationController(
      */
     private fun writeEarly() {
         if (cancelPending || toRecentOnly || inAsyncMode || finishedViaAsync || onPhoneAttempt || session?.onDevice != false) return
+        // Only a live text of all the audio: the server heard nearly everything, and said so just now.
+        if (!progressSeen || recordedMs() - heardMs > EARLY_MAX_BEHIND_MS || ports.nowMs() - linkAliveAtMs > EARLY_MAX_BEHIND_MS) return
+        // A replayed recording: the server got the bytes in a burst, but its text starts over and is behind (review).
+        if (stalls > 0 || retryCount > 0 || hintsRetried) return
         val text = cleanText(transcript.liveText.trim())
         if (text.isEmpty() || (stoppedByPerson && !micBroke && mayBeCommand(text))) return
         if (!ports.writeEarly(text, liveOrigin())) return
@@ -360,6 +364,19 @@ class DictationController(
     /** A link of this recording opened at some time; unlike [hasOpenedSession], a new link does not clear it. */
     private var everOpened = false
     private var releasedWhileConnecting = false
+
+    /**
+     * The server says how much of the audio it heard ([ServerMessage.Progress]; 15 Dec 2026). A stalled uplink still
+     * takes the audio (the phone's network buffers it), so only this answer shows that the server stopped hearing: a
+     * 37 s dictation reached it as 13 s and the half live text was written at release. False on a server without it.
+     */
+    private var progressSeen = false
+    /** ms of this link's audio the server heard. */
+    private var heardMs = 0L
+    /** When this link last showed it is alive: its last progress, or when it was opened. */
+    private var linkAliveAtMs = 0L
+    /** Stalls of this recording: the first gets a new link with all the audio, the next the phone's engine. */
+    private var stalls = 0
 
     /** Connection-retry bookkeeping. */
     private var retryCount = 0
@@ -415,6 +432,8 @@ class DictationController(
         everOpened = false
         retryCount = 0
         hintsRetried = false
+        progressSeen = false
+        stalls = 0
         stoppedByPerson = false
         micBroke = false
         attemptProtected = protectedNow()
@@ -554,8 +573,13 @@ class DictationController(
         // The live text is in the field: nothing is lost, so no audio is kept for a later try.
         // The words that came after it are kept in Recent Dictations.
         early?.let { e ->
-            cleanText(transcript.liveText.trim()).takeIf { it.isNotBlank() && it != e.text }?.let(ports::heard)
-            discardSpool()
+            if (finishedViaAsync || retryCount > 0 || stalls > 0) {
+                // The text in the field may be part of the recording only: its audio stays for a later try (15 Dec 2026).
+                keepSpool()
+            } else {
+                cleanText(transcript.liveText.trim()).takeIf { it.isNotBlank() && it != e.text }?.let(ports::heard)
+                discardSpool()
+            }
             endEarly("abandoned")
         }
         ports.stopMic()
@@ -683,6 +707,8 @@ class DictationController(
 
     private fun openNewSession(): RealtimeSession {
         val mine = ++generation
+        heardMs = 0L
+        linkAliveAtMs = ports.nowMs()
         return ports.openSession(attemptId = operationId, listener = listenerFor(mine)).also { liveSessions += it }
     }
 
@@ -712,12 +738,12 @@ class DictationController(
      * told so (review of 4 Dec). Never once a link of this recording opened ([everOpened]: the server may have heard it,
      * also when a later link does not open) or the audio went as one file.
      */
-    private fun fallBackToPhone(): Boolean {
+    private fun fallBackToPhone(afterStall: Boolean = false): Boolean {
         val released = phase is DictationState.Finishing && releasedWhileConnecting && !finishedViaAsync && !inAsyncMode
-        if ((phase !is DictationState.Recording && !released) || everOpened || onPhoneAttempt) return false
+        if ((phase !is DictationState.Recording && !released) || (everOpened && !afterStall) || onPhoneAttempt) return false
         val mine = ++generation
         val phone = ports.openOnPhone(listenerFor(mine)) ?: return false
-        report("dictation_phone_fallback", "link did not open; the phone's engine takes this recording")
+        report("dictation_phone_fallback", if (afterStall) "the server stopped hearing; the phone's engine takes this recording" else "link did not open; the phone's engine takes this recording")
         session?.cancel()
         transcript.reset()
         liveSessions.clear()
@@ -728,6 +754,7 @@ class DictationController(
             session = phone
             asyncAudioBuffer.forEach { phone.sendAudio(it, it.size) }
         }
+        if (afterStall && phase is DictationState.Recording) set(DictationState.Recording("")) // the server's text is gone
         if (released) {
             releasedWhileConnecting = false // as an attempt that began on the phone ([stopBeforeLink])
             finish()
@@ -788,6 +815,40 @@ class DictationController(
                 set(DictationState.AsyncRecording(tr("ارتباط قطع شد؛ ضبط ادامه دارد", "Connection lost; still recording")))
             }
         }
+    }
+
+    private fun recordedMs() = recordedBytes * 1000 / BYTES_PER_SECOND
+
+    /** While recording, checks every second that the server still hears the audio ([progressSeen]). */
+    private fun watchStall(op: String) {
+        ports.postDelayed(STALL_CHECK_MS) {
+            if (op != operationId || phase !is DictationState.Recording || inAsyncMode) return@postDelayed
+            if (session?.onDevice == false && ports.nowMs() - linkAliveAtMs > STALL_MS && recordedMs() - heardMs > STALL_MS - STALL_CHECK_MS) onStall()
+            if (op == operationId && phase is DictationState.Recording && !inAsyncMode && session?.onDevice == false) watchStall(op)
+        }
+    }
+
+    /**
+     * The server stopped hearing while the person speaks (owner, 15 Dec 2026: «وب‌سوکت را دوباره وصل کن، نفرستاده‌ها
+     * را بفرست، و اگر در ۲-۳ ثانیه نشد، آفلاین با مدل گوشی»). First a new link with all the audio; when that does
+     * not answer either, the phone's engine takes the recording with all the audio; with no engine, the recording
+     * goes on and is sent as one file at the end. The audio is never dropped.
+     */
+    private fun onStall() {
+        stalls++
+        report("dictation_link_stalled", "the server heard ${heardMs} ms of ${recordedMs()} ms; no answer for ${ports.nowMs() - linkAliveAtMs} ms (stall $stalls)")
+        val tooLongToReplay = synchronized(audioLock) { asyncAudioBuffer.sumOf { it.size.toLong() } } > REPLAY_LIMIT_BYTES
+        if (stalls == 1 && !tooLongToReplay && retryCount < MAX_RETRIES) {
+            retryCount++
+            reopenWithReplay()
+            return
+        }
+        if (fallBackToPhone(afterStall = true)) return
+        generation++
+        session?.cancel()
+        session = null
+        inAsyncMode = true
+        set(DictationState.AsyncRecording(tr("ارتباط قطع شد؛ ضبط ادامه دارد", "Connection lost; still recording")))
     }
 
     /** A new live link that gets everything recorded so far; its transcript starts over. */
@@ -855,7 +916,11 @@ class DictationController(
         // A link that is still far behind the microphone would make the user wait about as long again as the
         // backlog; the same recording sent as one file is much faster on such a link.
         val unsent = runCatching { session?.queuedBytes() ?: 0L }.getOrDefault(0L)
-        if (unsent >= LAGGING_LINK_BYTES) {
+        val behindMs = if (progressSeen && session?.onDevice == false) recordedMs() - heardMs else 0L
+        // Behind and silent for a moment: a stall that began just before release (review, 15 Dec 2026).
+        val stalledAtRelease = behindMs > EARLY_MAX_BEHIND_MS && ports.nowMs() - linkAliveAtMs > EARLY_MAX_BEHIND_MS
+        if (unsent >= LAGGING_LINK_BYTES || behindMs >= LAGGING_HEARD_MS || stalledAtRelease) {
+            if (behindMs > EARLY_MAX_BEHIND_MS) report("dictation_link_behind", "the server heard ${heardMs} ms of ${recordedMs()} ms at release")
             report("dictation_link_slow", "live link ${unsent / BYTES_PER_SECOND} s behind at release; recorded ${recordedBytes / BYTES_PER_SECOND} s")
             sendWholeAudio("live link behind by $unsent bytes")
             return
@@ -890,7 +955,10 @@ class DictationController(
                 report("dictation_finish_timeout", "no end from the server within ${total} ms; recorded ${recordedBytes / BYTES_PER_SECOND} s, text ${transcript.liveText.length} chars")
                 // The server never said it had all the audio, so the text so far may stop mid-sentence. Over the
                 // network the whole recording is sent instead; only on-phone recognition keeps what it has.
-                if (recordedBytes >= MIN_SPEECH_BYTES && (!hasText() || !onPhone)) sendWholeAudio("no end within the wait")
+                // The phone's engine took over after a stall and is still decoding a long backlog: its text so far is
+                // part of the recording, so the whole recording goes too (review, 15 Dec 2026).
+                val partOnPhone = onPhone && stalls > 0 && !staysOnPhone()
+                if (recordedBytes >= MIN_SPEECH_BYTES && (!hasText() || !onPhone || partOnPhone)) sendWholeAudio("no end within the wait")
                 else onFinished(null, completed = false)
             }
         }
@@ -1045,6 +1113,14 @@ class DictationController(
                 sessionNotice(message, PaidFrom.last)?.let { ports.notice(it) }
                 PaidFrom.seen(message)
             }
+            is ServerMessage.Progress -> {
+                heardMs = message.receivedMs
+                linkAliveAtMs = ports.nowMs()
+                if (!progressSeen) {
+                    progressSeen = true
+                    watchStall(operationId)
+                }
+            }
             ServerMessage.Unknown -> Unit
         }
     }
@@ -1101,6 +1177,8 @@ class DictationController(
                         "release_to_first_text_ms" to ((early?.atMs ?: now) - releasedAtMs).takeIf { releasedAtMs > 0 },
                         "cleanup_ok" to prepared.isSuccess,
                         "text_length" to raw.length,
+                        "server_progress" to progressSeen,
+                        "link_stalls" to stalls,
                     ),
                 )
                 prepared.fold(
@@ -1174,6 +1252,13 @@ class DictationController(
         const val OPEN_AFTER_RELEASE_MS = 2_000L
         /** A live link with more than this still unsent at release is left for the one-file send. */
         const val LAGGING_LINK_BYTES = BYTES_PER_SECOND
+        /** The server heard this much less than was recorded at release: the recording goes as one file. */
+        const val LAGGING_HEARD_MS = 3_000L
+        /** The live text is written at release only when the server heard all but this much, this recently. */
+        const val EARLY_MAX_BEHIND_MS = 1_500L
+        /** No progress from the server for this long while recording: the link is stalled. */
+        const val STALL_MS = 3_000L
+        const val STALL_CHECK_MS = 1_000L
         /** Longest wait for text after letting go of a short dictation; longer ones get half their length on top. */
         const val ANSWER_DEADLINE_MS = 45_000L
 

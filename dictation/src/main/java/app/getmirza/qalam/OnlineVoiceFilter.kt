@@ -65,6 +65,8 @@ class OnlineVoiceFilter(
 
     /** On the link's thread: every message from the server. */
     fun onMessage(message: ServerMessage) {
+        // How much audio the server heard: about the link, not the words, so it is never held.
+        if (message is ServerMessage.Progress) return out(message)
         if (message is ServerMessage.Finished) {
             // The open phrase is the last one: it is asked now.
             val last = synchronized(lock) { ended = true; cutter.flushTimed() }

@@ -1383,7 +1383,7 @@ class DictationControllerTest {
         ports.earlyOn = true
         controller.press()
         ports.listener!!.onOpen()
-        speak(*live)
+        speak(ServerMessage.Progress(0), *live)
         ports.clockMs = 1_000
         controller.release()
     }
@@ -1520,6 +1520,139 @@ internal class FakeSession {
     var cancelled = false
     var frames = 0
     val audio = java.io.ByteArrayOutputStream()
+}
+
+
+/** Owner, 15 Dec 2026: a 37 s dictation reached the server as 13 s (a stalled uplink) and only its half was written. */
+class DictationStallTest {
+    private val ports = FakePorts()
+    private val controller = DictationController(ports, { false }, { })
+    private val second = ByteArray(32_000)
+
+    private fun speak(vararg messages: ServerMessage) = messages.forEach { ports.listener!!.onMessage(it) }
+
+    /** [seconds] more of speech at one second each; the server hears it only while [heard]. */
+    private fun talk(seconds: Int, heard: Boolean) {
+        repeat(seconds) {
+            ports.frameSink!!(second, second.size)
+            ports.clockMs += 1_000
+            if (heard) speak(ServerMessage.Progress(ports.clockMs))
+            ports.runDelayed()
+        }
+    }
+
+    private fun start() {
+        ports.earlyOn = true
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Progress(0))
+    }
+
+    @Test
+    fun `the server stopped hearing - a new link gets all the audio`() {
+        start()
+        talk(9, heard = true)
+        speak(ServerMessage.Final("نه ثانیه‌ی اول "))
+        val first = ports.session
+        talk(4, heard = false)
+
+        assertTrue("the stalled link is left", first.cancelled)
+        assertEquals(2, ports.openCount)
+        ports.listener!!.onOpen()
+        assertEquals("the new link got every second recorded", 13 * 32_000, ports.session.audio.size())
+    }
+
+    @Test
+    fun `the new link does not answer either - the phone's engine takes all the audio`() {
+        ports.phoneAvailable = true
+        start()
+        talk(9, heard = true)
+        talk(4, heard = false)
+        ports.listener!!.onOpen()
+        talk(4, heard = false)
+
+        assertEquals(1, ports.phoneOpened)
+        assertEquals("all the audio, from the start", 17 * 32_000, ports.phoneSession.audio.size())
+        assertTrue(controller.state is DictationState.Recording)
+    }
+
+    @Test
+    fun `no engine on the phone - recording goes on and everything is sent as one file`() {
+        start()
+        talk(9, heard = true)
+        talk(4, heard = false)
+        talk(4, heard = false)
+        assertTrue(controller.state is DictationState.AsyncRecording)
+
+        talk(3, heard = false)
+        controller.release()
+
+        assertEquals(20 * 32_000, ports.asyncAudio!!.size)
+    }
+
+    @Test
+    fun `the server heard only part at release - the half live text is not written, the whole audio goes`() {
+        start()
+        talk(9, heard = true)
+        speak(ServerMessage.Final("نه ثانیه‌ی اول "))
+        // Under the stall check: the progress stops for the last two seconds only.
+        repeat(2) { ports.frameSink!!(second, second.size); ports.clockMs += 1_000 }
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        controller.release()
+
+        assertEquals("nothing written early", "", ports.field)
+        assertEquals("the whole recording goes as one file", 13 * 32_000, ports.asyncAudio!!.size)
+        ports.asyncDone!!(Result.success("همه‌ی سیزده ثانیه"))
+        assertTrue(ports.committed.any { it.contains("همه‌ی سیزده ثانیه") } || ports.cleanupArgs?.first == "همه‌ی سیزده ثانیه")
+    }
+
+    @Test
+    fun `released just after a replay - the live text is not written early`() {
+        start()
+        talk(9, heard = true)
+        talk(4, heard = false)
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Progress(13_000), ServerMessage.Final("نه ثانیه‌ی اول "))
+        controller.release()
+
+        assertEquals("nothing written early", "", ports.field)
+        assertTrue("the wait shows; a new press does not drop it", controller.state is DictationState.Finishing)
+    }
+
+    @Test
+    fun `the phone's engine is still decoding at the end of the wait - the whole recording goes`() {
+        ports.phoneAvailable = true
+        start()
+        talk(9, heard = true)
+        talk(4, heard = false)
+        ports.listener!!.onOpen()
+        talk(4, heard = false)
+        ports.phoneListener!!.onMessage(ServerMessage.Final("نه ثانیه‌ی اول "))
+        controller.release()
+        ports.runDelayed()
+        ports.runDelayed()
+
+        assertEquals("all of it goes as one file", 17 * 32_000, ports.asyncAudio!!.size)
+    }
+
+    @Test
+    fun `a stall just before release - the whole audio goes at once`() {
+        start()
+        talk(9, heard = true)
+        repeat(2) { ports.frameSink!!(second, second.size); ports.clockMs += 1_000 }
+        controller.release()
+
+        assertEquals(11 * 32_000, ports.asyncAudio!!.size)
+    }
+
+    @Test
+    fun `a server without progress is never taken for stalled`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        repeat(10) { ports.frameSink!!(second, second.size); ports.clockMs += 1_000; ports.runDelayed() }
+        assertEquals(1, ports.openCount)
+        assertTrue(controller.state is DictationState.Recording)
+    }
 }
 
 internal class FakePorts : DictationPorts {

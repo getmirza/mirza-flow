@@ -7,6 +7,11 @@ import org.junit.Test
 
 class TranscriptTest {
     @Test
+    fun `progress says how much audio the server heard`() {
+        assertEquals(ServerMessage.Progress(13_440), parseServerMessage("""{"type":"progress","received_ms":13440}"""))
+    }
+
+    @Test
     fun `parses each server message type`() {
         assertEquals(ServerMessage.Partial("سل"), parseServerMessage("""{"type":"partial","text":"سل"}"""))
         assertEquals(ServerMessage.Final("سلام"), parseServerMessage("""{"type":"final","text":"سلام"}"""))

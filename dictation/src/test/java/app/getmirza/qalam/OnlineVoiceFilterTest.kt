@@ -135,4 +135,12 @@ class OnlineVoiceFilterTest {
         val m = parseServerMessage("""{"type":"final","text":"سلام","tokens":[{"text":"سلام","start_ms":100,"end_ms":900,"is_final":true},{"text":"<end>","is_final":true}]}""") as ServerMessage.Final
         assertEquals(listOf(piece("سلام", 100, 900)), m.pieces)
     }
+
+    @Test fun `progress passes at once, also while a final waits for its answer`() {
+        val f = filter()
+        f.ownerThenTv()
+        f.onMessage(ServerMessage.Final("صبح بخیر ", listOf(piece("صبح بخیر ", 2100, 2900))))
+        f.onMessage(ServerMessage.Progress(4000))
+        assertEquals(ServerMessage.Progress(4000), sent.last())
+    }
 }
