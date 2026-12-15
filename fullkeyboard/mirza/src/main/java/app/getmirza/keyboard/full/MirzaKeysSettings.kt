@@ -23,6 +23,7 @@ import app.getmirza.qalam.Icon
 import app.getmirza.qalam.text
 import app.getmirza.qalam.textButton
 import app.getmirza.qalam.tr
+import app.getmirza.qalam.styleMirza
 import com.anysoftkeyboard.keyboards.Keyboard
 import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
@@ -311,6 +312,37 @@ object MirzaKeyBorders {
     }
 }
 
+/**
+ * «سرعت پاک کردن» (owner, 15 Dec 2026): how fast a held delete key deletes, on a slider with no numbers. The middle is
+ * the pace measured on the owner's phone that day (242 characters in an 8-second hold); each stop is the same step
+ * faster or slower, from half that pace to twice it.
+ */
+object MirzaDeleteSpeed {
+    private const val PREF = "mirza_delete_speed"
+    const val STOPS = 9
+    const val MIDDLE = STOPS / 2
+    const val SLOWEST = 0.5f
+    const val FASTEST = 2f
+
+    @Volatile
+    var stop = MIDDLE
+        private set
+
+    /** The pace of [stop] against the middle: 0.5 at the left end, 1 in the middle, 2 at the right end. */
+    fun speedOf(stop: Int): Float = Math.pow(2.0, (stop.coerceIn(0, STOPS - 1) - MIDDLE) / MIDDLE.toDouble()).toFloat()
+
+    fun speed(): Float = speedOf(stop)
+
+    fun load(context: Context) {
+        stop = DirectBootAwareSharedPreferences.create(context).getInt(PREF, MIDDLE).coerceIn(0, STOPS - 1)
+    }
+
+    fun set(context: Context, stop: Int) {
+        this.stop = stop.coerceIn(0, STOPS - 1)
+        DirectBootAwareSharedPreferences.create(context).edit().putInt(PREF, this.stop).apply()
+    }
+}
+
 /** The «ردیف عدد» setting: the Persian layout's own number row, and the number row added above English and Arabic. */
 object MirzaNumberRow {
     private const val PREF = "mirza_number_row"
@@ -557,6 +589,7 @@ object MirzaKeysSettings {
         addView(toggle(activity, tr("مناسبت‌ها", "Occasions"), tr("پیام آماده‌ی نوروز، یلدا و… فقط در روز خودش، بالای کیبرد", "Ready messages for Nowruz, Yalda… on their own day, above the keys"), MirzaOccasions.isOn(activity)) {
             MirzaOccasions.set(activity, it)
         })
+        addView(deleteSpeed(activity))
         addView(LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -663,6 +696,34 @@ object MirzaKeysSettings {
 
     private fun header(activity: Activity, title: String) = activity.text(title, MirzaTokens.Type.subtitle2).apply {
         setPadding(0, activity.dp(12), 0, activity.dp(4))
+    }
+
+    /** «سرعت پاک کردن»: a slider from slow to fast, no numbers (owner, 15 Dec 2026: numbers would confuse). */
+    private fun deleteSpeed(activity: Activity): View = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, activity.dp(8), 0, activity.dp(8))
+        addView(activity.text(tr("سرعت پاک کردن", "Delete speed"), MirzaTokens.Type.body1))
+        addView(activity.text(tr("وقتی دکمه‌ی پاک کردن را نگه می‌دارید", "When you hold the delete key"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = activity.dp(48)
+            addView(activity.text(tr("آهسته", "Slow"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            addView(android.widget.SeekBar(activity).apply {
+                max = MirzaDeleteSpeed.STOPS - 1
+                progress = MirzaDeleteSpeed.stop
+                contentDescription = tr("سرعت پاک کردن", "Delete speed")
+                styleMirza()
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: android.widget.SeekBar, p: Int, fromUser: Boolean) {
+                        if (fromUser) MirzaDeleteSpeed.set(activity, p)
+                    }
+                    override fun onStartTrackingTouch(s: android.widget.SeekBar) = Unit
+                    override fun onStopTrackingTouch(s: android.widget.SeekBar) = Unit
+                })
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(activity.text(tr("تند", "Fast"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+        })
     }
 
     private fun toggle(activity: Activity, title: String, caption: String?, checked: Boolean, onChange: (Boolean) -> Unit) =

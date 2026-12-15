@@ -998,7 +998,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun onPress(primaryCode: Int) {
-        if (primaryCode == KeyCodes.DELETE) heldDelete.press(SystemClock.uptimeMillis())
+        if (primaryCode == KeyCodes.DELETE) heldDelete.press(SystemClock.uptimeMillis(), MirzaDeleteSpeed.speed())
         MirzaTouchBias.shared.pressDown()
         super.onPress(primaryCode)
     }

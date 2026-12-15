@@ -45,6 +45,7 @@ class MirzaHeldBackspaceTest {
         TestRxSchedulers.drainAllTasks()
         runCatching { service.showWindow(true) }
         TestRxSchedulers.drainAllTasks()
+        MirzaDeleteSpeed.set(service, MirzaDeleteSpeed.MIDDLE)
     }
 
     private fun textField() = EditorInfo().apply {
@@ -163,6 +164,60 @@ class MirzaHeldBackspaceTest {
         assertEquals("the first words: $gaps", List(MirzaHeldDelete.FIRST_WORDS - 1) { MirzaHeldDelete.WORD_MS }, gaps.take(MirzaHeldDelete.FIRST_WORDS - 1))
         assertEquals("then faster: $gaps", setOf(MirzaHeldDelete.WORD_FAST_MS), gaps.drop(MirzaHeldDelete.FIRST_WORDS).toSet())
         assertTrue(steps.size > 20)
+    }
+
+    // ---- The «سرعت پاک کردن» slider (owner, 15 Dec 2026) ----
+
+    /** Characters an 8-second hold deletes at slider [stop], from a long text. */
+    private fun deletedIn8s(stop: Int): Int {
+        MirzaDeleteSpeed.set(service, stop)
+        val text = "$WORDS ".repeat(300) + LETTERS
+        fieldHas(text)
+        hold(8_000)
+        return text.length - field.value.length
+    }
+
+    @Test
+    fun `the slider middle keeps the measured pace, its left end deletes less and its right end more`() {
+        val slow = deletedIn8s(0)
+        val middle = deletedIn8s(MirzaDeleteSpeed.MIDDLE)
+        val fast = deletedIn8s(MirzaDeleteSpeed.STOPS - 1)
+        assertTrue("slow $slow < middle $middle < fast $fast", slow < middle && middle < fast)
+        // Each stop faster deletes more, none the same as the stop before.
+        val all = (0 until MirzaDeleteSpeed.STOPS).map(::deletedIn8s)
+        assertTrue("every stop faster than the one before: $all", all.zipWithNext().all { (a, b) -> a < b })
+        assertEquals(middle, all[MirzaDeleteSpeed.MIDDLE])
+    }
+
+    @Test
+    fun `the middle of the slider is the pace of the tests above, unchanged`() {
+        assertEquals(1f, MirzaDeleteSpeed.speedOf(MirzaDeleteSpeed.MIDDLE))
+        assertEquals(0.5f, MirzaDeleteSpeed.speedOf(0))
+        assertEquals(2f, MirzaDeleteSpeed.speedOf(MirzaDeleteSpeed.STOPS - 1))
+    }
+
+    @Test
+    fun `a pace between two repeats of the view comes out right on average`() {
+        val stop = MirzaDeleteSpeed.MIDDLE + 2 // 1.41 times the middle: a fast word step every 71 ms on 50 ms repeats
+        MirzaDeleteSpeed.set(service, stop)
+        val text = "$WORDS ".repeat(40) + LETTERS
+        fieldHas(text)
+        val changes = hold(5_000)
+        val words = changes.drop(MirzaHeldDelete.LETTERS + MirzaHeldDelete.FIRST_WORDS)
+        val average = (words.last().at - words.first().at).toDouble() / (words.size - 1)
+        val want = MirzaHeldDelete.WORD_FAST_MS / MirzaDeleteSpeed.speedOf(stop)
+        assertTrue("average gap $average, wanted about $want", kotlin.math.abs(average - want) < 5)
+    }
+
+    @Test
+    fun `the slider position is kept and read back when the keyboard starts again`() {
+        MirzaDeleteSpeed.set(service, 7)
+        com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences.create(service).edit().putInt("mirza_delete_speed", 2).commit()
+        MirzaDeleteSpeed.load(service)
+        assertEquals(2, MirzaDeleteSpeed.stop)
+        com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences.create(service).edit().remove("mirza_delete_speed").commit()
+        MirzaDeleteSpeed.load(service)
+        assertEquals("no choice yet: the middle", MirzaDeleteSpeed.MIDDLE, MirzaDeleteSpeed.stop)
     }
 
     @Test
