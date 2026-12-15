@@ -202,8 +202,8 @@ object MirzaLicences {
         "mirza/src/main/assets/persian_words.tsv" to "LEIPZIG",
         "mirza/src/main/assets/persian_nextwords.tsv" to "LEIPZIG",
         "mirza/src/main/assets/persian_realwords.tsv" to "LEIPZIG",
-        "mirza/src/main/assets/nextword_lm.int8.onnx" to "NEXTWORD_LM",
-        "mirza/src/main/assets/nextword_lm_pieces.tsv" to "NEXTWORD_LM",
+        "mirza/src/debug/assets/nextword_lm.int8.onnx" to "NEXTWORD_LM",
+        "mirza/src/debug/assets/nextword_lm_pieces.tsv" to "NEXTWORD_LM",
         // Next-letter statistics (A6) from the three word lists below: no words, only letter-after-letter shares.
         "mirza/src/main/assets/touch_bias.tsv" to "LEIPZIG, ENGLISH, ARABIC",
         // پ۱۳ «زبان را اشتباه گرفتم»: common Persian and English words with the other layout's keys (scripts/wronglang.py).

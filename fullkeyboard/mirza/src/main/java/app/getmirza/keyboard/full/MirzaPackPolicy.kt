@@ -33,12 +33,12 @@ enum class MirzaPackKind(
     VOICE_COMMANDS("voice_commands", "", 0),
     // Occasions, verses and courtesy phrases (spec ه۳, ه۵; WP I3). Built-in today: about 14 KB, 125 lines.
     IRANIAN_TEXTS("iranian_texts", MirzaIranianTexts.ASSET, 1, 256L shl 10, 4_000, 4_000, 4_000, 2L shl 20),
-    // The next-word language model (MIRZA_FORK.md): an ONNX file, 13 MB today. Every build ships version 1 in its assets
-    // (owner, 1 Dec 2026), read by MirzaNextWordLm itself, so [asset] stays empty and only a newer pack is downloaded,
-    // after the keyboard was used in Persian. The speed gate drops the model, pack or built-in.
-    LANGUAGE_MODEL("language_model", "", 1, 15L shl 20),
+    // The next-word language model (MIRZA_FORK.md): an ONNX file, 13 MB today. Not built in (owner, 15 Dec 2026: AI
+    // models are downloaded later): version 1 and up come as a pack, on Wi-Fi, after the keyboard was used in Persian.
+    // Debug builds keep a copy in their assets for the tests. The speed gate drops the model.
+    LANGUAGE_MODEL("language_model", "", 0, 15L shl 20),
     // Its pieces (SentencePiece vocabulary, a tab and a score a line): 16,000 lines, 337 KB today.
-    LANGUAGE_MODEL_PIECES("language_model_pieces", "", 1, 2L shl 20, 100_000, 100_000);
+    LANGUAGE_MODEL_PIECES("language_model_pieces", "", 0, 2L shl 20, 100_000, 100_000);
 
     /** A reader takes this kind's packs today. */
     val readable get() = maxBytes > 0

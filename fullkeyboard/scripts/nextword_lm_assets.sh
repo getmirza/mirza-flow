@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Replaces the next-word language model that every build ships (MIRZA_FORK.md) with a newly trained one: the model and
-# its pieces go to mirza/src/main/assets (in git), their SHA-256 to mirza/nextword_lm.sha256 (the build checks it), and the
+# its pieces go to mirza/src/debug/assets (in git; the release downloads the same files as a pack), their SHA-256 to mirza/nextword_lm.sha256 (the build checks it), and the
 # bench's reference answers to mirza/src/test/resources (MirzaLmPiecesTest, MirzaLmPredictorTest).
 #   scripts/nextword_lm_assets.sh [folder with lm.int8.onnx, pieces.tsv, golden.json]
 set -euo pipefail
 from="${1:-$HOME/.local/share/small-fa-bench/lm/g1}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
-assets="$root/mirza/src/main/assets"
+assets="$root/mirza/src/debug/assets"
 golden="$root/mirza/src/test/resources"
 mkdir -p "$golden"
 cp "$from/lm.int8.onnx" "$assets/nextword_lm.int8.onnx"

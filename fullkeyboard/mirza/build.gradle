@@ -33,8 +33,8 @@ android {
         applicationId 'app.getmirza.keyboard'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 141
-        versionName '1.2.0-alpha5'
+        versionCode 142
+        versionName '1.2.0-alpha6'
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
         buildConfigField 'String', 'SENTRY_DSN', "\"${flowProp('sentryDsn')}\""
         buildConfigField 'String', 'USAGE_URL', "\"${flowProp('usageUrl')}\""
@@ -64,8 +64,9 @@ android {
     sourceSets {
         main {
             manifest.srcFile "${kb}/src/main/AndroidManifest.xml"
-            // The next-word model ships in every build (owner, 1 Dec 2026): src/main/assets/nextword_lm.*, checked by
-            // verifyNextWordModel against nextword_lm.sha256 (MIRZA_FORK.md).
+            // The next-word model is not in the release APK (owner, 15 Dec 2026: AI models are downloaded later, never
+            // built in): the phone downloads it as a content pack. Its files stay in src/debug/assets for the tests and
+            // debug builds, checked by verifyNextWordModel against nextword_lm.sha256 (MIRZA_FORK.md).
             java.srcDirs = ["${kb}/src/main/java", 'src/main/java'] + (store ? ["${kb}/src/${store}/java"] : [])
             kotlin.srcDirs = ["${kb}/src/main/java", 'src/main/java'] + (store ? ["${kb}/src/${store}/java"] : [])
             res.srcDirs = ['src/main/res', "${kb}/src/main/res"]
@@ -256,11 +257,12 @@ androidComponents {
 }
 
 
-// The next-word model is in every build (owner, 1 Dec 2026). A missing or changed file stops the build: the app must
-// never ship without it, or with a file nobody checked (MIRZA_FORK.md, «Next-word language model»).
+// The next-word model's files (debug builds and tests; owner, 15 Dec 2026: the release downloads it as a pack). A missing or
+// changed file stops the build: the pack on the site is this same file, nobody ships one that was not checked.
+// The release must not carry it: checkReleaseNoModel below.
 def verifyNextWordModel = tasks.register('verifyNextWordModel') {
     def sums = file('nextword_lm.sha256')
-    def assets = file('src/main/assets')
+    def assets = file('src/debug/assets')
     inputs.file(sums)
     inputs.dir(assets)
     doLast {
@@ -333,8 +335,22 @@ def checkReleaseNoDebugMic = tasks.register('checkReleaseNoDebugMic') {
         println "checkReleaseNoDebugMic: ${apks*.name} carry no debug microphone (every entry scanned)"
     }
 }
+// Owner, 15 Dec 2026: AI models are downloaded later, never built into the app. A release APK with a model file fails.
+def checkReleaseNoModel = tasks.register('checkReleaseNoModel') {
+    doLast {
+        fileTree("${buildDir}/outputs/apk/release") { include '*.apk' }.files.each { apk ->
+            def zip = new java.util.zip.ZipFile(apk)
+            try {
+                zip.entries().each { e ->
+                    if (e.name.endsWith('.onnx') || e.name.endsWith('.ort') || e.name.contains('nextword_lm'))
+                        throw new GradleException("checkReleaseNoModel: ${e.name} in ${apk.name}: models are downloaded, not built in")
+                }
+            } finally { zip.close() }
+        }
+    }
+}
 afterEvaluate {
-    tasks.matching { it.name == 'assembleRelease' }.configureEach { finalizedBy checkReleaseNoDebugMic }
+    tasks.matching { it.name == 'assembleRelease' }.configureEach { finalizedBy checkReleaseNoDebugMic; finalizedBy checkReleaseNoModel }
 }
 
 // Store release gate (owner, 9 Dec: every release is tested and checked before it goes to a store): the signed store

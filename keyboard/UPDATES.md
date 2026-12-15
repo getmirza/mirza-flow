@@ -205,7 +205,7 @@ Data the keyboard reads is updated apart from the app. The app always ships a bu
 | `next_words` | `assets/persian_nextwords.tsv` | `MirzaNextWords` | 1 |
 | `emoji` | `assets/emoji.tsv` | not yet (`MirzaEmojiPanel` still reads the asset) | 1 |
 | `iranian_texts` | `assets/iranian_texts.tsv` | `MirzaIranianTexts` (occasions, verses, courtesy phrases: spec ه۳, ه۵; `keyboard/IRANIAN_CONTENT.md`) | 1 |
-| `language_model`, `language_model_pieces` | `assets/nextword_lm.int8.onnx`, `assets/nextword_lm_pieces.tsv` (every build since 1.0.36; read by `MirzaNextWordLm` itself) | `MirzaNextWordLm` (next-word model, MIRZA_FORK.md): a newer pack is downloaded only after Persian use; the speed gate drops the model, not the tables | 1 |
+| `language_model`, `language_model_pieces` | none since 1.2.0 (owner, 15 Dec 2026: downloaded, not built in; 1.0.36 to 1.1.x built in `assets/nextword_lm.*`) | `MirzaNextWordLm` (next-word model, MIRZA_FORK.md): downloaded on Wi-Fi after Persian use; the speed gate drops the model, not the tables | 0 |
 | `letters`, `stickers`, `themes`, `voice_commands` | — | not yet (no table in the app today) | 0 |
 
 Only `dictionary`, `half_space`, `next_words` and `iranian_texts` download anything (review 1, finding 1); the other kinds are skipped

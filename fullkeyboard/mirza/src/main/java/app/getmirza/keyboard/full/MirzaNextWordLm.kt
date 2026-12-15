@@ -351,6 +351,8 @@ object MirzaNextWordLm {
     /** The key the counters are kept under for this build's copy in its assets (every build ships one). */
     private fun assetKey(app: Context) = "asset:${BuildConfig.VERSION_CODE}:${app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime}"
 
+    private fun hasAsset(app: Context) = runCatching { app.assets.list("")?.contains(MODEL) == true }.getOrDefault(false)
+
     private fun assetFiles(app: Context, key: String): Files? {
         val model = runCatching { mapAsset(app) }.getOrNull() ?: return null
         val pieces = runCatching { app.assets.open(PIECES).bufferedReader().use { it.readText() } }.getOrNull() ?: return null
@@ -412,6 +414,11 @@ object MirzaNextWordLm {
         }
         // The pack in use (its refs only), else this build's copy. The counters are checked before any file is read.
         val refs = MirzaPacks.modelInUse()
+        // No pack yet and no built-in copy (the release, owner 15 Dec 2026): the tables until the pack comes. Not a try.
+        if (refs == null && !hasAsset(app)) {
+            android.util.Log.i(TAG, "no model yet: the tables stay until the pack is downloaded")
+            return
+        }
         val key = refs?.let { "pack:${it.modelRef}" } ?: assetKey(app)
         val slow = if (prefs.getString("slow_key", null) == key) prefs.getInt("slow", 0) else 0
         if (slow >= MAX_SLOW) {

@@ -77,17 +77,21 @@ class MirzaLicencesTest {
         for (f in MirzaLicences.DATA_FILES.keys) assertTrue("listed but missing: $f", File(root, f).exists())
     }
 
-    /** Owner, 1 Dec 2026: every build carries the next-word model, and it is the file the build checks. */
+    /**
+     * Owner, 15 Dec 2026: AI models are downloaded later, never built into the app. The model is not in the release's
+     * assets; the debug copy (tests, debug builds, the pack on the site) is the file the build checks.
+     */
     @Test
-    fun everyBuildShipsTheNextWordModelWithItsChecksum() {
-        val assets = File("src/main/assets")
+    fun theNextWordModelIsNotInTheReleaseAndTheDebugCopyHasItsChecksum() {
+        for (name in listOf(MirzaNextWordLm.MODEL, MirzaNextWordLm.PIECES)) assertTrue("$name is in the release's assets", !File("src/main/assets", name).exists())
+        val assets = File("src/debug/assets")
         val sums = File("nextword_lm.sha256").readLines().filter { it.isNotBlank() }.associate { l -> l.split(Regex("\\s+")).let { it[1] to it[0] } }
         for (name in listOf(MirzaNextWordLm.MODEL, MirzaNextWordLm.PIECES)) {
             val f = File(assets, name)
             assertTrue("$name is not in the app's assets", f.isFile)
             val sha = java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
             assertTrue("$name checksum differs from nextword_lm.sha256", sums[name] == sha)
-            assertTrue("no licence entry for $name", MirzaLicences.DATA_FILES.containsKey("mirza/src/main/assets/$name"))
+            assertTrue("no licence entry for $name", MirzaLicences.DATA_FILES.containsKey("mirza/src/debug/assets/$name"))
         }
     }
 

@@ -34,8 +34,8 @@ class ModelTypingBenchTest {
     private val moduleDir = File(System.getProperty("user.dir")!!)
 
     private fun predictor(): MirzaLmPredictor? {
-        val model = File(moduleDir, "src/main/assets/${MirzaNextWordLm.MODEL}")
-        val pieces = File(moduleDir, "src/main/assets/${MirzaNextWordLm.PIECES}")
+        val model = File(moduleDir, "src/debug/assets/${MirzaNextWordLm.MODEL}")
+        val pieces = File(moduleDir, "src/debug/assets/${MirzaNextWordLm.PIECES}")
         if (!model.isFile || !pieces.isFile) return null
         val env = OrtEnvironment.getEnvironment()
         val options = OrtSession.SessionOptions().apply { setIntraOpNumThreads(1); setInterOpNumThreads(1) }

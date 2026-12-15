@@ -82,7 +82,14 @@ screen follow this table (`MirzaLicencesTest`).
 Not verifiable from the repo or the web: the origin of `en_wordlist.combined.gz`, and whether lulua's corpora may be
 redistributed as word frequencies. Both are left for the owner (see the pull request).
 
-## Next-word language model (in every build since 1.0.36, owner 1 Dec 2026)
+## Next-word language model (downloaded as a pack since 1.2.0, owner 15 Dec 2026; built in from 1.0.36)
+
+**Since 1.2.0 the release carries no model** (owner, 15 Dec 2026: AI models are downloaded later, never built into the
+app). The phone downloads the `language_model` and `language_model_pieces` packs (keyboard/UPDATES.md, section 7) on Wi-Fi
+after Persian typing; until then the word tables alone fill the strip. The files below now live in `mirza/src/debug/assets`
+(tests and debug builds); `checkReleaseNoModel` fails a release APK that holds a model. **Before a stable release:** the
+stable manifest (getmirza.ir/app/keyboard-full/packs/manifest.json) must list both packs, or stable users get no model.
+The text below describes the built-in copy of 1.0.36 to 1.1.x.
 
 Persian next words and completions come from a small language model trained by Mirza (`MirzaNextWordLm`,
 `MirzaLmPredictor`, `MirzaLmPieces`; run by ONNX Runtime 1.31.1, MIT licence). Every build ships it in
