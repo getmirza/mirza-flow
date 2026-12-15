@@ -21,3 +21,18 @@ class MirzaModelsReminderTest {
         assertFalse(MirzaModelsReminder.due(now, modelReady = false, downloading = false, blocked = true, lastShown = 0))
     }
 }
+
+/** The models page's plain marks (owner, 15 Dec 2026: «نمی‌تونم مطمئن باشم ... را روش گذاشته‌ام یا نه»). */
+class MirzaModelsStatusTest {
+    @Test fun `a model on the phone is marked done, a missing one is marked missing, a download is neither`() {
+        assertTrue(MirzaModelsStatus.state(ok = true, downloading = false, missing = "x").startsWith("✓"))
+        assertTrue(MirzaModelsStatus.state(ok = false, downloading = false, missing = "x").startsWith("✗"))
+        val busy = MirzaModelsStatus.state(ok = false, downloading = true, missing = "x")
+        assertFalse(busy.contains("✓") || busy.contains("✗"))
+    }
+
+    @Test fun `the head line says all ready only when every model is there`() {
+        assertTrue(MirzaModelsStatus.head(4, 4).contains("✓"))
+        assertFalse(MirzaModelsStatus.head(3, 4).contains("✓"))
+    }
+}

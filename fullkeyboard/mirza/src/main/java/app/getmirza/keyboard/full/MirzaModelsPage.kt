@@ -11,6 +11,10 @@ import android.widget.LinearLayout
 import app.getmirza.qalam.DialogButton
 import app.getmirza.qalam.MirzaDialog
 import app.getmirza.qalam.MirzaTokens
+import app.getmirza.qalam.OfflineFallbackDownloads
+import app.getmirza.qalam.OfflineModelSpec
+import app.getmirza.qalam.OfflineSetup
+import app.getmirza.qalam.OwnVoiceStore
 import app.getmirza.qalam.ModelsPage
 import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.OwnVoiceRow
@@ -50,21 +54,52 @@ object MirzaModelsPage : ModelsPage {
     override fun view(activity: Activity, redraw: () -> Unit): View = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         MirzaPacks.onModelChanged = { main.post { if (!activity.isDestroyed) { refreshReady(activity, redraw) } } }
-        if (ready == null) refreshReady(activity, redraw)
-        val state = when {
-            ready == true -> tr("دانلود شده", "Downloaded")
-            MirzaPacks.modelDownloading -> tr("در حال دانلود", "Downloading")
-            else -> persianDigits(tr("دانلود نشده، $MODEL_MB مگابایت", "Not downloaded, $MODEL_MB MB"))
+        if (offlineListener == null) {
+            val l: (OfflineModelSpec?) -> Unit = { main.post { if (!activity.isDestroyed) redraw() } }
+            offlineListener = l
+            OfflineFallbackDownloads.listen(l)
         }
-        addView(navRow(activity, null, tr("پیش‌بینی کلمه و سوایپ فارسی", "Persian word prediction and swipe"), state) {
-            if (ready != true && !MirzaPacks.modelDownloading) { download(activity); redraw() }
+        refreshReady(activity, redraw) // redraws only when it changed
+        // Owner, 15 Dec 2026: «هنوز نمی‌تونم مطمئن باشم ... را روش گذاشته‌ام یا نه». Every model on its own row with a
+        // plain ✓ or ✗, and one line on top that counts them.
+        val lm = ready == true
+        val voiceSupported = OfflineSetup.isSupported()
+        val voice = OfflineSetup.isReady(activity)
+        val speaker = OwnVoiceStore.isModelReady(activity)
+        val mine = OwnVoiceStore.isEnrolled(activity)
+        val counted = listOfNotNull(lm, voice.takeIf { voiceSupported }, speaker, mine)
+        addView(activity.text(MirzaModelsStatus.head(counted.count { it }, counted.size), MirzaTokens.Type.body1, MirzaTokens.textPrimary))
+
+        addView(navRow(activity, null, tr("مدل زبانی فارسی", "Persian language model"), MirzaModelsStatus.state(lm, MirzaPacks.modelDownloading,
+            tr("نصب نشده، $MODEL_MB مگابایت", "Not installed, $MODEL_MB MB"))) {
+            if (!lm && !MirzaPacks.modelDownloading) { MirzaPacks.downloadModelNow(activity); answer(activity, "download"); redraw() }
         })
         addView(activity.text(tr("کلمه‌ی بعدی را حدس می‌زند و در سوایپ، کلمه‌ی درست را انتخاب می‌کند؛ مثلاً «سلام» به‌جای «سالم».",
             "Guesses the next word and picks the right word in a swipe."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
-        val row = OwnVoiceRow(activity, redraw).also { ownVoice = it }
-        addView(row.view(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = (16 * activity.resources.displayMetrics.density).toInt()
+
+        if (voiceSupported) {
+            val queued = !voice && OfflineFallbackDownloads.isQueued(activity)
+            addView(navRow(activity, null, tr("مدل صوتی (دیکته‌ی بدون اینترنت)", "Voice model (dictation without internet)"),
+                MirzaModelsStatus.state(voice, queued, tr("نصب نشده", "Not installed"))) {
+                if (!voice && !queued) { startVoiceModel(activity); redraw() }
+            })
+        }
+
+        addView(navRow(activity, null, tr("مدل تشخیص گوینده", "Speaker recognition model"),
+            MirzaModelsStatus.state(speaker, false, tr("نصب نشده", "Not installed"))) {
+            if (!speaker) ownVoice?.begin { if (!activity.isDestroyed) redraw() }
         })
+
+        val row = OwnVoiceRow(activity, redraw).also { ownVoice = it }
+        addView(row.view(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    }
+
+    private var offlineListener: ((OfflineModelSpec?) -> Unit)? = null
+
+    /** The offline speech model, the same download as the backup card's ([OfflineFallbackDownloads]), on any network. */
+    private fun startVoiceModel(context: Context) {
+        if (OfflineSetup.isSupported() && !OfflineSetup.isReady(context) && !OfflineFallbackDownloads.isQueued(context))
+            OfflineFallbackDownloads.startNow(context, "models_page")
     }
 
     private fun refreshReady(context: Context, redraw: () -> Unit) {
@@ -78,6 +113,7 @@ object MirzaModelsPage : ModelsPage {
 
     override fun download(activity: Activity, done: (() -> Unit)?) {
         if (ready != true) MirzaPacks.downloadModelNow(activity)
+        startVoiceModel(activity)
         answer(activity, "download")
         if (done == null) return
         // The first run takes the voice here too (owner, 15 Dec 2026: «تو فرآیند آنبوردینگ صدای من را نگرفت»).
@@ -93,9 +129,25 @@ object MirzaModelsPage : ModelsPage {
         ownVoice?.detach()
         ownVoice = null
         MirzaPacks.onModelChanged = null
+        offlineListener?.let { OfflineFallbackDownloads.unlisten(it) }
+        offlineListener = null
     }
 
     private fun persianDigits(s: String) = app.getmirza.qalam.Dates.persianDigits(s)
+}
+
+/** The page's words, pure (tests). */
+object MirzaModelsStatus {
+    fun head(ready: Int, total: Int): String = app.getmirza.qalam.Dates.persianDigits(
+        if (ready == total) tr("همه آماده است ($total از $total) ✓", "All ready ($total of $total) ✓")
+        else tr("آماده: $ready از $total. بقیه را با «دانلود» نصب کنید.", "Ready: $ready of $total. Install the rest with «Download».")
+    )
+
+    fun state(ok: Boolean, downloading: Boolean, missing: String): String = app.getmirza.qalam.Dates.persianDigits(when {
+        ok -> "✓ " + tr("نصب و فعال", "Installed and on")
+        downloading -> tr("در حال دانلود…", "Downloading…")
+        else -> "✗ $missing"
+    })
 }
 
 /**
@@ -128,18 +180,26 @@ class MirzaModelsActivity : Activity() {
         fun fill() { box.removeAllViews(); box.addView(MirzaModelsPage.view(this) { if (!isFinishing) fill() }) }
         box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fill()
-        val dialog = MirzaDialog.show(
+        var busy = false
+        fun show(buttons: List<DialogButton>) = MirzaDialog.show(
             this,
             tr("مدل‌های میرزا", "Mirza's models"),
             tr("با این‌ها سوایپ و پیشنهاد کلمه دقیق‌تر می‌شود و دیکته فقط صدای شما را می‌نویسد. روی همین گوشی می‌مانند.",
                 "With these, swipe and word suggestions get more accurate and dictation writes only your voice. They stay on this phone."),
-            listOf(
-                DialogButton(tr("بعداً", "Later")) { MirzaModelsPage.later(this) },
-                DialogButton(tr("دانلود", "Download"), DialogButton.Style.PRIMARY) { MirzaModelsPage.download(this) },
-            ),
-            content = box,
-        )
-        dialog.setOnDismissListener { window.decorView.post { if (!isFinishing) finish() } }
+            buttons,
+            content = box.also { (it.parent as? android.view.ViewGroup)?.removeView(it) },
+        ).apply { setOnDismissListener { this@MirzaModelsActivity.window.decorView.post { if (!busy && !isFinishing) finish() } } }
+        show(listOf(
+            DialogButton(tr("بعداً", "Later")) { MirzaModelsPage.later(this) },
+            DialogButton(tr("دانلود", "Download"), DialogButton.Style.PRIMARY) {
+                busy = true
+                // The page stays, so the downloads and the recording are seen; «بستن» leaves them running.
+                window.decorView.post {
+                    show(listOf(DialogButton(tr("بستن", "Close")) { busy = false }))
+                    MirzaModelsPage.download(this) { }
+                }
+            },
+        ))
     }
 
     override fun onDestroy() {

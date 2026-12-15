@@ -24,10 +24,10 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
         val percent = download
         val state = when {
             percent != null -> Dates.persianDigits(tr("دانلود ${maxOf(percent, 0)}٪", "Downloading ${maxOf(percent, 0)}%"))
-            !OwnVoiceStore.isEnrolled(activity) -> tr("ثبت نشده", "Not recorded")
+            !OwnVoiceStore.isEnrolled(activity) -> "✗ " + tr("ثبت نشده", "Not recorded")
             // The voice is recorded but the model went with the offline files: it works again after the download.
-            !OwnVoiceStore.isModelReady(activity) -> tr("نیاز به دانلود", "Needs download")
-            else -> tr("ثبت شده", "Recorded")
+            !OwnVoiceStore.isModelReady(activity) -> "✗ " + tr("نیاز به دانلود", "Needs download")
+            else -> "✓ " + tr("ثبت شده", "Recorded")
         }
         addView(navRow(activity, null, TITLE(), state) { tap() })
         addView(activity.text(tr("در دیکته‌ی آفلاین فقط صدای خودتان نوشته می‌شود، نه صدای تلویزیون یا آدم‌های دیگر.", "In offline dictation only your own voice is written, not a TV or other people."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
