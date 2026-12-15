@@ -364,6 +364,15 @@ def checkStoreApk = tasks.register('checkStoreApk', Exec) {
             android.defaultConfig.versionName, android.defaultConfig.versionCode
     // The script finds the SDK itself (ANDROID_HOME, ANDROID_SDK_ROOT, then local.properties' sdk.dir).
 }
+// Engine pack gate: R8 must not remove Kotlin code the downloaded speech engine calls (proguard-rules.pro, "Engine
+// pack"); 1.2.0-alpha10 shipped without it and «صدای من» failed. A gap fails the release build.
+def checkEnginePackApk = tasks.register('checkEnginePackApk', Exec) {
+    group = 'verification'
+    description = 'Check that the release APK keeps the Kotlin code the speech engine pack calls.'
+    commandLine rootProject.file('../scripts/verify-engine-pack-apk.sh'),
+            layout.buildDirectory.file('outputs/apk/release/mirza-release.apk').get().asFile
+}
 afterEvaluate {
     if (store && !lmTest) tasks.matching { it.name == 'assembleRelease' }.configureEach { finalizedBy checkStoreApk }
+    if (!lmTest) tasks.matching { it.name == 'assembleRelease' }.configureEach { finalizedBy checkEnginePackApk }
 }
