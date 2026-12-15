@@ -186,6 +186,17 @@ class MirzaEmojiRemoveRecentTest {
     }
 
     @Test
+    fun `the pinned row is on the recent page only, not on the other groups`() {
+        prefs.edit().putString(MirzaEmoji.PINNED, "🌷 🍉").commit()
+        openRecent()
+        val row = kb.emojiPanel.pinnedRow
+        assertEquals(View.VISIBLE, (row.parent as View).visibility)
+        kb.tap(kb.emojiPanel.view, "خوراکی")
+        kb.idle()
+        assertEquals("another group shows no pinned row", View.GONE, (row.parent as View).visibility)
+    }
+
+    @Test
     fun `with nothing pinned the row is hidden, and pinning shows it`() {
         val grid = openRecent()
         val row = kb.emojiPanel.pinnedRow

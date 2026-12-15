@@ -46,6 +46,9 @@ import org.robolectric.annotation.Config
     shadows = [ShadowTestWordList::class],
 )
 class MirzaLostDictationTest {
+    /** The server heard every bit of audio (its progress message; 15 Dec 2026). */
+    private val HEARD_ALL = 1_000_000_000L
+
     private val kb = KeyboardHarness()
     private val field get() = kb.field
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
@@ -147,6 +150,7 @@ class MirzaLostDictationTest {
     private fun speak(text: String = raw) {
         kb.tap(kb.voiceView, startName)
         link!!.onOpen()
+        link!!.onMessage(ServerMessage.Progress(HEARD_ALL)) // the server says it heard the audio (15 Dec 2026)
         settle()
         val words = text.split(" ")
         for (part in words.chunked(40)) {
@@ -309,6 +313,7 @@ class MirzaLostDictationTest {
         answer = cleaned
         kb.tap(kb.voiceView, startName)
         link!!.onOpen()
+        link!!.onMessage(ServerMessage.Progress(HEARD_ALL)) // the server says it heard the audio (15 Dec 2026)
         link!!.onMessage(ServerMessage.Final(raw))
         settle()
         assertEquals("قبل $raw", field.value)
@@ -967,6 +972,7 @@ class MirzaLostDictationTest {
         answer = "سلام، خوبی؟"
         kb.tap(kb.voiceView, startName)
         link!!.onOpen()
+        link!!.onMessage(ServerMessage.Progress(HEARD_ALL)) // the server says it heard the audio (15 Dec 2026)
         settle()
         kb.im.restartInput(field, kb.textField())
         settle()
@@ -986,6 +992,7 @@ class MirzaLostDictationTest {
         answer = "سلام، خوبی؟"
         kb.tap(kb.voiceView, startName)
         link!!.onOpen()
+        link!!.onMessage(ServerMessage.Progress(HEARD_ALL)) // the server says it heard the audio (15 Dec 2026)
         link!!.onMessage(ServerMessage.Final("سلام خوبی"))
         settle()
         assertEquals("nothing in the field yet", "", field.value)

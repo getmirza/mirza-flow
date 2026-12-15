@@ -193,7 +193,8 @@ class MirzaEmojiPanel(
     private fun fillPinnedRow() {
         pinnedRow.removeAllViews()
         val list = pinned()
-        pinnedScroll.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        // Owner, 15 Dec 2026: the pinned emoji belong to the recent page only, not to every group.
+        pinnedScroll.visibility = if (list.isEmpty() || tab != MirzaEmoji.RECENT) View.GONE else View.VISIBLE
         for (emoji in list) {
             pinnedRow.addView(TextView(context).apply {
                 text = emoji
@@ -367,7 +368,7 @@ class MirzaEmojiPanel(
     private fun select(key: String) {
         dismissRemoveAction()
         tab = key
-        pinnedSet = pinned().toSet()
+        pinnedSet = if (key == MirzaEmoji.RECENT) pinned().toSet() else emptySet()
         shown = if (key == MirzaEmoji.RECENT) recent() else groups[key].orEmpty()
         fillPinnedRow()
         adapter.notifyDataSetChanged()

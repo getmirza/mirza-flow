@@ -420,9 +420,11 @@ class MirzaFeatureGuardTest {
         )
         // Spec ا۲ (owner's spec, 3 Azar): «حریم خصوصی» is its own page, before the licences.
         // Owner, 14 Dec 2026: «ارسال گزارش مشکل» after it.
-        assertEquals(7, sections.size)
-        assertEquals(MirzaPrivacyPage.TITLE, sections[4].title)
-        assertEquals(MirzaDiagReportActivity.TITLE, sections[5].title)
+        // Owner, 15 Dec 2026: «مدل‌های میرزا» after the sound page.
+        assertEquals(8, sections.size)
+        assertEquals(tr("مدل‌های میرزا", "Mirza's models"), sections[4].title)
+        assertEquals(MirzaPrivacyPage.TITLE, sections[5].title)
+        assertEquals(MirzaDiagReportActivity.TITLE, sections[6].title)
         fun rows(i: Int) = kb.views(sections[i].view!!).mapNotNull { it.contentDescription?.toString() }
         assertTrue(rows(0).containsAll(listOf("فارسی", "انگلیسی", "عربی")))
         assertTrue(rows(1).containsAll(listOf(tr("تایپ کشیدنی", "Swipe typing"), tr("پیشنهاد کلمه", "Word suggestions"), tr("اصلاح خودکار", "Auto-correct"), tr("سابقه‌ی کلیپ‌بورد", "Clipboard history"))))
