@@ -122,7 +122,8 @@ class OnboardingScreen(
     private fun show(requested: OnboardingStep) {
         // The keyboard step passes on by itself when all three are already done (after a restore, or the last one just turned on).
         val next = if (requested == OnboardingStep.KEYBOARD) {
-            OnboardingFlow.afterKeyboard(MirzaKeyboard.isOn(activity), MirzaKeyboard.isInUse(activity), micAllowed(), keyboardApp, keyboardStep)
+            OnboardingFlow.afterKeyboard(MirzaKeyboard.isOn(activity), MirzaKeyboard.isInUse(activity), micAllowed(), keyboardApp, keyboardStep,
+                askFrom = KeyboardSettingsExtras.previousKeyboard?.answered(activity) == false)
         } else requested
         // The try screen shares a small phone with the open keyboard: less room around the page there (review, 3 Dec).
         val pad = activity.dp(24)
@@ -151,6 +152,7 @@ class OnboardingScreen(
             OnboardingStep.WELCOME, OnboardingStep.MODE, OnboardingStep.SIGN_IN -> welcome()
             OnboardingStep.DOWNLOAD -> download()
             OnboardingStep.KEYBOARD -> keyboard()
+            OnboardingStep.FROM -> from()
             OnboardingStep.TRY -> tryScreen()
             OnboardingStep.CLOSING -> closing()
             // The run is done (DONE: the «عالی شد!» page of 1 Dec, dropped the same day): straight to the home page, which has the try-out field and offers the floating button
@@ -161,7 +163,7 @@ class OnboardingScreen(
 
     private fun renderDots() {
         dots.removeAllViews()
-        OnboardingFlow.shown(keyboardApp, keyboardStep).forEach { s ->
+        OnboardingFlow.shown(keyboardApp, keyboardStep, fromStep = KeyboardSettingsExtras.previousKeyboard != null).forEach { s ->
             val on = s.ordinal <= step.ordinal
             dots.addView(View(activity).apply {
                 background = UiStyle.rect(if (on) MirzaTokens.Accent.primary else MirzaTokens.divider, activity.dp(3))
@@ -372,6 +374,20 @@ class OnboardingScreen(
                 !inUse -> { Monitoring.event("onboarding_keyboard_picker_opened"); MirzaKeyboard.openPicker(activity) }
                 else -> askMicrophone()
             }
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+    }
+
+    /** «قبلاً با کدام کیبرد تایپ می‌کردید؟» (owner, 15 Dec 2026; see [OnboardingFlow.afterFrom]). */
+    private fun from() {
+        val page = KeyboardSettingsExtras.previousKeyboard ?: return show(OnboardingFlow.afterFrom())
+        body.addView(title(tr("قبلاً با کدام کیبرد تایپ می‌کردید؟", "Which keyboard did you type with before?")), LinearLayout.LayoutParams(MATCH, WRAP))
+        body.addView(line(tr("میرزا را شبیه همان می‌چینیم تا دستتان جا بیفتد. بعداً در تنظیمات عوض می‌شود.", "Mirza lays out its keys like it, so your hands feel at home. You can change it later in Settings.")),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        body.addView(activity.card { addView(page.choices(activity)) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
+        body.addView(activity.primaryButton(tr("ادامه", "Continue")) {
+            page.done(activity) // it reports the choice, and whether it was the keyboard the phone used before
+            show(OnboardingFlow.afterFrom())
         }, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 

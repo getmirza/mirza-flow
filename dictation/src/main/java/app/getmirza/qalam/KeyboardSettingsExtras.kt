@@ -46,4 +46,19 @@ object KeyboardSettingsExtras {
      * use, owner 1 Dec). The card calls its second argument once answered, to be taken away.
      */
     var topCard: ((Activity, () -> Unit) -> View?)? = null
+
+    /** The first run's «which keyboard before» page (owner, 15 Dec 2026), from the full keyboard; null: no such page. */
+    var previousKeyboard: PreviousKeyboardPage? = null
+}
+
+/** The choices of the first run's «قبلاً با کدام کیبرد تایپ می‌کردید؟» page; the full keyboard knows the layouts. */
+interface PreviousKeyboardPage {
+    /** The person already answered (or the page is not needed): the first run does not ask. */
+    fun answered(activity: Activity): Boolean
+
+    /** The list of keyboards, the one this phone used before first and chosen; a tap sets the keys like it at once. */
+    fun choices(activity: Activity): View
+
+    /** «ادامه»: the shown choice is the answer. */
+    fun done(activity: Activity)
 }

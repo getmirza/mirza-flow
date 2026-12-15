@@ -38,7 +38,9 @@ class MirzaFullKeyboardApp : AnyApplication() {
             android.content.Intent(app.getmirza.qalam.VoicePanel.ACTION_SETTINGS).setPackage(packageName)
         // An older version's «contacts permission» notification opened the engine's "Welcome" page (owner, 26 Nov).
         notifier(this).cancel(com.anysoftkeyboard.notification.NotificationIds.RequestContactsPermission)
+        MirzaPreviousKeyboard.rememberPrevious(this) // before the person makes Mirza the phone's keyboard
         MirzaKeyboardProfile.resolve(this)
+        KeyboardSettingsExtras.previousKeyboard = MirzaPreviousKeyboard
         MirzaNumberRow.load(this)
         MirzaLetterDigits.load(this)
         MirzaSpaceLanguage.load(this)

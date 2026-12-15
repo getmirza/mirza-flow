@@ -3,6 +3,7 @@ package app.getmirza.qalam
 import app.getmirza.qalam.OnboardingStep.BUBBLE
 import app.getmirza.qalam.OnboardingStep.CLOSING
 import app.getmirza.qalam.OnboardingStep.DOWNLOAD
+import app.getmirza.qalam.OnboardingStep.FROM
 import app.getmirza.qalam.OnboardingStep.KEYBOARD
 import app.getmirza.qalam.OnboardingStep.MODE
 import app.getmirza.qalam.OnboardingStep.READY
@@ -15,6 +16,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OnboardingFlowTest {
+    // ---- «قبلاً با کدام کیبرد تایپ می‌کردید؟» (owner, 15 Dec 2026) ----
+
+    @Test fun `the full keyboard asks which keyboard before, between the keyboard step and the try screen`() {
+        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD, FROM, TRY, CLOSING), OnboardingFlow.shown(tryScreen = true, fromStep = true))
+        assertEquals(FROM, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = false, tryScreen = true, askFrom = true))
+        assertEquals(TRY, OnboardingFlow.afterFrom())
+    }
+
+    @Test fun `once answered, or before the keyboard is on, the question does not come`() {
+        assertEquals(TRY, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = false, tryScreen = true, askFrom = false))
+        assertEquals(KEYBOARD, OnboardingFlow.afterKeyboard(on = true, inUse = false, mic = false, tryScreen = true, askFrom = true))
+        assertEquals(KEYBOARD, OnboardingFlow.afterKeyboard(on = false, inUse = false, mic = false, tryScreen = true, askFrom = true))
+    }
+
+    @Test fun `the voice app never asks it`() {
+        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD), OnboardingFlow.shown(tryScreen = false, fromStep = true))
+    }
+
+    @Test fun `a turn of the phone on the question goes back through the keyboard check`() {
+        assertEquals(KEYBOARD, OnboardingFlow.restore("FROM", signedIn = true, offlineReady = true))
+    }
+
     // ---- Order of the steps -------------------------------------------------------------------------
 
     @Test fun `qalam shows welcome, download and keyboard`() {
