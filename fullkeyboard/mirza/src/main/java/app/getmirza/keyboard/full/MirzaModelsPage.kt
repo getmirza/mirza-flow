@@ -65,10 +65,13 @@ object MirzaModelsPage : ModelsPage {
         val lm = ready == true
         val voiceSupported = OfflineSetup.isSupported()
         val voice = OfflineSetup.isReady(activity)
-        val speaker = OwnVoiceStore.isModelReady(activity)
-        val mine = OwnVoiceStore.isEnrolled(activity)
-        val counted = listOfNotNull(lm, voice.takeIf { voiceSupported }, speaker, mine)
-        addView(activity.text(MirzaModelsStatus.head(counted.count { it }, counted.size), MirzaTokens.Type.body1, MirzaTokens.textPrimary))
+        // «صدای من» is the speaker recognition: one row, its model and the recording together (owner, 15 Dec 2026:
+        // «مدل ۳ و ۴ یکی نیستند؟»).
+        val mine = OwnVoiceStore.isEnrolled(activity) && OwnVoiceStore.isModelReady(activity)
+        val voiceQueued = !voice && OfflineFallbackDownloads.isQueued(activity)
+        val counted = listOfNotNull(lm, voice.takeIf { voiceSupported }, mine)
+        val busy = (!lm && MirzaPacks.modelDownloading) || (voiceSupported && voiceQueued) || OwnVoiceStore.hasPending(activity)
+        addView(activity.text(MirzaModelsStatus.head(counted.count { it }, counted.size, busy), MirzaTokens.Type.body1, MirzaTokens.textPrimary))
 
         addView(navRow(activity, null, tr("مدل زبانی فارسی", "Persian language model"), MirzaModelsStatus.state(lm, MirzaPacks.modelDownloading,
             tr("نصب نشده، $MODEL_MB مگابایت", "Not installed, $MODEL_MB MB"))) {
@@ -78,17 +81,11 @@ object MirzaModelsPage : ModelsPage {
             "Guesses the next word and picks the right word in a swipe."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
 
         if (voiceSupported) {
-            val queued = !voice && OfflineFallbackDownloads.isQueued(activity)
             addView(navRow(activity, null, tr("مدل صوتی (دیکته‌ی بدون اینترنت)", "Voice model (dictation without internet)"),
-                MirzaModelsStatus.state(voice, queued, tr("نصب نشده", "Not installed"))) {
-                if (!voice && !queued) { startVoiceModel(activity); redraw() }
+                MirzaModelsStatus.state(voice, voiceQueued, tr("نصب نشده", "Not installed"))) {
+                if (!voice && !voiceQueued) { startVoiceModel(activity); redraw() }
             })
         }
-
-        addView(navRow(activity, null, tr("مدل تشخیص گوینده", "Speaker recognition model"),
-            MirzaModelsStatus.state(speaker, false, tr("نصب نشده", "Not installed"))) {
-            if (!speaker) ownVoice?.begin { if (!activity.isDestroyed) redraw() }
-        })
 
         val row = OwnVoiceRow(activity, redraw).also { ownVoice = it }
         addView(row.view(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -138,10 +135,11 @@ object MirzaModelsPage : ModelsPage {
 
 /** The page's words, pure (tests). */
 object MirzaModelsStatus {
-    fun head(ready: Int, total: Int): String = app.getmirza.qalam.Dates.persianDigits(
-        if (ready == total) tr("همه آماده است ($total از $total) ✓", "All ready ($total of $total) ✓")
-        else tr("آماده: $ready از $total. بقیه را با «دانلود» نصب کنید.", "Ready: $ready of $total. Install the rest with «Download».")
-    )
+    fun head(ready: Int, total: Int, downloading: Boolean = false): String = app.getmirza.qalam.Dates.persianDigits(when {
+        ready == total -> tr("همه آماده است ($total از $total) ✓", "All ready ($total of $total) ✓")
+        downloading -> tr("آماده: $ready از $total. بقیه پشت صحنه دانلود می‌شود؛ لازم نیست صبر کنید.", "Ready: $ready of $total. The rest downloads in the background; no need to wait.")
+        else -> tr("آماده: $ready از $total.", "Ready: $ready of $total.")
+    })
 
     fun state(ok: Boolean, downloading: Boolean, missing: String): String = app.getmirza.qalam.Dates.persianDigits(when {
         ok -> "✓ " + tr("نصب و فعال", "Installed and on")

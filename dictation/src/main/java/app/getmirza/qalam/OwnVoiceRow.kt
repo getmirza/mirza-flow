@@ -3,6 +3,7 @@ package app.getmirza.qalam
 import android.Manifest
 import android.app.Activity
 import android.app.Dialog
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
@@ -22,15 +23,18 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
     fun view(): View = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         val percent = download
+        val pending = OwnVoiceStore.hasPending(activity)
         val state = when {
-            percent != null -> Dates.persianDigits(tr("دانلود ${maxOf(percent, 0)}٪", "Downloading ${maxOf(percent, 0)}%"))
+            pending && percent != null -> Dates.persianDigits(tr("ضبط شد؛ دانلود ${maxOf(percent, 0)}٪", "Recorded; downloading ${maxOf(percent, 0)}%"))
+            pending -> "✗ " + tr("ضبط شد؛ نیاز به دانلود", "Recorded; needs download")
             !OwnVoiceStore.isEnrolled(activity) -> "✗ " + tr("ثبت نشده", "Not recorded")
+            percent != null -> Dates.persianDigits(tr("دانلود ${maxOf(percent, 0)}٪", "Downloading ${maxOf(percent, 0)}%"))
             // The voice is recorded but the model went with the offline files: it works again after the download.
             !OwnVoiceStore.isModelReady(activity) -> "✗ " + tr("نیاز به دانلود", "Needs download")
             else -> "✓ " + tr("ثبت شده", "Recorded")
         }
         addView(navRow(activity, null, TITLE(), state) { tap() })
-        addView(activity.text(tr("در دیکته‌ی آفلاین فقط صدای خودتان نوشته می‌شود، نه صدای تلویزیون یا آدم‌های دیگر.", "In offline dictation only your own voice is written, not a TV or other people."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+        addView(activity.text(tr("تشخیص گوینده: در دیکته‌ی آفلاین فقط صدای خودتان نوشته می‌شود، نه صدای تلویزیون یا آدم‌های دیگر.", "Speaker recognition: in offline dictation only your own voice is written, not a TV or other people."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         // The page that started the download may be gone; the one showing now follows it.
         onDownload = follow
     }
@@ -48,23 +52,24 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
     private fun end() { val e = ended; ended = null; e?.invoke() }
 
     /**
-     * The first run's «دانلود و ادامه» (owner, 15 Dec 2026: «تو فرآیند آنبوردینگ صدای من را نگرفت»): the voice model
-     * downloads with no question, then the recording opens at once with its text to read. [done] runs once, when the
-     * voice is recorded, the recording is closed, or the download or the microphone fails. A voice already recorded: [done] at once.
+     * The first run's «دانلود و ادامه» (owner, 15 Dec 2026: «دانلود باید بتونه بره تو بک‌گراند و فقط به من بگه که صوتت
+     * را ضبط کن»): the voice model downloads in the background while the recording opens at once with its text to
+     * read; a recording made before the model is here waits for it ([OwnVoiceStore.finishPending]). [done] runs once,
+     * when the recording is over or closed, or the microphone is refused; it never waits for the download.
      */
     fun begin(done: () -> Unit) {
-        if (OwnVoiceStore.isEnrolled(activity) && OwnVoiceStore.isModelReady(activity)) return done()
+        if (!OwnVoiceStore.isModelReady(activity)) startDownload()
+        if (OwnVoiceStore.isEnrolled(activity) || OwnVoiceStore.hasPending(activity)) return done()
         ended = done
-        when {
-            download != null -> Unit // the running download ends in [startDownload], which records then
-            !OwnVoiceStore.isModelReady(activity) -> startDownload()
-            else -> record()
-        }
+        record()
     }
 
     private fun tap() {
         when {
             download != null -> Snack.show(activity, tr("در حال دانلود است؛ کمی صبر کنید.", "It is downloading; wait a little."))
+            OwnVoiceStore.hasPending(activity) -> startDownload()
+            // Not recorded yet: the recording first, the model downloads behind it.
+            !OwnVoiceStore.isEnrolled(activity) -> { if (!OwnVoiceStore.isModelReady(activity)) startDownload(); record() }
             !OwnVoiceStore.isModelReady(activity) -> MirzaDialog.show(
                 activity, TITLE(),
                 Dates.persianDigits(tr("میرزا صدای شما را یک بار یاد می‌گیرد و بعد از آن، در دیکته‌ی آفلاین حرف تلویزیون یا آدم‌های دیگر را نمی‌نویسد. برای این کار یک فایل حدود ${OwnVoiceStore.downloadMb(activity)} مگابایتی دانلود می‌شود.", "Mirza learns your voice once; after that, offline dictation doesn't write a TV or other people. This needs one download of about ${OwnVoiceStore.downloadMb(activity)} MB.")),
@@ -100,12 +105,13 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
                 UserErrors.text(e, tr("دانلود نشد", "Download failed"))
             }
             if (error == null) Monitoring.event("own_voice_download_done")
+            // A recording that waited for the model becomes the print now.
+            val waited = if (error == null) runCatching { OwnVoiceStore.finishPending(app) }.getOrNull() else null
             download = null
             main.post {
                 onDownload?.invoke()
                 if (activity.isDestroyed) return@post
-                if (ended != null) { if (error == null) record() else { Snack.show(activity, error, long = true); end() }; return@post }
-                Snack.show(activity, error ?: if (OwnVoiceStore.isEnrolled(activity)) tr("دانلود شد.", "Downloaded.") else tr("دانلود شد. برای ضبط صدا، روی «صدای من» بزنید.", "Downloaded. Tap «My voice» to record."), long = true)
+                Snack.show(activity, error ?: waited?.let { said(it) } ?: if (OwnVoiceStore.isEnrolled(activity)) tr("دانلود شد.", "Downloaded.") else tr("دانلود شد. برای ضبط صدا، روی «صدای من» بزنید.", "Downloaded. Tap «My voice» to record."), long = true)
             }
         }, "mirza-own-voice-download").start()
     }
@@ -153,24 +159,39 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
         fun learn() {
             learning = true
             close(null)
-            val embedder = OwnVoiceStore.embedder(activity)
             val app = activity.applicationContext
             Thread({
                 val all = ShortArray(speech.sumOf { it.size }).also { out -> var at = 0; speech.forEach { it.copyInto(out, at); at += it.size } }
-                val result = OwnVoice.enrollAndSave(embedder, all) { OwnVoiceStore.save(app, it) }
+                if (!OwnVoiceStore.isModelReady(app)) {
+                    // The model is still downloading: the recording waits for it (owner, 15 Dec 2026).
+                    val kept = runCatching { OwnVoiceStore.savePending(app, all) }.isSuccess
+                    Monitoring.event("own_voice_recorded_waiting", mapOf("ok" to kept))
+                    // The download may have ended while this was saved.
+                    val now = if (kept) runCatching { OwnVoiceStore.finishPending(app) }.getOrNull() else null
+                    main.post {
+                        if (!activity.isDestroyed) {
+                            Snack.show(activity, when {
+                                now != null -> said(now)
+                                kept -> tr("صدایتان ضبط شد. وقتی دانلود تمام شود، میرزا صدای شما را می‌شناسد.", "Your voice is recorded. Once the download is done, Mirza knows your voice.")
+                                else -> said(OwnVoice.Enrolled.NOT_SAVED)
+                            }, long = true)
+                            if (kept && now == null && download == null) startDownload()
+                            redraw()
+                        }
+                        end()
+                    }
+                    return@Thread
+                }
+                val result = OwnVoice.enrollAndSave(OwnVoiceStore.embedder(app), all) { OwnVoiceStore.save(app, it) }
                 // A model that does not work here is dropped, so the row asks for its download again instead of
                 // for one more recording that cannot succeed (re-review, 5 Dec).
                 if (result == OwnVoice.Enrolled.MODEL_FAILED) OwnVoiceStore.deleteModel(app)
                 Monitoring.event("own_voice_enrolled", mapOf("ok" to (result == OwnVoice.Enrolled.OK), "result" to result.name.lowercase()))
                 main.post {
-                    if (activity.isDestroyed) return@post
-                    Snack.show(activity, when (result) {
-                        OwnVoice.Enrolled.OK -> tr("صدای شما ثبت شد.", "Your voice is recorded.")
-                        OwnVoice.Enrolled.NOT_ONE_VOICE -> tr("صدا ثبت نشد. در جای آرام، بدون صدای تلویزیون یا آدم‌های دیگر، دوباره ضبط کنید.", "The voice wasn't recorded. Record again somewhere quiet, with no TV or other people.")
-                        OwnVoice.Enrolled.MODEL_FAILED -> tr("فایل تشخیص صدا روی این گوشی کار نکرد؛ دوباره دانلود کنید.", "The voice file didn't work on this phone; download it again.")
-                        OwnVoice.Enrolled.NOT_SAVED -> tr("صدا ذخیره نشد. فضای خالی گوشی را بررسی کنید و دوباره امتحان کنید.", "The voice wasn't saved. Check the phone's free space and try again.")
-                    }, long = true)
-                    redraw()
+                    if (!activity.isDestroyed) {
+                        Snack.show(activity, said(result), long = true)
+                        redraw()
+                    }
                     end()
                 }
             }, "mirza-own-voice-enroll").start()
@@ -195,8 +216,8 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
         }
         dialog = MirzaDialog.show(
             activity, TITLE(),
-            tr("این متن را با صدای معمولی بخوانید تا حلقه پر شود:\n\n«$READ_FA»\n\nخودِ صدا نگه داشته یا فرستاده نمی‌شود؛ فقط نشانه‌ی صدای شما روی همین گوشی می‌ماند.",
-                "Read this in your normal voice until the ring fills:\n\n“$READ_EN”\n\nThe audio isn't kept or sent; only a print of your voice stays on this phone."),
+            tr("این متن را با صدای معمولی بخوانید تا حلقه پر شود:\n\n«$READ_FA»\n\nصدا به جایی فرستاده نمی‌شود. فقط نشانه‌ی صدای شما روی همین گوشی می‌ماند و خودِ ضبط پاک می‌شود.",
+                "Read this in your normal voice until the ring fills:\n\n“$READ_EN”\n\nThe audio isn't sent anywhere; only a print of your voice stays on this phone and the recording is deleted."),
             listOf(DialogButton(tr("لغو", "Cancel"))),
             content = LinearLayout(activity).apply { gravity = Gravity.CENTER; addView(ring, LinearLayout.LayoutParams(activity.dp(48), activity.dp(48))) },
         ).apply { setOnDismissListener { close(null) } }
@@ -207,6 +228,31 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
 
     companion object {
         val TITLE = { tr("صدای من", "My voice") }
+
+        fun said(result: OwnVoice.Enrolled): String = when (result) {
+            OwnVoice.Enrolled.OK -> tr("صدای شما ثبت شد.", "Your voice is recorded.")
+            OwnVoice.Enrolled.NOT_ONE_VOICE -> tr("صدا ثبت نشد. در جای آرام، بدون صدای تلویزیون یا آدم‌های دیگر، دوباره ضبط کنید.", "The voice wasn't recorded. Record again somewhere quiet, with no TV or other people.")
+            OwnVoice.Enrolled.MODEL_FAILED -> tr("فایل تشخیص صدا روی این گوشی کار نکرد؛ دوباره دانلود کنید.", "The voice file didn't work on this phone; download it again.")
+            OwnVoice.Enrolled.NOT_SAVED -> tr("صدا ذخیره نشد. فضای خالی گوشی را بررسی کنید و دوباره امتحان کنید.", "The voice wasn't saved. Check the phone's free space and try again.")
+        }
+
+        /**
+         * At the app's start: a recording still waiting (the app was closed during the model's download) gets its
+         * model and its print, in the background. Nothing when no recording waits.
+         */
+        fun resume(context: Context) {
+            val app = context.applicationContext
+            Thread({
+                if (!OwnVoiceStore.hasPending(app) || download != null) return@Thread
+                download = -1
+                try {
+                    if (!OwnVoiceStore.isModelReady(app)) OwnVoiceStore.download(app) { }
+                    OwnVoiceStore.finishPending(app)
+                } catch (e: Exception) {
+                    Report.problem("own_voice_download_failed", e.message ?: e::class.java.simpleName, e)
+                } finally { download = null }
+            }, "mirza-own-voice-resume").start()
+        }
 
         /**
          * The text to read while recording (owner, 15 Dec 2026: «یه متن بدیم که بخونه»): about 15 seconds read aloud,

@@ -33,6 +33,8 @@ class MirzaModelsStatusTest {
 
     @Test fun `the head line says all ready only when every model is there`() {
         assertTrue(MirzaModelsStatus.head(4, 4).contains("✓"))
-        assertFalse(MirzaModelsStatus.head(3, 4).contains("✓"))
+        assertFalse(MirzaModelsStatus.head(2, 3).contains("✓"))
+        assertFalse(MirzaModelsStatus.head(2, 3, downloading = true).contains("✓"))
+        assertTrue(MirzaModelsStatus.head(2, 3, downloading = true) != MirzaModelsStatus.head(2, 3))
     }
 }

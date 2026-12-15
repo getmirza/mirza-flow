@@ -54,6 +54,8 @@ class MirzaFullKeyboardApp : AnyApplication() {
         MirzaLanguageDicts.install(this) // the added languages' word lists come from the site, not the APK
         // The language model's next words (a test build's model, MIRZA_FORK.md): the keyboard service loads it.
         MirzaNextWordLm.allowed = true
+        // A «صدای من» recording that waited for its model when the app was closed (owner, 15 Dec 2026).
+        app.getmirza.qalam.OwnVoiceRow.resume(this)
         // Speed on people's phones (owner, 24 Nov: "a bit slow"): every 200 letters, the median and worst 5%.
         com.anysoftkeyboard.mirza.MirzaSpeed.sink = com.anysoftkeyboard.mirza.MirzaSpeed.Sink { _, stats ->
             Monitoring.event("keyboard_speed", MirzaSpeedReport.props(stats, com.anysoftkeyboard.mirza.MirzaSpeed.frameCounts()))

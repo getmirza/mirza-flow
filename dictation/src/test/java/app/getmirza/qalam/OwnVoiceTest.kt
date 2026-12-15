@@ -401,4 +401,10 @@ class OwnVoiceTest {
         assertEquals(1, heard.finals.size)
         assertNull(heard.failure)
     }
+
+    @Test fun `a recording kept while the model downloads comes back sample for sample`() {
+        val pcm = shortArrayOf(0, 1, -1, Short.MAX_VALUE, Short.MIN_VALUE, 1234, -4321)
+        org.junit.Assert.assertArrayEquals(pcm, OwnVoice.pcmOf(OwnVoice.pcmBytes(pcm)))
+        org.junit.Assert.assertEquals(14, OwnVoice.pcmBytes(pcm).size)
+    }
 }
