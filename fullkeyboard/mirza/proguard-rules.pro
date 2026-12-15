@@ -16,3 +16,17 @@
 # R8 removes the constructor and the app crashes at start (NoSuchMethodException: WorkDatabase_Impl.<init>).
 -keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
+
+# Engine pack: the downloaded speech engine (dictation/.../EnginePack.kt) is loaded on top of the app's classes and
+# calls the Kotlin standard library inside this APK. R8 only sees the app's own calls, so without these rules it
+# removes what only the pack uses: 1.2.0-alpha10 lost Intrinsics.checkNotNullParameter and «صدای من» and offline
+# typing failed with NoSuchMethodError (GlitchTip MIRZA-QALAM-1E). The list is what the 2.0.1 pack names;
+# ../scripts/verify-engine-pack-apk.sh checks every release APK against the pack and fails the build on a gap.
+-keep class kotlin.jvm.internal.Intrinsics { public static <methods>; }
+-keep class kotlin.jvm.internal.DefaultConstructorMarker
+-keep class kotlin.jvm.internal.Lambda { <init>(int); }
+-keep interface kotlin.jvm.functions.Function1 { *; }
+-keep interface kotlin.jvm.functions.Function3 { *; }
+-keep class kotlin.Unit { public static final kotlin.Unit INSTANCE; }
+-keep class kotlin.collections.ArraysKt** { public static java.lang.String joinToString$default(...); }
+-keep class kotlin.text.StringsKt** { public static boolean contains$default(...); }
