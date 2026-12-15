@@ -763,7 +763,11 @@ open class RealtimeSession {
      */
     open val model: OfflineModelInfo? get() = null
 
+    /** Hears every piece of audio this link sends ([OnlineVoiceFilter]). */
+    @Volatile var onAudio: ((ByteArray, Int) -> Unit)? = null
+
     open fun sendAudio(buffer: ByteArray, length: Int) {
+        onAudio?.invoke(buffer, length)
         val bytes = buffer.toByteString(0, length)
         synchronized(sendLock) {
             val ws = socket

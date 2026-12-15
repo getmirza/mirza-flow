@@ -10,7 +10,11 @@ import java.util.Locale
 /** One message from `WS /transcribes/realtime` (see ai-toolkit transcribe README). */
 sealed interface ServerMessage {
     data class Partial(val text: String) : ServerMessage
-    data class Final(val text: String) : ServerMessage
+    /**
+     * [pieces]: the recogniser's pieces of the text with their times (Soniox tokens, ms from the link's first audio),
+     * when the server sent them; [OnlineVoiceFilter] leaves out the words of someone else.
+     */
+    data class Final(val text: String, val pieces: List<TimedPiece>? = null) : ServerMessage
     data class Finished(val taskUid: String?) : ServerMessage
     /** [code] is the server's `error_code` when it sent one ("insufficient_quota", "subscription_exhausted", ...). */
     data class Error(val detail: String, val code: String? = null) : ServerMessage {
@@ -34,7 +38,7 @@ fun parseServerMessage(raw: String): ServerMessage {
     }
     return when (json.optString("type")) {
         "partial" -> ServerMessage.Partial(json.optString("text"))
-        "final" -> ServerMessage.Final(json.optString("text"))
+        "final" -> ServerMessage.Final(json.optString("text"), timedPieces(json.optJSONArray("tokens")))
         "finished" -> ServerMessage.Finished(json.optString("task_uid").ifEmpty { null })
         "error" -> ServerMessage.Error(
             json.optString("detail").ifEmpty { "error" },
@@ -47,6 +51,23 @@ fun parseServerMessage(raw: String): ServerMessage {
         )
         else -> ServerMessage.Unknown
     }
+}
+
+/** One piece of a final text and when it was said, in ms from the link's first audio. */
+data class TimedPiece(val text: String, val startMs: Long, val endMs: Long)
+
+private fun timedPieces(tokens: org.json.JSONArray?): List<TimedPiece>? {
+    if (tokens == null || tokens.length() == 0) return null
+    val out = ArrayList<TimedPiece>(tokens.length())
+    for (i in 0 until tokens.length()) {
+        val t = tokens.optJSONObject(i) ?: return null
+        val text = t.optString("text")
+        // Soniox's control pieces (<end>, [end]) carry no word; with or without a time they are left aside (review, 15 Dec 2026).
+        if (text.isNotBlank() && OnlineVoiceFilter.clean(text).isBlank()) continue
+        if (!t.has("start_ms") || !t.has("end_ms")) return null
+        out += TimedPiece(text, t.optLong("start_ms"), t.optLong("end_ms"))
+    }
+    return out.ifEmpty { null }
 }
 
 /** Collects finalized text plus the current non-final tail. */

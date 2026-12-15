@@ -34,7 +34,7 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
             else -> "✓ " + tr("ثبت شده", "Recorded")
         }
         addView(navRow(activity, null, TITLE(), state) { tap() })
-        addView(activity.text(tr("تشخیص گوینده: در دیکته‌ی آفلاین فقط صدای خودتان نوشته می‌شود، نه صدای تلویزیون یا آدم‌های دیگر.", "Speaker recognition: in offline dictation only your own voice is written, not a TV or other people."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+        addView(activity.text(tr("تشخیص گوینده: در دیکته، آنلاین و آفلاین، فقط صدای خودتان نوشته می‌شود، نه صدای تلویزیون یا آدم‌های دیگر.", "Speaker recognition: in dictation, online and offline, only your own voice is written, not a TV or other people."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         // The page that started the download may be gone; the one showing now follows it.
         onDownload = follow
     }
@@ -72,7 +72,7 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
             !OwnVoiceStore.isEnrolled(activity) -> { if (!OwnVoiceStore.isModelReady(activity)) startDownload(); record() }
             !OwnVoiceStore.isModelReady(activity) -> MirzaDialog.show(
                 activity, TITLE(),
-                Dates.persianDigits(tr("میرزا صدای شما را یک بار یاد می‌گیرد و بعد از آن، در دیکته‌ی آفلاین حرف تلویزیون یا آدم‌های دیگر را نمی‌نویسد. برای این کار یک فایل حدود ${OwnVoiceStore.downloadMb(activity)} مگابایتی دانلود می‌شود.", "Mirza learns your voice once; after that, offline dictation doesn't write a TV or other people. This needs one download of about ${OwnVoiceStore.downloadMb(activity)} MB.")),
+                Dates.persianDigits(tr("میرزا صدای شما را یک بار یاد می‌گیرد و بعد از آن، در دیکته حرف تلویزیون یا آدم‌های دیگر را نمی‌نویسد. برای این کار یک فایل حدود ${OwnVoiceStore.downloadMb(activity)} مگابایتی دانلود می‌شود.", "Mirza learns your voice once; after that, dictation doesn't write a TV or other people. This needs one download of about ${OwnVoiceStore.downloadMb(activity)} MB.")),
                 listOf(DialogButton(tr("لغو", "Cancel")), DialogButton(tr("دانلود", "Download"), DialogButton.Style.PRIMARY) { startDownload() }),
             )
             OwnVoiceStore.isEnrolled(activity) -> MirzaSheet.show(activity, TITLE(), listOf(

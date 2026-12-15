@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import app.getmirza.qalam.DialogButton
 import app.getmirza.qalam.MirzaDialog
 import app.getmirza.qalam.MirzaTokens
+import app.getmirza.qalam.ModelDownloads
 import app.getmirza.qalam.OfflineFallbackDownloads
 import app.getmirza.qalam.OfflineModelSpec
 import app.getmirza.qalam.OfflineSetup
@@ -58,6 +59,10 @@ object MirzaModelsPage : ModelsPage {
             val l: (OfflineModelSpec?) -> Unit = { main.post { if (!activity.isDestroyed) redraw() } }
             offlineListener = l
             OfflineFallbackDownloads.listen(l)
+            // The offline model's percent, at most twice a second.
+            val d = ModelDownloads.Listener { if (!redrawSoon) { redrawSoon = true; main.postDelayed({ redrawSoon = false; if (!activity.isDestroyed) redraw() }, 500) } }
+            downloadListener = d
+            ModelDownloads.listen(d)
         }
         refreshReady(activity, redraw) // redraws only when it changed
         // Owner, 15 Dec 2026: «هنوز نمی‌تونم مطمئن باشم ... را روش گذاشته‌ام یا نه». Every model on its own row with a
@@ -70,7 +75,7 @@ object MirzaModelsPage : ModelsPage {
         val mine = OwnVoiceStore.isEnrolled(activity) && OwnVoiceStore.isModelReady(activity)
         val voiceQueued = !voice && OfflineFallbackDownloads.isQueued(activity)
         val counted = listOfNotNull(lm, voice.takeIf { voiceSupported }, mine)
-        val busy = (!lm && MirzaPacks.modelDownloading) || (voiceSupported && voiceQueued) || OwnVoiceStore.hasPending(activity)
+        val busy = (!lm && MirzaPacks.modelDownloading) || (voiceSupported && voiceQueued && !OfflineFallbackDownloads.isWifiOnly(activity)) || OwnVoiceStore.hasPending(activity)
         addView(activity.text(MirzaModelsStatus.head(counted.count { it }, counted.size, busy), MirzaTokens.Type.body1, MirzaTokens.textPrimary))
 
         addView(navRow(activity, null, tr("مدل زبانی فارسی", "Persian language model"), MirzaModelsStatus.state(lm, MirzaPacks.modelDownloading,
@@ -81,9 +86,21 @@ object MirzaModelsPage : ModelsPage {
             "Guesses the next word and picks the right word in a swipe."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
 
         if (voiceSupported) {
-            addView(navRow(activity, null, tr("مدل صوتی (دیکته‌ی بدون اینترنت)", "Voice model (dictation without internet)"),
-                MirzaModelsStatus.state(voice, voiceQueued, tr("نصب نشده", "Not installed"))) {
-                if (!voice && !voiceQueued) { startVoiceModel(activity); redraw() }
+            // Owner, 15 Dec 2026 («رفتار دانلود عجیبه، انگار هنگ می‌کنه»): three downloads at once on a slow phone line
+            // looked frozen. For an online person this model is the backup: it waits for Wi-Fi unless tapped, and
+            // shows its percent.
+            val running = ModelDownloads.state?.takeIf { it.fallback }
+            val voiceState = when {
+                voice -> MirzaModelsStatus.state(true, false, "")
+                running != null -> persianDigits(tr("دانلود ${((running.fraction ?: 0f) * 100).toInt()}٪", "Downloading ${((running.fraction ?: 0f) * 100).toInt()}%"))
+                voiceQueued && OfflineFallbackDownloads.isWifiOnly(activity) -> tr("منتظر وای‌فای؛ برای دانلود الان بزنید", "Waits for Wi-Fi; tap to download now")
+                voiceQueued -> tr("در صف دانلود…", "Queued…")
+                else -> MirzaModelsStatus.state(false, false, tr("نصب نشده", "Not installed"))
+            }
+            addView(navRow(activity, null, tr("مدل صوتی (دیکته‌ی بدون اینترنت)", "Voice model (dictation without internet)"), voiceState) {
+                if (!voice && running == null && (!voiceQueued || OfflineFallbackDownloads.isWifiOnly(activity))) {
+                    OfflineFallbackDownloads.startNow(activity, "models_page"); redraw()
+                }
             })
         }
 
@@ -92,11 +109,13 @@ object MirzaModelsPage : ModelsPage {
     }
 
     private var offlineListener: ((OfflineModelSpec?) -> Unit)? = null
+    private var downloadListener: ModelDownloads.Listener? = null
+    private var redrawSoon = false
 
-    /** The offline speech model, the same download as the backup card's ([OfflineFallbackDownloads]), on any network. */
+    /** The offline speech model, the same download as the backup card's ([OfflineFallbackDownloads]); on Wi-Fi. */
     private fun startVoiceModel(context: Context) {
         if (OfflineSetup.isSupported() && !OfflineSetup.isReady(context) && !OfflineFallbackDownloads.isQueued(context))
-            OfflineFallbackDownloads.startNow(context, "models_page")
+            OfflineFallbackDownloads.enqueue(context, wifiOnly = true, surface = "models_page")
     }
 
     private fun refreshReady(context: Context, redraw: () -> Unit) {
@@ -128,6 +147,8 @@ object MirzaModelsPage : ModelsPage {
         MirzaPacks.onModelChanged = null
         offlineListener?.let { OfflineFallbackDownloads.unlisten(it) }
         offlineListener = null
+        downloadListener?.let { ModelDownloads.unlisten(it) }
+        downloadListener = null
     }
 
     private fun persianDigits(s: String) = app.getmirza.qalam.Dates.persianDigits(s)

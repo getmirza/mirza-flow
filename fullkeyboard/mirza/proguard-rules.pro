@@ -16,3 +16,13 @@
 # R8 removes the constructor and the app crashes at start (NoSuchMethodException: WorkDatabase_Impl.<init>).
 -keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
+
+# The offline engine pack (EnginePack: engine.jar, loaded at run time with this app's class loader as parent) calls
+# the Kotlin standard library by name. R8 cannot see those calls and removed them: «صدای من» failed with
+# "No static method checkNotNullParameter" (owner's phone, 15 Dec 2026), and offline dictation would too.
+# The pack 2.0.1 calls exactly these; scripts check every reference of the pack against the APK before a release.
+-keep class kotlin.jvm.internal.Intrinsics { *; }
+-keep class kotlin.jvm.internal.Lambda { *; }
+-keep interface kotlin.jvm.functions.** { *; }
+-keep class kotlin.collections.ArraysKt* { *; }
+-keep class kotlin.text.StringsKt* { *; }

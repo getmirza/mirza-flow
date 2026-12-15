@@ -243,10 +243,44 @@ object DictationEngines {
                 "packInstalled=${EnginePack.isInstalled(context)}, signedIn=${api.auth.isSignedIn}, online=$online)",
         )
         val offline = OfflineEngine.get(context)
-        // «صدای من» gates offline dictation only (owner, 4 Dec); online is unchanged.
-        val gate = if (engine == Engine.OFFLINE) OwnVoiceStore.gate(context) else null
+        // «صدای من» gates offline and, since 15 Dec 2026, online dictation (owner: «هم رو آنلاین اعمال شه و هم رو آفلاین»).
+        val gate = OwnVoiceStore.gate(context)
         return if (engine == Engine.OFFLINE && offline.isLive()) LiveOfflineSession(offline, listener, gate = gate)
         else if (engine == Engine.OFFLINE) OfflineSession(offline, listener, gate = gate)
-        else api.openRealtime(sampleRate, listener, languageHints, attemptId, purpose = PURPOSE_DICTATION, terms = terms, cleanup = cleanup)
+        else if (gate == null) api.openRealtime(sampleRate, listener, languageHints, attemptId, purpose = PURPOSE_DICTATION, terms = terms, cleanup = cleanup)
+        else openGated(context, api, listener, gate, sampleRate, languageHints, attemptId, terms, cleanup)
+    }
+
+    /** An online link whose final text leaves out someone else's words ([OnlineVoiceFilter]). */
+    private fun openGated(
+        context: Context, api: MirzaApi, listener: RealtimeListener, gate: VoiceGate, sampleRate: Int,
+        languageHints: List<String>, attemptId: String?, terms: () -> List<String>, cleanup: Boolean,
+    ): RealtimeSession {
+        val app = context.applicationContext
+        // The model is loaded before the first phrase closes.
+        voiceJudge.execute { runCatching { OwnVoiceStore.prepare(app) } }
+        lateinit var filter: OnlineVoiceFilter
+        filter = OnlineVoiceFilter(gate, voiceJudge, out = { message ->
+            listener.onMessage(message)
+            if (message is ServerMessage.Finished) Monitoring.event("own_voice_online", mapOf(
+                "phrases" to filter.judged, "dropped_phrases" to filter.droppedPhrases, "dropped_words" to filter.droppedWords))
+        }, later = { ms, run -> voiceTimer.schedule({ run() }, ms, java.util.concurrent.TimeUnit.MILLISECONDS) }, sampleRate = sampleRate)
+        val gated = object : RealtimeListener {
+            override fun onOpen() = listener.onOpen()
+            override fun onMessage(message: ServerMessage) = filter.onMessage(message)
+            override fun onFailure(error: Throwable) { filter.release(); listener.onFailure(error) }
+            // The server closes right after its end: the last phrase's answer is waited for, briefly.
+            override fun onClosed() = filter.closeAfter { listener.onClosed() }
+        }
+        return api.openRealtime(sampleRate, gated, languageHints, attemptId, purpose = PURPOSE_DICTATION, terms = terms, cleanup = cleanup)
+            .also { it.onAudio = filter::feed }
+    }
+
+    /** One thread for the voice answers of online dictation, and one for its waits. */
+    private val voiceJudge: java.util.concurrent.Executor by lazy {
+        java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "mirza-own-voice-online").apply { isDaemon = true } }
+    }
+    private val voiceTimer by lazy {
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "mirza-own-voice-wait").apply { isDaemon = true } }
     }
 }
