@@ -10,7 +10,7 @@ enum class GiftLevel {
     NONE,
     /** Time left: a calm card. */
     OK,
-    /** The gift: ten minutes or less, or a day or less before the end; a plan: its last three days. The card turns orange. */
+    /** Ten minutes or less; or the gift's last day, a plan's last three days. The card turns orange. */
     LOW,
 }
 
@@ -21,7 +21,10 @@ enum class GiftLevel {
 object GiftStatus {
     const val LOW_SECONDS = 10 * 60L
     private const val LOW_MS_BEFORE_END = 24 * 60 * 60 * 1000L
-    /** A plan warns only in its last three days (owner, 15 Dec 2026: «فقط ۳ روز آخر بسته»), not for its minutes. */
+    /**
+     * A plan warns in its last three days (owner, 15 Dec 2026: «فقط ۳ روز آخر بسته»), and when ten minutes or less are
+     * left (owner, same day: «چرا بهم هشدار نداد؟» when the minutes ran out with no warning).
+     */
     private const val PLAN_LOW_MS_BEFORE_END = 3 * 24 * 60 * 60 * 1000L
 
     fun level(sub: DictationSubscription?, nowMs: Long): GiftLevel {
@@ -29,7 +32,7 @@ object GiftStatus {
         val end = sub.expiresAt?.let(::endMs)
         // An end date already passed: nothing is left, whatever the last known seconds say (review, 3 Dec).
         if (end != null && end <= nowMs) return GiftLevel.NONE
-        if (!sub.trial) return if (end != null && end - nowMs <= PLAN_LOW_MS_BEFORE_END) GiftLevel.LOW else GiftLevel.OK
+        if (!sub.trial) return if (sub.secondsLeft <= LOW_SECONDS || (end != null && end - nowMs <= PLAN_LOW_MS_BEFORE_END)) GiftLevel.LOW else GiftLevel.OK
         val soon = end != null && end - nowMs <= LOW_MS_BEFORE_END
         return if (sub.secondsLeft <= LOW_SECONDS || soon) GiftLevel.LOW else GiftLevel.OK
     }

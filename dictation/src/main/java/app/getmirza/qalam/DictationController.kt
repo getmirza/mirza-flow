@@ -1310,12 +1310,17 @@ object PaidFrom {
 fun sessionNotice(message: ServerMessage.Session, lastPaidFrom: String?): String? = when {
     message.billing != "subscription" && message.reason == "session_limit" ->
         tr("دو دیکته‌ی هم‌زمان از اشتراک شما در حال اجراست. این دیکته از سکه‌ها کم می‌شود.", "Two dictations already use your subscription. This one uses coins.")
+    // Owner, 15 Dec 2026: the minutes ran out with no warning. Each dictation says so in its last ten minutes.
+    message.billing == "subscription" && (message.secondsLeft ?: Long.MAX_VALUE) in 1..GiftStatus.LOW_SECONDS -> {
+        val left = message.secondsLeft!!.let { if (it >= 60) hoursLeftText(it) else tr("کمتر از یک دقیقه", "less than a minute") }
+        tr("از بسته‌ی دیکته‌ی شما فقط $left مانده؛ بعد از آن دیکته‌ی آنلاین از سکه‌ها کم می‌شود.", "Only $left of your dictation package is left; after that online dictation uses coins.")
+    }
     message.billing == lastPaidFrom -> null
     message.billing == "subscription" -> {
         val left = message.secondsLeft?.takeIf { it >= 60 }?.let { tr("؛ ${hoursLeftText(it)} مانده", "; ${hoursLeftText(it)} left") }.orEmpty()
         tr("این دیکته از بسته‌ی دیکته‌ی شما کم می‌شود$left.", "This dictation uses your dictation package$left.")
     }
     message.reason == "no_seconds" ->
-        tr("بسته‌ی دیکته‌ی فعالی ندارید؛ دیکته‌ی آنلاین از سکه‌های شما کم می‌شود.", "You have no active dictation package; online dictation uses your coins.")
+        tr("دقیقه‌ای در بسته‌ی دیکته‌ی شما نمانده؛ دیکته‌ی آنلاین از سکه‌های شما کم می‌شود.", "No minutes are left in your dictation package; online dictation uses your coins.")
     else -> null
 }

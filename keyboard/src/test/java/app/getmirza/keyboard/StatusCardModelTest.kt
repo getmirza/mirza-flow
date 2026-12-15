@@ -45,8 +45,9 @@ class StatusCardModelTest {
     }
 
     // Owner, 15 Dec 2026: «این لوگوی هشدار را فقط ۳ روز آخر بسته نشان بده» — a plan warns by its end date only.
-    @Test fun `a plan warns only in its last three days, not for its minutes`() {
-        assertEquals(StatusKind.ACTIVE, face(sub(5 * 60)).kind)
+    @Test fun `a plan warns in its last three days and in its last ten minutes`() {
+        assertEquals(StatusKind.LOW, face(sub(5 * 60)).kind)
+        assertEquals(StatusKind.ACTIVE, face(sub(11 * 60)).kind)
         assertEquals(StatusKind.ACTIVE, face(sub(5 * 3600, until = "2027-01-18T20:00:00")).kind)
         assertEquals(StatusKind.LOW, face(sub(5 * 3600, until = "2027-01-17T20:00:00")).kind)
     }

@@ -38,11 +38,12 @@ class GiftStatusTest {
     private fun plan(seconds: Long, expires: String?) =
         DictationSubscription(active = true, secondsLeft = seconds, expiresAt = expires, activeSessions = 0, maxSessions = 2, trial = false)
 
-    @Test fun `a plan warns only in its last three days, whatever its minutes`() {
-        // Owner, 15 Dec 2026: «این لوگوی هشدار را فقط ۳ روز آخر بسته نشان بده».
-        assertEquals(GiftLevel.OK, GiftStatus.level(plan(300, "2026-12-08T10:00:00Z"), now))
+    @Test fun `a plan warns in its last three days and in its last ten minutes`() {
+        // Owner, 15 Dec 2026: «این لوگوی هشدار را فقط ۳ روز آخر بسته نشان بده», then «چرا بهم هشدار نداد؟».
+        assertEquals(GiftLevel.LOW, GiftStatus.level(plan(300, "2026-12-08T10:00:00Z"), now))
+        assertEquals(GiftLevel.OK, GiftStatus.level(plan(601, "2026-12-08T10:00:00Z"), now))
         assertEquals(GiftLevel.OK, GiftStatus.level(plan(30_000, "2026-12-04T10:01:00Z"), now))
         assertEquals(GiftLevel.LOW, GiftStatus.level(plan(30_000, "2026-12-04T10:00:00Z"), now))
-        assertEquals(GiftLevel.OK, GiftStatus.level(plan(300, null), now))
+        assertEquals(GiftLevel.LOW, GiftStatus.level(plan(300, null), now))
     }
 }
