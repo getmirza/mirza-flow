@@ -363,18 +363,26 @@ class OnboardingScreen(
         body.addView(stepBadge(card.badge), LinearLayout.LayoutParams(WRAP, WRAP))
         body.addView(title(card.label), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
         body.addView(line(card.help), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
-        body.addView(activity.card { addView(card.picture) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
-        // Keyboard on and chosen: Android's microphone question comes by itself, once, without a tap (owner, 21 Nov).
-        // The keyboard app asks on its try screen instead, at the first tap of the keyboard's microphone (owner, 1 Dec).
-        if (!keyboardApp && on && inUse && !mic && !micAsked) { micAsked = true; body.post { askMicrophone() } }
-        body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
-        body.addView(activity.primaryButton(card.label) {
+        val act = {
             when {
                 !on -> { Monitoring.event("onboarding_keyboard_list_opened"); MirzaKeyboard.openList(activity) }
                 !inUse -> { Monitoring.event("onboarding_keyboard_picker_opened"); MirzaKeyboard.openPicker(activity) }
                 else -> askMicrophone()
             }
-        }, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        // The picture of the row looks like the row of Android's list: a tap on it does what the button does (owner,
+        // 15 Dec 2026: «روی کیبورد صوتی میرزا میزنم، تنظیمات باز نمی‌شود»).
+        body.addView(activity.card { addView(card.picture) }.apply {
+            isClickable = true
+            foreground = pressable(activity) // the card keeps its own background
+            contentDescription = card.label
+            setOnClickListener { act() }
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        // Keyboard on and chosen: Android's microphone question comes by itself, once, without a tap (owner, 21 Nov).
+        // The keyboard app asks on its try screen instead, at the first tap of the keyboard's microphone (owner, 1 Dec).
+        if (!keyboardApp && on && inUse && !mic && !micAsked) { micAsked = true; body.post { askMicrophone() } }
+        body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
+        body.addView(activity.primaryButton(card.label) { act() }, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
     /** «قبلاً با کدام کیبرد تایپ می‌کردید؟» (owner, 15 Dec 2026; see [OnboardingFlow.afterFrom]). */

@@ -20,7 +20,12 @@ object MirzaKeyboard {
 
     /** Opens Android's list of keyboards, where Mirza is switched on. */
     fun openList(activity: Activity) {
-        runCatching { activity.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+        // A phone whose settings app does not take this page (owner, 15 Dec 2026: nothing opened) gets the settings home,
+        // and the failure is counted, so it is not silent.
+        runCatching { activity.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }.onFailure { e ->
+            Monitoring.event("keyboard_list_open_failed", mapOf("error" to e.javaClass.simpleName))
+            runCatching { activity.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
     }
 
     /** Shows Android's «choose keyboard» window. It needs this screen to be in front. */
