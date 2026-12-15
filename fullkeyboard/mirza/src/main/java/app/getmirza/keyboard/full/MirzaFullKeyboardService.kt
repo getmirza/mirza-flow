@@ -617,6 +617,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         occasionBar.onOpen(blocked = keepsNothing(), restarting = restarting)
         topBar?.setIranianTextsAvailable(!keepsNothing())
         MirzaPacks.onKeyboardOpen()
+        if (!restarting) remindModels()
         if (!restarting) {
             // Another field: a running request would write into it, so it ends here.
             endEditorSession()
@@ -3360,6 +3361,28 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** Private mode, or a sensitive field ([FieldContext.sensitive]): nothing is learnt, kept or sent. */
     private fun keepsNothing(): Boolean = privateNow() || fieldDigits.field.sensitive
+
+    private val hideModelsNotice = Runnable { topBar?.showNotice(null) }
+
+    /** The skipped next-word model, now and then ([MirzaModelsReminder]); the check waits on the packs thread, not here. */
+    private fun remindModels() {
+        if (keepsNothing() || MirzaPacks.modelDownloading) return
+        val now = System.currentTimeMillis()
+        if (!MirzaModelsReminder.due(now, modelReady = false, downloading = false, blocked = false, lastShown = MirzaModelsReminder.lastShown(this))) return
+        val app = applicationContext
+        MirzaPacks.post {
+            val ready = MirzaPacks.modelReady()
+            mainHandler.post {
+                if (!MirzaModelsReminder.due(now, ready, MirzaPacks.modelDownloading, keepsNothing(), MirzaModelsReminder.lastShown(app))) return@post
+                val bar = topBar ?: return@post
+                MirzaModelsReminder.shown(app, now)
+                Monitoring.event("models_reminder_shown")
+                bar.showNotice(MirzaModelsReminder.TEXT()) { MirzaModelsActivity.open(app) }
+                mainHandler.removeCallbacks(hideModelsNotice)
+                mainHandler.postDelayed(hideModelsNotice, MirzaModelsReminder.SHOW_MS)
+            }
+        }
+    }
 
     /**
      * Voice follows the keys (findings 1, 7): the same privacy decision for Recent Dictations and the voice timing, and

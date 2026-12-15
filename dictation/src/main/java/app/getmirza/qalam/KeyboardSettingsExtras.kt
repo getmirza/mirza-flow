@@ -49,6 +49,9 @@ object KeyboardSettingsExtras {
 
     /** The first run's «which keyboard before» page (owner, 15 Dec 2026), from the full keyboard; null: no such page. */
     var previousKeyboard: PreviousKeyboardPage? = null
+
+    /** The first run's models page (owner, 15 Dec 2026), from the full keyboard; null: no such page. */
+    var models: ModelsPage? = null
 }
 
 /** The choices of the first run's «قبلاً با کدام کیبرد تایپ می‌کردید؟» page; the full keyboard knows the layouts. */
@@ -61,4 +64,26 @@ interface PreviousKeyboardPage {
 
     /** «ادامه»: the shown choice is the answer. */
     fun done(activity: Activity)
+}
+
+/**
+ * The first run's «مدل‌های میرزا» page (owner, 15 Dec 2026): the next-word model of the keys and the voice print of
+ * «صدای من» are downloaded in the first run, not found by chance later. Skipped: the keys work with the dictionaries
+ * and the keyboard reminds now and then.
+ */
+interface ModelsPage {
+    /** The person already answered this page (downloaded, or «بعداً»): the first run does not ask again. */
+    fun answered(activity: Activity): Boolean
+
+    /** The page's rows; [redraw] is called when a download moves on. */
+    fun view(activity: Activity, redraw: () -> Unit): View
+
+    /** «دانلود و ادامه»: the next-word model starts downloading, on any network (the person asked for it). */
+    fun download(activity: Activity)
+
+    /** «بعداً»: nothing is downloaded; the keyboard reminds later. */
+    fun later(activity: Activity)
+
+    /** The page is going away; downloads go on. */
+    fun detach()
 }

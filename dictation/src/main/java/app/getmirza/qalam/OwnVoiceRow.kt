@@ -169,7 +169,8 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
         }
         dialog = MirzaDialog.show(
             activity, TITLE(),
-            tr("چند جمله با صدای معمولی بخوانید تا حلقه پر شود. خودِ صدا نگه داشته یا فرستاده نمی‌شود؛ فقط نشانه‌ی صدای شما روی همین گوشی می‌ماند.", "Read a few sentences in your normal voice until the ring fills. The audio isn't kept or sent; only a print of your voice stays on this phone."),
+            tr("این متن را با صدای معمولی بخوانید تا حلقه پر شود:\n\n«$READ_FA»\n\nخودِ صدا نگه داشته یا فرستاده نمی‌شود؛ فقط نشانه‌ی صدای شما روی همین گوشی می‌ماند.",
+                "Read this in your normal voice until the ring fills:\n\n“$READ_EN”\n\nThe audio isn't kept or sent; only a print of your voice stays on this phone."),
             listOf(DialogButton(tr("لغو", "Cancel"))),
             content = LinearLayout(activity).apply { gravity = Gravity.CENTER; addView(ring, LinearLayout.LayoutParams(activity.dp(48), activity.dp(48))) },
         ).apply { setOnDismissListener { close(null) } }
@@ -180,6 +181,15 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
 
     companion object {
         val TITLE = { tr("صدای من", "My voice") }
+
+        /**
+         * The text to read while recording (owner, 15 Dec 2026: «یه متن بدیم که بخونه»): about 15 seconds read aloud,
+         * a little more than the [OwnVoice.ENROLL_SAMPLES] of speech the print needs.
+         */
+        const val READ_FA = "سلام، من با میرزا می‌نویسم. امروز هوا خوب است و می‌خواهم چند خط درباره‌ی کارهای این هفته بگویم. " +
+            "فردا ساعت ده جلسه داریم و بعد از آن به خرید می‌روم. اگر کاری داشتید، به من پیام بدهید."
+        const val READ_EN = "Hello, I write with Mirza. The weather is nice today and I want to say a few lines about this week. " +
+            "We have a meeting at ten tomorrow and then I go shopping. If you need anything, send me a message."
         private val MIC_BUSY = { tr("میکروفون در دسترس نیست؛ دوباره امتحان کنید.", "The microphone isn't available; try again.") }
 
         /** The row's own microphone question; it differs from every page's own codes. */

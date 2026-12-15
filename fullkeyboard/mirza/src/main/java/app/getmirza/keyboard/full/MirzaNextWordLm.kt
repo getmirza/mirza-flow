@@ -348,6 +348,14 @@ object MirzaNextWordLm {
         }
     }
 
+    /** A model pack came into use in this process ([MirzaPacks.activateFirstModel]): it is loaded now. */
+    fun reload(context: Context) {
+        if (!allowed) return
+        started = true
+        val app = context.applicationContext
+        worker.execute { runCatching { load(app) }.onFailure { android.util.Log.w(TAG, "not loaded, the tables stay: ${it.javaClass.simpleName}: ${it.message}") } }
+    }
+
     /** The key the counters are kept under for this build's copy in its assets (every build ships one). */
     private fun assetKey(app: Context) = "asset:${BuildConfig.VERSION_CODE}:${app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime}"
 

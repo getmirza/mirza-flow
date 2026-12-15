@@ -115,6 +115,7 @@ class OnboardingScreen(
         chooser?.destroy()
         signInPanel?.destroy()
         signInPanel = null
+        KeyboardSettingsExtras.models?.detach()
         fallbackCard?.destroy()
         fallbackCard = null
     }
@@ -123,7 +124,7 @@ class OnboardingScreen(
         // The keyboard step passes on by itself when all three are already done (after a restore, or the last one just turned on).
         val next = if (requested == OnboardingStep.KEYBOARD) {
             OnboardingFlow.afterKeyboard(MirzaKeyboard.isOn(activity), MirzaKeyboard.isInUse(activity), micAllowed(), keyboardApp, keyboardStep,
-                askFrom = KeyboardSettingsExtras.previousKeyboard?.answered(activity) == false)
+                askFrom = KeyboardSettingsExtras.previousKeyboard?.answered(activity) == false, askModels = askModels())
         } else requested
         // The try screen shares a small phone with the open keyboard: less room around the page there (review, 3 Dec).
         val pad = activity.dp(24)
@@ -153,6 +154,7 @@ class OnboardingScreen(
             OnboardingStep.DOWNLOAD -> download()
             OnboardingStep.KEYBOARD -> keyboard()
             OnboardingStep.FROM -> from()
+            OnboardingStep.MODELS -> models()
             OnboardingStep.TRY -> tryScreen()
             OnboardingStep.CLOSING -> closing()
             // The run is done (DONE: the «عالی شد!» page of 1 Dec, dropped the same day): straight to the home page, which has the try-out field and offers the floating button
@@ -163,7 +165,7 @@ class OnboardingScreen(
 
     private fun renderDots() {
         dots.removeAllViews()
-        OnboardingFlow.shown(keyboardApp, keyboardStep, fromStep = KeyboardSettingsExtras.previousKeyboard != null).forEach { s ->
+        OnboardingFlow.shown(keyboardApp, keyboardStep, fromStep = KeyboardSettingsExtras.previousKeyboard != null, modelsStep = KeyboardSettingsExtras.models != null).forEach { s ->
             val on = s.ordinal <= step.ordinal
             dots.addView(View(activity).apply {
                 background = UiStyle.rect(if (on) MirzaTokens.Accent.primary else MirzaTokens.divider, activity.dp(3))
@@ -395,8 +397,32 @@ class OnboardingScreen(
         body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
         body.addView(activity.primaryButton(tr("ادامه", "Continue")) {
             page.done(activity) // it reports the choice, and whether it was the keyboard the phone used before
-            show(OnboardingFlow.afterFrom())
+            show(OnboardingFlow.afterFrom(askModels()))
         }, LinearLayout.LayoutParams(MATCH, WRAP))
+    }
+
+    private fun askModels() = KeyboardSettingsExtras.models?.answered(activity) == false
+
+    /** «مدل‌های میرزا» (owner, 15 Dec 2026; see [OnboardingFlow.afterModels]). */
+    private fun models() {
+        val page = KeyboardSettingsExtras.models ?: return show(OnboardingFlow.afterModels())
+        body.addView(title(tr("مدل‌های میرزا", "Mirza's models")), LinearLayout.LayoutParams(MATCH, WRAP))
+        body.addView(line(tr("با این‌ها سوایپ و پیشنهاد کلمه دقیق‌تر می‌شود و دیکته فقط صدای شما را می‌نویسد. روی همین گوشی می‌مانند.",
+            "With these, swipe and word suggestions get more accurate and dictation writes only your voice. They stay on this phone.")),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        val rows = activity.card()
+        fun fill() { rows.removeAllViews(); rows.addView(page.view(activity) { if (step == OnboardingStep.MODELS) fill() }) }
+        fill()
+        body.addView(rows, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
+        body.addView(activity.primaryButton(tr("دانلود و ادامه", "Download and continue")) {
+            page.download(activity)
+            show(OnboardingFlow.afterModels())
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+        body.addView(activity.textButton(tr("بعداً", "Later")) {
+            page.later(activity)
+            show(OnboardingFlow.afterModels())
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
     }
 
     /**

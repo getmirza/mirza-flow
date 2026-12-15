@@ -41,6 +41,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         MirzaPreviousKeyboard.rememberPrevious(this) // before the person makes Mirza the phone's keyboard
         MirzaKeyboardProfile.resolve(this)
         KeyboardSettingsExtras.previousKeyboard = MirzaPreviousKeyboard
+        KeyboardSettingsExtras.models = MirzaModelsPage
         MirzaNumberRow.load(this)
         MirzaLetterDigits.load(this)
         MirzaSpaceLanguage.load(this)

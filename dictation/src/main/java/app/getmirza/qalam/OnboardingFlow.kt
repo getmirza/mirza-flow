@@ -1,7 +1,7 @@
 package app.getmirza.qalam
 
 /** The first-run steps, in the order the user meets them. Saved by name in prefs (see [OnboardingFlow.restore]). */
-enum class OnboardingStep { WELCOME, MODE, SIGN_IN, DOWNLOAD, KEYBOARD, FROM, BUBBLE, TRY, DONE, READY, CLOSING }
+enum class OnboardingStep { WELCOME, MODE, SIGN_IN, DOWNLOAD, KEYBOARD, FROM, MODELS, BUBBLE, TRY, DONE, READY, CLOSING }
 
 /** How dictation is processed, chosen once in the first run. [OFFLINE] is `Prefs.useOfflineModel = true`. */
 enum class ProcessingMode { OFFLINE, ONLINE }
@@ -42,10 +42,11 @@ object OnboardingFlow {
      * mode, sign-in, floating button, try-out and ready screens are no longer shown; their names stay so a saved step
      * still restores (see [restore]). The floating button is offered on the home page; trying is done there too.
      */
-    fun shown(tryScreen: Boolean, keyboardStep: Boolean = true, fromStep: Boolean = false): List<OnboardingStep> =
+    fun shown(tryScreen: Boolean, keyboardStep: Boolean = true, fromStep: Boolean = false, modelsStep: Boolean = false): List<OnboardingStep> =
         listOf(OnboardingStep.WELCOME, OnboardingStep.DOWNLOAD) +
             (if (keyboardStep) listOf(OnboardingStep.KEYBOARD) else emptyList()) +
             (if (tryScreen && fromStep) listOf(OnboardingStep.FROM) else emptyList()) +
+            (if (tryScreen && modelsStep) listOf(OnboardingStep.MODELS) else emptyList()) +
             if (tryScreen) listOf(OnboardingStep.TRY, OnboardingStep.CLOSING) else emptyList()
 
     /** Offline needs the engine on the phone (skipped when it is already there); online needs an account. */
@@ -64,10 +65,11 @@ object OnboardingFlow {
      * microphone (owner, 1 Dec: a page of its own was one tap too many). Without [keyboardStep] (Qalam, which has no
      * keyboard since owner, 24 Nov) the run ends where the keyboard would come.
      */
-    fun afterKeyboard(on: Boolean, inUse: Boolean, mic: Boolean, tryScreen: Boolean, keyboardStep: Boolean = true, askFrom: Boolean = false): OnboardingStep = when {
+    fun afterKeyboard(on: Boolean, inUse: Boolean, mic: Boolean, tryScreen: Boolean, keyboardStep: Boolean = true, askFrom: Boolean = false, askModels: Boolean = false): OnboardingStep = when {
         !keyboardStep -> OnboardingStep.READY
         !(on && inUse && (mic || tryScreen)) -> OnboardingStep.KEYBOARD
         tryScreen && askFrom -> OnboardingStep.FROM
+        tryScreen && askModels -> OnboardingStep.MODELS
         tryScreen -> OnboardingStep.TRY
         else -> OnboardingStep.READY
     }
@@ -76,7 +78,13 @@ object OnboardingFlow {
      * «قبلاً با کدام کیبرد تایپ می‌کردید؟» (owner, 15 Dec 2026): the full keyboard asks once, after it is on and before
      * the try screen, so the person tries it already laid out like the keyboard their hands know.
      */
-    fun afterFrom(): OnboardingStep = OnboardingStep.TRY
+    fun afterFrom(askModels: Boolean = false): OnboardingStep = if (askModels) OnboardingStep.MODELS else OnboardingStep.TRY
+
+    /**
+     * «مدل‌های میرزا» (owner, 15 Dec 2026): after the layout question and before the try screen, so the swipe the
+     * person tries already has its model when they chose to download it.
+     */
+    fun afterModels(): OnboardingStep = OnboardingStep.TRY
 
 
     /** The step the «برگشت» button goes to, or null when the step has none. */
@@ -104,6 +112,8 @@ object OnboardingFlow {
             OnboardingStep.TRY -> OnboardingStep.KEYBOARD
             // The question of the keyboard before comes again through the keyboard check, only while unanswered.
             OnboardingStep.FROM -> OnboardingStep.KEYBOARD
+            // The models page likewise, only while unanswered.
+            OnboardingStep.MODELS -> OnboardingStep.KEYBOARD
             OnboardingStep.DOWNLOAD -> if (offlineReady) OnboardingStep.KEYBOARD else step
             else -> step
         }

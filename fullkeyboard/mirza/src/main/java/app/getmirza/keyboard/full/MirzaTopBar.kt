@@ -511,7 +511,7 @@ class MirzaTopBar(
      */
     private var noticeRow: TextView? = null
 
-    fun showNotice(text: String?) {
+    fun showNotice(text: String?, onClick: (() -> Unit)? = null) {
         if (text == null) {
             if (noticeRow?.visibility != View.VISIBLE) return
             noticeRow?.visibility = View.GONE
@@ -532,6 +532,9 @@ class MirzaTopBar(
         }.also { noticeRow = it }
         row.text = text
         row.contentDescription = text
+        // A notice with an action (the models reminder) is a button; the others only say something.
+        row.isClickable = onClick != null
+        row.setOnClickListener(onClick?.let { action -> View.OnClickListener { showNotice(null); action() } })
         row.visibility = View.VISIBLE
         row.bringToFront()
         row.announceForAccessibility(text)

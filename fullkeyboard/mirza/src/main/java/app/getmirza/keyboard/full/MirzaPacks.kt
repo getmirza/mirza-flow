@@ -239,6 +239,35 @@ class MirzaPackStore(
         File(root, STATE_TMP).delete()
     }
 
+    /**
+     * The first model pair, downloaded while this process runs without a model: read from now on, not only at the
+     * next start (owner, 15 Dec 2026: the model downloaded in the first run must work on the try screen). Only when no
+     * model pack is in use, so nothing a reader holds changes. It counts as this start's first trial of the pair, as
+     * [startUp] would: confirmed once the model loaded and a keyboard came up. True when the pair is in use now.
+     */
+    fun activateFirstModel(): Boolean = run {
+        val b = boot()
+        val kinds = MirzaPackKind.entries.filter { it.isLanguageModel }
+        if (kinds.any { it in b.active }) return@run false
+        var moved = emptyMap<MirzaPackKind, String>()
+        val saved = change { p ->
+            val pending = kinds.associateWith { p.ref(it, PENDING) }
+            val ready = kinds.none { p.stopped(it) || p.ref(it, ACTIVE) != null } && pending.values.all { it != null } &&
+                pending.values.map { version(it) }.distinct().size == 1
+            if (ready) {
+                moved = pending.mapValues { it.value!! }
+                moved.forEach { (k, ref) -> p.put(k, ACTIVE, ref); p.put(k, PENDING, null); p.put(k, ATTEMPTS, "1") }
+            }
+            emptyList()
+        }
+        if (!saved || moved.isEmpty()) return@run false
+        moved.forEach { (k, ref) -> report(MirzaPackPolicy.event(MirzaPackPolicy.SWITCHED, k, version(ref))) }
+        boot = Boot(b.active + moved, b.trial + moved.keys)
+        unconfirmed += moved
+        off.removeAll(moved.keys)
+        true
+    }
+
     /** This process finished reading [k]'s table from the pack [ref]. */
     fun loaded(k: MirzaPackKind, ref: String) = run { if (unconfirmed[k] == ref) { loaded += k; confirm() } }
 
@@ -679,6 +708,9 @@ object MirzaPacks {
     /** The model failed in this process: [reason] `unreadable` (refused for good) or `slow` (refused for this install). */
     fun modelFailed(ref: String, reason: String) = store?.let { s -> runCatching { s.drop(MirzaPackKind.LANGUAGE_MODEL, ref, reason) } }
 
+    /** [block] on the packs thread, never waited for; nothing when the packs are not attached yet. */
+    fun post(block: () -> Unit) { store?.post(block) }
+
     /** The keyboard was used in [what] (the typing language); a post on the packs thread, never waited for. */
     fun noteUse(what: String) { store?.post { store?.markUsed(what) } }
 
@@ -713,9 +745,42 @@ object MirzaPacks {
      */
     internal fun work(packs: Boolean): Boolean {
         val s = sync ?: return true
-        if (packs) return s.syncPacks() >= 0
+        if (packs) {
+            val ok = try { s.syncPacks() >= 0 } finally { modelDownloading = false }
+            // A first model downloaded now is read now (the first run's models page), not at the next start.
+            val context = app
+            if (context != null && store?.activateFirstModel() == true) MirzaNextWordLm.reload(context)
+            onModelChanged?.invoke()
+            return ok
+        }
         s.syncPacks(download = false)
         return s.fetchSettings() != null
+    }
+
+    /** The next-word model download the person asked for runs now; read by the models page. */
+    @Volatile var modelDownloading = false
+        private set
+
+    /** The models page on the screen, told when a download ended; any thread. */
+    @Volatile var onModelChanged: (() -> Unit)? = null
+
+    /** The next-word model is in use in this process. Not on the main thread. */
+    fun modelReady(): Boolean = modelInUse() != null
+
+    /**
+     * The person asked for the next-word model (the first run's models page, or the reminder): it downloads now, on
+     * any network, without waiting for Persian typing or Wi-Fi as the background look does (owner, 15 Dec 2026).
+     */
+    fun downloadModelNow(context: Context) {
+        val s = store ?: attach(context.applicationContext)
+        modelDownloading = true
+        s.post { s.markUsed("persian") }
+        val request = OneTimeWorkRequestBuilder<MirzaPackWorker>()
+            .setInputData(workDataOf(MirzaPackWorker.PACKS to true))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(PACKS_WORK, ExistingWorkPolicy.REPLACE, request)
     }
 
     private fun enqueue(context: Context) {

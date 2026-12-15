@@ -93,6 +93,14 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- The models page from the keyboard's reminder (MirzaModelsReminder), over whatever is open. -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaModelsActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Remove the voice-only IME and AnySoftKeyboard's standalone IME/launcher; one keyboard, one icon. -->
         <service
             android:name="com.menny.android.anysoftkeyboard.SoftKeyboard"

@@ -6,6 +6,7 @@ import app.getmirza.qalam.OnboardingStep.DOWNLOAD
 import app.getmirza.qalam.OnboardingStep.FROM
 import app.getmirza.qalam.OnboardingStep.KEYBOARD
 import app.getmirza.qalam.OnboardingStep.MODE
+import app.getmirza.qalam.OnboardingStep.MODELS
 import app.getmirza.qalam.OnboardingStep.READY
 import app.getmirza.qalam.OnboardingStep.SIGN_IN
 import app.getmirza.qalam.OnboardingStep.TRY
@@ -36,6 +37,29 @@ class OnboardingFlowTest {
 
     @Test fun `a turn of the phone on the question goes back through the keyboard check`() {
         assertEquals(KEYBOARD, OnboardingFlow.restore("FROM", signedIn = true, offlineReady = true))
+    }
+
+    // ---- «مدل‌های میرزا» (owner, 15 Dec 2026) ----
+
+    @Test fun `the full keyboard offers the models after the layout question, before the try screen`() {
+        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD, FROM, MODELS, TRY, CLOSING), OnboardingFlow.shown(tryScreen = true, fromStep = true, modelsStep = true))
+        assertEquals(MODELS, OnboardingFlow.afterFrom(askModels = true))
+        assertEquals(TRY, OnboardingFlow.afterModels())
+    }
+
+    @Test fun `with the layout already answered the models page follows the keyboard step`() {
+        assertEquals(MODELS, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = false, tryScreen = true, askFrom = false, askModels = true))
+        assertEquals(FROM, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = false, tryScreen = true, askFrom = true, askModels = true))
+    }
+
+    @Test fun `answered models are not asked again, and the voice app has no such page`() {
+        assertEquals(TRY, OnboardingFlow.afterFrom(askModels = false))
+        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD), OnboardingFlow.shown(tryScreen = false, modelsStep = true))
+        assertEquals(KEYBOARD, OnboardingFlow.restore("MODELS", signedIn = true, offlineReady = true))
+    }
+
+    @Test fun `the steps keep their order for the progress dots`() {
+        assertTrue(FROM.ordinal < MODELS.ordinal && MODELS.ordinal < TRY.ordinal)
     }
 
     // ---- Order of the steps -------------------------------------------------------------------------
