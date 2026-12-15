@@ -130,6 +130,8 @@ class OnboardingScreen(
         val pad = activity.dp(24)
         val edge = if (next == OnboardingStep.TRY) activity.dp(8) else pad
         view.setPadding(pad, edge, pad, edge)
+        // Leaving the models page: a voice download still running must not open its recording over the next page.
+        if (step == OnboardingStep.MODELS && next != OnboardingStep.MODELS) KeyboardSettingsExtras.models?.detach()
         if (next != OnboardingStep.TRY) { hideKeyboard(); MicRequest.onTry = null; TryMark.onWritten = null; TryMark.reset(); TryMark.listening = true; keptTryText = "" }
         signInPanel?.destroy()
         signInPanel = null
@@ -415,9 +417,12 @@ class OnboardingScreen(
         fill()
         body.addView(rows, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
         body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
+        var started = false
         body.addView(activity.primaryButton(tr("دانلود و ادامه", "Download and continue")) {
-            page.download(activity)
-            show(OnboardingFlow.afterModels())
+            if (started) return@primaryButton
+            started = true
+            // The voice model downloads and the recording opens; the run goes on when that is over (owner, 15 Dec 2026).
+            page.download(activity) { if (step == OnboardingStep.MODELS) show(OnboardingFlow.afterModels()) }
         }, LinearLayout.LayoutParams(MATCH, WRAP))
         body.addView(activity.textButton(tr("بعداً", "Later")) {
             page.later(activity)

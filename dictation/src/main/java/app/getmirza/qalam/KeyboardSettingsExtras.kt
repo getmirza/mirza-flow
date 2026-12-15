@@ -78,8 +78,11 @@ interface ModelsPage {
     /** The page's rows; [redraw] is called when a download moves on. */
     fun view(activity: Activity, redraw: () -> Unit): View
 
-    /** «دانلود و ادامه»: the next-word model starts downloading, on any network (the person asked for it). */
-    fun download(activity: Activity)
+    /**
+     * «دانلود و ادامه»: the next-word model starts downloading, on any network (the person asked for it). With [done],
+     * «صدای من» is taken too (its model downloads, the recording opens); [done] runs once that is over.
+     */
+    fun download(activity: Activity, done: (() -> Unit)? = null)
 
     /** «بعداً»: nothing is downloaded; the keyboard reminds later. */
     fun later(activity: Activity)

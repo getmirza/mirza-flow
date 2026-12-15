@@ -41,6 +41,25 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
     fun detach() {
         if (onDownload === follow) onDownload = null
         afterAllow = null
+        afterRefuse = null
+        ended = null
+    }
+
+    private fun end() { val e = ended; ended = null; e?.invoke() }
+
+    /**
+     * The first run's «دانلود و ادامه» (owner, 15 Dec 2026: «تو فرآیند آنبوردینگ صدای من را نگرفت»): the voice model
+     * downloads with no question, then the recording opens at once with its text to read. [done] runs once, when the
+     * voice is recorded, the recording is closed, or the download or the microphone fails. A voice already recorded: [done] at once.
+     */
+    fun begin(done: () -> Unit) {
+        if (OwnVoiceStore.isEnrolled(activity) && OwnVoiceStore.isModelReady(activity)) return done()
+        ended = done
+        when {
+            download != null -> Unit // the running download ends in [startDownload], which records then
+            !OwnVoiceStore.isModelReady(activity) -> startDownload()
+            else -> record()
+        }
     }
 
     private fun tap() {
@@ -85,6 +104,7 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
             main.post {
                 onDownload?.invoke()
                 if (activity.isDestroyed) return@post
+                if (ended != null) { if (error == null) record() else { Snack.show(activity, error, long = true); end() }; return@post }
                 Snack.show(activity, error ?: if (OwnVoiceStore.isEnrolled(activity)) tr("دانلود شد.", "Downloaded.") else tr("دانلود شد. برای ضبط صدا، روی «صدای من» بزنید.", "Downloaded. Tap «My voice» to record."), long = true)
             }
         }, "mirza-own-voice-download").start()
@@ -96,10 +116,11 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
             // As everywhere else in the app: refused before and Android will not ask again, so its settings page opens;
             // otherwise Android asks, and the page that carries the card passes the answer to [onMicAnswer].
             val rationale = activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
-            if (MicPermission.straightToSettings(MicPermission.refusedBefore(activity), rationale)) MicPermission.openAppSettings(activity)
+            if (MicPermission.straightToSettings(MicPermission.refusedBefore(activity), rationale)) { MicPermission.openAppSettings(activity); end() }
             else {
                 rationaleBefore = rationale
                 afterAllow = { record() }
+                afterRefuse = { end() }
                 activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
             }
             return
@@ -114,6 +135,8 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
         var recorder: MicRecorder? = null
         // Nobody spoke, or the room is too loud to tell speech from the rest.
         var giveUp = Runnable {}
+        // While the print is made, [begin]'s page waits for the result.
+        var learning = false
 
         /** Ends the listening once; [message] is what the user is told. */
         fun close(message: String?) {
@@ -123,10 +146,12 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
             Thread({ recorder?.stop() }, "mirza-own-voice-stop").start()
             dialog?.dismiss()
             if (message != null && !activity.isDestroyed) Snack.show(activity, message, long = true)
+            if (!learning) end()
         }
 
         /** Enough speech is in [speech], and the microphone's thread no longer touches it. */
         fun learn() {
+            learning = true
             close(null)
             val embedder = OwnVoiceStore.embedder(activity)
             val app = activity.applicationContext
@@ -146,6 +171,7 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
                         OwnVoice.Enrolled.NOT_SAVED -> tr("صدا ذخیره نشد. فضای خالی گوشی را بررسی کنید و دوباره امتحان کنید.", "The voice wasn't saved. Check the phone's free space and try again.")
                     }, long = true)
                     redraw()
+                    end()
                 }
             }, "mirza-own-voice-enroll").start()
         }
@@ -197,6 +223,10 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
         private var rationaleBefore = false
         /** The recording that waits for Android's answer; main thread only. */
         private var afterAllow: (() -> Unit)? = null
+        /** [begin]'s page goes on when the microphone is refused; main thread only. */
+        private var afterRefuse: (() -> Unit)? = null
+        /** What [begin] runs once the voice is taken, skipped or failed; one for the app, as the page redraws its rows; main thread only. */
+        private var ended: (() -> Unit)? = null
 
         /**
          * Every page that carries the offline card calls this from `onRequestPermissionsResult` (review, 5 Dec: the
@@ -206,10 +236,12 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
         fun onMicAnswer(activity: Activity, requestCode: Int) {
             if (requestCode != REQ_MIC) return
             val record = afterAllow
+            val refused = afterRefuse
             afterAllow = null
+            afterRefuse = null
             MicPermission.afterResult(activity, rationaleBefore)
             rationaleBefore = false
-            if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) record?.invoke()
+            if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) record?.invoke() else refused?.invoke()
         }
         private const val GIVE_UP_MS = 45_000L
 

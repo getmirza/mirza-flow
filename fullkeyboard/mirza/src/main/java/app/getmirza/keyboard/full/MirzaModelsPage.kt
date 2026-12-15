@@ -76,9 +76,12 @@ object MirzaModelsPage : ModelsPage {
         }
     }
 
-    override fun download(activity: Activity) {
+    override fun download(activity: Activity, done: (() -> Unit)?) {
         if (ready != true) MirzaPacks.downloadModelNow(activity)
         answer(activity, "download")
+        if (done == null) return
+        // The first run takes the voice here too (owner, 15 Dec 2026: «تو فرآیند آنبوردینگ صدای من را نگرفت»).
+        ownVoice?.begin(done) ?: done()
     }
 
     override fun later(activity: Activity) {
