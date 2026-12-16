@@ -631,7 +631,7 @@ class DictationController(
      * [write] false: the app already took the words (a chat app sent and cleared them, owner 28 Nov: "I tapped send and
      * it wrote the text again"): nothing more goes into the field; the words stay in Recent Dictations.
      */
-    fun acceptNow(write: Boolean = true): Boolean {
+    fun acceptNow(write: Boolean = true, why: String? = null): Boolean {
         if (cancelPending || early != null) return false
         val plain = plainText
         val text: String
@@ -654,7 +654,8 @@ class DictationController(
             else -> return false
         }
         if (text.isBlank()) return false
-        ports.timing(mapOf("accepted_by_enter" to write, "taken_by_app" to !write, "accepted_during" to during, "text_length" to text.length))
+        ports.timing(mapOf("accepted_by_enter" to write, "taken_by_app" to !write, "accepted_during" to during, "text_length" to text.length) +
+            (why?.let { mapOf("taken_why" to it) } ?: emptyMap()))
         if (write) deliver(text, origin) else { ports.heard(text); discardSpool() }
         set(DictationState.Idle) // a tidy that answers later finds the state moved on and is dropped
         return true

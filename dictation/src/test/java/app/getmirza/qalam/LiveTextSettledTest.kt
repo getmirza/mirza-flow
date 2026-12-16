@@ -31,4 +31,20 @@ class LiveTextSettledTest {
     fun `no dictation under way - taken, as before`() {
         assertEquals(LiveTextReport.TAKEN, liveTextReport(DictationState.Idle, fieldHoldsLive = true))
     }
+
+    // Owner, 16 Dec 2026: in Telegram, Bale and others the recording ended with no tidy; the app shared no text.
+    @Test
+    fun `an app that shares no text still holds the live text when it stands before the cursor`() {
+        assertEquals(true, liveStillInField(shared = null, beforeCursor = "سلام دنیا", live = "سلام دنیا"))
+        assertEquals(true, liveStillInField(shared = "…دنیا", beforeCursor = "سلام دنیا", live = "سلام دنیا"))
+        assertEquals(true, liveStillInField(shared = "متن سلام دنیا", beforeCursor = null, live = "سلام دنیا"))
+    }
+
+    @Test
+    fun `a field the app emptied or changed has not got the live text`() {
+        assertEquals(false, liveStillInField(shared = "", beforeCursor = "", live = "سلام دنیا"))
+        assertEquals(false, liveStillInField(shared = null, beforeCursor = null, live = "سلام دنیا"))
+        assertEquals(false, liveStillInField(shared = "سلام", beforeCursor = "سلام", live = "سلام دنیا"))
+        assertEquals(false, liveStillInField(shared = "سلام", beforeCursor = "سلام", live = ""))
+    }
 }

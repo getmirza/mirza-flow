@@ -458,12 +458,38 @@ class VoicePanel(
         // While recording, during the wait and the tidy, a chat app that only settled the live text keeps it: the next
         // words or the final text take its place ([replaceLive], P0 review 1; card 117 for the recording). Gone from the
         // field, or not readable: the app sent it, so nothing goes in.
-        if (liveTextReport(controller.state, fieldHoldsLive()) == LiveTextReport.SETTLED) { liveSettled = true; return }
-        liveTaken()
+        val (holds, why) = readLive()
+        if (liveTextReport(controller.state, holds) == LiveTextReport.SETTLED) { liveSettled = true; return }
+        liveTaken(why)
     }
 
-    /** The field, as the app shares it, still has the live text in it. Not readable counts as gone. */
-    private fun fieldHoldsLive() = currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0)?.text?.toString()?.contains(liveText) == true
+    /**
+     * The field still has the live text in it: in the text the app shares, or just before the cursor when it shares
+     * none (owner, 16 Dec 2026: in Telegram, Bale and others the recording ended at stop with no tidy; card 117 read
+     * only the shared text, and an app that shares none counted as having sent it).
+     */
+    private fun fieldHoldsLive(): Boolean = readLive().first
+
+    /**
+     * Reads the field once: whether it holds the live text, and if not why, for the timing record only (lengths and a
+     * word, never the text).
+     */
+    private fun readLive(): Pair<Boolean, String> {
+        val ic = currentInputConnection ?: return false to "no_connection"
+        val shared = ic.getExtractedText(ExtractedTextRequest(), 0)?.text?.toString()
+        val before = beforeCursor(ic)
+        if (liveStillInField(shared, before, liveText)) return true to "held"
+        return false to when {
+            shared == null && before == null -> "not_shared"
+            shared?.isEmpty() == true || before?.isEmpty() == true -> "field_empty"
+            else -> "changed:shared=${shared?.length ?: -1},before=${before?.length ?: -1},live=${liveText.length}"
+        }
+    }
+
+    /** The text just before the cursor, as long as the live text; null when the app does not say. */
+    private fun beforeCursor(ic: android.view.inputmethod.InputConnection) =
+        if (liveText.isEmpty()) null else ic.getTextBeforeCursor(liveText.length, 0)?.toString()
+
 
     /**
      * The live text in the field is no longer composing text, or may not be: the app settled it, or its input restarted
@@ -477,14 +503,14 @@ class VoicePanel(
      * on, and its result goes to Recent Dictations only, which the panel says once the wait is over (P0 review 2:
      * never silent).
      */
-    private fun liveTaken() {
+    private fun liveTaken(why: String) {
         dropLive()
         if (!ready) return
         if (controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }) {
             controller.leaveField()
             notWritten = notWrittenNote(keysRow != null, !keepsNothing() && !attemptProtected())
         } else {
-            controller.acceptNow(write = false)
+            controller.acceptNow(write = false, why = why)
         }
     }
 
@@ -509,14 +535,14 @@ class VoicePanel(
      */
     private fun listening() = controller.state.let { it == DictationState.Connecting || it is DictationState.Recording || it is DictationState.AsyncRecording }
 
-    private fun dropForNewInput() {
+    private fun dropForNewInput(why: String) {
         val state = controller.state
         if (state is DictationState.Idle || state is DictationState.Failed) return
         dropLive()
         val waiting = state is DictationState.Finishing || state == DictationState.Cleaning
         if (waiting) controller.leaveField()
         // The dictation goes on and its text will be kept only: the panel says so once it is over, never silent.
-        if (waiting || !controller.acceptNow(write = false)) notWritten = notWrittenNote(keysRow != null, !keepsNothing() && !attemptProtected())
+        if (waiting || !controller.acceptNow(write = false, why = why)) notWritten = notWrittenNote(keysRow != null, !keepsNothing() && !attemptProtected())
     }
 
     /** Counts the recordings: work put off for one dictation never acts on the next ([showLiveInField]). */
@@ -663,7 +689,16 @@ class VoicePanel(
     private fun composeOverLive(ic: android.view.inputmethod.InputConnection, live: String): Boolean {
         val read = ic.getExtractedText(ExtractedTextRequest(), 0)
         val at = read?.text?.toString()?.let { livePlace(it, read.selectionEnd) } ?: -1
-        if (at < 0) return false
+        if (at < 0) {
+            // An app that shares no text, or the words twice: the live text right before the cursor is the place.
+            if (beforeCursor(ic) != liveText) return false
+            ic.beginBatchEdit()
+            // Still composing, the delete would skip it and take earlier words: it is settled first (review).
+            ic.finishComposingText()
+            val done = ic.deleteSurroundingText(liveText.length, 0) && ic.setComposingText(live, 1)
+            ic.endBatchEdit()
+            return done
+        }
         val start = read!!.startOffset + at
         ic.beginBatchEdit()
         val done = ic.setComposingRegion(start, start + liveText.length) && ic.setComposingText(live, 1)
@@ -895,11 +930,12 @@ class VoicePanel(
         if (ready) leaveField()
         // The same field restarted its input and still has the live text (a chat app restarts on each text change): the
         // dictation goes on. The words there are no longer composing text for sure ([liveSettled]); review of 4 Dec.
-        if (ready && restarting && liveInField && fieldHoldsLive()) { liveSettled = true; liveSeen = false }
+        val read = if (ready && restarting && liveInField) readLive() else null
+        if (read?.first == true) { liveSettled = true; liveSeen = false }
         // The same field restarted with nothing of the dictation in it yet (no words, or words shown in the panel only),
         // and the person still speaks: nothing of theirs was taken, so the dictation goes on (review 2 of 4 Dec).
         else if (ready && restarting && !liveInField && !liveDropped && listening()) Unit
-        else if (ready) dropForNewInput()
+        else if (ready) dropForNewInput(if (!restarting) "new_field" else "restart:" + (read?.second ?: "no_live"))
         // The look was changed in settings (or the phone's mode): rebuild with the new colours.
         if (ready && keyboardRoot != null && theme != resolveTheme()) rebuild()
         syncEnter()
@@ -2190,7 +2226,7 @@ class VoicePanel(
             if (!composeOverLive(ic, live)) {
                 dropLive()
                 val record = recordCount
-                main.post { if (record == recordCount) liveTaken() }
+                main.post { if (record == recordCount) liveTaken("not_at_place") }
                 return
             }
         } else {
@@ -2485,6 +2521,13 @@ enum class LiveTextReport { SETTLED, TAKEN }
  * next words take its place by reading the field. Gone, or no dictation under way: the app took it. Also while
  * recording (card 117, 14 Dec): before, any settle ended the recording and left the raw live text, never cleaned.
  */
+/**
+ * The live text is still in the field: in the text the app shares, or just before the cursor (an app may share none,
+ * or only part of a long text).
+ */
+fun liveStillInField(shared: String?, beforeCursor: String?, live: String): Boolean =
+    live.isNotEmpty() && (shared?.contains(live) == true || beforeCursor == live)
+
 fun liveTextReport(state: DictationState, fieldHoldsLive: Boolean): LiveTextReport {
     val running = state is DictationState.Recording || state is DictationState.Finishing || state == DictationState.Cleaning
     return if (running && fieldHoldsLive) LiveTextReport.SETTLED else LiveTextReport.TAKEN
