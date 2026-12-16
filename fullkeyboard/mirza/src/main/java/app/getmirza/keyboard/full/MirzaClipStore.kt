@@ -22,6 +22,11 @@ class MirzaClipStore(
     private val historyOn: () -> Boolean = { true },
     /** A save that failed: the reason only (an exception class), never any clipboard text. */
     private val onError: (String) -> Unit = {},
+    /**
+     * The file (or a line of it) could not be read: pins may be missing here, and that must not read as «unpinned
+     * here» to the account sync ([MirzaPinSync.forgetClipBase]).
+     */
+    private val onUnreadable: () -> Unit = {},
 ) {
     @Volatile var items: List<ClipItem> = emptyList()
         private set
@@ -38,7 +43,9 @@ class MirzaClipStore(
                 notifyChanged()
                 return@execute
             }
-            val read = runCatching { if (file.isFile) MirzaClipCodec.decode(file.readText()) else emptyList() }.getOrDefault(emptyList())
+            val text = runCatching { if (file.isFile) file.readText() else "" }
+            val read = text.getOrNull()?.let(MirzaClipCodec::decode).orEmpty()
+            if (text.isFailure || read.size < text.getOrDefault("").lineSequence().count { it.isNotBlank() }) runCatching(onUnreadable)
             val pruned = MirzaClipHistory.prune(read, clock())
             items = pruned
             loaded = true
@@ -125,6 +132,7 @@ class MirzaClipStore(
                     Handler(Looper.getMainLooper())::post,
                     historyOn = { isHistoryOn(appContext) },
                     onError = { reason -> app.getmirza.qalam.Monitoring.event("keyboard_clipboard_save_failed", mapOf("reason" to reason)) },
+                    onUnreadable = { MirzaPinSync.forgetClipBase(appContext) },
                 )
             }.also { instance = it }
         }

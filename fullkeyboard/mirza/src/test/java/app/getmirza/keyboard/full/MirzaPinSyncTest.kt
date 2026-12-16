@@ -43,21 +43,22 @@ class MirzaPinSyncTest {
         assertEquals(listOf("کد ملی", "شبا", "z", "y"), merged)
     }
 
-    @Test fun `caps - count, too long, bytes, blanks`() {
+    @Test fun `caps apply only to what is sent - count, too long, bytes, blanks`() {
         val many = (1..40).map { "pin $it" }
-        assertEquals(MirzaPinMerge.MAX_CLIP, MirzaPinMerge.mergeClip(many, null, emptySet()).size)
+        assertEquals("the merge itself never drops a pin here", 40, MirzaPinMerge.mergeClip(many, null, emptySet()).size)
+        assertEquals(MirzaPinMerge.MAX_CLIP, MirzaPinMerge.sendClip(many).size)
         val long = "x".repeat(MirzaPinMerge.MAX_CLIP_CHARS + 1)
-        assertEquals(listOf("ok"), MirzaPinMerge.mergeClip(listOf(long, " ", "ok"), listOf(""), emptySet()))
+        assertEquals(listOf("ok"), MirzaPinMerge.mergeClip(listOf(" ", "ok"), listOf("", long), emptySet()))
         // Persian is two bytes a letter: 5 × 5,000 letters is 50,000 bytes, over the 48 KB budget.
         val big = (1..5).map { "ب".repeat(4_999) + it }
-        val kept = MirzaPinMerge.mergeClip(big, null, emptySet())
+        val kept = MirzaPinMerge.sendClip(big)
         assertEquals(big.take(4), kept)
         assertTrue(kept.sumOf { it.toByteArray().size } <= MirzaPinMerge.MAX_CLIP_BYTES)
     }
 
     @Test fun `emoji - at most 24, none with a space`() {
         val many = (0 until 30).map { "e$it" }
-        assertEquals(MirzaEmoji.MAX_PINNED, MirzaPinMerge.mergeEmoji(many, null, emptySet()).size)
+        assertEquals(MirzaEmoji.MAX_PINNED, MirzaPinMerge.sendEmoji(MirzaPinMerge.mergeEmoji(many, null, emptySet())).size)
         assertEquals(listOf("😀", "❤️"), MirzaPinMerge.mergeEmoji(listOf("😀"), listOf("a b", "❤️"), emptySet()))
     }
 
@@ -101,14 +102,16 @@ class MirzaPinSyncTest {
             getError?.let { throw it }
             return answer
         }
+        var deletes = 0
         override fun put(body: String): String {
             puts += body
             putErrors.removeFirstOrNull()?.let { throw it }
             return "{}"
         }
+        override fun delete() { deletes++ }
     }
 
-    private class FakeLocal(var clip: List<String>? = emptyList(), var emoji: List<String> = emptyList()) : MirzaPinSync.Local {
+    private class FakeLocal(var clip: List<String>? = emptyList(), var emoji: List<String>? = emptyList()) : MirzaPinSync.Local {
         override fun clipPins() = clip
         override fun emojiPins() = emoji
         override fun setClipPins(texts: List<String>) { clip = texts }
@@ -118,8 +121,9 @@ class MirzaPinSyncTest {
     private lateinit var context: Context
     private val scheduled = mutableListOf<Runnable>()
     private var signedIn = true
-    private var on = true
+    private var who = "user-1"
     private var now = 1_000_000L
+    private val state get() = context.getSharedPreferences(MirzaPinSync.STATE, Context.MODE_PRIVATE)
 
     @Before fun clean() {
         context = ApplicationProvider.getApplicationContext()
@@ -130,9 +134,8 @@ class MirzaPinSyncTest {
         state = context.getSharedPreferences(MirzaPinSync.STATE, Context.MODE_PRIVATE),
         run = { it.run() },
         later = { _, task -> scheduled += task; null as Future<*>? },
-        enabled = { on },
         signedIn = { signedIn },
-        account = { "user-1" },
+        account = { who },
         server = server,
         local = local,
         clock = { now },
@@ -152,8 +155,8 @@ class MirzaPinSyncTest {
         assertTrue(server.puts.isEmpty())
     }
 
-    @Test fun `switch off, nothing is read or sent`() {
-        on = false
+    @Test fun `both switches off, nothing is read or sent`() {
+        state.edit().putBoolean(MirzaPinSync.CLIP_ON, false).putBoolean(MirzaPinSync.EMOJI_ON, false).commit()
         val server = FakeServer()
         val s = sync(server, FakeLocal(listOf("secret")))
         s.syncNow()
@@ -230,5 +233,91 @@ class MirzaPinSyncTest {
         val sent = JSONObject(server.puts.single())
         assertFalse(sent.has("clip_pins"))
         assertTrue(sent.has("emoji_pins"))
+    }
+
+    // Review fixes, 16 Dec 2026
+
+    @Test fun `clipboard pins are off by default, emoji pins on`() {
+        assertFalse(MirzaPinSync.isClipOn(context))
+        assertTrue(MirzaPinSync.isEmojiOn(context))
+    }
+
+    @Test fun `the cap never unpins a pin here, and only what was sent counts as synced`() {
+        val many = (1..40).map { "pin $it" }
+        val server = FakeServer("""{"clip_pins":[],"emoji_pins":[],"version":0}""")
+        val local = FakeLocal(many)
+        sync(server, local).syncNow()
+        assertEquals(many, local.clip)
+        val sent = JSONObject(server.puts.single()).getJSONArray("clip_pins")
+        assertEquals(MirzaPinMerge.MAX_CLIP, sent.length())
+        // The account now holds the first 30: the next sync keeps all 40 here and has nothing new to send.
+        server.answer = JSONObject().put("clip_pins", sent).put("emoji_pins", org.json.JSONArray()).put("version", 1).toString()
+        sync(server, local).syncNow()
+        assertEquals(many, local.clip)
+        assertEquals(1, server.puts.size)
+    }
+
+    @Test fun `a wiped account copy (lower version) is filled again, not taken as deletions`() {
+        val server = FakeServer("""{"clip_pins":["a"],"emoji_pins":["😀"],"version":5}""")
+        val local = FakeLocal(listOf("a"), listOf("😀"))
+        sync(server, local).syncNow()
+        assertTrue(server.puts.isEmpty())
+        server.answer = """{"clip_pins":[],"emoji_pins":[],"version":0}"""
+        sync(server, local).syncNow()
+        assertEquals(listOf("a"), local.clip)
+        assertEquals(listOf("😀"), local.emoji)
+        val sent = JSONObject(server.puts.single())
+        assertEquals("a", sent.getJSONArray("clip_pins").getString(0))
+        assertEquals("😀", sent.getJSONArray("emoji_pins").getString(0))
+    }
+
+    @Test fun `another account turns the clipboard switch off and forgets what was synced`() {
+        val server = FakeServer("""{"clip_pins":["a"],"emoji_pins":[],"version":1}""")
+        state.edit().putBoolean(MirzaPinSync.CLIP_ON, true).commit()
+        sync(server, FakeLocal(listOf("a"))).syncNow()
+        assertTrue("the first sign-in keeps the choice", MirzaPinSync.isClipOn(context))
+        who = "user-2"
+        // user-1's pin «a» is not on user-2's account: with the old base it would be taken as deleted there.
+        server.answer = """{"clip_pins":[],"emoji_pins":[],"version":1}"""
+        val local = FakeLocal(listOf("a"))
+        sync(server, local).syncNow()
+        assertFalse(MirzaPinSync.isClipOn(context))
+        assertEquals(listOf("a"), local.clip)
+    }
+
+    @Test fun `no account id, nothing is read or sent`() {
+        who = " "
+        val server = FakeServer()
+        sync(server, FakeLocal(listOf("a"))).syncNow()
+        assertTrue(server.gets.isEmpty() && server.puts.isEmpty())
+    }
+
+    @Test fun `remove from account - deletes there, turns both switches off, then sends nothing`() {
+        state.edit().putBoolean(MirzaPinSync.CLIP_ON, true).commit()
+        val server = FakeServer()
+        val s = sync(server, FakeLocal(listOf("a"), listOf("😀")))
+        var result: Boolean? = null
+        s.forgetAccount { result = it }
+        assertEquals(true, result)
+        assertEquals(1, server.deletes)
+        assertFalse(MirzaPinSync.isClipOn(context))
+        assertFalse(MirzaPinSync.isEmojiOn(context))
+        s.syncNow()
+        s.changed()
+        runScheduled()
+        assertTrue(server.gets.isEmpty() && server.puts.isEmpty())
+    }
+
+    @Test fun `an unreadable clipboard file forgets the synced clipboard pins`() {
+        val dir = java.nio.file.Files.createTempDirectory("clipbad").toFile()
+        val file = java.io.File(dir, "history.txt")
+        var unreadable = 0
+        fun open() = MirzaClipStore(file, { it.run() }, { it.run() }, onUnreadable = { unreadable++ })
+        open().add("یک متن", System.currentTimeMillis(), false)
+        open()
+        assertEquals("a good file is not unreadable", 0, unreadable)
+        file.appendText("\nbroken line")
+        open()
+        assertEquals(1, unreadable)
     }
 }

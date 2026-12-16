@@ -414,6 +414,13 @@ class MirzaApi(private val prefs: Prefs) {
             raw
         }
 
+    /** Blocking. Removes the keyboard's pins from the account (`DELETE /dictation/keyboard-sync`). */
+    fun deleteKeyboardSync() {
+        http.newCall(request("/dictation/keyboard-sync").delete().build()).execute().use { res ->
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, res.body?.string().orEmpty()))
+        }
+    }
+
     /** Blocking. Confirms the session works against ai-toolkit. */
     fun ping() {
         http.newCall(request("/dictation/vocabulary").get().build()).execute().use { res ->
