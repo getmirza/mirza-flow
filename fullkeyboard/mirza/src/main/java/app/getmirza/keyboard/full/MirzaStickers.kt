@@ -7,6 +7,7 @@ import android.net.Uri
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import androidx.core.content.FileProvider
+import app.getmirza.qalam.RemoteFlags
 import app.getmirza.qalam.tr
 import java.io.File
 import java.io.InputStream
@@ -16,13 +17,15 @@ import org.json.JSONObject
  * Image stickers (owner, 16 Dec 2026: an «ایرانی» set of Iranian food, places, crafts and music that Unicode has no
  * emoji for). A pack is a folder with `stickers.json` and its pictures: the bundled ones under assets/stickers/<id>/,
  * the downloaded ones from [MirzaStickerPacks]. A downloaded pack with the same id and a higher version replaces the
- * bundled one. The reader is strict: a bad entry, a missing picture or one over [MAX_BYTES] is left out.
+ * bundled one. The reader is strict: a bad entry, or one whose picture is missing or breaks the one rule for a
+ * sticker's picture ([MirzaStickerPacks.image]: webp or png, at most 200 KB and 512 a side), is left out.
  */
 object MirzaStickers {
     const val ASSET_DIR = "stickers"
     const val INDEX = "stickers.json"
-    const val MAX_BYTES = 60 * 1024L
-    const val MIME = "image/webp"
+
+    /** The picture's type, by its name ([MirzaStickerPacks.image] made sure the name is true). */
+    fun mime(item: Item) = if (item.file.endsWith(".png")) "image/png" else "image/webp"
 
     /** The groups in the page's order, with their Persian headings. */
     val GROUPS = listOf("food" to "خوراکی", "place" to "جاها", "art" to "هنر", "culture" to "آیین‌ها", "music" to "موسیقی")
@@ -32,10 +35,10 @@ object MirzaStickers {
     /** [dir] is the pack's folder: an asset path when [fromAssets], else a file path. */
     data class Pack(val id: String, val version: Int, val titleFa: String, val items: List<Item>, val dir: String, val fromAssets: Boolean)
 
-    /** Reads [json]; [size] gives a picture's byte count, or null when it is missing. Null for a pack that is not usable. */
-    fun parse(json: String, dir: String, fromAssets: Boolean, size: (String) -> Long?): Pack? = runCatching {
+    /** Reads [json]; [open] opens a picture by its name (it throws when there is none). Null for a pack that is not usable. */
+    fun parse(json: String, dir: String, fromAssets: Boolean, open: (String) -> InputStream): Pack? = runCatching {
         val root = JSONObject(json)
-        val id = root.getString("id").takeIf(::safeName) ?: return null
+        val id = root.getString("id").takeIf(MirzaStickerPacks.id::matches) ?: return null
         val version = root.getInt("version")
         val titleFa = root.optJSONObject("title")?.optString("fa").orEmpty()
         val list = root.getJSONArray("items")
@@ -46,14 +49,11 @@ object MirzaStickers {
                 val tags = o.optJSONArray("tags")?.let { t -> (0 until t.length()).map { t.getString(it) } }.orEmpty()
                 Item(o.getString("id"), o.getString("file"), o.getString("fa"), o.optString("en"), tags)
             }.getOrNull()?.takeIf { item ->
-                item.fa.isNotBlank() && safeName(item.file) && item.file.endsWith(".webp") && seen.add(item.id) &&
-                    size(item.file)?.let { it in 1..MAX_BYTES } == true
+                item.fa.isNotBlank() && MirzaStickerPacks.image(item.file) { open(item.file) } && seen.add(item.id)
             }
         }
         Pack(id, version, titleFa, items, dir, fromAssets).takeIf { items.isNotEmpty() }
     }.getOrNull()
-
-    private fun safeName(name: String) = name.isNotEmpty() && name.none { it == '/' || it == '\\' } && name != "." && name != ".."
 
     /** One pack per id: a downloaded one wins over the bundled one when its version is higher. */
     fun merge(bundled: List<Pack>, downloaded: List<Pack>): List<Pack> {
@@ -74,20 +74,23 @@ object MirzaStickers {
 
     @Volatile private var loaded: List<Pack>? = null
 
+    /** A sticker pack came or went, or the server's switches changed: the next [packs] reads the phone again. */
+    fun changed() { loaded = null }
+
     /** The packs on the phone. Slow: not on the UI thread. */
     fun packs(context: Context): List<Pack> {
+        // The server's emergency switch hides the stickers, bundled ones too.
+        if (!RemoteFlags.on(RemoteFlags.STICKERS)) return emptyList()
         loaded?.let { return it }
         val assets = context.assets
         val bundled = runCatching { assets.list(ASSET_DIR).orEmpty().toList() }.getOrDefault(emptyList()).mapNotNull { name ->
             val dir = "$ASSET_DIR/$name"
             val json = runCatching { assets.open("$dir/$INDEX").bufferedReader().use { it.readText() } }.getOrNull() ?: return@mapNotNull null
-            parse(json, dir, fromAssets = true) { file ->
-                runCatching { assets.open("$dir/$file").use { it.readBytes().size.toLong() } }.getOrNull()
-            }
+            parse(json, dir, fromAssets = true) { file -> assets.open("$dir/$file") }
         }
         val downloaded = runCatching { MirzaStickerPacks.installedDirs(context) }.getOrDefault(emptyList()).mapNotNull { dir ->
             val json = runCatching { File(dir, INDEX).readText() }.getOrNull() ?: return@mapNotNull null
-            parse(json, dir.path, fromAssets = false) { file -> File(dir, file).takeIf { it.isFile }?.length() }
+            parse(json, dir.path, fromAssets = false) { file -> File(dir, file).inputStream() }
         }
         return merge(bundled, downloaded).also { loaded = it }
     }
@@ -95,9 +98,23 @@ object MirzaStickers {
     fun open(context: Context, pack: Pack, item: Item): InputStream =
         if (pack.fromAssets) context.assets.open("${pack.dir}/${item.file}") else File(pack.dir, item.file).inputStream()
 
-    /** The picture for the page, or null when it cannot be read. */
-    fun bitmap(context: Context, pack: Pack, item: Item): Bitmap? =
-        runCatching { open(context, pack, item).use { BitmapFactory.decodeStream(it) } }.getOrNull()
+    /**
+     * The picture for the page, made smaller while it is read so that it is not much more than [side] pixels a side;
+     * null when it cannot be read. Slow: not on the UI thread.
+     */
+    fun bitmap(context: Context, pack: Pack, item: Item, side: Int): Bitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        open(context, pack, item).use { BitmapFactory.decodeStream(it, null, bounds) }
+        val options = BitmapFactory.Options().apply { inSampleSize = sample(maxOf(bounds.outWidth, bounds.outHeight), side) }
+        open(context, pack, item).use { BitmapFactory.decodeStream(it, null, options) }
+    }.getOrNull()
+
+    /** The largest halving (1, 2, 4, ...) that keeps a picture of [size] pixels at [side] pixels or more. */
+    fun sample(size: Int, side: Int): Int {
+        var n = 1
+        while (side > 0 && size / (n * 2) >= side) n *= 2
+        return n
+    }
 
     /**
      * Sends the sticker the way a screenshot is sent ([MirzaImageSend]): image commit where the field takes WebP,
@@ -122,7 +139,7 @@ object MirzaStickers {
         if (uri == null) return MirzaImageSend.Result.FAILED
         val label = tr("استیکر", "Sticker")
         val title = tr("فرستادن استیکر", "Send sticker")
-        return if (share != null) MirzaImageSend.send(context, info, ic, uri, MIME, label, title, share)
-        else MirzaImageSend.send(context, info, ic, uri, MIME, label, title)
+        return if (share != null) MirzaImageSend.send(context, info, ic, uri, mime(item), label, title, share)
+        else MirzaImageSend.send(context, info, ic, uri, mime(item), label, title)
     }
 }

@@ -114,7 +114,7 @@ class MirzaPackStore(
     /** What the usage report says of the remote settings: their serial and A/B group, never their content. */
     @Volatile var remote: Map<String, Any?> = emptyMap()
         private set
-    /** The serial of the settings this start counted as a trial ([guardSettings]); null: nothing to confirm. */
+    /** The serial of the settings this start counted as a trial ([guardSettings]); null: nothing to confirm ([settled]). */
     private var trialSerial: String? = null
     /** The state was looked at ([boot]): [settings] are what the phone has. */
     @Volatile var booted = false
@@ -133,6 +133,8 @@ class MirzaPackStore(
         }
         val read = MirzaPackPolicy.settings(MirzaPackPolicy.FORMAT, switches, numbers) ?: MirzaPackPolicy.Settings.DEFAULTS
         // The kill list stands above every settings document: a switch it names is off.
+        // Every name the list has is kept; the ones this version knows are the ones that count (an app update that
+        // brings a feature finds its switch already off).
         val killed = killed(p)
         settings = MirzaPackPolicy.Settings(read.values + MirzaPackPolicy.SETTINGS.filter { it is MirzaPackPolicy.Setting.Switch && it.key in killed }.associate { it.key to false })
         pauseSince = p.getProperty(PAUSE_SINCE)?.toLongOrNull() ?: 0
@@ -220,8 +222,6 @@ class MirzaPackStore(
     }
 
     private fun startUp(): Boot {
-        state() ?: return Boot(emptyMap(), emptySet())
-        guardSettings()
         val before = state() ?: return Boot(emptyMap(), emptySet())
         if (!settings.switch("packs")) return Boot(emptyMap(), emptySet()).also { sweep() }
         val events = ArrayList<Pair<String, Map<String, Any?>>>()
@@ -267,10 +267,13 @@ class MirzaPackStore(
     }
 
     /**
-     * The crash guard of the remote settings, as for a new pack: a settings document no start confirmed yet counts
-     * this start, written down before anything reads it; after [MirzaPackPolicy.MAX_ATTEMPTS] counted starts that
-     * never showed a keyboard, the settings before it are back (its serial stays, so it is not taken again: only a
-     * later document is news). The kill list is not held back by this: it only ever switches things off.
+     * The crash guard of the remote settings: a settings document no start confirmed yet counts a start of the
+     * keyboard, at its first input view ([shown]) and nowhere else: the models page, a background worker or a service
+     * that is bound without showing also read the state, and they are no failed start (review, 16 Dec 2026). The
+     * start is confirmed when the keyboard is still there a moment later ([settled]). After
+     * [MirzaPackPolicy.MAX_ATTEMPTS] counted starts that did not get that far, the settings before the document are
+     * back (its serial stays, so it is not taken again: only a later document is news). The kill list is not held back
+     * by this: it only ever switches things off.
      */
     private fun guardSettings() {
         val p = state ?: return
@@ -288,14 +291,19 @@ class MirzaPackStore(
             emptyList()
         }
         if (!saved) return
-        if (back) report(MirzaPackPolicy.event(MirzaPackPolicy.SETTINGS_ROLLED_BACK, null, null, "unconfirmed")) else trialSerial = serial
+        if (!back) { trialSerial = serial; return }
+        report(MirzaPackPolicy.event(MirzaPackPolicy.SETTINGS_ROLLED_BACK, null, null, "unconfirmed"))
+        if (!settings.switch("packs")) switchOff(MirzaPackKind.entries)
     }
 
-    /** A keyboard came up with the settings this start counted: they are the good ones now. */
-    private fun confirmSettings() {
-        val serial = trialSerial ?: return
+    /**
+     * The keyboard is still there [MirzaPackPolicy.SETTLE_MS] after its first input view: the settings this start
+     * counted are the good ones now.
+     */
+    fun settled() = run {
+        val serial = trialSerial ?: return@run
         // A later document came during this start: the next start tries that one.
-        if (state()?.getProperty(SERIAL + MirzaRemoteDoc.SETTINGS) != serial) { trialSerial = null; return }
+        if (state()?.getProperty(SERIAL + MirzaRemoteDoc.SETTINGS) != serial) { trialSerial = null; return@run }
         if (change { p -> p.remove(TRIAL); clear(p, GOOD); emptyList() }) trialSerial = null
     }
 
@@ -362,8 +370,17 @@ class MirzaPackStore(
     /** This process finished reading [k]'s table from the pack [ref]. */
     fun loaded(k: MirzaPackKind, ref: String) = run { if (unconfirmed[k] == ref) { loaded += k; confirm() } }
 
-    /** An input view was shown. A new pack whose table loaded and whose keyboard came up is the confirmed one now. */
-    fun shown() = run { shown = true; confirm(); confirmSettings() }
+    /**
+     * An input view was shown. A new pack whose table loaded and whose keyboard came up is the confirmed one now. The
+     * first one of a process is the start the settings' crash guard counts ([guardSettings]); true then.
+     */
+    fun shown(): Boolean = run {
+        val first = !shown
+        if (first && state() != null) guardSettings()
+        shown = true
+        confirm()
+        first
+    }
 
     private fun confirm() {
         val good = unconfirmed.filterKeys { shown && it in loaded }
@@ -537,7 +554,7 @@ class MirzaPackStore(
     /**
      * A signed settings file from the site ([text] null: no answer). A good one with a higher serial is kept and
      * used, on trial until a start came up with it ([guardSettings]); the serial the phone has is an answer that
-     * changes nothing. A file that is unsigned, badly signed, expired, older, not for this phone, of a bad shape, or
+     * changes nothing, unless another version of the app took it (then it is read again, for the keys that are new). A file that is unsigned, badly signed, expired, older, not for this phone, of a bad shape, or
      * that cannot be written down changes nothing: the last good settings stay. A pause of the update look starts
      * with the first document that asks for it ([pause]).
      */
@@ -547,7 +564,10 @@ class MirzaPackStore(
             state() ?: return@run false
             val verdict = open(text, MirzaRemoteDoc.SETTINGS, MirzaRemoteDoc.SETTINGS, MirzaPackPolicy.SETTINGS_REJECTED)
             val doc = verdict.doc ?: return@run false
-            if (verdict.reason == MirzaRemoteDoc.SAME) return@run true
+            val code = who().code.toString()
+            // The document the phone has: read again only by another version of the app, which may know keys the
+            // version that took it did not (they were left out then). One that was taken back stays back.
+            if (verdict.reason == MirzaRemoteDoc.SAME && state()?.let { it.getProperty(APPLIED_CODE) == code || it.getProperty(REVERTED) != null } != false) return@run true
             val bad = ArrayList<String>()
             val parsed = runCatching { parseSettings(doc, bad) }.getOrNull()
             if (parsed == null) {
@@ -563,6 +583,7 @@ class MirzaPackStore(
                 parsed.second.forEach { (key, t) -> p.setProperty("$TEXT$key.fa", t.first); p.setProperty("$TEXT$key.en", t.second) }
                 if (doc.variant.isNotEmpty()) p.setProperty(VARIANT, doc.variant)
                 p.setProperty(SERIAL + MirzaRemoteDoc.SETTINGS, doc.serial.toString())
+                p.setProperty(APPLIED_CODE, code)
                 p.setProperty(TRIAL, "0")
                 p.remove(REVERTED)
                 pause(p)
@@ -573,8 +594,9 @@ class MirzaPackStore(
 
     /**
      * A signed kill list from the site, `{"off": [switch names]}` ([text] null: no answer): the switches it names are
-     * off from now, whatever the settings say, until a later list leaves them out. Names the app does not know are
-     * ignored. Taken at once and never on trial: it only ever switches things off.
+     * off from now, whatever the settings say, until a later list leaves them out. A name this version does not know
+     * switches nothing off, but it is kept: the version that knows it reads it at its first start. Taken at once and
+     * never on trial: it only ever switches things off.
      */
     fun acceptKill(text: String?): Boolean {
         text ?: return false
@@ -588,8 +610,8 @@ class MirzaPackStore(
                 report(MirzaPackPolicy.event(MirzaPackPolicy.REMOTE_REJECTED, null, null, "body"))
                 return@run false
             }
-            val switches = MirzaPackPolicy.SETTINGS.filterIsInstance<MirzaPackPolicy.Setting.Switch>().map { it.key }
-            val names = (0 until off.length()).mapNotNull { off.opt(it) as? String }.filter { it in switches }.distinct()
+            // Kept as they are, also the names this version does not know: a later version may ([view]).
+            val names = (0 until off.length()).mapNotNull { off.opt(it) as? String }.filter(KILL_NAME::matches).distinct().take(MAX_KILL_NAMES)
             change { p ->
                 if (names.isEmpty()) p.remove(KILL) else p.setProperty(KILL, names.joinToString(","))
                 p.setProperty(SERIAL + MirzaRemoteDoc.KILL, doc.serial.toString())
@@ -654,6 +676,10 @@ class MirzaPackStore(
         private const val TRIAL = "trial"
         private const val GOOD = "good."
         private const val REVERTED = "reverted"
+        /** The app version (its code) that read the settings document the phone has. */
+        private const val APPLIED_CODE = "applied_code"
+        private val KILL_NAME = Regex("^[a-z0-9_]{1,40}$")
+        private const val MAX_KILL_NAMES = 64
         private const val PAUSE_SINCE = "pause_since"
         private const val SETTING = "setting."
         private const val STATE_TMP = "state.tmp"
@@ -828,6 +854,7 @@ object MirzaPacks {
     private const val SETTINGS_WORK = "full_remote_settings"
     private const val PACKS_WORK = "full_packs"
     private const val KILL_WORK = "full_remote_kill"
+    private val settle = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { Thread(it, "mirza-settle").apply { isDaemon = true } }
     /** Debug builds only: a file holding a test folder's address (packs/manifest.json and settings.json under it). */
     const val TEST_URL_FILE = "packs_test_url"
 
@@ -960,8 +987,16 @@ object MirzaPacks {
         File(context.filesDir, "packs"), ::valid, ::report, onOff = ::switchedOff,
         keys = MirzaRemoteDoc.KEYS + listOfNotNull(MirzaRemoteDoc.TEST_KEY.takeIf { testUrl(context) != null }),
         who = { who(context) },
-        onSettings = { s, texts -> RemoteFlags.values = s.values; RemoteFlags.texts = texts },
+        onSettings = ::settingsChanged,
     ).also { s -> store = s; s.post { s.load() } }
+
+    /** The settings as they are now go to [RemoteFlags]; the stickers are read again when a switch changed. */
+    internal fun settingsChanged(s: MirzaPackPolicy.Settings, texts: Map<String, Pair<String, String>>) {
+        val changed = RemoteFlags.values != s.values
+        RemoteFlags.values = s.values
+        RemoteFlags.texts = texts
+        if (changed) MirzaStickers.changed()
+    }
 
     /** This phone for a signed document: the install id only picks the rollout share and is sent nowhere. */
     private fun who(context: Context): MirzaRemoteDoc.Who {
@@ -976,7 +1011,8 @@ object MirzaPacks {
         val context = app ?: return
         val s = store ?: return
         s.post {
-            s.shown()
+            // The first input view of this process: the settings' trial is confirmed if the keyboard is still there then.
+            if (s.shown()) settle.schedule({ s.post { s.settled() } }, MirzaPackPolicy.SETTLE_MS, TimeUnit.MILLISECONDS)
             if (sync != null && s.killLookDue()) enqueue(context, kill = true)
             if (sync != null && s.lookDue()) enqueue(context, kill = false)
         }

@@ -128,9 +128,12 @@ object MirzaPackPolicy {
     const val FILES_PER_KIND = 3
     /**
      * A new pack that was started this many times and never confirmed is dropped at the next start. The same for a new
-     * settings document: after two starts that never showed a keyboard, the settings before it are back.
+     * settings document: after two starts whose keyboard showed and was gone within [SETTLE_MS], the settings before
+     * it are back.
      */
     const val MAX_ATTEMPTS = 2
+    /** A keyboard that is still there this long after its first input view came up well (the settings' crash guard). */
+    const val SETTLE_MS = 5_000L
     /** Hours between looks at the kill list, at keyboard open: the server's fastest way to switch a feature off. */
     const val KILL_LOOK_HOURS = 1
     /** A server's pause of the background update look ends by itself after this long (review 1, finding 5). */

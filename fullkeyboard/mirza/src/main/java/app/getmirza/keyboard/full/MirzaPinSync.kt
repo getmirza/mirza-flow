@@ -134,7 +134,8 @@ class MirzaPinSync(
     private var pending: Future<*>? = null
     private var retries = 0
 
-    private fun enabled() = state.getBoolean(CLIP_ON, false) || state.getBoolean(EMOJI_ON, true)
+    private fun enabled() = app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.CLIPBOARD_SYNC) &&
+        (state.getBoolean(CLIP_ON, false) || state.getBoolean(EMOJI_ON, true))
 
     /** When the keyboard starts or opens: a sync if it is due, or a sign-in or a change is waiting. */
     fun maybeSync() = run(Runnable { sync(force = false) })

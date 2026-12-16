@@ -21,6 +21,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +39,7 @@ class MirzaStickersTest {
     @After
     fun tearDown() {
         setLoaded(null)
+        MirzaPacks.resetForTests()
     }
 
     private fun setLoaded(packs: List<MirzaStickers.Pack>?) =
@@ -49,9 +51,25 @@ class MirzaStickersTest {
     private fun pack(version: Int, vararg items: String, id: String = "iran") =
         """{"id":"$id","version":$version,"title":{"fa":"ایرانی","en":"Iranian"},"items":[${items.joinToString(",")}]}"""
 
-    private val sizes = mapOf("a.webp" to 1000L, "b.webp" to 2000L, "big.webp" to MirzaStickers.MAX_BYTES + 1, "empty.webp" to 0L)
+    /** The first bytes of a WebP of [w] by [h] (the extended form), filled up to [size] bytes. */
+    private fun webp(w: Int, h: Int, size: Int = 64): ByteArray {
+        fun le(v: Int, bytes: Int) = ByteArray(bytes) { (v ushr (8 * it)).toByte() }
+        val head = "RIFF".toByteArray() + le(size - 8, 4) + "WEBP".toByteArray() + "VP8X".toByteArray() + le(10, 4) + ByteArray(4) + le(w - 1, 3) + le(h - 1, 3)
+        return head + ByteArray(size - head.size)
+    }
 
-    private fun parse(json: String, dir: String = "stickers/iran") = MirzaStickers.parse(json, dir, fromAssets = true) { sizes[it] }
+    private fun png(w: Int, h: Int): ByteArray {
+        fun be(v: Int) = byteArrayOf((v ushr 24).toByte(), (v ushr 16).toByte(), (v ushr 8).toByte(), v.toByte())
+        return byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 13, 10, 26, 10) + be(13) + "IHDR".toByteArray() + be(w) + be(h) + ByteArray(40)
+    }
+
+    private val pictures = mapOf(
+        "a.webp" to webp(256, 256), "b.webp" to webp(512, 512, MirzaStickerPacks.MAX_IMAGE_BYTES), "a.png" to png(512, 100),
+        "big.webp" to webp(256, 256, MirzaStickerPacks.MAX_IMAGE_BYTES + 1), "wide.webp" to webp(513, 10), "empty.webp" to ByteArray(0),
+        "fake.webp" to png(10, 10), "A.webp" to webp(10, 10),
+    )
+
+    private fun parse(json: String, dir: String = "stickers/iran") = MirzaStickers.parse(json, dir, fromAssets = true) { pictures.getValue(it).inputStream() }
 
     // ---- The reader ----
 
@@ -66,20 +84,72 @@ class MirzaStickersTest {
     }
 
     @Test
-    fun `bad entries, missing files and oversized files are left out, the rest stays`() {
+    fun `bad entries, missing files and pictures that break the one rule are left out, the rest stays`() {
         val p = parse(pack(1,
             item("a"),
             item("missing"), // no such file
-            item("big"), // over 60 KB
+            item("big"), // over 200 KB
+            item("wide"), // over 512 a side
             item("empty"), // zero bytes
-            item("png", file = "a.png"), // not WebP
+            item("fake"), // a PNG named .webp
+            item("upper", file = "A.webp"), // not a plain name
+            item("png", file = "a.png"), // PNG is good too
+            item("b"), // 512 a side and 200 KB: the limit itself
             item("escape", file = "../a.webp"), // outside the pack
             item("nofa", file = "b.webp", fa = ""), // no Persian name
             """{"id":"noFile","fa":"x"}""",
             "42",
             item("a", file = "b.webp"), // the same id again
         ))!!
-        assertEquals(listOf("a"), p.items.map { it.id })
+        assertEquals(listOf("a", "png", "b"), p.items.map { it.id })
+        assertEquals(listOf("image/webp", "image/png", "image/webp"), p.items.map(MirzaStickers::mime))
+    }
+
+    @Test
+    fun `the page's reader and the download's reader take the same pictures`() {
+        for ((name, bytes) in pictures) {
+            val page = parse(pack(1, item("x", file = name))) != null
+            assertEquals(name, MirzaStickerPacks.image(name, bytes), page)
+        }
+        assertTrue(MirzaStickerPacks.image("a.webp", pictures.getValue("a.webp")))
+        assertTrue(!MirzaStickerPacks.image("big.webp", pictures.getValue("big.webp")))
+    }
+
+    @Test
+    fun `a picture is made smaller only by halves that keep it at the cell's size or more`() {
+        assertEquals(1, MirzaStickers.sample(256, 270))
+        assertEquals(1, MirzaStickers.sample(512, 270))
+        assertEquals(2, MirzaStickers.sample(512, 256))
+        assertEquals(4, MirzaStickers.sample(512, 120))
+        assertEquals(1, MirzaStickers.sample(512, 0))
+    }
+
+    // ---- The packs on the phone are read again when they change ----
+
+    @Test
+    fun `a pack that is installed or removed, or a switch that changes, is seen at the next read`() {
+        val root = MirzaStickerPacks.root(context).apply { deleteRecursively() }
+        fun ids() = MirzaStickers.packs(context).map { it.id }
+        val before = ids()
+        assertTrue("extra" !in before)
+        val json = pack(1, item("a"), id = "extra")
+        assertTrue(MirzaStickerPacks.install(root, "extra", mapOf("stickers.json" to json.toByteArray(), "a.webp" to webp(256, 256))))
+        assertEquals("the new pack, without a new start", before + "extra", ids())
+        assertEquals("/extra", MirzaStickers.packs(context).last().dir.removePrefix(root.path))
+        // The server's switch: nothing while it is off, and all of it again after.
+        MirzaPacks.settingsChanged(MirzaPackPolicy.Settings(MirzaPackPolicy.Settings.DEFAULTS.values + ("stickers" to false)), emptyMap())
+        assertEquals(emptyList<String>(), ids())
+        MirzaPacks.settingsChanged(MirzaPackPolicy.Settings.DEFAULTS, emptyMap())
+        assertEquals(before + "extra", ids())
+        // What was read stays as it was until something changes.
+        setLoaded(emptyList())
+        MirzaPacks.settingsChanged(MirzaPackPolicy.Settings.DEFAULTS, emptyMap())
+        assertEquals("the same settings again: not read again", emptyList<String>(), ids())
+        MirzaPacks.settingsChanged(MirzaPackPolicy.Settings(MirzaPackPolicy.Settings.DEFAULTS.values + ("swipe" to false)), emptyMap())
+        assertEquals(before + "extra", ids())
+        // The site took the pack back.
+        MirzaStickerPacks.keepOnly(root, emptyMap())
+        assertEquals(before, ids())
     }
 
     @Test
@@ -113,7 +183,7 @@ class MirzaStickersTest {
     private fun bundled(): MirzaStickers.Pack {
         val json = File(bundledDir, MirzaStickers.INDEX).readText()
         val raw = JSONObject(json).getJSONArray("items")
-        val p = MirzaStickers.parse(json, bundledDir.path, fromAssets = false) { File(bundledDir, it).takeIf(File::isFile)?.length() }!!
+        val p = MirzaStickers.parse(json, bundledDir.path, fromAssets = false) { File(bundledDir, it).inputStream() }!!
         assertEquals("every entry is usable", raw.length(), p.items.size)
         return p
     }
@@ -126,7 +196,8 @@ class MirzaStickersTest {
         val groups = MirzaStickers.GROUPS.map { it.first }
         for (item in p.items) {
             val file = File(bundledDir, item.file)
-            assertTrue(item.file, file.isFile && file.length() in 1..MirzaStickers.MAX_BYTES)
+            // The app's own pictures are held to less than the rule allows: they are in every download of the app.
+            assertTrue(item.file, file.isFile && file.length() in 1..60 * 1024L)
             assertEquals(item.file, "RIFF", file.readBytes().copyOfRange(0, 4).toString(Charsets.US_ASCII))
             assertTrue(item.id, item.tags.firstOrNull() in groups)
             assertTrue(item.fa, "\u0654" !in item.fa) // «ـه‌ی», never «ـهٔ»
@@ -221,7 +292,19 @@ class MirzaStickersTest {
         val line = adapter.getView(firstStickers, null, list) as LinearLayout
         assertEquals(MirzaEmojiPanel.STICKER_COLUMNS, line.childCount)
         val cell = line.getChildAt(0) as ImageView
+        // The picture is read off the UI thread: the cell is empty at first, and has it soon after.
+        assertNull("not read on the UI thread", cell.drawable)
+        repeat(300) { if (cell.drawable == null) { Thread.sleep(10); shadowOf(Looper.getMainLooper()).idle() } }
         assertNotNull(cell.drawable)
+        // A cell that is given another sticker and then the first one again, before the other's picture is read,
+        // keeps the first one's picture: the late one is not put in it.
+        val first = (cell.drawable as android.graphics.drawable.BitmapDrawable).bitmap
+        assertTrue(rows[firstStickers + 1] is MirzaEmojiPanel.Row.Stickers)
+        adapter.getView(firstStickers + 1, line, list)
+        assertNull("the other sticker's picture is not read yet", cell.drawable)
+        adapter.getView(firstStickers, line, list)
+        repeat(50) { Thread.sleep(10); shadowOf(Looper.getMainLooper()).idle() }
+        assertSame(first, (cell.drawable as android.graphics.drawable.BitmapDrawable).bitmap)
         assertTrue(cell.performClick())
         assertEquals(listOf((rows[firstStickers] as MirzaEmojiPanel.Row.Stickers).items[0].second.id), picked)
         assertEquals((rows[firstStickers] as MirzaEmojiPanel.Row.Stickers).items[0].second.fa, cell.contentDescription)

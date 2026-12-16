@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.util.zip.ZipInputStream
 
 /**
@@ -14,7 +15,7 @@ import java.util.zip.ZipInputStream
  * in `assets/stickers/<id>/`:
  *
  *     stickers.json   {"id", "version", "title": {"fa", "en"}, "items": [{"id", "file", "fa", "en", "tags": [..]}]}
- *     <file>          one image per item: webp or png, at most 512x512 and 200 KB
+ *     <file>          one image per item: webp or png, at most 512x512 and 200 KB ([image], the one rule)
  *
  * It travels as one zip of these files (no folders), listed in the signed pack manifest with its size and SHA-256
  * ([MirzaPackSync]). The zip is read whole and checked before anything is written; a good pack is written beside its
@@ -88,8 +89,7 @@ object MirzaStickerPacks {
             check(ids.add((item.get("id") as String).also { check(MirzaStickerPacks.id.matches(it)) }))
             val file = item.get("file") as String
             check(named.add(file))
-            val (w, h) = size(files[file] ?: return null, file.substringAfterLast('.')) ?: return null
-            check(w in 1..MAX_SIDE && h in 1..MAX_SIDE)
+            check(image(file, files[file] ?: return null))
             label(item, "fa", true); label(item, "en", true)
             if (item.has("tags")) (item.get("tags") as JSONArray).let { tags ->
                 check(tags.length() <= 16)
@@ -99,6 +99,30 @@ object MirzaStickerPacks {
         if (named != files.keys - JSON) return null
         files
     }.getOrNull()
+
+    /**
+     * The one rule for a sticker's picture, bundled or downloaded: [name] is a plain `.webp` or `.png` name, and
+     * [bytes] are an image of that kind, at most [MAX_IMAGE_BYTES] and [MAX_SIDE] a side.
+     */
+    fun image(name: String, bytes: ByteArray): Boolean {
+        if (!image.matches(name) || bytes.size > MAX_IMAGE_BYTES) return false
+        val (w, h) = size(bytes, name.substringAfterLast('.')) ?: return false
+        return w in 1..MAX_SIDE && h in 1..MAX_SIDE
+    }
+
+    /** [image] for a picture that is read now: no more of it than the rule allows is read. False too when there is none. */
+    fun image(name: String, open: () -> InputStream): Boolean = runCatching {
+        val buffer = ByteArray(MAX_IMAGE_BYTES + 1)
+        var size = 0
+        open().use { input ->
+            while (size < buffer.size) {
+                val n = input.read(buffer, size, buffer.size - size)
+                if (n < 0) break
+                size += n
+            }
+        }
+        image(name, buffer.copyOf(size))
+    }.getOrDefault(false)
 
     /**
      * Width and height of a png or webp image as its header says, or null when [bytes] are not an image of [type].
@@ -145,7 +169,7 @@ object MirzaStickerPacks {
             if (place.exists() && !place.renameTo(old)) throw IOException("sticker rename")
             if (!tmp.renameTo(place)) { old.renameTo(place); throw IOException("sticker rename") }
             old.deleteRecursively()
-        }.onFailure { tmp.deleteRecursively() }.isSuccess
+        }.onFailure { tmp.deleteRecursively() }.isSuccess.also { if (it) MirzaStickers.changed() }
     }
 
     /**
@@ -153,6 +177,8 @@ object MirzaStickerPacks {
      * version (taken back), is removed, and so is what an unfinished install left.
      */
     @Synchronized internal fun keepOnly(root: File, listed: Map<String, Int>) {
-        root.listFiles()?.filter { (listed[it.name] ?: 0) < version(root, it.name).coerceAtLeast(1) }?.forEach { it.deleteRecursively() }
+        val gone = root.listFiles()?.filter { (listed[it.name] ?: 0) < version(root, it.name).coerceAtLeast(1) }.orEmpty()
+        gone.forEach { it.deleteRecursively() }
+        if (gone.isNotEmpty()) MirzaStickers.changed()
     }
 }

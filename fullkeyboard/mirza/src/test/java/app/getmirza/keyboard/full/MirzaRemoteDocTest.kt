@@ -64,8 +64,14 @@ class MirzaRemoteDocTest {
 
     private fun sync(s: MirzaPackStore) = MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), s, OkHttpClient(), 19, MirzaPacks::report, onNeedsApp = {})
 
-    /** This start came up: a keyboard was shown. */
-    private fun MirzaPackStore.cameUp() = apply { boot(); shown() }
+    /** This start came up: a keyboard was shown and was still there a moment later. */
+    private fun MirzaPackStore.cameUp() = apply { boot(); shown(); settled() }
+
+    /** The state as it is written down. */
+    private fun state() = java.util.Properties().apply { File(root, "state.properties").reader(Charsets.UTF_8).use(::load) }
+
+    /** A start whose keyboard showed and died at once. */
+    private fun crashed() = store().also { it.boot(); it.shown() }
 
     private fun open(file: String, have: Long = 0, name: String = settings, keys: List<String> = TestRemote.KEYS) =
         MirzaRemoteDoc.open(file, name, keys, who, now, have)
@@ -345,16 +351,18 @@ class MirzaRemoteDocTest {
         assertTrue(s.acceptSettings(TestRemote.file(doc("""{"format":1,"numbers":{"low_minutes":20}}""", serial = 100))))
         s = store().cameUp()
         assertEquals(20, s.settings.number("low_minutes"))
-        // A new document, then two starts of the keyboard that die before a keyboard shows.
+        // A new document, then two starts whose keyboard shows and dies at once.
         assertTrue(s.acceptSettings(TestRemote.file(doc(swipeOff, serial = 200))))
         assertFalse("used at once", RemoteFlags.on(RemoteFlags.SWIPE))
-        s = store().also { it.boot() }
+        s = crashed()
         assertFalse("the first start reads it", s.settings.switch("swipe"))
-        s = store().also { it.boot() }
+        s = crashed()
         assertFalse("the second start reads it", s.settings.switch("swipe"))
         assertFalse(events.any { it.startsWith(MirzaPackPolicy.SETTINGS_ROLLED_BACK) })
-        // The third start: the settings before it.
+        // The third start: the settings before it, from its first input view on.
         s = store().also { it.boot() }
+        assertFalse(s.settings.switch("swipe"))
+        s.shown()
         assertTrue(RemoteFlags.on(RemoteFlags.SWIPE))
         assertEquals("the last good number, not the default", 20, s.settings.number("low_minutes"))
         assertTrue(events.toString(), events.any { it.startsWith(MirzaPackPolicy.SETTINGS_ROLLED_BACK) })
@@ -372,19 +380,87 @@ class MirzaRemoteDocTest {
 
     @Test
     fun `settings a keyboard came up with stay over any number of starts`() {
-        var s = store()
+        var s = store().also { it.boot(); it.shown() }
         assertTrue(s.acceptSettings(TestRemote.file(doc(swipeOff, serial = 100))))
-        assertTrue("accepted while the keyboard shows: not confirmed without a start of its own", s.also { it.shown() }.settings.number("low_minutes") == 30)
+        s.settled()
+        assertEquals(30, s.settings.number("low_minutes"))
+        assertEquals("accepted while the keyboard shows: not confirmed without a start of its own", "0", state().getProperty("trial"))
         s = store().cameUp()
-        repeat(5) { s = store().also { it.boot() } }
+        repeat(5) { s = crashed() }
         assertFalse(s.settings.switch("swipe"))
         assertFalse(events.any { it.startsWith(MirzaPackPolicy.SETTINGS_ROLLED_BACK) })
         // Two documents in a row with no good start between them: the way back is the last confirmed one.
         assertTrue(s.acceptSettings(TestRemote.file(doc("""{"format":1,"numbers":{"low_minutes":40}}""", serial = 200))))
         assertTrue(s.acceptSettings(TestRemote.file(doc("""{"format":1,"numbers":{"low_minutes":50}}""", serial = 300))))
-        repeat(3) { s = store().also { it.boot() } }
+        repeat(3) { s = crashed() }
         assertEquals(30, s.settings.number("low_minutes"))
         assertFalse(s.settings.switch("swipe"))
+    }
+
+    @Test
+    fun `a start that shows no keyboard is no failed start - the models page, a worker, a bound service`() {
+        var s = store()
+        assertTrue(s.acceptSettings(TestRemote.file(doc(swipeOff, serial = 100))))
+        // The state is read and the packs are started any number of times, with no input view.
+        repeat(6) { s = store().also { it.load(); it.boot(); it.inUse(MirzaPackKind.entries.first()); it.activateFirstModel() } }
+        assertFalse("still the new settings", s.settings.switch("swipe"))
+        assertFalse(events.toString(), events.any { it.startsWith(MirzaPackPolicy.SETTINGS_ROLLED_BACK) })
+        // A keyboard that shows more than once in one process is one start.
+        s = store().also { it.boot() }
+        assertTrue("the first input view of the process", s.shown())
+        repeat(5) { assertFalse(s.shown()) }
+        assertEquals("1", state().getProperty("trial"))
+        // The next start comes up well: the trial ends for good.
+        s = store().cameUp()
+        repeat(4) { s = crashed() }
+        assertFalse(s.settings.switch("swipe"))
+        assertFalse(events.any { it.startsWith(MirzaPackPolicy.SETTINGS_ROLLED_BACK) })
+    }
+
+    // ---- keys a later version of the app knows ----
+
+    @Test
+    fun `a kill for a feature this version does not know is kept for the version that knows it`() {
+        var s = store().cameUp()
+        site.kill = """{"off":["later_feature","rewrite","Not A Name"]}"""
+        assertEquals(true, sync(s).fetchKill())
+        assertFalse(s.settings.switch("rewrite"))
+        val kept = state().getProperty("kill")
+        assertEquals("every good name, known or not", "later_feature,rewrite", kept)
+        // The same list again (the phone has its serial) changes nothing and loses nothing.
+        assertEquals(true, sync(store()).fetchKill())
+        assertEquals(kept, state().getProperty("kill"))
+    }
+
+    @Test
+    fun `the settings the phone has are read again by another version of the app, not by the same one`() {
+        var s = store().cameUp()
+        val file = TestRemote.file(doc("""{"format":1,"switches":{"swipe":false},"numbers":{"low_minutes":20}}""", serial = 100))
+        assertTrue(s.acceptSettings(file))
+        s = store().cameUp()
+        // What an older version wrote down: it did not know "swipe" and left it out.
+        val old = state().apply { remove("setting.swipe"); setProperty("applied_code", "18") }
+        File(root, "state.properties").writer().use { old.store(it, null) }
+        s = store().cameUp()
+        assertTrue("as the older version left it", s.settings.switch("swipe"))
+        // The same serial from the site: this version reads the document again.
+        assertTrue(s.acceptSettings(file))
+        assertFalse("the key that is new to this version", s.settings.switch("swipe"))
+        assertEquals("19", state().getProperty("applied_code"))
+        assertEquals("on trial again, as any new settings", "0", state().getProperty("trial"))
+        // And once only: the same version takes the same serial as an answer that changes nothing.
+        s = store().cameUp()
+        assertNull(state().getProperty("trial"))
+        assertTrue(s.acceptSettings(file))
+        assertNull("not read again", state().getProperty("trial"))
+        // A document the crash guard took back is not read again by a new version either.
+        assertTrue(s.acceptSettings(TestRemote.file(doc("""{"format":1,"numbers":{"low_minutes":40}}""", serial = 200))))
+        repeat(3) { s = crashed() }
+        assertEquals(20, s.settings.number("low_minutes"))
+        who = MirzaRemoteDoc.Who("test-install", 20, "fa", false)
+        s = store().cameUp()
+        assertTrue(s.acceptSettings(TestRemote.file(doc("""{"format":1,"numbers":{"low_minutes":40}}""", serial = 200))))
+        assertEquals(20, s.settings.number("low_minutes"))
     }
 
     // ---- the kill list ----
@@ -400,8 +476,8 @@ class MirzaRemoteDocTest {
         assertFalse(RemoteFlags.on(RemoteFlags.REWRITE))
         assertFalse(RemoteFlags.on(RemoteFlags.STICKERS))
         assertTrue(RemoteFlags.on(RemoteFlags.SWIPE))
-        // Starts that never show a keyboard do not bring the feature back.
-        repeat(4) { s = store().also { it.boot() } }
+        // Starts whose keyboard dies at once do not bring the feature back.
+        repeat(4) { s = crashed() }
         assertFalse(RemoteFlags.on(RemoteFlags.REWRITE))
         // A later settings document that says "on" does not either.
         assertTrue(s.acceptSettings(TestRemote.file(doc("""{"format":1,"switches":{"rewrite":true}}"""))))

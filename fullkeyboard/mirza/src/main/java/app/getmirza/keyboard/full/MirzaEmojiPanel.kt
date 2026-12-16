@@ -126,7 +126,10 @@ class MirzaEmojiPanel(
     private var groups: Map<String, List<String>> = emptyMap()
     private var stickerGroups: List<Pair<String, List<Pair<MirzaStickers.Pack, MirzaStickers.Item>>>> = emptyList()
     private var rows: List<Row> = emptyList()
-    private val pictures = object : android.util.LruCache<String, android.graphics.Bitmap>(8 * 1024 * 1024) {
+    /** The stickers' pictures at the size of a cell, by their bytes: a sixteenth of the app's memory, 4 to 16 MB. */
+    private val pictures = object : android.util.LruCache<String, android.graphics.Bitmap>(
+        (Runtime.getRuntime().maxMemory() / 16).coerceIn(4L shl 20, 16L shl 20).toInt(),
+    ) {
         override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount
     }
     private var shown: List<String> = emptyList()
@@ -248,10 +251,22 @@ class MirzaEmojiPanel(
             cell.setOnClickListener(null); cell.setOnLongClickListener(null); cell.isClickable = false; cell.isLongClickable = false
             return
         }
-        val key = "${pack.id}/${item.id}"
-        cell.tag = item.id
+        val key = "${pack.id}/${pack.version}/${item.id}"
+        cell.tag = key
         cell.contentDescription = item.fa
-        cell.setImageBitmap(pictures.get(key) ?: MirzaStickers.bitmap(context, pack, item)?.also { pictures.put(key, it) })
+        val ready = pictures.get(key)
+        if (ready != null) cell.setImageBitmap(ready) else cell.setImageDrawable(null)
+        // Read and made small off the UI thread; a cell that was given another sticker meanwhile does not take it.
+        if (ready == null) {
+            val side = (view.width / STICKER_COLUMNS).takeIf { it > 0 } ?: context.dp(86)
+            DECODER.execute {
+                val picture = MirzaStickers.bitmap(context, pack, item, side) ?: return@execute
+                main.post {
+                    pictures.put(key, picture)
+                    if (cell.tag == key) cell.setImageBitmap(picture)
+                }
+            }
+        }
         cell.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             onUi("sticker_pick")
@@ -539,6 +554,7 @@ class MirzaEmojiPanel(
     companion object {
         const val COLUMNS = 8
         const val STICKER_COLUMNS = 4
+        private val DECODER = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "mirza-stickers").apply { isDaemon = true } }
 
         internal fun iranianRows(emoji: List<String>, stickers: List<Pair<String, List<Pair<MirzaStickers.Pack, MirzaStickers.Item>>>>): List<Row> =
             emoji.chunked(COLUMNS).map { Row.Emoji(it) } +

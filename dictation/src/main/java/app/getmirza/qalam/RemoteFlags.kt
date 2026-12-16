@@ -16,7 +16,7 @@ object RemoteFlags {
     val DICTATION_ONLINE = Switch("dictation_online", true)
     /** The «میرزا» row's server edits: tidy, tone, translation, bullets. */
     val REWRITE = Switch("rewrite", true)
-    /** Reserved for the clipboard's sync between devices: no code reads it yet. */
+    /** The sync of the pinned clips and emoji between the user's devices (the keyboard's MirzaPinSync). */
     val CLIPBOARD_SYNC = Switch("clipboard_sync", true)
     /** The stickers panel and its downloaded packs. */
     val STICKERS = Switch("stickers", true)

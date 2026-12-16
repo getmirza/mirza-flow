@@ -190,7 +190,7 @@ class MirzaSubscriptionsPageTest {
         val ended = statusCard(Executor { it.run() }) { none }.also { it.refresh() }
         assertEquals(StatusKind.ENDED, ended.face!!.kind)
         assertTrue(texts(ended.view).toString(), texts(ended.view).contains("هدیه تمام شد"))
-        assertTrue(texts(ended.view).toString(), texts(ended.view).contains("خرید"))
+        assertTrue(texts(ended.view).toString(), texts(ended.view).contains("خرید بسته‌ی تازه"))
         prefs.accessToken = ""
         val out = statusCard(Executor { it.run() }) { none }.also { it.refresh() }
         assertEquals(View.VISIBLE, out.view.visibility)
