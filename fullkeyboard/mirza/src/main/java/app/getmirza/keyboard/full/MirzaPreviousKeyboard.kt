@@ -15,7 +15,10 @@ import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.PreviousKeyboardPage
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.tr
+import com.anysoftkeyboard.keyboards.Keyboard
+import com.anysoftkeyboard.keyboards.views.DemoAnyKeyboardView
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
+import com.menny.android.anysoftkeyboard.AnyApplication
 
 /**
  * «قبلاً با کدام کیبرد تایپ می‌کردید؟» (owner, 15 Dec 2026): the first run asks which keyboard the person's hands
@@ -91,6 +94,22 @@ object MirzaPreviousKeyboard : PreviousKeyboardPage {
         origin.template?.let { MirzaKeyboardProfile.applyTemplate(context, it) }
     }
 
+    /**
+     * The keys as they are now, drawn by the keyboard's own view (owner, 16 Dec 2026: «وقتی گزینه‌ها را می‌بیند و انتخاب
+     * می‌کند، باید شمایی از کیبرد فعلی ببیند»): the Persian letters with the template's language key or space slide,
+     * Shift or all letters, borders or none. Not touchable. Null when no keyboard can be made.
+     */
+    private fun showKeys(view: DemoAnyKeyboardView): Boolean = runCatching {
+        val factory = AnyApplication.getKeyboardFactory(view.context)
+        val addOn = factory.enabledAddOns.firstOrNull { it.keyboardLocale.orEmpty().startsWith("fa") } ?: factory.enabledAddOn
+        val keyboard = addOn?.createKeyboard(Keyboard.KEYBOARD_ROW_MODE_NORMAL) ?: return false
+        keyboard.loadKeyboard(view.themedKeyboardDimens)
+        view.setKeyboard(keyboard, null, null)
+        view.requestLayout()
+        view.invalidate()
+        true
+    }.getOrDefault(false)
+
     override fun answered(activity: Activity): Boolean = choice(activity) != null
 
     override fun choices(activity: Activity): View {
@@ -98,7 +117,12 @@ object MirzaPreviousKeyboard : PreviousKeyboardPage {
         val list = order(previous, enabled(activity), samsungPhone())
         val start = shown?.takeIf { it in list } ?: list.first()
         pick(activity, start) // the default is the keyboard the hands know: the keys are already like it
-        return RadioGroup(activity).apply {
+        val keys = runCatching { WholeKeys(activity) }.getOrNull()?.apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setOnTouchListener { _, _ -> true } // a picture of the keys: a tap types nothing
+        }
+        val shownKeys = keys != null && showKeys(keys)
+        val group = RadioGroup(activity).apply {
             orientation = LinearLayout.VERTICAL
             list.forEachIndexed { i, origin ->
                 addView(RadioButton(activity).apply {
@@ -109,11 +133,22 @@ object MirzaPreviousKeyboard : PreviousKeyboardPage {
                     minHeight = activity.dp(48)
                     buttonTintList = ColorStateList.valueOf(MirzaTokens.Accent.primary)
                     isChecked = origin == start
-                    setOnClickListener { pick(activity, origin) }
+                    setOnClickListener {
+                        pick(activity, origin)
+                        if (shownKeys) keys?.let(::showKeys)
+                    }
                 }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                     if (i > 0) topMargin = activity.dp(4)
                 })
             }
+        }
+        if (!shownKeys) return group
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(Shrunk(activity, keys!!).apply {
+                contentDescription = tr("نمای کیبرد با این انتخاب", "The keyboard with this choice")
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = activity.dp(12) })
+            addView(group, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
     }
 
@@ -121,6 +156,44 @@ object MirzaPreviousKeyboard : PreviousKeyboardPage {
         val origin = shown ?: order(previous(activity), enabled(activity), samsungPhone()).first()
         DirectBootAwareSharedPreferences.create(activity).edit().putString(CHOICE, origin.name).apply()
         Monitoring.event("onboarding_from_done", mapOf("from" to origin.name.lowercase(), "before" to (previous(activity)?.name?.lowercase() ?: "unknown")))
+    }
+
+    /**
+     * The keyboard view at its full size: the demo view's own scaling cut the space row off (its keys are clipped to
+     * the scaled height), so here it is drawn whole and [Shrunk] scales the drawn view.
+     */
+    private class WholeKeys(context: Context) : DemoAnyKeyboardView(context, null) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val keyboard = keyboard ?: return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            setMeasuredDimension(keyboard.minWidth + paddingLeft + paddingRight, keyboard.height + paddingTop + paddingBottom)
+        }
+    }
+
+    /** Holds [child] at its own size and shows it scaled down to the width there is. */
+    private class Shrunk(context: Context, private val child: View) : android.widget.FrameLayout(context) {
+        init {
+            addView(child, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            child.pivotX = 0f
+            child.pivotY = 0f
+        }
+
+        private var fit = 1f
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            child.measure(unspecified, unspecified)
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            fit = if (child.measuredWidth > 0) minOf(1f, width.toFloat() / child.measuredWidth) else 1f
+            setMeasuredDimension(width, (child.measuredHeight * fit).toInt())
+        }
+
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            // Centred in the width, scaled from its top-left corner.
+            val x = ((right - left) - child.measuredWidth * fit).toInt() / 2
+            child.layout(x, 0, x + child.measuredWidth, child.measuredHeight)
+            child.scaleX = fit
+            child.scaleY = fit
+        }
     }
 
     internal fun resetForTests(context: Context) {
