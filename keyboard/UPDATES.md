@@ -192,6 +192,13 @@ Not done in U1. Nothing was copied to getmirza.ir and the web server was not cha
 
 ## 7. Content packs (U2, spec ر۱)
 
+**Signed from the version after 1.2.0-alpha17.** The manifest, the settings and the new kill list are signed documents at new
+addresses (`keyboard-full/remote/packs.json`, `settings.json`, `kill.json`); an unsigned file is refused. The format,
+the keys, rollout, the crash guard, sticker packs and the publishing steps are in `keyboard/REMOTE_CONFIG.md`
+(Persian). The manifest's body is the format below; versions up to alpha17 keep reading the unsigned
+`packs/manifest.json`, so that file stays on the site as it is. Where sections 7 to 9 name `packs/manifest.json` or
+`settings.json`, this version reads the signed file instead.
+
 Code: `MirzaPackPolicy.kt` (kinds, manifest entry, decisions, plain Kotlin), `MirzaPacks.kt` (`MirzaPackStore` on disk,
 and the settings in it, `MirzaPackSync` download, `MirzaPacks` hooks, `MirzaPackWorker`), `MirzaNextWords.Compact`.
 Tests: `MirzaPackPolicyTest`, `MirzaPacksTest`.
@@ -206,7 +213,8 @@ Data the keyboard reads is updated apart from the app. The app always ships a bu
 | `emoji` | `assets/emoji.tsv` | not yet (`MirzaEmojiPanel` still reads the asset) | 1 |
 | `iranian_texts` | `assets/iranian_texts.tsv` | `MirzaIranianTexts` (occasions, verses, courtesy phrases: spec ه۳, ه۵; `keyboard/IRANIAN_CONTENT.md`) | 1 |
 | `language_model`, `language_model_pieces` | none since 1.2.0 (owner, 15 Dec 2026: downloaded, not built in; 1.0.36 to 1.1.x built in `assets/nextword_lm.*`) | `MirzaNextWordLm` (next-word model, MIRZA_FORK.md): downloaded on Wi-Fi after Persian use; the speed gate drops the model, not the tables | 0 |
-| `letters`, `stickers`, `themes`, `voice_commands` | — | not yet (no table in the app today) | 0 |
+| `stickers` | — | `MirzaStickerPacks`: many packs, each a zip with its own `id`, put in `files/packs/sticker/<id>/` (`keyboard/REMOTE_CONFIG.md`, section 8) | 0 |
+| `letters`, `themes`, `voice_commands` | — | not yet (no table in the app today) | 0 |
 
 Only `dictionary`, `half_space`, `next_words` and `iranian_texts` download anything (review 1, finding 1); the other kinds are skipped
 until their reader exists. Limits per pack (`MirzaPackKind`), checked before and while a table is built:
@@ -325,10 +333,14 @@ kinds with no table have no reader.
 | `switches.update_check` | true | false: the background app-update look (section 3) pauses for 7 days from the first document that said so (reading the same answer again does not move the end; a document that says true ends it, and a later false starts a new 7 days); a forced update is still looked for once a day, in every list, and a kept forced offer is dropped when every list answered and none forces a version any more; «بررسی به‌روزرسانی» still works (reviews 1 and 2). |
 | `numbers.check_hours` | 6 (1–168) | Hours between background looks for packs and settings. |
 
-Settings are read on any network (they are small). A document with another `format`, a `switches` or `numbers` that
-is not an object, a known key of the wrong type or a number out of range is refused as a whole
-(`full_settings_rejected`): the last good one stays, and a test build goes on to the public document when the beta
-one is refused; before any good one, the defaults above. The values of the last good document are kept in the packs
+More keys with the signed documents (feature switches, warning thresholds, server-worded texts): `keyboard/REMOTE_CONFIG.md`,
+section 1; the list in code is `MirzaPackPolicy.SETTINGS` with `RemoteFlags.ALL`.
+
+Settings are read on any network (they are small). A document with another `format`, or a `switches`, `numbers` or
+`texts` that is not an object, is refused as a whole (`full_settings_rejected`): the last good one stays. A known key
+of the wrong type or a number out of range is now refused by itself (`reason=key:<name>`): its default is
+used and the other keys count. A test build goes on to the public document when the beta one is refused; before any
+good one, the defaults above. The values of the last good document are kept in the packs
 state file (`files/packs/state.properties`, section 7). Until that file was looked at after a start, the app's
 background update look waits, so a pause is never missed. Unknown keys are ignored, so a newer server never breaks an
 older app. A new key gets its default in `MirzaPackPolicy.SETTINGS` before any code reads it.

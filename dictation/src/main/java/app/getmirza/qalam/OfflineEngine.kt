@@ -140,11 +140,11 @@ object NoInternet {
         tr("اتصال به سرور خطا خورد؛ از مدل آفلاین استفاده می‌کنیم.", "The server connection failed; using the offline model.")
 
     /** Under the microphone while idle and signed out (owner, 13 Dec). */
-    fun signedOut(): String = tr("وارد حساب نشده‌اید.", "You are not signed in.")
+    fun signedOut(): String = tr("signed_out", "وارد حساب نشده‌اید.", "You are not signed in.")
 
     /** Under the microphone while idle and no offline model is on the phone, in every case (owner, 13 Dec). */
     fun suggestDownload(): String =
-        tr("مدل آفلاین را دانلود کنید تا هنگام قطعی اینترنت هم بنویسید.", "Download the offline model to keep dictating when the internet is down.")
+        tr("suggest_download", "مدل آفلاین را دانلود کنید تا هنگام قطعی اینترنت هم بنویسید.", "Download the offline model to keep dictating when the internet is down.")
 
     /**
      * The one line under the idle microphone, or null. Signed out comes first (nothing online works), then the
@@ -175,7 +175,7 @@ object DictationEngines {
         try {
             ahead.execute {
                 try {
-                    val engine = chooseEngine(prefs.useOfflineModel, prefs.isOfflineModelDownloaded(), signedIn, OfflineEngine.isOnline(app))
+                    val engine = chooseEngine(prefs.useOfflineModel, prefs.isOfflineModelDownloaded(), signedIn, serverUsable(app))
                     if (engine == Engine.OFFLINE) {
                         runCatching { OfflineEngine.get(app).prepare() }
                         runCatching { OwnVoiceStore.prepare(app) }
@@ -188,6 +188,12 @@ object DictationEngines {
             aheadBusy.set(false)
         }
     }
+
+    /**
+     * The server can take a dictation now: the phone is online and the server's switch for online dictation is on
+     * ([RemoteFlags.DICTATION_ONLINE]). Off, the phone's engine is chosen as with no internet.
+     */
+    fun serverUsable(context: Context): Boolean = RemoteFlags.on(RemoteFlags.DICTATION_ONLINE) && OfflineEngine.isOnline(context)
 
     /** Cleanup is a server call, so a dictation that ran offline skips it. */
     @Volatile var lastWasOffline = false
@@ -232,7 +238,7 @@ object DictationEngines {
             preferOffline = prefs.useOfflineModel,
             modelReady = prefs.isOfflineModelDownloaded(),
             signedIn = api.auth.isSignedIn,
-            online = online,
+            online = online && RemoteFlags.on(RemoteFlags.DICTATION_ONLINE),
         )
         lastWasOffline = engine == Engine.OFFLINE
         lastNoInternet = !online

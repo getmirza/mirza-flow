@@ -43,7 +43,7 @@ sealed interface DictationState {
          * page, add the two ways on; Qalam keeps its own credit sentence.
          */
         val NO_CREDIT_TEXT: String get() = if (AppIdentity.source == "mirza-keyboard") {
-            tr("زمان دیکته‌ی آنلاین شما تمام شد. می‌توانید اشتراک بگیرید، یا با دیکته‌ی آفلاین رایگان ادامه دهید.", "Your online dictation time is used up. You can subscribe, or go on with free offline dictation.")
+            tr("no_credit", "زمان دیکته‌ی آنلاین شما تمام شد. می‌توانید اشتراک بگیرید، یا با دیکته‌ی آفلاین رایگان ادامه دهید.", "Your online dictation time is used up. You can subscribe, or go on with free offline dictation.")
         } else UserErrors.NO_CREDIT
     }
 }

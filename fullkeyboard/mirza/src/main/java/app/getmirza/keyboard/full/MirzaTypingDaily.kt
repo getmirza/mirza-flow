@@ -190,7 +190,8 @@ object MirzaTypingDaily {
         save(context, c, sync = true)
         val app = context.applicationContext
         c.drain { props, done ->
-            Monitoring.event(EVENT, props) { ok ->
+            // With the serial and A/B group of the remote settings on this phone (keyboard/REMOTE_CONFIG.md).
+            Monitoring.event(EVENT, props + MirzaPacks.remoteReport) { ok ->
                 done(ok)
                 if (ok) save(app, c, sync = false)
             }
