@@ -30,6 +30,10 @@ data class StatusFace(
     val warn: Boolean,
     /** The action's words when the server gives them; else [StatusCardModel.label]. */
     val button: String? = null,
+    /** Online dictation is shut until a new package: the bar is full and shows a lock (owner, 16 Dec 2026). */
+    val locked: Boolean = false,
+    /** «۱ ساعت از ۱ ساعت مصرف شد» under a locked bar, when the package's size is known. */
+    val usage: String? = null,
 )
 
 /**
@@ -71,7 +75,7 @@ object StatusCardModel {
         if (sub == null) {
             if (!read) return StatusFace(StatusKind.FAILED, tr("وضعیت گرفته نشد", "Couldn't get your status"), null, null, null,
                 tr("اینترنت را بررسی کنید و دوباره امتحان کنید.", "Check the connection and try again."), StatusAction.RETRY, false)
-            if (ended.isNotEmpty()) return endedFace(ended)
+            if (ended.isNotEmpty()) return endedFace(ended, null)
             if (refreshing) return StatusFace(StatusKind.LOADING, tr("در حال گرفتن وضعیت…", "Getting your status…"), null, null, null, null, StatusAction.DETAILS, false)
             return noneFace(null)
         }
@@ -83,7 +87,7 @@ object StatusCardModel {
             val usedUp = sub.secondsLeft <= 0 && (sub.totalSeconds ?: 0) > 0 &&
                 sub.periodEndsAt?.let { GiftStatus.endMs(it) }?.let { it > nowMs } != false
             val gone = ended.ifEmpty { if (sub.secondsLeft > 0 || usedUp) (if (sub.trial) "gift" else "plan") else "" }
-            return if (gone.isNotEmpty()) endedFace(gone) else noneFace(note)
+            return if (gone.isNotEmpty()) endedFace(gone, sub.totalSeconds) else noneFace(note)
         }
         val low = level == GiftLevel.LOW
         // Low says so in words, not colour alone (review, 3 Dec).
@@ -126,22 +130,36 @@ object StatusCardModel {
             kind = kind,
             title = card.title,
             amount = if (left) Dates.persianDigits(tr("${hoursLeftText(sub.secondsLeft)} مانده", "${hoursLeftText(sub.secondsLeft)} left")) else null,
-            progress = if (kind == StatusKind.ENDED) 0f else null,
+            progress = if (kind == StatusKind.ENDED) 1f else null,
             until = null,
             note = note ?: card.body,
             action = action,
             warn = card.warn,
-            button = card.button,
+            button = card.button ?: if (kind == StatusKind.ENDED) NEW_PACKAGE else null,
+            locked = kind == StatusKind.ENDED,
+            usage = if (kind == StatusKind.ENDED) usage(sub.totalSeconds) else null,
         )
     }
 
-    private fun endedFace(ended: String) = StatusFace(
+    private fun endedFace(ended: String, total: Long?) = StatusFace(
         StatusKind.ENDED,
-        if (ended == "gift") tr("هدیه تمام شد", "Your gift is used up") else tr("اشتراک تمام شد", "Your subscription is used up"),
-        null, 0f, null,
-        tr("اشتراک بگیرید، یا با دیکته‌ی آفلاین رایگان ادامه دهید.", "Subscribe, or go on with free offline dictation."),
+        if (ended == "gift") tr("هدیه تمام شد", "Your gift is used up") else tr("بسته تمام شد", "Your package is used up"),
+        null, 1f, null,
+        tr("دیکته‌ی آنلاین تا خرید بسته‌ی تازه قفل است. دیکته‌ی آفلاین و تایپ رایگان است.",
+            "Online dictation is locked until you buy a new package. Offline dictation and typing are free."),
         if (ended == "gift") StatusAction.BUY else StatusAction.RENEW, true,
+        button = NEW_PACKAGE,
+        locked = true,
+        usage = usage(total ?: if (ended == "gift") GIFT_SECONDS else null),
     )
+
+    private val NEW_PACKAGE get() = tr("خرید بسته‌ی تازه", "Buy a new package")
+
+    /** «۱ ساعت از ۱ ساعت مصرف شد»; null when the size is not known. */
+    private fun usage(total: Long?): String? = total?.takeIf { it > 0 }?.let {
+        val t = hoursLeftText(it)
+        tr("$t از $t مصرف شد", "$t of $t used")
+    }
 
     private fun noneFace(note: String?) = StatusFace(
         StatusKind.NONE, tr("اشتراک ندارید", "No subscription"), null, null, null,

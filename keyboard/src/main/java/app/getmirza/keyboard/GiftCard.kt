@@ -134,6 +134,11 @@ class GiftCard(
             } else {
                 body.addView(activity.text("$title. $line", MirzaTokens.Type.body2, MirzaTokens.textSecondary))
             }
+            // Used up (owner, 16 Dec 2026): the quota bar full and the use in words.
+            if (ended?.locked == true) {
+                body.addView(bar(1, 1, warn = true), LinearLayout.LayoutParams(MATCH, activity.dp(6)).apply { topMargin = activity.dp(8) })
+                ended.usage?.let { body.addView(activity.text(it, MirzaTokens.Type.caption, MirzaTokens.textSecondary)) }
+            }
             freshness(read, refreshing)
             body.addView(subscriptionsLink())
             return

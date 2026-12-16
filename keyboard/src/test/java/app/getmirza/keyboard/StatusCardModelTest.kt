@@ -177,4 +177,26 @@ class StatusCardModelTest {
         assertEquals("an unknown kind still shows, as a plain card", StatusKind.ACTIVE, unknown.kind)
         assertEquals(StatusAction.DETAILS, unknown.action)
     }
+
+    // Owner, 16 Dec 2026: «باید بفهمم و کال تو اکشن برای خرید بسته‌ی جدید داشته باشم… پروگرس بار سهمیه را ببینم که تموم شده و لاک شده».
+    @Test fun `a used-up package shows a full, locked quota bar and asks to buy a new one`() {
+        val usedUp = DictationSubscription(false, 0, null, 0, 2, totalSeconds = 3600, periodEndsAt = far)
+        val f = face(usedUp)
+        assertTrue("locked", f.locked)
+        assertEquals("the bar is full: all of it used", 1f, f.progress!!, 0.001f)
+        assertEquals("۱ ساعت از ۱ ساعت مصرف شد", f.usage)
+        assertEquals("خرید بسته‌ی تازه", f.button)
+        val card = ServerCard("ended", true, "بسته تمام شد", "برای ادامه بسته بخرید.", "buy", "خرید بسته", "{}")
+        val s = face(usedUp.copy(card = card))
+        assertTrue(s.locked)
+        assertEquals(1f, s.progress!!, 0.001f)
+        assertEquals("۱ ساعت از ۱ ساعت مصرف شد", s.usage)
+        assertEquals("the server's words win", "خرید بسته", s.button)
+        val noSize = face(null, ended = "plan")
+        assertTrue("an ended plan of unknown size is locked too", noSize.locked)
+        assertNull("its size is not known: no usage line", noSize.usage)
+        assertEquals("خرید بسته‌ی تازه", noSize.button)
+        val live = face(sub(3600))
+        assertTrue("a live plan is not locked", !live.locked)
+    }
 }
