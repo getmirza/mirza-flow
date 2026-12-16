@@ -26,6 +26,11 @@ class Prefs(private val context: Context) {
         }.commit()
     }
 
+    /** A sign-out, written at once: the app may be closed right after it (owner, 16 Dec 2026). */
+    fun clearSession() {
+        prefs.edit().putString(KEY_ACCESS, "").putString(KEY_REFRESH, "").putString(KEY_CLIENT_ID, "").commit()
+    }
+
     /**
      * The name the session was signed in under at the sign-in server ([AppIdentity.clientId]); a renewal must use the
      * same one. Empty for a session saved before the keyboard app had its own name: that one is "mirza-flow".

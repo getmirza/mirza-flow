@@ -235,6 +235,13 @@ class VoicePanel(
     private var mic: MicRecorder? = null
 
     private var statusView: TextView? = null
+    /** The line under the microphone: why this wait is unusual ([WaitReason]); its room is always kept. */
+    private var waitView: TextView? = null
+    /** This keyboard session chose the free offline model after the online time ran out ([WaitReason.NO_CREDIT]). */
+    private var offlineAfterNoCredit = false
+    /** The connecting or sending step being timed for [WaitReason.SLOW_LINK], and since when. */
+    private var slowStep: String? = null
+    private var slowSince = 0L
     private var micButton: ImageView? = null
     private var theme = KeyboardTheme.LIGHT
     private var keyboardRoot: View? = null
@@ -447,10 +454,9 @@ class VoicePanel(
      */
     fun onSelectionReported(start: Int, end: Int, composingStart: Int = -2) {
         if (ready && voiceCommands) commands.selectionReported(start, end)
-        // The person typed or moved the cursor after the live text was written at release: the better text stays out.
-        // An app that does not share its text: its first report is taken as the place the write left the cursor.
-        if (earlyText != null && earlyCursor < 0 && start == end) earlyCursor = start
-        else if (earlyText != null && (start != earlyCursor || end != earlyCursor)) earlyText = null
+        // A report never clears the live text written at release: the reports of the write itself come late, with the
+        // cursor of its steps, and the better text was refused in about half of the owner's dictations (Loki, 16 Dec:
+        // live_text_final dropped with the cleanup done). [replaceLiveEarly] checks the field itself at that moment.
         if (!liveInField || composingStart == -2) return
         if (composingStart >= 0) { liveSeen = true; return }
         if (!liveSeen) return
@@ -585,7 +591,7 @@ class VoicePanel(
         return written
     }
 
-    /** What [writeLiveEarly] wrote, until the better text comes; null once the field is no longer as it was left. */
+    /** What [writeLiveEarly] wrote, until the better text comes ([replaceLiveEarly] checks the field then). */
     private var earlyText: String? = null
     /** Where the cursor stood right after [earlyText] was written; -1 when the app does not say. */
     private var earlyCursor = -1
@@ -619,20 +625,24 @@ class VoicePanel(
 
     /**
      * The better [text] takes the place of [earlyText], only while the field holds exactly it just before the cursor,
-     * the cursor is where it was left, and nothing was typed or moved since ([onSelectionReported]). False otherwise:
+     * and the cursor is where it was left; the field at that moment decides, not the editor's reports. False otherwise:
      * the field keeps what it has. Either way [text] is in Recent Dictations.
      */
     private fun replaceLiveEarly(text: String): Boolean {
         keepInRecent(text)
-        val old = earlyText ?: return false
+        fun no(why: String): Boolean {
+            Monitoring.event("keyboard_early_not_replaced", mapOf("why" to why))
+            return false
+        }
+        val old = earlyText ?: return no("no_early_text")
         earlyText = null
-        val ic = currentInputConnection ?: return false
-        if (liveDropped) return false
+        val ic = currentInputConnection ?: return no("no_connection")
+        if (liveDropped) return no("live_dropped")
         val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
-        if (!ic.getSelectedText(0).isNullOrEmpty()) return false
-        if (ic.getTextBeforeCursor(old.length, 0)?.toString() != old) return false
+        if (!ic.getSelectedText(0).isNullOrEmpty()) return no("selection")
+        if (ic.getTextBeforeCursor(old.length, 0)?.toString() != old) return no("text_changed")
         val cursor = cursorAt(ic)
-        if (cursor >= 0 && earlyCursor >= 0 && cursor != earlyCursor) return false
+        if (cursor >= 0 && earlyCursor >= 0 && cursor != earlyCursor) return no("cursor_moved")
         ic.beginBatchEdit()
         val done = if (cursor >= 0) {
             ic.setComposingRegion(cursor - old.length, cursor) && ic.setComposingText(written, 1).also { ic.finishComposingText() }
@@ -1212,6 +1222,23 @@ class VoicePanel(
             dp(FAB_DP + 8),
         ))
         micButton = fab
+        // 2b. Under the microphone: only why an unusual wait is slow (owner, 16 Dec). One line, always there (invisible
+        // when empty), so it never moves the microphone.
+        val wait = TextView(this).apply {
+            textSize = 12f
+            setTextColor(theme.statusText)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            visibility = View.INVISIBLE
+            includeFontPadding = false
+            setPadding(dp(8), 0, dp(8), 0)
+        }
+        // One fixed height, whatever letters it shows (review: a wrapped line moved the microphone).
+        area.addView(wait, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(WAIT_DP)))
+        waitView = wait
         val panels = FrameLayout(this)
         // The panel takes exactly the dictation area's height, so opening it never changes the keyboard's size.
         val stage = object : FrameLayout(this) {
@@ -1227,7 +1254,8 @@ class VoicePanel(
                 // pushed out of the frame. The status line shrinks to fit (its weight). A frame too short even for one
                 // status line and the microphone gets them at that least size, drawn smaller ([onLayout]).
                 super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(offered, MeasureSpec.EXACTLY))
-                val least = maxOf(dp(MORE_DP), status.lineHeight) + dp(STATUS_GAP_DP + FAB_DP + 8)
+                val least = maxOf(dp(MORE_DP), status.lineHeight) + dp(STATUS_GAP_DP + FAB_DP + 8) +
+                    dp(WAIT_DP)
                 if (offered < least) {
                     area.measure(
                         MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
@@ -1744,6 +1772,7 @@ class VoicePanel(
             addView(button(tr("دیکته‌ی آفلاین رایگان", "Free offline dictation")) {
                 if (offlineReady()) {
                     prefs.useOfflineModel = true
+                    offlineAfterNoCredit = true
                     Monitoring.event("keyboard_no_credit_offline", mapOf("engine_ready" to true))
                     // The no-credit failure is over: a later redraw must not bring it back (review, 1 Dec, finding 3).
                     controller.clearFailure()
@@ -2170,8 +2199,9 @@ class VoicePanel(
         endVoiceTurn() // a turn still open from before is not cancelled: it ended with no insert and no cancel
         voiceTurn = QualityHub.telemetry?.voiceTurn()?.also { it.start() }
         controller.press()
-        // The engine is picked as the recording starts, after its first drawing: the no-internet line is due now.
-        if (DictationEngines.lastNoInternet) render(controller.state)
+        // The engine is picked as the recording starts, after its first drawing: the no-internet line and the line under
+        // the microphone are due now, never the last dictation's (review).
+        render(controller.state)
     }
 
     /** True while live text of the current dictation sits in the field as composing text. */
@@ -2286,6 +2316,7 @@ class VoicePanel(
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
         )
+        showWaitReason(state, undo)
         if (undo) {
             // Cancelled: for one second the button takes it back (owner, 21 Nov).
             micButton?.apply {
@@ -2306,6 +2337,40 @@ class VoicePanel(
             contentDescription = micLabel(state)
         }
     }
+
+    /** Fills the line under the microphone ([WaitReason]); a connecting or sending step is timed to see if it is slow. */
+    private fun showWaitReason(state: DictationState, undo: Boolean) {
+        val step = when {
+            state == DictationState.Connecting -> "connecting"
+            state is DictationState.Finishing && (state.live == DictationController.CONNECTING_AFTER_RELEASE || state.live == DictationController.SENDING_AUDIO) -> state.live
+            else -> null
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (step != slowStep) {
+            slowStep = step
+            slowSince = now
+            // Look again when the step would count as slow; a later state makes this redraw harmless.
+            if (step != null) main.postDelayed({ if (slowStep == step) render(controller.state) }, WaitReason.SLOW_MS)
+        }
+        if (!prefs.useOfflineModel) offlineAfterNoCredit = false
+        val reason = if (undo) null else WaitReason.of(
+            state,
+            offline = DictationEngines.lastWasOffline,
+            noInternet = DictationEngines.lastNoInternet,
+            serverFallback = DictationEngines.lastServerFallback,
+            afterNoCredit = offlineAfterNoCredit,
+            slowLink = step != null && now - slowSince >= WaitReason.SLOW_MS,
+        )
+        val text = reason?.text
+        waitView?.apply {
+            if (text != null && this.text.toString() != text) this.text = text
+            visibility = if (text == null) View.INVISIBLE else View.VISIBLE
+        }
+        if (reason != null && reason != lastWaitReason) Monitoring.event("keyboard_wait_reason", mapOf("reason" to reason.name))
+        lastWaitReason = reason
+    }
+
+    private var lastWaitReason: WaitReason? = null
 
     private fun commit(text: String) {
         QualityHub.telemetry?.typed(text)
@@ -2440,6 +2505,8 @@ class VoicePanel(
         /** The gap between the status line and the microphone's row. */
         private const val STATUS_GAP_DP = 12
         private const val FAB_DP = 68
+        /** The line under the microphone ([WaitReason]). */
+        private const val WAIT_DP = 20
         private const val HOLD_MS = 400L
         /** How much text before the cursor is read to find where the word before it starts. */
         private const val WORD_LOOKBACK = 200
