@@ -358,7 +358,7 @@ class MirzaToneServiceTest {
         try {
             app.getmirza.qalam.AppLanguage.current = app.getmirza.qalam.Lang.EN
             assertEquals("This choice is not active on the server yet", ServerActionState.NOT_ON_SERVER)
-            assertEquals("That did not work; tap again in a moment", ServerActionState.messageOf(ServerActionState.Outcome.SERVER_ERROR))
+            assertEquals("Mirza server error; text unchanged", ServerActionState.messageOf(ServerActionState.Outcome.SERVER_ERROR))
         } finally {
             app.getmirza.qalam.AppLanguage.current = was
         }

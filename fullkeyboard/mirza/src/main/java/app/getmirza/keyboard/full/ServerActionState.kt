@@ -132,7 +132,7 @@ class ServerActionState {
         /** The server does not know this choice yet (422 for «مثل خودم» before its server release): trying again will not help. */
         val NOT_ON_SERVER: String get() = tr("این گزینه هنوز روی سرور فعال نیست", "This choice is not active on the server yet")
 
-        const val SERVER_ERROR_FA = "سرور میرزا خطا داد؛ متن شما دست نخورده. چند لحظه بعد دوباره بزنید"
+        const val SERVER_ERROR_FA = "خطای سرور میرزا؛ متن دست نخورد"
 
         fun messageOf(outcome: Outcome): String = when (outcome) {
             Outcome.PRIVATE_MODE -> "در حالت خصوصی این کار خاموش است"
@@ -144,7 +144,7 @@ class ServerActionState {
             Outcome.CANCELLED -> "لغو شد"
             // Owner, 16 Dec 2026: «حداقل متنش باید واضح باشه». Says whose fault it is and that the text is safe; the server
             // may reword it (remote text «server_error»).
-            Outcome.SERVER_ERROR -> app.getmirza.qalam.tr("server_error", SERVER_ERROR_FA, "Mirza's server had an error; your text is unchanged. Tap again in a moment")
+            Outcome.SERVER_ERROR -> app.getmirza.qalam.tr("server_error", SERVER_ERROR_FA, "Mirza server error; text unchanged")
             Outcome.NO_CREDIT -> "اعتبار حسابتان تمام شده"
             Outcome.SESSION_ENDED -> "از حساب بیرون آمده‌اید" // «ورود» stands next to it
         }
