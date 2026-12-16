@@ -264,6 +264,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             MirzaCodeModeStore.get(this)
             clipboardReady = true
             clipboard.start()
+            // Pins kept on the account (owner, 16 Dec 2026): read in the background when due; never on the typing path.
+            MirzaPinSync.get(this).maybeSync()
             // An input view made while locked has no clipboard row: make it again.
             if (topBar != null) setInputView(onCreateInputView())
         }
@@ -577,6 +579,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         appAskedNoSuggestions = attribute.inputType and EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0 // پ۱۴ rule 3: the app's own flag
         startCodeMode()
         if (!restarting) privateInSession = false
+        // A sign-in since the last open, or a sync that failed offline: picked up here, in the background.
+        if (!restarting) MirzaPinSync.peek()?.maybeSync()
         layerWord = null
         parenOpened = false
         digitRunOpen = false

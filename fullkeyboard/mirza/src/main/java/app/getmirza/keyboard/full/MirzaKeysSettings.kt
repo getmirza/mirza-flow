@@ -588,6 +588,10 @@ object MirzaKeysSettings {
         addView(toggle(activity, tr("سابقه‌ی کلیپ‌بورد", "Clipboard history"), tr("فقط روی همین گوشی؛ با خاموش کردن، همه پاک می‌شود", "On this phone only; turning it off deletes it all"), MirzaClipStore.isHistoryOn(activity)) {
             MirzaClipStore.setHistoryOn(activity, it)
         })
+        // Owner, 16 Dec 2026: pins come back after a reinstall or on a new phone; only for a signed-in account.
+        addView(toggle(activity, tr("همگام‌سازی سنجاق‌ها با حساب", "Sync pins with your account"), tr("سنجاق‌های کلیپ‌بورد و ایموجی در حساب میرزا می‌ماند و روی گوشی تازه برمی‌گردد", "Clipboard and emoji pins stay on your Mirza account and come back on a new phone"), MirzaPinSync.isOn(activity)) {
+            MirzaPinSync.setOn(activity, it)
+        })
         // Spec ه۳: the occasion's chip (Nowruz, Yalda…) on its own day only; the person can switch it off.
         addView(toggle(activity, tr("مناسبت‌ها", "Occasions"), tr("پیام آماده‌ی نوروز، یلدا و… فقط در روز خودش، بالای کیبرد", "Ready messages for Nowruz, Yalda… on their own day, above the keys"), MirzaOccasions.isOn(activity)) {
             MirzaOccasions.set(activity, it)

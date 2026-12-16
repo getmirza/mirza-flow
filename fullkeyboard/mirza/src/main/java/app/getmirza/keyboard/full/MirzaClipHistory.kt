@@ -112,6 +112,34 @@ object MirzaClipHistory {
         }
     }
 
+    /** The pinned texts in the page's order (pictures stay on the phone): what [MirzaPinSync] keeps on the account. */
+    fun pinnedTexts(items: List<ClipItem>): List<String> = items.filter { it.pinned && it.uri == null }.map { it.text }
+
+    /**
+     * Makes the pinned texts exactly [texts], in that order (the account's merged pins, [MirzaPinSync]): a text pinned
+     * here but not in [texts] is unpinned (its life starts again at [now], as an unpin does), a text in the history is
+     * pinned, a new one is added pinned. Pictures and unpinned items keep their place.
+     */
+    fun syncPins(items: List<ClipItem>, texts: List<String>, now: Long): List<ClipItem> {
+        val order = texts.map { it.trim() }.withIndex().associate { (i, t) -> t to i }
+        var list = items.map {
+            when {
+                it.uri != null -> it
+                it.pinned && it.text.trim() !in order -> it.copy(pinned = false, copiedAt = now)
+                !it.pinned && it.text.trim() in order -> it.copy(pinned = true)
+                else -> it
+            }
+        }
+        val present = list.filter { it.pinned && it.uri == null }.map { it.text.trim() }.toSet()
+        var nextId = (list.maxOfOrNull { it.id } ?: 0) + 1
+        list = list + texts.filter { it.trim() !in present }.map {
+            ClipItem(nextId++, it, MirzaClipClassifier.classify(it.trim()), now, pinned = true)
+        }
+        val slots = list.indices.filter { list[it].pinned && list[it].uri == null }
+        val ordered = slots.map { list[it] }.sortedBy { order[it.text.trim()] ?: Int.MAX_VALUE }
+        return list.toMutableList().also { out -> slots.zip(ordered).forEach { (slot, item) -> out[slot] = item } }
+    }
+
     fun delete(items: List<ClipItem>, id: Long) = items.filter { it.id != id }
 
     /** «پاک کردن همه»: pinned items stay. */

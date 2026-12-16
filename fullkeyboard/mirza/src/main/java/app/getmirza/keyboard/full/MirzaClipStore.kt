@@ -64,6 +64,8 @@ class MirzaClipStore(
     }
     fun addShot(uri: String, label: String, takenAt: Long) = change { MirzaClipHistory.addShot(it, uri, label, minOf(takenAt, clock())) }
     fun addImage(uri: String, label: String, takenAt: Long) = change { MirzaClipHistory.addImage(it, uri, label, minOf(takenAt, clock())) }
+    /** The account's pins, merged by [MirzaPinSync]: the pinned texts become exactly [texts] (with history on only). */
+    fun applyPins(texts: List<String>) = change { MirzaClipHistory.syncPins(it, texts, clock()) }
     fun delete(id: Long) = change { MirzaClipHistory.delete(it, id) }
     fun deleteUnpinned() = change { MirzaClipHistory.deleteUnpinned(it) }
 
@@ -146,6 +148,8 @@ class MirzaClipStore(
          */
         fun setHistoryOn(context: Context, on: Boolean) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(HISTORY_ON, on).commit()
+            // Clearing the phone is not deleting the pins on the account: the next sync brings them back.
+            if (!on) MirzaPinSync.forgetClipBase(context)
             if (!on) get(context).clearAll()
         }
 
