@@ -34,31 +34,33 @@ object MirzaImageSend {
         ic: InputConnection?,
         uri: Uri,
         mime: String = MirzaCrop.MIME,
+        label: String = tr("عکس صفحه", "Screenshot"),
+        title: String = tr("فرستادن عکس صفحه", "Send screenshot"),
         share: (Intent) -> Boolean = { intent ->
             runCatching { context.startActivity(intent) }.onFailure { android.util.Log.w(TAG, "share sheet: ${it.javaClass.simpleName}") }.isSuccess
         },
     ): Result {
         if (info != null && ic != null && accepts(info, mime)) {
-            val content = InputContentInfoCompat(uri, ClipDescription(tr("عکس صفحه", "Screenshot"), arrayOf(mime)), null)
+            val content = InputContentInfoCompat(uri, ClipDescription(label, arrayOf(mime)), null)
             // The read grant goes with the commit and ends with it (Android 7.1+; the keyboard needs 8): no lasting grant.
             val done = runCatching {
                 InputConnectionCompat.commitContent(ic, info, content, InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
             }.getOrDefault(false)
             if (done) return Result.COMMITTED
         }
-        if (share(shareIntent(uri, mime))) return Result.SHARED
+        if (share(shareIntent(uri, mime, title))) return Result.SHARED
         android.util.Log.w(TAG, "share sheet did not open")
         return Result.FAILED
     }
 
-    fun shareIntent(uri: Uri, mime: String = MirzaCrop.MIME): Intent {
+    fun shareIntent(uri: Uri, mime: String = MirzaCrop.MIME, title: String = tr("فرستادن عکس صفحه", "Send screenshot")): Intent {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
             clipData = ClipData.newRawUri("", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        return Intent.createChooser(send, tr("فرستادن عکس صفحه", "Send screenshot")).apply {
+        return Intent.createChooser(send, title).apply {
             clipData = send.clipData
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }

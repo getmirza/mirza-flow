@@ -191,6 +191,9 @@ object MirzaLicences {
         "published calendar dates, and public-domain classical verses transcribed from Ganjoor (https://ganjoor.net). " +
         "The source is shown beside each verse."
 
+    private const val STICKERS = "Iranian stickers (assets/stickers/): pictures made for Mirza with an image model " +
+        "(OpenAI gpt-image-2, 16 Dec 2026). Mirza's own; no third-party artwork."
+
     /**
      * Every data file the app ships, relative to fullkeyboard/, and the notice that covers it. MirzaLicencesTest checks
      * that each shipped data file is here and in the table of MIRZA_FORK.md.
@@ -198,6 +201,7 @@ object MirzaLicences {
     val DATA_FILES: Map<String, String> = mapOf(
         "mirza/src/main/assets/emoji.tsv" to "UNICODE",
         "mirza/src/main/assets/iranian_texts.tsv" to "IRANIAN_TEXTS",
+        "mirza/src/main/assets/stickers" to "STICKERS",
         "mirza/src/main/assets/persian_halfspace.tsv" to "LEIPZIG",
         "mirza/src/main/assets/persian_words.tsv" to "LEIPZIG",
         "mirza/src/main/assets/persian_nextwords.tsv" to "LEIPZIG",
@@ -312,6 +316,7 @@ object MirzaLicences {
         // new-language: notices above this line
         Notice(tr("فهرست ایموجی‌ها", "Emoji list"), tr("یونیکد، مجوز Unicode v3", "Unicode, Unicode License v3"), UNICODE),
         Notice(tr("متن‌های ایرانی", "Iranian texts"), tr("پیام‌های خود میرزا و بیت‌ها از گنجور", "Mirza's own messages and verses from Ganjoor"), IRANIAN_TEXTS),
+        Notice(tr("استیکرهای ایرانی", "Iranian stickers"), tr("تصویرهای خود میرزا", "Mirza's own pictures"), STICKERS),
         Notice(tr("موتور کیبرد", "Keyboard engine"), tr("AnySoftKeyboard، مجوز Apache 2.0", "AnySoftKeyboard, Apache 2.0"), ENGINE),
         Notice(tr("قلم عربی کلیدها", "Arabic key font"), tr("Noto Sans Arabic، مجوز SIL OFL 1.1", "Noto Sans Arabic, SIL OFL 1.1"), FONT),
         Notice(tr("قلم فارسی کلیدها", "Persian key font"), tr("Vazirmatn، مجوز SIL OFL 1.1", "Vazirmatn, SIL OFL 1.1"), VAZIRMATN),
