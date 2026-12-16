@@ -306,6 +306,7 @@ class SignInPanel(
         // Kept in the settings, not in memory: the app may be closed while the person is in Telegram.
         prefs.oauthCodeVerifier = verifier
         prefs.oauthState = state
+        prefs.telegramSignInAt = System.currentTimeMillis()
         setBusy(tr("در حال باز کردن تلگرام…", "Opening Telegram…"))
         io.execute {
             val telegramUrl = runCatching { api.nativeSignIn.telegramAppUrl(host, challenge, state) }.getOrNull()

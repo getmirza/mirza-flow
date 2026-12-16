@@ -97,6 +97,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getString(KEY_OAUTH_STATE, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_OAUTH_STATE, value).apply()
 
+    /** When the Telegram app's sign-in started; 0 when none is under way ([SignIn.telegramReturnFits]). */
+    var telegramSignInAt: Long
+        get() = prefs.getLong("telegram_sign_in_at", 0L)
+        set(value) = prefs.edit().putLong("telegram_sign_in_at", value).apply()
+
     var oauthCodeVerifier: String
         get() = prefs.getString(KEY_OAUTH_VERIFIER, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_OAUTH_VERIFIER, value).apply()

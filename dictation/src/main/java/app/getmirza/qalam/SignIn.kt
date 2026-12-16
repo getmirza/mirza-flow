@@ -102,6 +102,21 @@ object SignIn {
     }
 
     /**
+     * Telegram's answer fits the sign-in under way. The Telegram app's way back carries no state (Telegram's own SDK
+     * sends none; owner, 16 Dec 2026: every return said «ورود منقضی شد»), so a missing state is taken when a sign-in is
+     * under way: a Telegram one, started at most [TELEGRAM_WINDOW_MS] ago ([startedAt], [now]), whose PKCE verifier binds
+     * the code to this phone (a code from another sign-in fails at Telegram's token step). A state that is there must
+     * be ours.
+     */
+    fun telegramReturnFits(expected: String, verifier: String, returned: String?, startedAt: Long, now: Long): Boolean {
+        if (verifier.isEmpty()) return false
+        if (returned != null) return expected.isNotEmpty() && returned == expected
+        return startedAt > 0 && now - startedAt in 0..TELEGRAM_WINDOW_MS
+    }
+
+    const val TELEGRAM_WINDOW_MS = 10 * 60_000L
+
+    /**
      * Telegram's answer: the code becomes an ID token, the ID token becomes the session, and the session becomes the
      * app's tokens. The state and the PKCE verifier come from [Prefs], so this works after the app was closed in between.
      * [done] gets null on success, or the message to show.
@@ -112,10 +127,15 @@ object SignIn {
         val expected = prefs.oauthState
         val verifier = prefs.oauthCodeVerifier
         // One-shot, as the browser sign-in.
+        val startedAt = prefs.telegramSignInAt
+        prefs.telegramSignInAt = 0L
         prefs.oauthState = ""
         prefs.oauthCodeVerifier = ""
         val code = uri.getQueryParameter("code")
-        if (expected.isEmpty() || verifier.isEmpty() || uri.getQueryParameter("state") != expected) return done(tr("ورود منقضی شد؛ دوباره امتحان کنید", "Sign-in expired; try again"))
+        if (!telegramReturnFits(expected, verifier, uri.getQueryParameter("state"), startedAt, System.currentTimeMillis())) {
+            Monitoring.event("sign_in_telegram_unmatched", mapOf("pending" to verifier.isNotEmpty(), "state_back" to (uri.getQueryParameter("state") != null)))
+            return done(tr("ورود منقضی شد؛ دوباره امتحان کنید", "Sign-in expired; try again"))
+        }
         if (code.isNullOrEmpty()) return done(tr("کد ورود نرسید؛ دوباره امتحان کنید", "No sign-in code arrived; try again"))
         run(Runnable {
             val result = runCatching {
