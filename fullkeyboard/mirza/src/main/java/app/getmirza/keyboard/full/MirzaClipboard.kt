@@ -350,7 +350,7 @@ class MirzaClipboard(
     /** The system clip's text: every text item, joined by line breaks (C5). Null when it holds no text. */
     private fun readSystemClip(): SystemClip? {
         val clip = runCatching { manager?.primaryClip }.getOrNull() ?: return null
-        val texts = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).text }
+        val texts = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).let { item -> item.text ?: webLink(item.uri) } }
         if (texts.isEmpty()) return null // an image or a file: work package B4
         val text = texts.joinToString("\n")
         if (text.isBlank()) return null
@@ -365,6 +365,13 @@ class MirzaClipboard(
 
     companion object {
         const val EVENT = "keyboard_clipboard"
+
+        /**
+         * A copied link that came as a link item with no text (owner, 16 Dec 2026: «چرا گاهی کپی تو نوار بالا نمیاد؟
+         * مخصوصا لینک»): an http(s) link is its own text. Other links (content://, files) are not read.
+         */
+        fun webLink(uri: android.net.Uri?): String? =
+            uri?.takeIf { it.scheme.equals("http", true) || it.scheme.equals("https", true) }?.toString()
         /**
          * A copied secret, by its look alone (review of alpha54): one token without spaces of 6–128 characters with at
          * least 3 of lower case, upper case, digits and symbols (a password), or 4–8 digits only (a one-time code).

@@ -185,7 +185,10 @@ class KeyboardActivity : android.app.Activity() {
         // The site's payment page sends the buyer back with app.getmirza.keyboard:/paid: show the hours on «تنظیمات».
         if (uri.scheme == "app.getmirza.keyboard" && uri.path == "/paid") {
             intent.data = null
-            return openSettings()
+            openSettings()
+            // The full keyboard's home is its settings: this page is not left under it.
+            if (settingsHome && prefs.onboardingCompleted) finish()
+            return
         }
         val done = { error: String? -> main.post { afterSignIn(error) } }
         when {
@@ -202,6 +205,14 @@ class KeyboardActivity : android.app.Activity() {
 
     private fun afterSignIn(error: String?) {
         if (isDestroyed) return
+        // The full keyboard's home is its settings (owner, 16 Dec 2026: after Telegram's sign-in this page showed
+        // instead): the sign-in return opens them, and this page closes.
+        if (settingsHome && prefs.onboardingCompleted && onboarding == null) {
+            android.widget.Toast.makeText(this, error ?: tr("وارد شدید", "Signed in"), android.widget.Toast.LENGTH_LONG).show()
+            openSettings()
+            finish()
+            return
+        }
         if (error != null) return Snack.show(this, error, long = true)
         onboarding?.signedIn() ?: run {
             refresh()
