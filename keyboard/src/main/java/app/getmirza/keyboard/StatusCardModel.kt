@@ -88,10 +88,11 @@ object StatusCardModel {
         return StatusFace(
             kind = if (low) StatusKind.LOW else StatusKind.ACTIVE,
             title = name,
-            // A plan shows no amount, only that it is on (owner, 3 Dec, like ChatGPT); the gift keeps its minutes.
-            amount = if (sub.trial) Dates.persianDigits(tr("${hoursLeftText(sub.secondsLeft)} مانده", "${hoursLeftText(sub.secondsLeft)} left")) else tr("فعال", "Active"),
+            // Owner, 16 Dec 2026 (replaces 3 Dec «a plan shows only that it is on»): the card says how much time is left
+            // and how many days, for a plan as for the gift. A plan's size is not sent, so only the gift has a bar.
+            amount = Dates.persianDigits(tr("${hoursLeftText(sub.secondsLeft)} مانده", "${hoursLeftText(sub.secondsLeft)} left")),
             progress = if (sub.trial) (sub.secondsLeft.coerceIn(0, GIFT_SECONDS).toFloat() / GIFT_SECONDS) else null,
-            until = sub.expiresAt?.let(::endDate)?.let { Dates.persianDigits(tr("تا $it", "until $it")) },
+            until = sub.expiresAt?.let { iso -> endDate(iso)?.let { untilText(it, daysLeft(iso, nowMs)) } },
             note = note,
             // A gift cannot be renewed: buying is the way on; a plan is renewed (review, 3 Dec).
             action = if (!low) StatusAction.DETAILS else if (sub.trial) StatusAction.BUY else StatusAction.RENEW,
@@ -112,6 +113,19 @@ object StatusCardModel {
         note ?: tr("دیکته‌ی آفلاین و تایپ رایگان است.", "Offline dictation and typing are free."),
         StatusAction.BUY, false,
     )
+
+    /** Whole days until [iso] ends, counting a started day as one; null when unreadable. */
+    fun daysLeft(iso: String, nowMs: Long): Long? {
+        val end = GiftStatus.endMs(iso) ?: return null
+        val day = 24 * 60 * 60 * 1000L
+        return ((end - nowMs + day - 1) / day).coerceAtLeast(0)
+    }
+
+    private fun untilText(date: String, days: Long?): String = Dates.persianDigits(when {
+        days == null -> tr("تا $date", "until $date")
+        days <= 1 -> tr("تا $date، امروز آخرین روز است", "until $date, the last day")
+        else -> tr("تا $date، $days روز مانده", "until $date, $days days left")
+    })
 
     /** The words on the action. */
     fun label(action: StatusAction): String = when (action) {

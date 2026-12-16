@@ -31,17 +31,24 @@ class StatusCardModelTest {
         ended: String = "",
     ) = StatusCardModel.face(signedIn, sessionEnded, sub, read, refreshing, ended, now)
 
-    // Owner, 3 Dec (replaces the hours shown for a plan): like ChatGPT, a plan shows no amount — it is on, until a date.
-    @Test fun `active plan shows the plan, that it is on, the end date and «جزئیات» - no amount`() {
-        val f = face(sub(5 * 3600))
+    // Owner, 16 Dec 2026 (replaces 3 Dec «no amount»): «بفهمم چقدر از اعتبارم مونده و چقدر زمان دارم».
+    @Test fun `active plan shows the time left, the end date with days left and «جزئیات»`() {
+        val f = face(sub(5 * 3600 + 20 * 60, until = "2027-01-25T08:00:00Z"))
         assertEquals(StatusKind.ACTIVE, f.kind)
         assertTrue(f.title, f.title.contains("دیکته‌ی آنلاین"))
-        assertEquals("فعال", f.amount)
-        assertFalse(f.amount!!, f.amount!!.contains("ساعت") || f.amount!!.contains("دقیقه"))
-        assertNotNull("the end date", f.until)
+        assertEquals("۵ ساعت و ۲۰ دقیقه مانده", f.amount)
+        assertTrue(f.until!!, f.until!!.endsWith("۱۰ روز مانده"))
+        assertNull("a plan's size is not known: no bar", f.progress)
         assertEquals(StatusAction.DETAILS, f.action)
-        assertEquals("جزئیات", StatusCardModel.label(f.action))
         assertFalse(f.warn)
+    }
+
+    @Test fun `days left count a started day as one and the last day says so`() {
+        assertEquals(1L, StatusCardModel.daysLeft("2027-01-15T09:00:00Z", now))
+        assertEquals(2L, StatusCardModel.daysLeft("2027-01-16T09:00:00Z", now))
+        assertNull(StatusCardModel.daysLeft("not a date", now))
+        val f = face(sub(3 * 3600, until = "2027-01-15T20:00:00Z"))
+        assertTrue(f.until!!, f.until!!.contains("آخرین روز"))
     }
 
     // Owner, 15 Dec 2026: «این لوگوی هشدار را فقط ۳ روز آخر بسته نشان بده» — a plan warns by its end date only.
