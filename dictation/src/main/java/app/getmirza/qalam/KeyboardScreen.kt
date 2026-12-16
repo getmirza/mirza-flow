@@ -120,6 +120,7 @@ class KeyboardScreen(
             !on -> { pickAfterList = true; MirzaKeyboard.openList(activity) }
             !inUse -> MirzaKeyboard.openPicker(activity)
             settings.micMissing() -> actions.askMicrophone()
+            settings.voiceIsNext() -> settings.fixVoice { if (!activity.isDestroyed) refresh() }
             else -> openSettings?.invoke()
         }
     }

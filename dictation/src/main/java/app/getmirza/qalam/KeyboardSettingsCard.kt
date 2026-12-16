@@ -131,9 +131,20 @@ class KeyboardSettingsCard(
         }
         // A person who skipped the try screen, or said no once, had no way in the app to allow it (review, 1 Dec).
         if (micMissing()) return tr("کیبرد هنوز اجازه‌ی میکروفون ندارد. اینجا بزنید و اجازه بدهید.", "The keyboard can't use the microphone yet. Tap here to allow it.")
-        if (!FloatingButton.isAvailable(activity)) return null
-        val bubble = bubbleMissing()
-        return if (prefs.bubbleEnabled && bubble.isNotEmpty()) bubbleLine(bubble) else null
+        if (bubbleNeeded()) return bubbleLine(bubbleMissing())
+        return voiceLine(OwnVoiceStore.isEnrolled(activity), OwnVoiceStore.hasPending(activity))
+    }
+
+    /** «صدای من» is not recorded, or recorded and still waiting for its download (owner, 16 Dec: one action left). */
+    fun voiceMissing() = voiceLine(OwnVoiceStore.isEnrolled(activity), OwnVoiceStore.hasPending(activity)) != null
+
+    private var voiceRow: OwnVoiceRow? = null
+
+    /** Opens the recording (the model downloads behind it), or finishes a recording that waits for its download. */
+    fun fixVoice(redraw: () -> Unit) {
+        Monitoring.event("own_voice_from_home", mapOf("pending" to OwnVoiceStore.hasPending(activity)))
+        voiceRow?.detach()
+        OwnVoiceRow(activity, redraw).also { voiceRow = it }.begin(redraw)
     }
 
     fun micMissing() = activity.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -142,10 +153,16 @@ class KeyboardSettingsCard(
      * The tap on the [missing] line: the keyboard's setup, or Android's microphone question ([askMicrophone]; its
      * answer goes to [MicPermission.afterResult], which opens the app's page in Android's settings once it is blocked).
      */
-    fun fixMissing(askMicrophone: () -> Unit) {
+    fun fixMissing(askMicrophone: () -> Unit, redraw: () -> Unit = {}) {
         if (!MirzaKeyboard.isInUse(activity)) MirzaKeyboard.setUp(activity)
         else if (micMissing()) askMicrophone()
+        else if (voiceIsNext()) fixVoice(redraw)
     }
+
+    /** The voice is the one step left on the [missing] line. */
+    fun voiceIsNext() = MirzaKeyboard.isInUse(activity) && !micMissing() && !bubbleNeeded() && voiceMissing()
+
+    private fun bubbleNeeded() = FloatingButton.isAvailable(activity) && prefs.bubbleEnabled && bubbleMissing().isNotEmpty()
 
     private fun bubbleMissing() = listOfNotNull(
         if (!Settings.canDrawOverlays(activity)) tr("نمایش روی برنامه‌ها", "Display over other apps") else null,
@@ -154,4 +171,11 @@ class KeyboardSettingsCard(
 
     private fun bubbleLine(missing: List<String>) =
         tr("برای حباب ${Dates.persianDigits(missing.size.toString())} اجازه مانده", "The bubble needs ${missing.size} more permission(s)")
+}
+
+/** The home's line for «صدای من», or null once it is recorded. */
+internal fun voiceLine(enrolled: Boolean, pending: Boolean): String? = when {
+    enrolled -> null
+    pending -> tr("صدای شما ضبط شده ولی هنوز ثبت نشده. اینجا بزنید تا ثبتش تمام شود.", "Your voice is recorded but not saved yet. Tap here to finish.")
+    else -> tr("صدای خودتان را هنوز ضبط نکرده‌اید. اینجا بزنید و حدود ۱۲ ثانیه حرف بزنید تا میرزا فقط صدای شما را بنویسد.", "You haven't recorded your voice yet. Tap here and speak for about 12 seconds so Mirza writes only your voice.")
 }

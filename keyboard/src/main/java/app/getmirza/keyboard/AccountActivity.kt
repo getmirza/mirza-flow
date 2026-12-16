@@ -321,9 +321,10 @@ class AccountActivity : android.app.Activity() {
     private val heroBody by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
     private val setupRow by lazy { card { addView(heroBody) } }
 
-    private fun fixSetup() = settings.fixMissing {
-        requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
-    }
+    private fun fixSetup() = settings.fixMissing(
+        askMicrophone = { requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC) },
+        redraw = { if (!isDestroyed) refreshSetup() },
+    )
 
     private fun refreshSetup() {
         if (!hasHero) return
@@ -340,6 +341,8 @@ class AccountActivity : android.app.Activity() {
                 !keyboardSelected && keyboardOn -> tr("کیبرد میرزا انتخاب نشده", "Mirza keyboard is not selected") to tr("انتخاب کیبرد میرزا", "Select Mirza keyboard")
                 !keyboardSelected -> tr("کیبرد میرزا روشن نیست", "Mirza keyboard is off") to tr("روشن کردن کیبرد میرزا", "Turn on Mirza keyboard")
                 settings.micMissing() -> tr("اجازه‌ی میکروفون داده نشده", "Microphone permission needed") to tr("دادن اجازه‌ی میکروفون", "Allow microphone")
+                settings.voiceIsNext() -> tr("صدای شما هنوز ثبت نشده", "Your voice is not recorded yet") to
+                    if (app.getmirza.qalam.OwnVoiceStore.hasPending(this)) tr("تمام کردن ثبت صدا", "Finish saving my voice") else tr("ضبط صدای من", "Record my voice")
                 else -> tr("تنظیمات حباب کامل نیست", "Bubble setup incomplete") to tr("تنظیم حباب", "Set up bubble")
             }
             val accent = MirzaTokens.Accent.warning
