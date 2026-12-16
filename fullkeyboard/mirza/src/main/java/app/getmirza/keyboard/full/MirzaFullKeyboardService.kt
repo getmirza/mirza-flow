@@ -100,6 +100,19 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     internal open fun shotSource(): ShotSource = MediaStoreShotSource(this)
     internal open fun shotIo(): java.util.concurrent.Executor = MirzaShots.defaultIo
 
+    /** An image sticker goes into the open field as a picture, or to the share sheet; never as text (owner, 16 Dec 2026). */
+    private fun sendSticker(pack: MirzaStickers.Pack, item: MirzaStickers.Item) {
+        val info = currentInputEditorInfo
+        val ic = currentInputConnection
+        shotIo().execute {
+            val result = MirzaStickers.send(this, info, ic, pack, item)
+            Monitoring.event("keyboard_sticker", mapOf("action" to result.name.lowercase(), "pack" to pack.id))
+            if (result == MirzaImageSend.Result.FAILED) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post { app.getmirza.qalam.Snack.show(applicationContext, tr("استیکر فرستاده نشد.", "The sticker wasn't sent.")) }
+            }
+        }
+    }
+
     /** Where the text before a word is read (F2: off the main thread). Tests run it on the main looper. */
     internal open fun beforeWordReader(): java.util.concurrent.Executor = MirzaBeforeWord.defaultReader
     /** The update chip in the top bar and the keyboard's on-screen state for silent installs (spec ر۷, U1). */
@@ -410,6 +423,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             onDelete = { ownWordsEditAtCursor(); super.onKey(KeyCodes.DELETE, null, 0, intArrayOf(KeyCodes.DELETE), true) },
             onKeys = ::closePages,
             onUi = { quality?.uiAction(it) },
+            onSticker = ::sendSticker,
         )
         emojiPanel = emoji
         clipSearch?.close()

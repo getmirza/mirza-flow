@@ -18,6 +18,7 @@ import android.widget.GridView
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.PopupWindow
 import android.widget.TextView
 import app.getmirza.dictation.R as DictR
@@ -117,10 +118,17 @@ class MirzaEmojiPanel(
     private val onKeys: () -> Unit,
     /** UI action names for the struggle trace (emoji_tab, emoji_scroll); names only, never what was picked. */
     private val onUi: (String) -> Unit = {},
+    /** A tap on an image sticker in the «ایرانی» tab (owner, 16 Dec 2026); the keyboard sends it as a picture. */
+    private val onSticker: (MirzaStickers.Pack, MirzaStickers.Item) -> Unit = { _, _ -> },
 ) {
     private val prefs = context.getSharedPreferences("mirza_emoji", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
     private var groups: Map<String, List<String>> = emptyMap()
+    private var stickerGroups: List<Pair<String, List<Pair<MirzaStickers.Pack, MirzaStickers.Item>>>> = emptyList()
+    private var rows: List<Row> = emptyList()
+    private val pictures = object : android.util.LruCache<String, android.graphics.Bitmap>(8 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount
+    }
     private var shown: List<String> = emptyList()
     private var tab = ""
     private var pinnedSet: Set<String> = emptySet()
@@ -174,6 +182,96 @@ class MirzaEmojiPanel(
         }
     }
 
+    /** One line of the «ایرانی» tab: emoji (eight a line), a group's heading, or stickers (four a line). */
+    internal sealed class Row {
+        data class Emoji(val emoji: List<String>) : Row()
+        data class Heading(val label: String) : Row()
+        data class Stickers(val items: List<Pair<MirzaStickers.Pack, MirzaStickers.Item>>) : Row()
+    }
+
+    private val rowsAdapter = object : BaseAdapter() {
+        override fun getCount() = rows.size
+        override fun getItem(position: Int) = rows[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getViewTypeCount() = 3
+        override fun getItemViewType(position: Int) = when (rows[position]) { is Row.Emoji -> 0; is Row.Heading -> 1; is Row.Stickers -> 2 }
+        override fun isEnabled(position: Int) = false // each cell takes its own taps
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View = when (val row = rows[position]) {
+            is Row.Heading -> ((convertView as? TextView) ?: TextView(context).apply {
+                textSize = 14f
+                setTextColor(palette.icon)
+                textDirection = View.TEXT_DIRECTION_RTL
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                setPadding(context.dp(12), context.dp(10), context.dp(12), context.dp(4))
+            }).apply { text = row.label }
+            is Row.Emoji -> line(convertView, COLUMNS, context.dp(50)).also { line ->
+                for (i in 0 until COLUMNS) emojiCell(line.getChildAt(i) as TextView, row.emoji.getOrNull(i))
+            }
+            is Row.Stickers -> line(convertView, STICKER_COLUMNS, context.dp(86)).also { line ->
+                for (i in 0 until STICKER_COLUMNS) stickerCell(line.getChildAt(i) as ImageView, row.items.getOrNull(i))
+            }
+        }
+    }
+
+    private fun line(convertView: View?, cells: Int, height: Int): LinearLayout =
+        (convertView as? LinearLayout)?.takeIf { it.childCount == cells } ?: LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = android.widget.AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height)
+            repeat(cells) {
+                val cell = if (cells == COLUMNS) TextView(context).apply { gravity = Gravity.CENTER; textSize = 27f }
+                else ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setPadding(context.dp(6), context.dp(6), context.dp(6), context.dp(6))
+                }
+                addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            }
+        }
+
+    private fun emojiCell(cell: TextView, emoji: String?) {
+        cell.text = emoji.orEmpty()
+        cell.setOnClickListener(emoji?.let { e -> View.OnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            onEmoji(e)
+            MirzaEmoji.saveRecent(prefs, MirzaEmoji.remember(recent(), e))
+        } })
+        cell.setOnLongClickListener(emoji?.let { e -> View.OnLongClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            showMenu(it, e, offerRemove = false)
+            true
+        } })
+        if (emoji == null) { cell.isClickable = false; cell.isLongClickable = false }
+    }
+
+    private fun stickerCell(cell: ImageView, entry: Pair<MirzaStickers.Pack, MirzaStickers.Item>?) {
+        val (pack, item) = entry ?: run {
+            cell.setImageDrawable(null); cell.tag = null; cell.contentDescription = null
+            cell.setOnClickListener(null); cell.setOnLongClickListener(null); cell.isClickable = false; cell.isLongClickable = false
+            return
+        }
+        val key = "${pack.id}/${item.id}"
+        cell.tag = item.id
+        cell.contentDescription = item.fa
+        cell.setImageBitmap(pictures.get(key) ?: MirzaStickers.bitmap(context, pack, item)?.also { pictures.put(key, it) })
+        cell.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            onUi("sticker_pick")
+            onSticker(pack, item)
+        }
+        // Owner, 16 Dec 2026: a long press shows the sticker's Persian name.
+        cell.setOnLongClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            showLabel(it, item.fa)
+            true
+        }
+    }
+
+    private val stickerList = ListView(context).apply {
+        adapter = rowsAdapter
+        divider = null
+        isVerticalScrollBarEnabled = false
+        visibility = View.GONE
+    }
+
     private fun togglePinned(emoji: String) {
         val now = MirzaEmoji.togglePin(pinned(), emoji)
         prefs.edit().putString(MirzaEmoji.PINNED, now.joinToString(" ")).apply()
@@ -224,6 +322,7 @@ class MirzaEmojiPanel(
     }
 
     init {
+        view.addView(stickerList, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         view.addView(grid, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         view.addView(pinnedScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(44)))
         view.addView(
@@ -278,6 +377,12 @@ class MirzaEmojiPanel(
             main.post {
                 groups = loaded
                 select(start)
+            }
+            // The stickers after the emoji, so the page never waits for them.
+            val stickers = runCatching { MirzaStickers.grouped(MirzaStickers.packs(context)) }.getOrDefault(emptyList())
+            main.post {
+                stickerGroups = stickers
+                if (tab == MirzaEmoji.IRANIAN) select(tab)
             }
         }, "mirza-emoji").start()
     }
@@ -353,6 +458,30 @@ class MirzaEmojiPanel(
         runCatching { popup.showAtLocation(cell, Gravity.TOP or Gravity.START, x, y) }.onSuccess { menuPopup = popup }
     }
 
+    /** The sticker's name above it; a tap elsewhere closes it. */
+    private fun showLabel(cell: View, label: String) {
+        dismissRemoveAction()
+        if (cell.windowToken == null) return
+        val text = TextView(context).apply {
+            text = label
+            textSize = 15f
+            setTextColor(palette.background)
+            textDirection = View.TEXT_DIRECTION_RTL
+            setPadding(context.dp(14), context.dp(8), context.dp(14), context.dp(8))
+            background = GradientDrawable().apply { setColor(palette.icon); cornerRadius = context.dp(12).toFloat() }
+        }
+        text.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val popup = PopupWindow(text, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
+            isOutsideTouchable = true
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            setOnDismissListener { if (menuPopup === this) menuPopup = null }
+        }
+        val at = IntArray(2).also { cell.getLocationInWindow(it) }
+        val x = (at[0] + cell.width / 2 - text.measuredWidth / 2).coerceIn(0, (cell.rootView.width - text.measuredWidth).coerceAtLeast(0))
+        val y = (at[1] - text.measuredHeight - context.dp(4)).coerceAtLeast(0)
+        runCatching { popup.showAtLocation(cell, Gravity.TOP or Gravity.START, x, y) }.onSuccess { menuPopup = popup }
+    }
+
     internal fun dismissRemoveAction() {
         val popup = menuPopup
         menuPopup = null
@@ -371,6 +500,13 @@ class MirzaEmojiPanel(
         pinnedSet = if (key == MirzaEmoji.RECENT) pinned().toSet() else emptySet()
         shown = if (key == MirzaEmoji.RECENT) recent() else groups[key].orEmpty()
         fillPinnedRow()
+        // The «ایرانی» tab: its emoji first, then the image stickers by group (owner, 16 Dec 2026).
+        val iranian = key == MirzaEmoji.IRANIAN && stickerGroups.isNotEmpty()
+        grid.visibility = if (iranian) View.GONE else View.VISIBLE
+        stickerList.visibility = if (iranian) View.VISIBLE else View.GONE
+        rows = if (iranian) iranianRows(shown, stickerGroups) else emptyList()
+        rowsAdapter.notifyDataSetChanged()
+        if (iranian) stickerList.setSelection(0)
         adapter.notifyDataSetChanged()
         grid.setSelection(0)
         for (t in tabViews) t.alpha = if (t.tag == key) 1f else 0.45f
@@ -401,5 +537,10 @@ class MirzaEmojiPanel(
 
     companion object {
         const val COLUMNS = 8
+        const val STICKER_COLUMNS = 4
+
+        internal fun iranianRows(emoji: List<String>, stickers: List<Pair<String, List<Pair<MirzaStickers.Pack, MirzaStickers.Item>>>>): List<Row> =
+            emoji.chunked(COLUMNS).map { Row.Emoji(it) } +
+                stickers.flatMap { (label, items) -> listOf(Row.Heading(label)) + items.chunked(STICKER_COLUMNS).map { Row.Stickers(it) } }
     }
 }
