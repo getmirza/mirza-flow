@@ -118,6 +118,25 @@ object MirzaModelsPage : ModelsPage {
             OfflineFallbackDownloads.enqueue(context, wifiOnly = true, surface = "models_page")
     }
 
+    /**
+     * Every model of the page is on the phone (owner, 16 Dec 2026: «وقتی همه چی دانلود شده چرا دوباره دکمه دانلود
+     * داره؟»). Reads the packs: off the main thread only.
+     */
+    fun allReady(context: Context): Boolean {
+        val lm = runCatching { MirzaPacks.modelReady() }.getOrDefault(false).also { ready = it }
+        val voice = !OfflineSetup.isSupported() || OfflineSetup.isReady(context)
+        return lm && voice && OwnVoiceStore.isEnrolled(context) && OwnVoiceStore.isModelReady(context)
+    }
+
+    /** [allReady] on the page's thread, answered on the main thread. */
+    fun whenRead(context: Context, answer: (Boolean) -> Unit) {
+        val app = context.applicationContext
+        check.execute {
+            val all = runCatching { allReady(app) }.getOrDefault(false)
+            main.post { answer(all) }
+        }
+    }
+
     private fun refreshReady(context: Context, redraw: () -> Unit) {
         check.execute {
             val now = runCatching { MirzaPacks.modelReady() }.getOrDefault(false)
@@ -208,13 +227,21 @@ class MirzaModelsActivity : Activity() {
             buttons,
             content = box.also { (it.parent as? android.view.ViewGroup)?.removeView(it) },
         ).apply { setOnDismissListener { this@MirzaModelsActivity.window.decorView.post { if (!busy && !isFinishing) finish() } } }
+        // All on the phone: nothing to download, only «بستن».
+        MirzaModelsPage.whenRead(this) { all ->
+            if (isFinishing || isDestroyed) return@whenRead
+            if (all) show(listOf(DialogButton(tr("بستن", "Close")) {})) else askDownload(::show) { busy = it }
+        }
+    }
+
+    private fun askDownload(show: (List<DialogButton>) -> Any, setBusy: (Boolean) -> Unit) {
         show(listOf(
             DialogButton(tr("بعداً", "Later")) { MirzaModelsPage.later(this) },
             DialogButton(tr("دانلود", "Download"), DialogButton.Style.PRIMARY) {
-                busy = true
+                setBusy(true)
                 // The page stays, so the downloads and the recording are seen; «بستن» leaves them running.
                 window.decorView.post {
-                    show(listOf(DialogButton(tr("بستن", "Close")) { busy = false }))
+                    show(listOf(DialogButton(tr("بستن", "Close")) { setBusy(false) }))
                     MirzaModelsPage.download(this) { }
                 }
             },
