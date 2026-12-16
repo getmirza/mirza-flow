@@ -46,6 +46,8 @@ class StatusCard(
     private val onStatus: (DictationSubscription?) -> Unit = {},
     /** Blocking read of the status; the server's by default. */
     private val fetch: () -> DictationSubscription = { api.subscription() },
+    /** On the account page, whose «اشتراک‌ها» row right under it opens the same page as «جزئیات». */
+    private val onAccountPage: Boolean = false,
 ) {
     /** What the card shows now (tests read it). */
     var face: StatusFace? = null
@@ -194,7 +196,7 @@ class StatusCard(
         else activity.secondaryButton(label) { act(f.action, wholeCard = false) }
         // The card itself is the one button for the screen reader; its inner button would be a second stop to the same place.
         button.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        body.addView(button, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        if (StatusCardModel.showsButton(f.action, onAccountPage)) body.addView(button, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
 
         // One name for the screen reader: what the card says and what a tap does.
         view.contentDescription = listOfNotNull(app.getmirza.qalam.tr("اشتراک دیکته", "Dictation plan"), f.title, f.amount, f.usage, f.until, f.note, label).joinToString(tr("، ", ", "))

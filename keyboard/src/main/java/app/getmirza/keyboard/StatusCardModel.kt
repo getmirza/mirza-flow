@@ -15,6 +15,13 @@ enum class StatusKind { SIGNED_OUT, SESSION_ENDED, LOADING, FAILED, NONE, ENDED,
 enum class StatusAction { SIGN_IN, BUY, RENEW, DETAILS, RETRY }
 
 /**
+ * The card's button is shown, except «جزئیات» on the account page (owner, 16 Dec 2026: «این صفحه هم عجیبه»): there the
+ * «اشتراک‌ها» row under the card opens the same page, so the button was a second way to one place.
+ */
+fun StatusCardModel.showsButton(action: StatusAction?, onAccountPage: Boolean): Boolean =
+    !(onAccountPage && action == StatusAction.DETAILS)
+
+/**
  * The card's content, worked out without views. [amount] is the time left, [progress] what is left of the period
  * (0..1) when its size is known (the gift's hour; a plan's size is not sent), [until] the end date, [note] a line under
  * it (updating, could not update, what is free), [warn] the warning colour (always with words, never colour alone).

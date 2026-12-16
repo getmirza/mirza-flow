@@ -97,7 +97,7 @@ class AccountActivity : android.app.Activity() {
         subscription = SubscriptionCard(this, api, io)
         status = StatusCard(this, prefs, api, io, onSignIn = { showSignIn() }, onSignedOut = { drawAccount() })
         accountStatus = StatusCard(this, prefs, api, io, onSignIn = { showSignIn() }, onSignedOut = { drawAccount() },
-            onStatus = { accountSub = it; drawMinutes() })
+            onStatus = { accountSub = it; drawMinutes() }, onAccountPage = true)
         if (BuildConfig.IN_APP_UPDATE && KeyboardUpdates.manualCheck == null) updater = AppUpdater(this, io, api)
         supportForm = SupportForm(this, api, io)
         val support = card {
@@ -564,7 +564,7 @@ class AccountActivity : android.app.Activity() {
         account.addView(minutesBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         signInMethod()?.let { (icon, label, value) -> account.addView(infoRow(icon, label, value)) }
         val models = app.getmirza.qalam.OfflineModels.all.filter { app.getmirza.qalam.OfflineModel.isReady(this, it) }
-        account.addView(infoRow(Icon.DOWNLOAD, tr("مدل‌های آفلاین روی این گوشی", "Offline models on this phone"),
+        account.addView(infoRow(Icon.DEVICE, tr("مدل‌های آفلاین روی این گوشی", "Offline models on this phone"),
             if (models.isEmpty()) tr("هیچ‌کدام", "None") else models.joinToString(tr("، ", ", ")) { "${it.label()} (${mb(it.downloadBytes)})" }))
         account.addView(rowDivider(this), LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
         account.addView(linkRow(Icon.CREDIT, tr("اشتراک‌ها", "Subscriptions")) { startActivity(Intent(this, SubscriptionsActivity::class.java)) })

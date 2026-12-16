@@ -210,4 +210,11 @@ class StatusCardModelTest {
         val live = face(sub(3600))
         assertTrue("a live plan is not locked", !live.locked)
     }
+
+    @org.junit.Test fun `the account page has no second way to the subscriptions, but keeps buy and renew`() {
+        org.junit.Assert.assertFalse(StatusCardModel.showsButton(StatusAction.DETAILS, onAccountPage = true))
+        org.junit.Assert.assertTrue(StatusCardModel.showsButton(StatusAction.DETAILS, onAccountPage = false))
+        org.junit.Assert.assertTrue(StatusCardModel.showsButton(StatusAction.RENEW, onAccountPage = true))
+        org.junit.Assert.assertTrue(StatusCardModel.showsButton(StatusAction.BUY, onAccountPage = true))
+    }
 }
