@@ -395,6 +395,32 @@ class MirzaApi(private val prefs: Prefs) {
             VoiceHints.serverTerms(body)
         }
 
+    /**
+     * Blocking. The keyboard's pins kept on the account (`GET /dictation/keyboard-sync`), the raw JSON answer. The
+     * account is the signed-in session's; nothing in the request names it.
+     */
+    fun keyboardSync(): String =
+        http.newCall(request("/dictation/keyboard-sync").get().build()).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            raw
+        }
+
+    /** Blocking. Stores [body] (`PUT /dictation/keyboard-sync`: only the fields in it); 409 when the copy moved on. */
+    fun putKeyboardSync(body: String): String =
+        http.newCall(request("/dictation/keyboard-sync").put(body.toRequestBody(json)).build()).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            raw
+        }
+
+    /** Blocking. Removes the keyboard's pins from the account (`DELETE /dictation/keyboard-sync`). */
+    fun deleteKeyboardSync() {
+        http.newCall(request("/dictation/keyboard-sync").delete().build()).execute().use { res ->
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, res.body?.string().orEmpty()))
+        }
+    }
+
     /** Blocking. Confirms the session works against ai-toolkit. */
     fun ping() {
         http.newCall(request("/dictation/vocabulary").get().build()).execute().use { res ->

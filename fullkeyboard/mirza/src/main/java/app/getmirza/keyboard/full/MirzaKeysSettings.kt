@@ -585,8 +585,43 @@ object MirzaKeysSettings {
             autoPick.set(MirzaAutoCorrect.valueFor(it))
         })
         // Spec ک۸: the clipboard history stays on this phone; switching it off deletes it.
-        addView(toggle(activity, tr("سابقه‌ی کلیپ‌بورد", "Clipboard history"), tr("فقط روی همین گوشی؛ با خاموش کردن، همه پاک می‌شود", "On this phone only; turning it off deletes it all"), MirzaClipStore.isHistoryOn(activity)) {
+        addView(toggle(activity, tr("سابقه‌ی کلیپ‌بورد", "Clipboard history"), tr("سابقه فقط روی همین گوشی می‌ماند و با خاموش کردن پاک می‌شود؛ متن سنجاق‌شده فقط اگر همگام‌سازی سنجاق‌های کلیپ‌بورد روشن باشد به حساب شما می‌رود.", "History stays on this phone and is deleted when you turn this off; pinned text goes to your account only if clipboard pin sync is on."), MirzaClipStore.isHistoryOn(activity)) {
             MirzaClipStore.setHistoryOn(activity, it)
+        })
+        // Owner, 16 Dec 2026: pins come back after a reinstall or on a new phone; only for a signed-in account. Pinned
+        // text can be private, so the clipboard switch is off until the person turns it on (review, 16 Dec 2026).
+        val clipSync = toggle(activity, tr("همگام‌سازی سنجاق‌های کلیپ‌بورد با حساب", "Sync clipboard pins with your account"), tr("متن سنجاق‌شده روی حساب شما نگه داشته می‌شود تا روی گوشی تازه برگردد.", "Pinned text is kept on your account so it comes back on a new phone."), MirzaPinSync.isClipOn(activity)) {
+            MirzaPinSync.setClipOn(activity, it)
+        }
+        val emojiSync = toggle(activity, tr("همگام‌سازی سنجاق‌های ایموجی با حساب", "Sync emoji pins with your account"), tr("ایموجی‌های سنجاق‌شده روی حساب شما نگه داشته می‌شود تا روی گوشی تازه برگردد.", "Pinned emoji are kept on your account so they come back on a new phone."), MirzaPinSync.isEmojiOn(activity)) {
+            MirzaPinSync.setEmojiOn(activity, it)
+        }
+        addView(clipSync)
+        addView(emojiSync)
+        val forgetPins = tr("پاک کردن از حساب", "Remove from account")
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = activity.dp(56)
+            isClickable = true
+            background = pressable(activity)
+            contentDescription = forgetPins
+            setOnClickListener {
+                clipSync.isChecked = false
+                emojiSync.isChecked = false
+                MirzaPinSync.get(activity).forgetAccount { removed ->
+                    activity.runOnUiThread {
+                        val text = when (removed) {
+                            true -> tr("از حساب پاک شد", "Removed from your account")
+                            false -> tr("پاک نشد؛ دوباره امتحان کنید", "Not removed; try again")
+                            null -> tr("برای پاک کردن، اول وارد حساب شوید", "Sign in first to remove them")
+                        }
+                        Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            addView(activity.text(forgetPins, MirzaTokens.Type.body1))
+            addView(activity.text(tr("سنجاق‌های نگه‌داشته‌شده روی حساب پاک می‌شود و همگام‌سازی خاموش می‌شود", "The pins kept on your account are removed and syncing turns off"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         })
         // Spec ه۳: the occasion's chip (Nowruz, Yalda…) on its own day only; the person can switch it off.
         addView(toggle(activity, tr("مناسبت‌ها", "Occasions"), tr("پیام آماده‌ی نوروز، یلدا و… فقط در روز خودش، بالای کیبرد", "Ready messages for Nowruz, Yalda… on their own day, above the keys"), MirzaOccasions.isOn(activity)) {

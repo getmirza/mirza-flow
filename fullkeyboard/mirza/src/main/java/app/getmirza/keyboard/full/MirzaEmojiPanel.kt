@@ -177,6 +177,7 @@ class MirzaEmojiPanel(
     private fun togglePinned(emoji: String) {
         val now = MirzaEmoji.togglePin(pinned(), emoji)
         prefs.edit().putString(MirzaEmoji.PINNED, now.joinToString(" ")).apply()
+        MirzaPinSync.peek()?.changed()
         select(tab)
     }
 
