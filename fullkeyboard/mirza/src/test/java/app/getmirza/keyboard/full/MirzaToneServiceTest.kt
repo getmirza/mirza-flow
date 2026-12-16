@@ -348,7 +348,7 @@ class MirzaToneServiceTest {
         kb.tap(bar, tr("بستن", "Close"))
         // A failed answer (502) may work a little later.
         val later = ownRefused(502, text)
-        assertTrue("502: $later", "کار انجام نشد؛ کمی بعد دوباره بزنید" in later)
+        assertTrue("502: $later", ServerActionState.SERVER_ERROR_FA in later)
         assertEquals("each tap was one request of style own", listOf("own", "own"), sent.map { it.getString("style") })
     }
 
@@ -363,7 +363,7 @@ class MirzaToneServiceTest {
             app.getmirza.qalam.AppLanguage.current = was
         }
         assertEquals("این گزینه هنوز روی سرور فعال نیست", ServerActionState.NOT_ON_SERVER)
-        assertEquals("کار انجام نشد؛ کمی بعد دوباره بزنید", ServerActionState.messageOf(ServerActionState.Outcome.SERVER_ERROR))
+        assertEquals(ServerActionState.SERVER_ERROR_FA, ServerActionState.messageOf(ServerActionState.Outcome.SERVER_ERROR))
     }
 
     @Test

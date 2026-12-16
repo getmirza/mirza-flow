@@ -30,7 +30,7 @@ object RemoteFlags {
     val ALL: List<Flag> = listOf(DICTATION_ONLINE, REWRITE, CLIPBOARD_SYNC, STICKERS, SWIPE, LOW_MINUTES, PLAN_LOW_DAYS)
 
     /** The texts the server may word: the keys of the [tr] calls that take one. Another key is ignored. */
-    val TEXTS = setOf("no_credit", "signed_out", "suggest_download", "dictation_off", "rewrite_off")
+    val TEXTS = setOf("no_credit", "signed_out", "suggest_download", "dictation_off", "rewrite_off", "server_error")
     /** The longest text taken, in letters. */
     const val MAX_TEXT = 300
 
