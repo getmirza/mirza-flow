@@ -101,15 +101,22 @@ object StatusCardModel {
             kind = if (low) StatusKind.LOW else StatusKind.ACTIVE,
             title = name,
             // Owner, 16 Dec 2026 (replaces 3 Dec «a plan shows only that it is on»): the card says how much time is left
-            // and how many days, for a plan as for the gift. A plan's size is not sent, so only the gift has a bar.
+            // and how many days, for a plan as for the gift. Owner, 16 Dec 2026: a plan has a bar too, from the
+            // package size the server sends; an older server sends none, and then only the gift has a bar.
             amount = Dates.persianDigits(tr("${hoursLeftText(sub.secondsLeft)} مانده", "${hoursLeftText(sub.secondsLeft)} left")),
-            progress = if (sub.trial) (sub.secondsLeft.coerceIn(0, GIFT_SECONDS).toFloat() / GIFT_SECONDS) else null,
+            progress = barLeft(sub),
             until = sub.expiresAt?.let { iso -> endDate(iso)?.let { untilText(it, daysLeft(iso, nowMs)) } },
             note = note,
             // A gift cannot be renewed: buying is the way on; a plan is renewed (review, 3 Dec).
             action = if (!low) StatusAction.DETAILS else if (sub.trial) StatusAction.BUY else StatusAction.RENEW,
             warn = low,
         )
+    }
+
+    /** The share of the package left, 0..1: the gift is one hour; a plan's size comes from the server, else no bar. */
+    internal fun barLeft(sub: DictationSubscription): Float? {
+        val total = if (sub.trial) GIFT_SECONDS else sub.totalSeconds?.takeIf { it > 0 } ?: return null
+        return sub.secondsLeft.coerceIn(0, total).toFloat() / total
     }
 
     /** The card as the server words it; the time left is still the app's. */

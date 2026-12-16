@@ -179,6 +179,17 @@ class StatusCardModelTest {
     }
 
     // Owner, 16 Dec 2026: «باید بفهمم و کال تو اکشن برای خرید بسته‌ی جدید داشته باشم… پروگرس بار سهمیه را ببینم که تموم شده و لاک شده».
+    @Test fun `a plan with time left shows how much of the package is left, and turns yellow when low`() {
+        // Owner, 16 Dec 2026: «one hour bought, 59 minutes left» as a bar.
+        val f = face(sub(3540).copy(totalSeconds = 3600))
+        assertEquals(3540f / 3600, f.progress!!, 0.001f)
+        assertEquals(false, f.warn)
+        val low = face(sub(300).copy(totalSeconds = 3600))
+        assertEquals(300f / 3600, low.progress!!, 0.001f)
+        assertTrue("low is yellow", low.warn)
+        assertEquals("no size from the server, no bar", null, face(sub(3540)).progress)
+    }
+
     @Test fun `a used-up package shows a full, locked quota bar and asks to buy a new one`() {
         val usedUp = DictationSubscription(false, 0, null, 0, 2, totalSeconds = 3600, periodEndsAt = far)
         val f = face(usedUp)

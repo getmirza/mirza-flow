@@ -156,7 +156,8 @@ class GiftCard(
             body.addView(if (level == GiftLevel.LOW) caption(ending(sub), MirzaTokens.Accent.warning) else caption(name))
             body.addView(activity.text(if (sub.trial) tr("${hoursLeftText(sub.secondsLeft)} مانده", "${hoursLeftText(sub.secondsLeft)} left") else tr("فعال", "Active"), MirzaTokens.Type.h4))
             // The gift is one hour (shop's keyboard trial); a package's own size is not sent, so only the gift has a bar.
-            if (sub.trial) body.addView(bar(sub.secondsLeft, GIFT_SECONDS, level == GiftLevel.LOW), LinearLayout.LayoutParams(MATCH, activity.dp(6)).apply { topMargin = activity.dp(6) })
+            val total = if (sub.trial) GIFT_SECONDS else sub.totalSeconds?.takeIf { it > 0 }
+            if (total != null) body.addView(bar(sub.secondsLeft, total, level == GiftLevel.LOW), LinearLayout.LayoutParams(MATCH, activity.dp(6)).apply { topMargin = activity.dp(6) })
             until?.let { body.addView(activity.text(tr("تا $it", "until $it"), MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) }) }
         }
         freshness(read, refreshing)
