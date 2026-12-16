@@ -132,11 +132,12 @@ class KeyboardSettingsCard(
         // A person who skipped the try screen, or said no once, had no way in the app to allow it (review, 1 Dec).
         if (micMissing()) return tr("کیبرد هنوز اجازه‌ی میکروفون ندارد. اینجا بزنید و اجازه بدهید.", "The keyboard can't use the microphone yet. Tap here to allow it.")
         if (bubbleNeeded()) return bubbleLine(bubbleMissing())
-        return voiceLine(OwnVoiceStore.isEnrolled(activity), OwnVoiceStore.hasPending(activity))
+        // A processor the voice model cannot run on would be told to do a step it can never finish (review, 16 Dec).
+        return if (OfflineSetup.isSupported()) voiceLine(OwnVoiceStore.isEnrolled(activity), OwnVoiceStore.hasPending(activity)) else null
     }
 
     /** «صدای من» is not recorded, or recorded and still waiting for its download (owner, 16 Dec: one action left). */
-    fun voiceMissing() = voiceLine(OwnVoiceStore.isEnrolled(activity), OwnVoiceStore.hasPending(activity)) != null
+    fun voiceMissing() = OfflineSetup.isSupported() && voiceLine(OwnVoiceStore.isEnrolled(activity), OwnVoiceStore.hasPending(activity)) != null
 
     private var voiceRow: OwnVoiceRow? = null
 

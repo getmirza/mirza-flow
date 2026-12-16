@@ -314,7 +314,7 @@ class MirzaPinSync(
 
         private fun prefs(context: Context) = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
 
-        /** «همگام‌سازی سنجاق‌های کلیپ‌بورد با حساب»: off by default, and off again after a switch of account. */
+        /** «همگام‌سازی سنجاق‌های کلیپ‌بورد با حساب»: on by default (owner, 16 Dec), and off after a switch of account. */
         fun isClipOn(context: Context) = prefs(context).getBoolean(CLIP_ON, true)
         /** «همگام‌سازی سنجاق‌های ایموجی با حساب»: on by default. */
         fun isEmojiOn(context: Context) = prefs(context).getBoolean(EMOJI_ON, true)

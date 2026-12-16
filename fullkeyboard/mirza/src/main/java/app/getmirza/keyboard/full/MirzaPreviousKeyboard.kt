@@ -122,6 +122,13 @@ object MirzaPreviousKeyboard : PreviousKeyboardPage {
             setOnTouchListener { _, _ -> true } // a picture of the keys: a tap types nothing
         }
         val shownKeys = keys != null && showKeys(keys)
+        // The demo view listens to the app's settings until told it is not needed; the page's fragments told it (review, 16 Dec).
+        if (keys != null && !shownKeys) keys.onViewNotRequired()
+        keys?.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            var released = false
+            override fun onViewAttachedToWindow(v: View) { if (released) { released = false; showKeys(keys) } }
+            override fun onViewDetachedFromWindow(v: View) { released = true; keys.onViewNotRequired() }
+        })
         val group = RadioGroup(activity).apply {
             orientation = LinearLayout.VERTICAL
             list.forEachIndexed { i, origin ->

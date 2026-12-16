@@ -58,7 +58,8 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
      * when the recording is over or closed, or the microphone is refused; it never waits for the download.
      */
     fun begin(done: () -> Unit) {
-        if (!OwnVoiceStore.isModelReady(activity)) startDownload()
+        // A recording waiting for its model is finished by the same run, even when the model is already here (review, 16 Dec).
+        if (!OwnVoiceStore.isModelReady(activity) || OwnVoiceStore.hasPending(activity)) startDownload()
         if (OwnVoiceStore.isEnrolled(activity) || OwnVoiceStore.hasPending(activity)) return done()
         ended = done
         record()
@@ -111,6 +112,8 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
             main.post {
                 onDownload?.invoke()
                 if (activity.isDestroyed) return@post
+                // A page that is not following the download (the home's card) shows its end too.
+                if (onDownload !== follow) redraw()
                 Snack.show(activity, error ?: waited?.let { said(it) } ?: if (OwnVoiceStore.isEnrolled(activity)) tr("دانلود شد.", "Downloaded.") else tr("دانلود شد. برای ضبط صدا، روی «صدای من» بزنید.", "Downloaded. Tap «My voice» to record."), long = true)
             }
         }, "mirza-own-voice-download").start()

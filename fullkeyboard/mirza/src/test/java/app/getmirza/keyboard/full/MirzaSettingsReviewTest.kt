@@ -15,6 +15,7 @@ import app.getmirza.qalam.Prefs
 import app.getmirza.qalam.SettingsSection
 import app.getmirza.qalam.VoicePanel as app_VoicePanel
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
+import app.getmirza.qalam.OwnVoiceStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,6 +49,7 @@ class MirzaSettingsReviewTest {
 
     @After
     fun tearDown() {
+        OwnVoiceStore.forget(context)
         KeyboardSettingsExtras.sections = null
         Prefs(context).accessToken = ""
         Prefs(context).userDisplayName = ""
@@ -141,10 +143,25 @@ class MirzaSettingsReviewTest {
     }
 
     // Owner, 3 Dec (replaces the 1 Dec «اشتراک‌ها» row after the keyboard rows, with the status as its caption): one
+    // Owner, 16 Dec: «هنوز صدای ضبطی شدم رو نفرستادم ... نمی‌گه که یه دونه اقدام دارم».
+    @Test
+    fun `with the voice not recorded the home names it as the step left, with a button to record it`() {
+        app.grantPermissions(Manifest.permission.RECORD_AUDIO)
+        OwnVoiceStore.forget(context)
+        val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
+        idle()
+        val t = texts(activity.window.decorView)
+        assertFalse("not ready while the voice is missing: $t", t.contains("همه‌چیز روبه‌راه است"))
+        assertTrue("the voice is the step left: $t", t.contains("صدای شما هنوز ثبت نشده"))
+        assertTrue("with a button to record it: $t", t.contains("ضبط صدای من"))
+    }
+
     // subscription card at the top of the main screen, then short headed groups.
     @Test
     fun `the status card is on top, before the headed groups, and signed out it offers the sign-in`() {
         app.grantPermissions(Manifest.permission.RECORD_AUDIO)
+        // All setup includes «صدای من» (owner, 16 Dec).
+        OwnVoiceStore.save(context, floatArrayOf(1f, 0f))
         val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
         idle()
         val t = texts(activity.window.decorView)
