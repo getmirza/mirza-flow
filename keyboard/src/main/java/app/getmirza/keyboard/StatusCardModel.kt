@@ -4,6 +4,7 @@ import app.getmirza.qalam.Dates
 import app.getmirza.qalam.DictationSubscription
 import app.getmirza.qalam.GiftLevel
 import app.getmirza.qalam.GiftStatus
+import app.getmirza.qalam.ServerCard
 import app.getmirza.qalam.hoursLeftText
 import app.getmirza.qalam.tr
 
@@ -27,6 +28,8 @@ data class StatusFace(
     val note: String?,
     val action: StatusAction,
     val warn: Boolean,
+    /** The action's words when the server gives them; else [StatusCardModel.label]. */
+    val button: String? = null,
 )
 
 /**
@@ -72,9 +75,14 @@ object StatusCardModel {
             if (refreshing) return StatusFace(StatusKind.LOADING, tr("در حال گرفتن وضعیت…", "Getting your status…"), null, null, null, null, StatusAction.DETAILS, false)
             return noneFace(null)
         }
+        sub.card?.let { return serverFace(it, sub, note) }
         val level = GiftStatus.level(sub, nowMs)
         if (level == GiftLevel.NONE) {
-            val gone = ended.ifEmpty { if (sub.secondsLeft > 0) (if (sub.trial) "gift" else "plan") else "" }
+            // Owner, 16 Dec 2026: a used-up package read «no subscription». The server now sends the package's size
+            // and period: seconds used up within the period mean it ran out.
+            val usedUp = sub.secondsLeft <= 0 && (sub.totalSeconds ?: 0) > 0 &&
+                sub.periodEndsAt?.let { GiftStatus.endMs(it) }?.let { it > nowMs } != false
+            val gone = ended.ifEmpty { if (sub.secondsLeft > 0 || usedUp) (if (sub.trial) "gift" else "plan") else "" }
             return if (gone.isNotEmpty()) endedFace(gone) else noneFace(note)
         }
         val low = level == GiftLevel.LOW
@@ -97,6 +105,33 @@ object StatusCardModel {
             // A gift cannot be renewed: buying is the way on; a plan is renewed (review, 3 Dec).
             action = if (!low) StatusAction.DETAILS else if (sub.trial) StatusAction.BUY else StatusAction.RENEW,
             warn = low,
+        )
+    }
+
+    /** The card as the server words it; the time left is still the app's. */
+    private fun serverFace(card: ServerCard, sub: DictationSubscription, note: String?): StatusFace {
+        val kind = when (card.kind) {
+            "ended" -> StatusKind.ENDED
+            "low" -> StatusKind.LOW
+            "none" -> StatusKind.NONE
+            else -> StatusKind.ACTIVE
+        }
+        val action = when (card.action) {
+            "buy" -> StatusAction.BUY
+            "renew" -> StatusAction.RENEW
+            else -> StatusAction.DETAILS
+        }
+        val left = kind == StatusKind.ACTIVE || kind == StatusKind.LOW
+        return StatusFace(
+            kind = kind,
+            title = card.title,
+            amount = if (left) Dates.persianDigits(tr("${hoursLeftText(sub.secondsLeft)} مانده", "${hoursLeftText(sub.secondsLeft)} left")) else null,
+            progress = if (kind == StatusKind.ENDED) 0f else null,
+            until = null,
+            note = note ?: card.body,
+            action = action,
+            warn = card.warn,
+            button = card.button,
         )
     }
 

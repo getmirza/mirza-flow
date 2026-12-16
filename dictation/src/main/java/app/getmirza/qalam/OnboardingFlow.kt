@@ -154,7 +154,7 @@ object OnboardingFlow {
     fun statusLine(sub: DictationSubscription?, signedIn: Boolean, nowMs: Long): String? {
         if (!signedIn) return tr("دیکته‌ی آفلاین بدون ورود هم کار می‌کند.", "Offline dictation works without signing in.")
         sub ?: return null
-        if (GiftStatus.level(sub, nowMs) == GiftLevel.NONE) return tr("اشتراک ندارید؛ دیکته‌ی آفلاین رایگان است.", "No plan; offline dictation is free.")
+        if (GiftStatus.level(sub, nowMs) == GiftLevel.NONE) return sub.card?.title ?: tr("اشتراک ندارید؛ دیکته‌ی آفلاین رایگان است.", "No plan; offline dictation is free.")
         val name = if (sub.trial) tr("هدیه‌ی ثبت‌نام", "Sign-up gift") else tr("دیکته‌ی آنلاین", "Online dictation")
         // A plan shows no amount (owner, 3 Dec); the gift keeps its minutes.
         if (!sub.trial) return tr("$name: فعال", "$name: active")

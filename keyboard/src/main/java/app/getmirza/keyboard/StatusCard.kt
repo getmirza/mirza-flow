@@ -175,7 +175,7 @@ class StatusCard(
                 MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
         }
 
-        val label = StatusCardModel.label(f.action)
+        val label = f.button ?: StatusCardModel.label(f.action)
         val strong = f.action == StatusAction.BUY || f.action == StatusAction.RENEW || f.action == StatusAction.SIGN_IN || f.action == StatusAction.RETRY
         val button: TextView = if (strong) activity.primaryButton(label) { act(f.action, wholeCard = false) }
         else activity.secondaryButton(label) { act(f.action, wholeCard = false) }

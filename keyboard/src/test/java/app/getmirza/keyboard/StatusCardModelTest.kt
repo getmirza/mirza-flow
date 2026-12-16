@@ -1,6 +1,7 @@
 package app.getmirza.keyboard
 
 import app.getmirza.qalam.DictationSubscription
+import app.getmirza.qalam.ServerCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -148,5 +149,32 @@ class StatusCardModelTest {
     @Test fun `the sign-in method is masked`() {
         assertEquals("۰۹۱۲×××۴۵۶۷", StatusCardModel.maskPhone("09121234567"))
         assertEquals("ma•••@gmail.com", StatusCardModel.maskEmail("mahdi@gmail.com"))
+    }
+
+    // Owner, 16 Dec 2026: the used-up package read «اشتراک ندارید» and did not ask to buy.
+    @Test fun `a package used up within its period reads ended, not «no subscription»`() {
+        val usedUp = DictationSubscription(false, 0, null, 0, 2, totalSeconds = 3600, periodEndsAt = far)
+        val f = face(usedUp)
+        assertEquals(StatusKind.ENDED, f.kind)
+        assertTrue(f.warn)
+        assertTrue(f.title, f.title.contains("تمام"))
+        val over = face(usedUp.copy(periodEndsAt = "2027-01-10T10:00:00"))
+        assertEquals("the period is over: nothing left to name", StatusKind.NONE, over.kind)
+        assertEquals("never bought", StatusKind.NONE, face(sub(0, until = null, active = false)).kind)
+    }
+
+    // Owner, 16 Dec 2026: «تو اپدیت بعدی این چیزها را بشه از سمت سرور درست کرد».
+    @Test fun `the server's card is shown as the server words it`() {
+        val card = ServerCard("ended", true, "بسته تمام شد", "برای ادامه بسته بخرید.", "buy", "خرید بسته", "{}")
+        val f = face(DictationSubscription(false, 0, null, 0, 2, totalSeconds = 3600, periodEndsAt = far, card = card))
+        assertEquals(StatusKind.ENDED, f.kind)
+        assertEquals("بسته تمام شد", f.title)
+        assertEquals("برای ادامه بسته بخرید.", f.note)
+        assertEquals(StatusAction.BUY, f.action)
+        assertEquals("خرید بسته", f.button)
+        assertTrue(f.warn)
+        val unknown = face(sub(3600).copy(card = card.copy(kind = "new-kind", action = "new-action", warn = false)))
+        assertEquals("an unknown kind still shows, as a plain card", StatusKind.ACTIVE, unknown.kind)
+        assertEquals(StatusAction.DETAILS, unknown.action)
     }
 }

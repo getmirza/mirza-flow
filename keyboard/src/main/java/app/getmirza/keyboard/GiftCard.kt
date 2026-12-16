@@ -118,14 +118,21 @@ class GiftCard(
         failed = !read
         if (!read && sub == null) return drawFailed()
         val level = GiftStatus.level(sub, System.currentTimeMillis())
-        reset(warn = level == GiftLevel.LOW)
+        // Review, 16 Dec 2026: a used-up package reads as the main screen's card says (or as the server words it),
+        // not «اشتراک ندارید», on the page the «خرید بسته» button opens.
+        val ended = if (sub != null && level == GiftLevel.NONE) {
+            StatusCardModel.face(true, false, sub, true, false, "", System.currentTimeMillis()).takeIf { it.kind == StatusKind.ENDED }
+        } else null
+        reset(warn = level == GiftLevel.LOW || ended?.warn == true)
         if (sub == null || level == GiftLevel.NONE) {
+            val title = ended?.title ?: tr("اشتراک ندارید", "No subscription")
+            val line = ended?.note ?: tr("دیکته‌ی آفلاین و تایپ رایگان است.", "Offline dictation and typing are free.")
             if (onSubscriptionsPage) {
                 body.addView(caption(tr("الان", "Now")))
-                body.addView(activity.text(tr("اشتراک ندارید", "No subscription"), MirzaTokens.Type.subtitle1, MirzaTokens.textPrimary))
-                body.addView(activity.text(tr("دیکته‌ی آفلاین و تایپ رایگان است.", "Offline dictation and typing are free."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+                body.addView(activity.text(title, MirzaTokens.Type.subtitle1, MirzaTokens.textPrimary))
+                body.addView(activity.text(line, MirzaTokens.Type.caption, MirzaTokens.textSecondary))
             } else {
-                body.addView(activity.text(tr("اشتراک ندارید. دیکته‌ی آفلاین و تایپ رایگان است.", "No subscription. Offline dictation and typing are free."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+                body.addView(activity.text("$title. $line", MirzaTokens.Type.body2, MirzaTokens.textSecondary))
             }
             freshness(read, refreshing)
             body.addView(subscriptionsLink())
