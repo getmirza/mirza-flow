@@ -65,6 +65,23 @@ class AuthClientIdTest {
     }
 
     @Test
+    fun `a refused renewal while the person is in Telegram keeps the sign-in under way`() {
+        val values = mutableMapOf<String, Any?>("usso_access" to jwt(now - 10), "usso_refresh" to "refresh-dead")
+        val refusing = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(400).message("Bad Request")
+                .body("""{"error":"invalid_grant"}""".toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val prefs = memoryPrefs(values)
+        prefs.oauthState = "state-1"
+        prefs.oauthCodeVerifier = "verifier-1"
+        runCatching { AuthManager(prefs, refusing).accessToken() }
+
+        assertEquals("", values["usso_refresh"])
+        assertEquals("state-1", prefs.oauthState)
+        assertEquals("verifier-1", prefs.oauthCodeVerifier)
+    }
+
+    @Test
     fun `the full app signs in as mirza-flow and the keyboard app as mirza-keyboard`() {
         assertEquals("mirza-flow", AuthManager.CLIENT_ID)
         AppIdentity.clientId = "mirza-keyboard"

@@ -140,8 +140,8 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
         prefs.subscriptionCache = ""
         prefs.subscriptionEnded = ""
         Monitoring.setUser(null)
-        prefs.oauthState = ""
-        prefs.oauthCodeVerifier = ""
+        // A sign-in under way (the person is in Telegram or the browser) is kept: a renewal refused meanwhile signed out
+        // and wiped it, and Telegram's answer then said «ورود منقضی شد» (owner, 16 Dec 2026). Its return clears it, once.
     }
 
     /**
