@@ -91,7 +91,7 @@ object MirzaPinMerge {
 
 /**
  * Keeps pins on the Mirza account (`/dictation/keyboard-sync`), so they come back after a reinstall or on a new phone.
- * Two switches: emoji pins (on by default) and clipboard pins (off by default: pinned text can be private). Signed
+ * Two switches, both on by default (owner, 16 Dec 2026: «وقتی می‌گم سینک کن بشه باید بشه»): emoji and clipboard pins. Signed
  * out, or both off, nothing is sent. Never the clipboard history (only what was pinned), pictures or the voice print.
  *
  * Everything runs on one background thread, never on the typing path. A sync reads the account's copy, merges
@@ -135,7 +135,7 @@ class MirzaPinSync(
     private var retries = 0
 
     private fun enabled() = app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.CLIPBOARD_SYNC) &&
-        (state.getBoolean(CLIP_ON, false) || state.getBoolean(EMOJI_ON, true))
+        (state.getBoolean(CLIP_ON, true) || state.getBoolean(EMOJI_ON, true))
 
     /** When the keyboard starts or opens: a sync if it is due, or a sign-in or a change is waiting. */
     fun maybeSync() = run(Runnable { sync(force = false) })
@@ -315,7 +315,7 @@ class MirzaPinSync(
         private fun prefs(context: Context) = context.getSharedPreferences(STATE, Context.MODE_PRIVATE)
 
         /** «همگام‌سازی سنجاق‌های کلیپ‌بورد با حساب»: off by default, and off again after a switch of account. */
-        fun isClipOn(context: Context) = prefs(context).getBoolean(CLIP_ON, false)
+        fun isClipOn(context: Context) = prefs(context).getBoolean(CLIP_ON, true)
         /** «همگام‌سازی سنجاق‌های ایموجی با حساب»: on by default. */
         fun isEmojiOn(context: Context) = prefs(context).getBoolean(EMOJI_ON, true)
 

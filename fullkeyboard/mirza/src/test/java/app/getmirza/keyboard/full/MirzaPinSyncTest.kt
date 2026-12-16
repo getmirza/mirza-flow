@@ -237,8 +237,8 @@ class MirzaPinSyncTest {
 
     // Review fixes, 16 Dec 2026
 
-    @Test fun `clipboard pins are off by default, emoji pins on`() {
-        assertFalse(MirzaPinSync.isClipOn(context))
+    @Test fun `clipboard and emoji pins are both synced by default`() {
+        assertTrue(MirzaPinSync.isClipOn(context))
         assertTrue(MirzaPinSync.isEmojiOn(context))
     }
 
