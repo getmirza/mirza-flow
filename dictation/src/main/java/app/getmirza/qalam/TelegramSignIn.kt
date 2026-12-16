@@ -22,6 +22,20 @@ object TelegramSignIn {
 
     fun redirectUri(host: String) = "https://$host$RETURN_PATH"
 
+    /**
+     * Android sends https://[host] links to this app, not to the browser: the App Link is verified, or the person
+     * chose this app for it. Android 11 and older ask which app opens it, and this app is in the list.
+     */
+    fun linkOpensHere(context: android.content.Context, host: String): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 31) return true
+        return runCatching {
+            val manager = context.getSystemService(android.content.pm.verify.domain.DomainVerificationManager::class.java)
+            val state = manager.getDomainVerificationUserState(context.packageName)?.hostToStateMap?.get(host)
+            state == android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_VERIFIED ||
+                state == android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_SELECTED
+        }.getOrDefault(true)
+    }
+
     /** The address the Telegram app opens for the yes, or null when Telegram does not answer. Blocking. */
     fun appUrl(http: OkHttpClient, host: String, challenge: String, state: String): String? {
         val url = "$BASE/crossapp".toHttpUrl().newBuilder()
