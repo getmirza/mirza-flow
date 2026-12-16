@@ -80,7 +80,7 @@ class MirzaLanguageModelPacksTest {
     /** A new start of the app: a new store on the same files, and the keyboard's tables read once. */
     private fun start(): MirzaPackStore {
         MirzaPacks.resetForTests()
-        val s = MirzaPackStore(root, MirzaPacks::valid, MirzaPacks::report, { now }, MirzaPacks::switchedOff)
+        val s = MirzaPackStore(root, MirzaPacks::valid, MirzaPacks::report, { now }, MirzaPacks::switchedOff, TestRemote.KEYS, { TestRemote.WHO })
         MirzaPacks.useForTests(context, s)
         MirzaPacks.installTables()
         return s

@@ -75,16 +75,21 @@ class MirzaPackPolicyTest {
     }
 
     @Test
-    fun `remote settings - a bad document is refused as a whole, unknown keys are ignored, missing keys keep their defaults`() {
+    fun `remote settings - a bad key is refused by itself, unknown keys are ignored, missing keys keep their defaults`() {
         val good = MirzaPackPolicy.settings(1, mapOf("packs" to false, "future_switch" to "x"), mapOf("check_hours" to 12))!!
         assertFalse(good.switch("packs"))
         assertTrue("not said: the default", good.switch("update_check"))
         assertEquals(12, good.number("check_hours"))
         assertNull("another format", MirzaPackPolicy.settings(2, emptyMap(), emptyMap()))
-        assertNull("a switch that is not true or false", MirzaPackPolicy.settings(1, mapOf("packs" to "no"), emptyMap()))
-        assertNull("a number out of range", MirzaPackPolicy.settings(1, emptyMap(), mapOf("check_hours" to 0)))
-        assertNull("a number that is not whole", MirzaPackPolicy.settings(1, emptyMap(), mapOf("check_hours" to 1.5)))
-        assertNull("a number given as text", MirzaPackPolicy.settings(1, emptyMap(), mapOf("check_hours" to "6")))
+        // A switch that is not true or false, a number out of range, not whole, or given as text: each by itself.
+        val bad = ArrayList<String>()
+        val mixed = MirzaPackPolicy.settings(1, mapOf("packs" to "no", "swipe" to false), mapOf("check_hours" to 0, "low_minutes" to 1.5, "plan_low_days" to "6"), bad)!!
+        assertEquals(listOf("packs", "check_hours", "low_minutes", "plan_low_days"), bad)
+        assertTrue("its default", mixed.switch("packs"))
+        assertFalse("the good key counts", mixed.switch("swipe"))
+        assertEquals(6, mixed.number("check_hours"))
+        assertEquals(10, mixed.number("low_minutes"))
+        assertEquals(3, mixed.number("plan_low_days"))
         val d = MirzaPackPolicy.Settings.DEFAULTS
         assertTrue(d.switch("packs") && d.switch("update_check"))
         assertEquals(6, d.number("check_hours"))

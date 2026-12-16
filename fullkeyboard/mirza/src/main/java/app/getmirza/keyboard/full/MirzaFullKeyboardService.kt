@@ -25,6 +25,7 @@ import app.getmirza.qalam.Prefs
 import app.getmirza.qalam.QualityAccumulator
 import app.getmirza.qalam.QualityFieldGate
 import app.getmirza.qalam.QualityHub
+import app.getmirza.qalam.RemoteFlags
 import app.getmirza.qalam.TraceFieldGate
 import app.getmirza.qalam.VoicePanel
 import app.getmirza.qalam.tr
@@ -1456,6 +1457,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onGestureTypingInputStart(x: Int, y: Int, key: AnyKeyboard.AnyKey, eventTime: Long): Boolean {
         swipeProbe = null
         if (clipSearch?.isOpen == true) return false
+        // The server switched swipe typing off (RemoteFlags, read from memory): the touch is a tap.
+        if (!RemoteFlags.on(RemoteFlags.SWIPE)) {
+            gestureStart = null
+            return false
+        }
         val alphabet = currentKeyboard != null && currentKeyboard === currentAlphabetKeyboard
         val letter = !key.isFunctional && Character.isLetter(key.primaryCode)
         // A swipe is counted when the finger leaves the first key (onGestureTypingInput), never for a tap.
@@ -3054,6 +3060,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      */
     private fun startAiEdit(style: MirzaRewrite? = null, transcript: String? = null): Boolean {
         val bar = topBar ?: return false
+        // The server switched the «میرزا» row's edits off (RemoteFlags): nothing is sent, and the row says so.
+        if (!RemoteFlags.on(RemoteFlags.REWRITE)) {
+            if (transcript == null) bar.setAiState(tr("rewrite_off", "این قابلیت موقتاً در دسترس نیست", "This is off for now"), tidyUndo != null)
+            return false
+        }
         // K3: «مثل خودم» goes with the description of the person's tone in this app, or not at all.
         val ownTone = if (style == MirzaRewrite.OWN) toneProfile() ?: return false else null
         // The voice review's place is read first: nothing is started that could leave the transcript without a home.

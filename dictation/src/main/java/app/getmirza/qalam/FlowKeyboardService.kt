@@ -348,7 +348,7 @@ class VoicePanel(
 
                 override fun onPhoneByChoice() = prefs.useOfflineModel
                 override fun openOnPhone(listener: RealtimeListener): RealtimeSession? = DictationEngines.openOnPhone(this@VoicePanel, listener)
-                override fun online() = OfflineEngine.isOnline(this@VoicePanel)
+                override fun online() = DictationEngines.serverUsable(this@VoicePanel)
 
                 override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
                     io.execute { done(runCatching { api.transcribeBatch(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId) }) }
@@ -2106,6 +2106,12 @@ class VoicePanel(
         if (!api.auth.isSignedIn && !prefs.isOfflineModelDownloaded()) {
             // One short line and one button that opens the sign-in itself, not "go to settings" (Hamidi, 2 Dec).
             render(DictationState.Failed(SIGN_IN_SHORT, signIn = true))
+            return
+        }
+        // The server switched online dictation off (RemoteFlags): with the engine on the phone it writes; without it
+        // no link is opened, and «دانلود» opens its download.
+        if (!RemoteFlags.on(RemoteFlags.DICTATION_ONLINE) && !prefs.isOfflineModelDownloaded()) {
+            render(DictationState.Failed(tr("dictation_off", "دیکته‌ی آنلاین موقتاً در دسترس نیست. دیکته‌ی آفلاین رایگان را دانلود کنید.", "Online dictation is off for now. Download the free offline dictation."), action = DictationState.FailAction.DOWNLOAD))
             return
         }
         // Offline chosen and the engine not on the phone: «دانلود» opens its download (alpha62), not a detour.

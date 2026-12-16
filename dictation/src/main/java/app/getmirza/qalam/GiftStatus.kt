@@ -19,13 +19,14 @@ enum class GiftLevel {
  * or the package, its end date, and the subscriptions. Pure, so it is tested on the JVM.
  */
 object GiftStatus {
-    const val LOW_SECONDS = 10 * 60L
+    /** Ten minutes, unless the server's settings say another number ([RemoteFlags.LOW_MINUTES]). */
+    val LOW_SECONDS: Long get() = RemoteFlags.number(RemoteFlags.LOW_MINUTES) * 60L
     private const val LOW_MS_BEFORE_END = 24 * 60 * 60 * 1000L
     /**
      * A plan warns in its last three days (owner, 15 Dec 2026: «فقط ۳ روز آخر بسته»), and when ten minutes or less are
      * left (owner, same day: «چرا بهم هشدار نداد؟» when the minutes ran out with no warning).
      */
-    private const val PLAN_LOW_MS_BEFORE_END = 3 * 24 * 60 * 60 * 1000L
+    private val PLAN_LOW_MS_BEFORE_END: Long get() = RemoteFlags.number(RemoteFlags.PLAN_LOW_DAYS) * 24 * 60 * 60 * 1000L
 
     fun level(sub: DictationSubscription?, nowMs: Long): GiftLevel {
         if (sub == null || !sub.active || sub.secondsLeft <= 0) return GiftLevel.NONE
