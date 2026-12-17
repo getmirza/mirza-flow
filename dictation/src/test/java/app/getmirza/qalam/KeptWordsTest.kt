@@ -300,7 +300,12 @@ class KeptWordsTest {
         assertFalse("under 15 percent of the words", KeptWords.sane(raw, "سلام مهندس وقت بخیر ممنون."))
         val whole = tidy.joinToString(" ").split(" ")
         for (share in listOf(30, 65, 90)) assertFalse("cut at $share percent: the end is missing", KeptWords.sane(raw, whole.take(whole.size * share / 100).joinToString(" ")))
-        assertFalse("a short text cut before its end", KeptWords.sane("امروز صبح زود رفتم بازار و کمی میوه و نان تازه خریدم برای خانه", "رفتم بازار."))
+        val market = "امروز صبح زود رفتم بازار و کمی میوه و نان تازه خریدم برای خانه"
+        assertFalse("a short text cut before its end", KeptWords.sane(market, "رفتم بازار."))
+        // Review of alpha5: words that are not in a short answer counted as being at its end.
+        assertFalse("three words from its start", KeptWords.sane(market, "زود رفتم بازار"))
+        assertFalse("its first three words", KeptWords.sane(market, "امروز صبح زود"))
+        assertTrue("its end is there", KeptWords.sane(market, "نان تازه خریدم برای خانه"))
         assertFalse("a short text answered with other words", KeptWords.sane(examples[2].first, "باشه، حتماً این کار رو انجام می‌دم."))
     }
 

@@ -239,7 +239,8 @@ object KeptWords {
     private fun endKept(said: List<String>, rem: List<Int>, at: IntArray, writtenSize: Int): Boolean {
         val last = rem.asReversed().take(2 * TAIL).filter { said[it] !in fillers }.distinctBy { said[it] }.take(TAIL)
         val end = writtenSize - maxOf(2 * TAIL, (TAIL_REACH * writtenSize).toInt())
-        return last.count { at[it] >= end } >= minOf(TAIL_KEPT, last.size)
+        // A word that is not in the answer (-1) is never at its end, also when the answer is shorter than the reach.
+        return last.count { at[it] >= maxOf(end, 0) } >= minOf(TAIL_KEPT, last.size)
     }
 
     /**

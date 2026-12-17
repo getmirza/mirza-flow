@@ -851,7 +851,11 @@ class VoicePanel(
      */
     private fun cancelWait() {
         // The wait for the tidy of words the keyboard holds: they are settled as they are, and the tidy is kept only.
-        if (controller.awaitingBetterText) return forgetEarly("cancelled")
+        if (controller.awaitingBetterText) {
+            forgetEarly("cancelled")
+            controller.leaveEarly() // also when the words were given up before: the cancel never stays on the panel
+            return
+        }
         val turn = voiceTurn
         controller.cancelProcessing()
         if (turn != null) {
