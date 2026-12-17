@@ -660,7 +660,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         heldDelete.release() // a hold never goes on into another input session
         super.onStartInput(attribute, restarting)
         clip?.onInputSession(attribute)
-        voicePanel.onInputRestarted() // a voice command's undo never crosses an input restart (V5, review 2)
+        voicePanel.onInputRestarted(restarting) // a voice command's undo never crosses an input restart (V5, review 2)
     }
 
     override fun onFinishInput() {

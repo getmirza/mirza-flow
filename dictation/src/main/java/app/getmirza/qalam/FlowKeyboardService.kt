@@ -510,7 +510,7 @@ class VoicePanel(
      * never silent).
      */
     private fun liveTaken(why: String) {
-        dropLive()
+        dropLive("taken:$why")
         if (!ready) return
         if (controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }) {
             controller.leaveField()
@@ -525,14 +525,17 @@ class VoicePanel(
      * or the field was emptied. Whatever the dictation still produces goes to Recent Dictations only ([insertDictation]),
      * and nothing more is shown in the field ([showLiveInField]). Owner, 4 Dec: «I tapped send and the text was typed again».
      */
-    private fun dropLive() {
+    private fun dropLive(why: String) {
         liveInField = false
         liveSeen = false
         liveDropped = true
+        dropWhy = why
     }
 
     /** The dictation's result must not reach the field: set by [dropLive], cleared when the next dictation starts. */
     private var liveDropped = false
+    /** Why [dropLive] was called last, for the event of a better text kept out: a word and lengths, never the text. */
+    private var dropWhy = ""
 
     /**
      * The input session changed (another field, or the same field restarted without the live text in it) while a
@@ -544,7 +547,7 @@ class VoicePanel(
     private fun dropForNewInput(why: String) {
         val state = controller.state
         if (state is DictationState.Idle || state is DictationState.Failed) return
-        dropLive()
+        dropLive(why)
         val waiting = state is DictationState.Finishing || state == DictationState.Cleaning
         if (waiting) controller.leaveField()
         // The dictation goes on and its text will be kept only: the panel says so once it is over, never silent.
@@ -593,6 +596,15 @@ class VoicePanel(
 
     /** What [writeLiveEarly] wrote, until the better text comes ([replaceLiveEarly] checks the field then). */
     private var earlyText: String? = null
+    /** Why [earlyText] was given up before its better text came ([forgetEarly]), for the event; a word, never the text. */
+    private var earlyGoneWhy = ""
+
+    /** The input left the field of [earlyText]: its better text goes to Recent Dictations only, never into another field. */
+    private fun forgetEarly(why: String) {
+        if (earlyText == null) return
+        earlyText = null
+        earlyGoneWhy = why
+    }
     /** Where the cursor stood right after [earlyText] was written; -1 when the app does not say. */
     private var earlyCursor = -1
 
@@ -609,13 +621,14 @@ class VoicePanel(
      */
     private fun writeLiveEarly(text: String, origin: TextOrigin): Boolean {
         earlyText = null
+        earlyGoneWhy = ""
         if (origin.onDevice || englishRecordSession != null || liveDropped || !ready) return false
         val ic = currentInputConnection ?: return false
         val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
         voiceTurn?.result()
         if (!insertDictation(text)) {
             // Nothing was written in the live text's place: the final text is kept only, as it was before.
-            dropLive()
+            dropLive("early_not_written")
             return false
         }
         earlyText = written
@@ -634,10 +647,10 @@ class VoicePanel(
             Monitoring.event("keyboard_early_not_replaced", mapOf("why" to why))
             return false
         }
-        val old = earlyText ?: return no("no_early_text")
+        val old = earlyText ?: return no(if (earlyGoneWhy.isEmpty()) "no_early_text" else "no_early_text:$earlyGoneWhy")
         earlyText = null
         val ic = currentInputConnection ?: return no("no_connection")
-        if (liveDropped) return no("live_dropped")
+        if (liveDropped) return no("live_dropped:$dropWhy")
         val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
         if (!ic.getSelectedText(0).isNullOrEmpty()) return no("selection")
         if (ic.getTextBeforeCursor(old.length, 0)?.toString() != old) return no("text_changed")
@@ -934,8 +947,10 @@ class VoicePanel(
             // The phone's speech model too, when the next dictation will use it (DictationEngines.prepareAhead).
             DictationEngines.prepareAhead(ims, prefs, api.auth.isSignedIn)
         }
-        // A new field: Android has already settled any live text left in the old one.
-        if (!restarting) { liveInField = false; earlyText = null; closeTools() }
+        // A new field: Android has already settled any live text left in the old one. The text written at release
+        // ([earlyText]) is given up at the input's own end where the service tells of it ([onInputRestarted]): the
+        // keyboard closed and opened again in the same input is the same field (owner, 17 Dec 2026).
+        if (!restarting) { liveInField = false; if (!inputTold) forgetEarly("new_field"); closeTools() }
         // Every start, restarting or not: a chat app may reuse one text box for another chat (review 2, finding 2).
         if (ready) leaveField()
         // The same field restarted its input and still has the live text (a chat app restarts on each text change): the
@@ -980,18 +995,29 @@ class VoicePanel(
         // result is kept in Recent Dictations only, never written into the next field (owner, 4 Dec).
         // The words shown were settled above; words the recogniser still sends are not drawn into the field again
         // ([dropLive]; review of 4 Dec: they stood there twice).
-        // The live text written at release ([writeLiveEarly]) stays; its better text, still awaited, goes to Recent only.
+        // The live text written at release ([writeLiveEarly]) stays, and the wait for its better text goes on: a closed
+        // keyboard changes nothing in the field, and [replaceLiveEarly] writes only into a field that is exactly as it
+        // was left (owner, 17 Dec 2026: every tidied text was kept out, with the words unchanged in the field). Another
+        // field ends it ([forgetEarly]). The voice keyboard does not tell of another field while it is closed
+        // ([inputTold]): there the better text goes to Recent Dictations only, as before.
+        if (controller.awaitingBetterText && inputTold) return
         val waiting = controller.awaitingBetterText || controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }
-        if (waiting && !controller.cancelPending) { dropLive(); controller.leaveField() } else controller.cancel()
+        if (waiting && !controller.cancelPending) { dropLive("keyboard_closed"); controller.leaveField() } else controller.cancel()
     }
 
     /**
      * The input session started again or finished ([InputMethodService.onStartInput], `onFinishInput`), shown or not:
      * a command's undo ends here, even when the editor and its text look the same (review 2, finding 2).
      */
-    fun onInputRestarted() {
+    fun onInputRestarted(restarting: Boolean = false) {
+        inputTold = true
+        // Shown or not: with the keyboard closed no view starts in the next field, and only this call tells of it.
+        if (!restarting) forgetEarly("input_changed")
         if (ready) leaveField()
     }
+
+    /** The service calls [onInputRestarted] (the full keyboard does; the voice keyboard tells of a new field by its view only). */
+    private var inputTold = false
 
     /** Another field, the same field restarted, the keyboard hidden or gone: a command's undo ends here. */
     private fun leaveField() {
@@ -2254,7 +2280,7 @@ class VoicePanel(
             if (live == liveText) return
             // Not there any more: the app took the words. This drawing is the controller's own call, so its end waits a turn.
             if (!composeOverLive(ic, live)) {
-                dropLive()
+                dropLive("not_at_place")
                 val record = recordCount
                 main.post { if (record == recordCount) liveTaken("not_at_place") }
                 return

@@ -490,18 +490,115 @@ class MirzaLostDictationTest {
         assertTrue(raw in recent)
     }
 
+    /** The usage events sent while [block] runs, as the error reports' trail has them: «name key=value». */
+    private fun events(block: () -> Unit): List<String> {
+        val seen = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val before = app.getmirza.qalam.Monitoring.errors
+        app.getmirza.qalam.Monitoring.errors = object : app.getmirza.qalam.Monitoring.ErrorSink {
+            override fun setUser(id: String?) = Unit
+            override fun setTag(key: String, value: String) = Unit
+            override fun breadcrumb(category: String, message: String) { seen += message }
+        }
+        try { block() } finally { app.getmirza.qalam.Monitoring.errors = before }
+        return seen
+    }
+
+    /**
+     * Owner, 17 Dec 2026 (1.2.1): «when I press stop, the rewrite is not applied». The keyboard's view ended while the
+     * cleanup ran, and the cleaned text was kept out of a field that still held the words exactly as they were written
+     * (live_text_final dropped, keyboard_early_not_replaced why=live_dropped). It was: the field keeps the raw text.
+     */
     @Test
-    fun `P0-9 the keyboard closes while the cleanup runs - the words stay in the field and in recent dictations`() {
+    fun `P0-9 the keyboard closes while the cleanup runs - the field is as it was left, so the cleaned text takes the place of the words`() {
         hold = java.util.concurrent.CountDownLatch(1)
         answer = cleaned
         speak()
         stop()
-        kb.service.onFinishInputView(true)
+        val sent = events {
+            kb.service.onFinishInputView(false) // the keyboard hides; the field, its text and its cursor stay
+            settle()
+            assertEquals("the words stay while the cleanup runs", raw, field.value)
+            hold!!.countDown()
+            untilDone()
+        }
+        assertEquals("not refused: $sent", emptyList<String>(), sent.filter { "keyboard_early_not_replaced" in it })
+        assertEquals(cleaned, field.value)
+        assertTrue(raw in recent)
+        assertTrue(cleaned in recent)
+    }
+
+    @Test
+    fun `P0-30 the keyboard closes and the app sends the words while the cleanup runs - nothing is typed into the emptied field`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        val sent = events {
+            kb.service.onFinishInputView(false)
+            field.appReplace("") // the app sends the message and clears its box
+            settle()
+            hold!!.countDown()
+            untilDone()
+        }
+        assertEquals("", field.value)
+        assertTrue("the event says why, without the text: $sent", "keyboard_early_not_replaced why=text_changed" in sent)
+        assertTrue(raw in recent)
+        assertTrue(cleaned in recent)
+    }
+
+    @Test
+    fun `P0-31 the keyboard closes and the cursor moves while the cleanup runs - the words stay as they are`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        kb.service.onFinishInputView(false)
+        field.setSelection(0, 0)
         settle()
         hold!!.countDown()
-        settle()
+        untilDone()
         assertEquals(raw, field.value)
+        assertTrue(cleaned in recent)
+    }
+
+    /** A chat app hides the keyboard for a moment (a menu, a picture) and shows it again in the same input. */
+    @Test
+    fun `P0-33 the keyboard closes and opens again in the same field while the cleanup runs - the cleaned text takes the place of the words`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        kb.service.onFinishInputView(false)
+        kb.service.onStartInputView(kb.textField(), false) // the same input: no input start or end between
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertEquals(cleaned, field.value)
         assertTrue(raw in recent)
+    }
+
+    /** The keyboard is hidden, so no view starts in the next field: only the input session says the field is another one. */
+    @Test
+    fun `P0-32 the keyboard closes and the input moves to another field with the same words - nothing is written there`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        val other = FakeField(kb.service)
+        other.appReplace(raw)
+        val sent = events {
+            kb.service.hideWindow()
+            settle()
+            kb.im.startInput(other, kb.textField())
+            settle()
+            assertTrue("the keyboard now writes to the other field", kb.service.currentInputConnection === other)
+            hold!!.countDown()
+            untilDone()
+        }
+        assertEquals("the other field keeps its own text", raw, other.value)
+        assertEquals("the first field keeps the words as said", raw, field.value)
+        assertTrue("the event says why, without the text: $sent", "keyboard_early_not_replaced why=no_early_text:input_changed" in sent)
+        assertTrue(cleaned in recent)
     }
 
     @Test
@@ -896,7 +993,8 @@ class MirzaLostDictationTest {
         link!!.onMessage(ServerMessage.Finished("tr1"))
         untilDone()
         assertEquals("one cleanup call", 1, cleanups.get())
-        assertEquals("the words are in the field once", "سلام خوبی", field.value)
+        // Owner, 17 Dec 2026: the field is as it was left, so the whole text takes the place of the words written at release.
+        assertEquals("the whole text is in the field once", "سلام خوبی چطوری", field.value)
         assertTrue("the whole text is in recent dictations: $recent", "سلام خوبی چطوری" in recent)
     }
 
