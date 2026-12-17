@@ -216,7 +216,7 @@ class VoicePanel(
     private var recordSession = -1
 
     private val commands by lazy {
-        VoiceCommandRunner(field = ::commandField, postDelayed = { ms, block -> main.postDelayed(block, ms) }, changed = { render(controller.state) })
+        VoiceCommandRunner(field = ::commandField, postDelayed = { ms, block -> main.postDelayed(block, ms) }, changed = { render(controller.shown) })
     }
 
     /**
@@ -609,6 +609,7 @@ class VoicePanel(
         if (earlyText == null) return
         earlyText = null
         earlyGoneWhy = why
+        controller.leaveEarly() // the wait goes on unseen: the panel is idle
     }
     /**
      * The person tapped a key that writes (the panel's space and signs here; the full keyboard tells of its keys): the
@@ -849,6 +850,8 @@ class VoicePanel(
      * is not a cancel. The turn is captured now, so a new dictation started meanwhile is not touched.
      */
     private fun cancelWait() {
+        // The wait for the tidy of words the keyboard holds: they are settled as they are, and the tidy is kept only.
+        if (controller.awaitingBetterText) return forgetEarly("cancelled")
         val turn = voiceTurn
         controller.cancelProcessing()
         if (turn != null) {
@@ -893,7 +896,7 @@ class VoicePanel(
         // Private mode or a sensitive field: no English mode, and it stays off after (V4).
         if (keepsNothing() && englishOn) {
             englishOn = false
-            if (ready) render(controller.state)
+            if (ready) render(controller.shown)
         }
         showEnglish()
         val off = noHintsNow()
@@ -1082,7 +1085,8 @@ class VoicePanel(
      */
     fun startListening() {
         if (!ready) return
-        if (controller.state == DictationState.Idle || controller.state is DictationState.Failed) startDictation()
+        // Never while the held words are tidied: a new dictation would drop the tidy without a word (owner, 17 Dec 2026).
+        if (controller.shown == DictationState.Idle || controller.shown is DictationState.Failed) startDictation()
     }
 
     fun onFinishInputView() {
@@ -1105,6 +1109,7 @@ class VoicePanel(
         // The words held since the stop stay held there, and are let go with the better text or when it is given up.
         if (controller.awaitingBetterText && inputTold) return
         letGoEarly()
+        controller.leaveEarly()
         val waiting = controller.awaitingBetterText || controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }
         if (waiting && !controller.cancelPending) { dropLive("keyboard_closed"); controller.leaveField() } else controller.cancel()
     }
@@ -1330,7 +1335,7 @@ class VoicePanel(
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 if (controller.cancelPending) { controller.undoCancel(); return@setOnClickListener }
                 if (voiceCommands && commands.undoOpen) { commands.undo(); return@setOnClickListener }
-                when (controller.state) {
+                when (controller.shown) {
                     DictationState.Connecting, is DictationState.Recording, is DictationState.AsyncRecording -> controller.release()
                     DictationState.Idle, is DictationState.Failed -> startDictation()
                     else -> cancelWait() // finishing / cleaning: the button is "cancel"
@@ -1458,7 +1463,7 @@ class VoicePanel(
             ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply { topMargin = dp(if (row == null) 16 else FRAME_PAD_DP) })
 
-        render(controller.state)
+        render(controller.shown)
         keyboardRoot = root
         showPanel(openPanel)
         return root
@@ -2284,7 +2289,7 @@ class VoicePanel(
                         // Inside the three seconds after a voice command the button takes it back (plan V5).
                         voiceCommands && commands.undoOpen -> { wasListening = true; commands.undo() }
                         wasListening -> Unit
-                        controller.state == DictationState.Idle || controller.state is DictationState.Failed -> startDictation()
+                        controller.shown == DictationState.Idle || controller.shown is DictationState.Failed -> startDictation()
                         else -> { wasListening = true; cancelWait() } // finishing or cleaning: cancel
                     }
                 }
@@ -2334,7 +2339,7 @@ class VoicePanel(
         controller.press()
         // The engine is picked as the recording starts, after its first drawing: the no-internet line and the line under
         // the microphone are due now, never the last dictation's (review).
-        render(controller.state)
+        render(controller.shown)
     }
 
     /** True while live text of the current dictation sits in the field as composing text. */
@@ -2356,6 +2361,8 @@ class VoicePanel(
     /** Live text in the field itself ([AppIdentity.liveTextInField]); taken out again only by the person's own cancel. */
     private fun showLiveInField(state: DictationState) {
         if (!AppIdentity.liveTextInField || englishRecordSession != null) return
+        // The words written at release are in the field, held: only [growLiveEarly] and [replaceLiveEarly] write there.
+        if (controller.awaitingBetterText) return
         // Taken by the app (sent): the words are not put back while the wait goes on (owner, 4 Dec).
         if (liveDropped) return
         val ic = currentInputConnection ?: return
@@ -2427,10 +2434,13 @@ class VoicePanel(
 
     private fun render(state: DictationState) {
         showLiveInField(state)
+        val heldWait = controller.awaitingBetterText && (state is DictationState.Finishing || state == DictationState.Cleaning)
         keyboardRoot?.keepScreenOn = keyboardKeepsScreenAwake(state)
         // The English mode says it is on, so the person never gets English by surprise (V4).
         val label = if (state == DictationState.Idle && englishActive()) ENGLISH_ON
-            else noInternetLine(state) ?: idleHint(state) ?: statusText(state, DictationEngines.lastWasOffline, keysRow != null)
+            else noInternetLine(state) ?: idleHint(state) ?: statusText(
+                // The held words are in the field: the panel says they are being prepared, and does not show them again.
+                if (heldWait && state is DictationState.Finishing) DictationState.Cleaning else state, DictationEngines.lastWasOffline, keysRow != null)
         val recording = state == DictationState.Connecting || state is DictationState.Recording || state is DictationState.AsyncRecording
         if (keysRow != null) blinkMic(recording)
         val commandUndo = voiceCommands && !controller.cancelPending && commands.undoOpen
@@ -2467,7 +2477,7 @@ class VoicePanel(
                 setColor(when { processing -> PROCESSING_GREY; recording -> RECORDING_RED; else -> MIRZA_CYAN })
             }
             setImageResource(when { processing -> R.drawable.sol_close; recording -> R.drawable.sol_stop; else -> R.drawable.mirza_mic_filled })
-            contentDescription = micLabel(state)
+            contentDescription = if (heldWait) KEEP_LABEL else micLabel(state)
         }
     }
 
@@ -2483,7 +2493,7 @@ class VoicePanel(
             slowStep = step
             slowSince = now
             // Look again when the step would count as slow; a later state makes this redraw harmless.
-            if (step != null) main.postDelayed({ if (slowStep == step) render(controller.state) }, WaitReason.SLOW_MS)
+            if (step != null) main.postDelayed({ if (slowStep == step) render(controller.shown) }, WaitReason.SLOW_MS)
         }
         if (!prefs.useOfflineModel) offlineAfterNoCredit = false
         val reason = if (undo) null else WaitReason.of(
@@ -2678,6 +2688,8 @@ class VoicePanel(
         private val IDLE_LABEL: String get() = tr("شروع دیکته", "Start dictation")
         private val RECORDING_LABEL: String get() = tr("پایان دیکته", "Stop dictation")
         private val CANCEL_LABEL: String get() = tr("لغو؛ چیزی نوشته نمی‌شود", "Cancel; nothing is written")
+        /** The cancel of the wait for the tidy of words already in the field: they stay as they are. */
+        private val KEEP_LABEL: String get() = tr("لغو مرتب‌کردن؛ متن همین می‌ماند", "Cancel the tidy; the text stays as it is")
         private val UNDO_LABEL: String get() = tr("بازگرداندن دیکته", "Undo the cancel")
         private val COMMAND_UNDO_LABEL: String get() = tr("برگرداندن فرمان", "Undo the command")
         private const val HINTS_EVERY_MS = 10 * 60_000L

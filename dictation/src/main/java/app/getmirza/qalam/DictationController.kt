@@ -324,10 +324,27 @@ class DictationController(
         }
     }
 
-    /** Where the dictation really is; [state] is what the person sees (Idle while the better text is awaited). */
+    /** Where the dictation really is; [state] is Idle while the better text of a text written at release is awaited. */
     private var phase: DictationState = DictationState.Idle
 
     val state: DictationState get() = if (early != null) DictationState.Idle else phase
+
+    /**
+     * What the person sees: as [state], but the wait for the better text of the words the keyboard still holds shows as
+     * the wait it is (owner, 17 Dec 2026, as in 1.1), until it ends or the person leaves it ([leaveEarly]).
+     */
+    val shown: DictationState get() = if (early?.left == false) phase else state
+
+    /**
+     * The person took the words written at release as they are (the wait's cancel, a key, the keys, another input): the
+     * wait goes on unseen and shows as idle, and its text is kept only by the keyboard (Recent Dictations).
+     */
+    fun leaveEarly() {
+        val e = early ?: return
+        if (e.left) return
+        e.left = true
+        onState(DictationState.Idle)
+    }
 
     /**
      * The live text written at release ([writeEarly]; owner, 14 Dec 2026): the keyboard is free while the final text
@@ -340,6 +357,8 @@ class DictationController(
         var grown = 0
         /** The field refused such words once: no more are tried, and the better text is still tried at the end. */
         var growthRefused = false
+        /** The person left the wait ([leaveEarly]): it shows as idle from then on. */
+        var left = false
     }
     private var early: Early? = null
 
@@ -377,7 +396,7 @@ class DictationController(
         if (text.isEmpty() || (stoppedByPerson && !micBroke && mayBeCommand(text))) return
         if (!ports.writeEarly(text, liveOrigin())) return
         early = Early(text, ports.nowMs())
-        onState(DictationState.Idle)
+        onState(phase) // the wait shows; the field has the words
     }
 
     /**
@@ -445,9 +464,9 @@ class DictationController(
         // Only the kind of state is logged, never the text it carries.
         if (next::class != phase::class) AppLog.d("dictation", "${phase::class.simpleName} -> ${next::class.simpleName} (op ${operationId.takeLast(8)})")
         phase = next
-        if (early != null) {
-            // The live text is written: the wait goes on unseen, and its end (a failure too) shows as idle.
-            if (next is DictationState.Finishing || next == DictationState.Cleaning) return
+        early?.let { e ->
+            // The live text is written: the wait shows until the person leaves it, and its end (a failure too) shows as idle.
+            if (next is DictationState.Finishing || next == DictationState.Cleaning) { if (!e.left) onState(next); return }
             endEarly(if (next is DictationState.Failed) "failed" else "none")
             return onState(DictationState.Idle)
         }

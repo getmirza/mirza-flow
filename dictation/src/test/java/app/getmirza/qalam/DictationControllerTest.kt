@@ -1394,7 +1394,8 @@ class DictationControllerTest {
 
         assertEquals("written the moment the finger lifts", "سلام دنیا", ports.field)
         assertEquals(DictationState.Idle, controller.state)
-        assertEquals(DictationState.Idle, states.last())
+        // Owner, 17 Dec 2026: the wait shows while the keyboard holds the words.
+        assertTrue("the wait shows: ${states.last()}", states.last() is DictationState.Finishing && controller.shown is DictationState.Finishing)
         assertTrue("nothing goes through the late path yet", ports.committed.isEmpty())
         assertTrue("the end of the link is still awaited", ports.session.ended && !ports.session.cancelled)
 
@@ -1436,7 +1437,7 @@ class DictationControllerTest {
         assertEquals("the word that grew shows", "سلام دنیا", ports.field)
         speak(ServerMessage.Final("دنیا "), ServerMessage.Partial("چطوری"))
         assertEquals("and the next word", "سلام دنیا چطوری", ports.field)
-        assertEquals("the keyboard stays free", DictationState.Idle, states.last())
+        assertTrue("the wait still shows: ${states.last()}", states.last() is DictationState.Finishing)
         assertTrue("never through the late path", ports.committed.isEmpty())
 
         speak(ServerMessage.Final("چطوری"), ServerMessage.Finished("t1"))
@@ -1514,6 +1515,34 @@ class DictationControllerTest {
         ports.asyncDone!!(Result.failure(RuntimeException("refused")))
         assertEquals(1, ports.released)
         assertEquals("سلام دنیا", ports.field)
+    }
+
+    @Test
+    fun `the wait for the tidy of the held words shows, and the end shows as idle`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        speak(ServerMessage.Finished("t1"))
+        assertEquals("the tidy shows", DictationState.Cleaning, states.last())
+        assertEquals(DictationState.Cleaning, controller.shown)
+        ports.cleanupDone!!(Result.failure(RuntimeException("502")))
+        assertEquals("a failed tidy is no failure shown: the words are there", DictationState.Idle, states.last())
+    }
+
+    @Test
+    fun `the person leaves the wait - it shows as idle at once and stays idle, and the tidied text is still handed over`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        controller.leaveEarly()
+        assertEquals(DictationState.Idle, states.last())
+        assertEquals(DictationState.Idle, controller.shown)
+        val seen = states.size
+
+        speak(ServerMessage.Finished("t1"))
+        assertEquals("the wait goes on unseen", seen, states.size)
+        assertEquals(DictationState.Idle, controller.shown)
+        assertTrue("it is still awaited", controller.awaitingBetterText)
+        ports.cleanupDone!!(Result.success("سلام، دنیا."))
+        assertEquals("the keyboard gets the tidied text to keep or write", listOf("سلام، دنیا."), ports.replaced)
+        assertEquals(DictationState.Idle, states.last())
+        assertTrue(!controller.awaitingBetterText)
     }
 
     @Test

@@ -266,7 +266,7 @@ class MirzaLostDictationTest {
         assertEquals("written at release", raw, field.value)
         // Owner, 17 Dec 2026: the words stay the keyboard's (underlined) until the cleaned text is written.
         assertEquals("still held", raw, field.composingText)
-        assertTrue("a new dictation can start at once", startName in buttons)
+        assertTrue("the wait shows with its cancel: $buttons", keepName in buttons)
         link!!.onMessage(ServerMessage.Finished("tr1"))
         settle()
         hold!!.countDown()
@@ -613,14 +613,15 @@ class MirzaLostDictationTest {
     }
 
     @Test
-    fun `P0-11 the words are written at release - no cancel is offered, and recent dictations has them`() {
+    fun `P0-11 the words are written at release - the cancel that writes nothing is not offered, and recent dictations has them`() {
         // It was a cancel that stands during the cleanup; owner, 14 Dec 2026: the words are written at release instead.
         hold = java.util.concurrent.CountDownLatch(1)
         answer = cleaned
         speak()
         stop()
-        assertFalse("no cancel: $buttons", cancelName in buttons)
-        assertTrue("a new dictation can start", startName in buttons)
+        assertFalse("no cancel that takes the words out: $buttons", cancelName in buttons)
+        // Owner, 17 Dec 2026: the wait shows, and its cancel keeps the words as they are.
+        assertTrue("the cancel that keeps the words: $buttons", keepName in buttons)
         assertEquals(raw, field.value)
         assertTrue("the raw text is in recent dictations", raw in recent)
         hold!!.countDown()
@@ -937,6 +938,7 @@ class MirzaLostDictationTest {
         kb.waitFor("the wait given up") { settle(); !controller.awaitingBetterText }
         assertEquals(raw, field.value)
         assertEquals("", held)
+        assertTrue("no wait shows any more: $buttons", keepName !in buttons)
     }
 
     @Test
@@ -1012,20 +1014,92 @@ class MirzaLostDictationTest {
         assertTrue(cleaned in recent)
     }
 
+    // Owner, 17 Dec 2026 (1.2.2-alpha4): while the held words are tidied the panel shows the wait, as 1.1 did, and
+    // its button is the cancel: it takes the words as they are. It was: the idle invitation, and a tap on the
+    // microphone dropped the tidy without a word.
+
+    private val keepName = tr("لغو مرتب‌کردن؛ متن همین می‌ماند", "Cancel the tidy; the text stays as it is")
+    private val panelTexts get() = kb.views(kb.voiceView).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+
     @Test
-    fun `P0-56 a new dictation starts while the words are held - they are let go as said`() {
+    fun `P0-56 the cancel while the held words are tidied - they are let go as said at once, and the tidied text is in recent dictations`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleanedAll
+        speak()
+        stopOnly()
+        late(tail)
+        finished()
+        assertEquals(raw + tail, held)
+        val sent = events {
+            kb.tap(kb.voiceView, keepName)
+            settle()
+            assertEquals("the words as said, with the late ones", raw + tail, field.value)
+            assertEquals("let go", "", held)
+            assertTrue("idle at once: $buttons", startName in buttons && keepName !in buttons)
+            hold!!.countDown()
+            untilDone()
+        }
+        assertEquals("the tidy that comes later writes nothing", raw + tail, field.value)
+        assertTrue("the event says why: $sent", "keyboard_early_not_replaced why=no_early_text:cancelled" in sent)
+        assertTrue(raw + tail in recent)
+        assertTrue(cleanedAll in recent)
+        assertTrue(startName in buttons)
+    }
+
+    @Test
+    fun `P0-62 while the held words are tidied the panel shows the wait and its cancel, never the invitation to speak`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleanedAll
+        speak()
+        stopOnly()
+        assertTrue("the wait for the last words shows: $buttons", keepName in buttons && startName !in buttons)
+        assertFalse("no invitation: $panelTexts", VoicePanel.statusText(DictationState.Idle, false) in panelTexts)
+        late(tail)
+        finished()
+        assertTrue("the tidy shows: $buttons", keepName in buttons && startName !in buttons)
+        assertTrue("it says what it does: $panelTexts", VoicePanel.statusText(DictationState.Cleaning, false) in panelTexts)
+        assertFalse("the cancel that writes nothing is not offered: $buttons", cancelName in buttons)
+        hold!!.countDown()
+        untilDone()
+        assertEquals(cleanedAll, field.value)
+        assertTrue("idle again: $buttons", startName in buttons && keepName !in buttons)
+    }
+
+    @Test
+    fun `P0-63 the microphone key while the held words are tidied starts nothing - the tidied text still takes their place`() {
         hold = java.util.concurrent.CountDownLatch(1)
         answer = cleaned
         speak()
         stop()
-        assertEquals(raw, held)
-        kb.tap(kb.voiceView, startName)
+        panel.startListening() // the keys' microphone, the toolbar's
         settle()
-        assertEquals(raw, field.value)
-        assertEquals("", held)
+        assertEquals("still held", raw, held)
+        assertTrue("still the wait: $buttons", keepName in buttons && stopName !in buttons)
         hold!!.countDown()
-        settle()
-        assertEquals("the old tidy writes nothing", raw, field.value)
+        untilDone()
+        assertEquals(cleaned, field.value)
+    }
+
+    @Test
+    fun `P0-64 the panel is idle again however the wait ends - a failed tidy, a refused answer, the person's key, another input`() {
+        for (end in listOf("failed", "refused", "typed", "input")) {
+            field.appReplace("")
+            settle()
+            hold = java.util.concurrent.CountDownLatch(1)
+            answer = when (end) { "failed" -> null; "refused" -> cut; else -> cleaned }
+            speak()
+            stop()
+            assertTrue("$end: the wait shows: $buttons", keepName in buttons)
+            when (end) {
+                "typed" -> { kb.service.onText(null, " "); settle(); assertTrue("$end: idle at once: $buttons", startName in buttons) }
+                "input" -> { kb.service.onFinishInput(); settle(); assertTrue("$end: idle at once: $buttons", startName in buttons) }
+            }
+            hold!!.countDown()
+            untilDone()
+            assertTrue("$end: idle: $buttons", startName in buttons && keepName !in buttons)
+            assertEquals("$end: nothing held", "", held)
+            assertTrue("$end: the words are there", field.value.startsWith(raw))
+        }
     }
 
     @Test
