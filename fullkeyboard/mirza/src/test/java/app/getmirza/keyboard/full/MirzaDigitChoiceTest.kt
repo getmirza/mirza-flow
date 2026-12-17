@@ -137,7 +137,9 @@ class MirzaDigitChoiceTest {
     @Test
     fun `the settings page sets the choice and it is kept`() {
         val page = MirzaKeysSettings.sections(Robolectric.buildActivity(Activity::class.java).setup().get())[2].view!!
-        val english = kb.views(page).filterIsInstance<TextView>().first { it.text == tr("انگلیسی", "English") && it.isClickable }
+        val english = kb.views(page).filterIsInstance<TextView>().first {
+            it.text == tr(MirzaLetterDigits.Choice.LATIN.fa, MirzaLetterDigits.Choice.LATIN.en) && it.isClickable
+        }
         english.performClick()
         assertEquals(MirzaLetterDigits.Choice.LATIN, MirzaLetterDigits.choice)
         MirzaLetterDigits.choice = MirzaLetterDigits.Choice.PERSIAN

@@ -428,17 +428,22 @@ class MirzaFeatureGuardTest {
         fun rows(i: Int) = kb.views(sections[i].view!!).mapNotNull { it.contentDescription?.toString() }
         assertTrue(rows(0).containsAll(listOf("فارسی", "انگلیسی", "عربی")))
         assertTrue(rows(1).containsAll(listOf(tr("تایپ کشیدنی", "Swipe typing"), tr("پیشنهاد کلمه", "Word suggestions"), tr("اصلاح خودکار", "Auto-correct"), tr("سابقه‌ی کلیپ‌بورد", "Clipboard history"))))
-        assertTrue(rows(2).containsAll(listOf(tr("نمایش حرف بالای کلید", "Show letter above key"), tr("ردیف عدد", "Number row"))))
+        assertTrue(rows(2).containsAll(listOf(tr("نمایش حرف بالای کلید", "Show letter above key")) + MirzaLetterDigits.ORDER.map { tr(it.fa, it.en) }))
         assertTrue(rows(3).containsAll(listOf(tr("لرزش هنگام زدن کلید", "Vibrate on key press"), tr("صدای کلید", "Key sound"))))
     }
 
-    /** Owner, 24 Nov («ردیف عدد»): the real setting takes the number row off the Persian keys at the next open; on puts it back. */
+    /**
+     * Owner, 24 Nov («ردیف عدد»): the real setting takes the number row off the Persian keys at the next open; on puts it
+     * back. Since 17 Dec 2026 it is the «بدون ردیف عدد» choice of «عددها».
+     */
     @Test
     fun `the number row setting takes the persian number row off and puts it back`() {
         assertEquals(5, rows().size)
+        var choice = MirzaLetterDigits.Choice.NO_ROW
         fun flip() {
             val page = settings()[2].view!!
-            kb.views(page).first { it.contentDescription == tr("ردیف عدد", "Number row") }.performClick()
+            kb.views(page).first { it.contentDescription == tr(choice.fa, choice.en) }.performClick()
+            choice = MirzaLetterDigits.Choice.PERSIAN
             kb.settle()
             kb.closeAndOpen() // the settings page is open while the keyboard is closed
         }

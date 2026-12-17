@@ -87,4 +87,23 @@ class MirzaColonBackToLettersTest {
         kb.press(':'.code)
         assertEquals("the phone pad stays", pad, kb.service.keys().keyboardId)
     }
+
+    @Test
+    fun `a range in Persian keeps Persian digits after the dash`() {
+        // Owner, 17 Dec 2026: «۲-3» came out mixed.
+        kb.press('۲'.code)
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        assertTrue("the symbols page has a dash key", '-'.code in codes())
+        kb.press('-'.code)
+        assertTrue("the letters are back after the dash: ${kb.service.keys().keyboardId}", letters())
+        kb.press('۵'.code)
+        assertEquals("۲-۵", kb.field.value.trim())
+    }
+
+    @Test
+    fun `a dash with no digit before it keeps the symbols page, for a minus or a list`() {
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        kb.press('-'.code)
+        assertFalse("still on the symbols page", letters())
+    }
 }

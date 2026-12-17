@@ -1025,12 +1025,27 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
           handledOutputToInputConnection = true;
         }
       } else {
+        final boolean dotAfterJoinedDot =
+            mLastSwappedPunctSpaceTime != NEVER_TIME_STAMP
+                && separatorKey == '.'
+                && !newLine
+                && !mirzaPlainSeparators()
+                && endsWithDotSpace(ic);
         mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
+        if (dotAfterJoinedDot) {
+          // Mirza (owner, 17 Dec 2026): «word .» became «word. »; the next dot right after it joins the first one
+          // («word..», then «word...») instead of following the space the swap added.
+          ic.deleteSurroundingText(1, 0);
+          mMirzaSeparatorEdits += 2;
+          if (ic.commitText(".", 1)) mMirzaSeparatorWritten = primaryCode;
+          handledOutputToInputConnection = true;
+        }
         // Mirza (owner, 11 Dec 2026): a closing parenthesis joins the word before a space, as a comma does, also when
         // the last key was not the space key. It may follow punctuation («(why? )»). The other closing brackets too.
         final boolean closingParen = mirzaClosingBracketJoins(separatorKey);
         final boolean autoAttachPunct = closingParen || isMirzaAutoAttachPunctuation(separatorKey);
-        if (!mirzaPlainSeparators()
+        if (!dotAfterJoinedDot
+            && !mirzaPlainSeparators()
             && ((mLastSpaceTimeStamp != NEVER_TIME_STAMP /*meaning the previous key was SPACE*/
                     && (mSwapPunctuationAndSpace || newLine)
                     && isSpaceSwapCharacter(separatorKey)
@@ -1190,6 +1205,11 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       joined = before.charAt(--at);
     }
     return !Character.isWhitespace(joined) && "([{\u00AB".indexOf(joined) < 0;
+  }
+
+  private static boolean endsWithDotSpace(@NonNull InputConnection ic) {
+    final CharSequence before = ic.getTextBeforeCursor(2, 0);
+    return before != null && before.length() == 2 && before.charAt(0) == '.' && before.charAt(1) == ' ';
   }
 
   private static boolean hasSwappableSpaceBeforeCursor(@NonNull InputConnection ic) {

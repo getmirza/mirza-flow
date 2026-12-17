@@ -933,8 +933,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         digitRunOpen = code in 1 until 0x10000 && Digits.isDigit(code.toChar())
         // Enter on a symbols page goes back to the letters, as on Samsung (owner, 28 Nov). The code page (lines of code)
         // and the number pads stay. A colon after a digit too (owner, 10 Dec, Hamidi's «۲۲:۵۲»), when the letters have
-        // a Persian number row: the next digits come from it, while the symbols page keeps its Latin digits.
-        if ((primaryCode == KeyCodes.ENTER || (primaryCode == ':'.code && colonEndsHour())) && !isInAlphabetKeyboardMode && !codePageOpen && fieldDigits.field.kind !in PAD_KINDS) {
+        // a Persian number row: the next digits come from it, while the symbols page keeps its Latin digits. Owner, 17 Dec
+        // 2026 («۲-3» came out mixed): every sign that sits between numbers, and only when this page's digits are not the
+        // shape of the digit before the sign (with the same digits in both places the page stays).
+        if ((primaryCode == KeyCodes.ENTER || (primaryCode in NUMBER_SIGNS && signNeedsLetterDigits(primaryCode.toChar()))) && !isInAlphabetKeyboardMode && !codePageOpen && fieldDigits.field.kind !in PAD_KINDS) {
             onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true)
         }
         if (afterSlide) lettersAfterSlide(primaryCode)
@@ -1352,10 +1354,19 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * key (backspace, shift, the page keys) leaves the page as it is. Either way the slide is over.
      */
     /** The colon just typed follows a digit, and the letters show Persian digits to go on with (review, 10 Dec). */
-    private fun colonEndsHour(): Boolean {
+    /**
+     * [sign] was just typed right after a digit, the letters have a Persian number row (it goes on in the number's
+     * shape), and the digits of the page now shown are of the other shape: the next digit would come out mixed.
+     */
+    private fun signNeedsLetterDigits(sign: Char): Boolean {
         if (MirzaFieldDigits.rowKeys(getCurrentAlphabetKeyboard()).isEmpty()) return false
         val before = currentInputConnection?.getTextBeforeCursor(2, 0) ?: return false
-        return before.length == 2 && before[1] == ':' && Digits.isDigit(before[0])
+        if (before.length != 2 || before[1] != sign) return false
+        val number = Digits.shapeOf(before[0]) ?: return false
+        val page = currentKeyboard?.keys?.firstNotNullOfOrNull { key ->
+            key.primaryCode.takeIf { it in 1 until 0x10000 }?.let { Digits.shapeOf(it.toChar()) }
+        }
+        return page != null && page != number
     }
 
     private fun lettersAfterSlide(primaryCode: Int) {
@@ -3981,3 +3992,6 @@ private class OwnEditConnection(
         )
     }
 }
+
+/** The signs that sit between numbers: a time, a range, sums, a date, a result (owner, 10 and 17 Dec 2026). */
+private val NUMBER_SIGNS = intArrayOf(':'.code, '-'.code, '+'.code, '×'.code, '÷'.code, '/'.code, '='.code)

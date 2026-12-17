@@ -367,33 +367,57 @@ object MirzaNumberRow {
 }
 
 /**
- * «عدد روی حروف» (owner, 29 Nov, spec ع۶): the digits of the Persian letters. Persian (the default) puts English digits
- * first on the symbols page; English keeps Persian there; «خودکار» lets the field and the text decide (ع۱, ع۲).
- * Fields that need Latin digits (phone, code, card, URL) keep them whatever the choice.
+ * «عددها» (owner, 29 Nov, spec ع۶; one setting with the number row since 17 Dec 2026): where the digits of the
+ * Persian keys are and which shape each place has. The letters' number row and the first symbols page each show
+ * Persian («own») or English digits; with no number row the symbols page shows Persian ones. «خودکار» lets the field
+ * and the text decide the row (ع۱, ع۲). Fields that need Latin digits (phone, code, card, URL) keep them whatever the
+ * choice. The names of the first three choices are kept from before, so a saved choice reads back the same.
  */
 object MirzaLetterDigits {
-    enum class Choice { PERSIAN, LATIN, AUTO }
+    enum class Choice(
+        /** The letters' row; null: the field decides (AUTO) or there is no row (NO_ROW). */
+        val letters: DigitShape?,
+        /** The first symbols page's digits. */
+        val symbols: DigitShape,
+        val fa: String,
+        val en: String,
+    ) {
+        PERSIAN(DigitShape.PERSIAN, DigitShape.LATIN, "بالای حروف فارسی، در علائم انگلیسی", "Persian above the letters, English in symbols"),
+        LATIN(DigitShape.LATIN, DigitShape.PERSIAN, "بالای حروف انگلیسی، در علائم فارسی", "English above the letters, Persian in symbols"),
+        AUTO(null, DigitShape.LATIN, "خودکار: هر برنامه و متن تعیین می‌کند", "Auto: each app and text decides"),
+        NO_ROW(null, DigitShape.PERSIAN, "بدون ردیف عدد؛ در علائم فارسی", "No number row; Persian in symbols"),
+        BOTH_LATIN(DigitShape.LATIN, DigitShape.LATIN, "هر دو جا انگلیسی", "English in both places"),
+        BOTH_PERSIAN(DigitShape.PERSIAN, DigitShape.PERSIAN, "هر دو جا فارسی", "Persian in both places");
+
+        val numberRow get() = this != NO_ROW
+    }
+
+    /** The order of the owner's list (17 Dec 2026). */
+    val ORDER = listOf(Choice.NO_ROW, Choice.BOTH_LATIN, Choice.BOTH_PERSIAN, Choice.PERSIAN, Choice.LATIN, Choice.AUTO)
 
     private const val PREF = "mirza_letter_digits"
     @Volatile var choice = Choice.PERSIAN
 
     /** The Persian letters' digit shape, or null when the field decides. */
-    fun shape(): DigitShape? = when (choice) {
-        Choice.PERSIAN -> DigitShape.PERSIAN
-        Choice.LATIN -> DigitShape.LATIN
-        Choice.AUTO -> null
-    }
+    fun shape(): DigitShape? = choice.letters
 
     fun load(context: Context) {
         val saved = DirectBootAwareSharedPreferences.create(context).getString(PREF, null)
-        choice = Choice.entries.firstOrNull { it.name == saved } ?: Choice.PERSIAN
-        com.anysoftkeyboard.keyboards.KeyboardSwitcher.sMirzaSymbolsLatinDigits = choice == Choice.PERSIAN
+        choice = Choice.entries.firstOrNull { it.name == saved }
+            // Before 17 Dec 2026 the number row was a switch of its own.
+            ?: if (!MirzaNumberRow.isOn(context)) Choice.NO_ROW else Choice.PERSIAN
+        apply()
     }
 
     fun set(context: Context, choice: Choice) {
         DirectBootAwareSharedPreferences.create(context).edit().putString(PREF, choice.name).apply()
         this.choice = choice
-        com.anysoftkeyboard.keyboards.KeyboardSwitcher.sMirzaSymbolsLatinDigits = choice == Choice.PERSIAN
+        apply()
+        if (MirzaNumberRow.isOn(context) != choice.numberRow) MirzaNumberRow.set(context, choice.numberRow)
+    }
+
+    private fun apply() {
+        com.anysoftkeyboard.keyboards.KeyboardSwitcher.sMirzaSymbolsLatinDigits = choice.symbols == DigitShape.LATIN
     }
 }
 
@@ -493,20 +517,24 @@ object MirzaKeysSettings {
         })
         val preview = prefs.getBoolean(AskR.string.settings_key_key_press_shows_preview_popup, AskR.bool.settings_default_key_press_shows_preview_popup)
         addView(toggle(activity, tr("نمایش حرف بالای کلید", "Show letter above key"), tr("هنگام زدن هر کلید، حرفش بزرگ بالای آن دیده می‌شود", "A pressed key shows its letter above it"), preview.get()) { preview.set(it) })
-        addView(toggle(activity, tr("ردیف عدد", "Number row"), tr("ردیف عددها بالای حرف‌ها", "Digits above the letters"), MirzaNumberRow.isOn(activity)) { MirzaNumberRow.set(activity, it) })
-        addView(LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = activity.dp(56)
-            addView(LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(activity.text(tr("عدد روی حروف", "Digits on the letters"), MirzaTokens.Type.body1))
-                addView(activity.text(tr("صفحه‌ی علائم عدد دیگر را دارد", "The symbols page has the other digits"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = activity.dp(8) })
-            val choices = MirzaLetterDigits.Choice.entries
-            addView(segmented(activity, listOf(tr("فارسی", "Persian"), tr("انگلیسی", "English"), tr("خودکار", "Auto")), choices.indexOf(MirzaLetterDigits.choice)) { i ->
-                MirzaLetterDigits.set(activity, choices[i])
-            })
+        // Owner, 17 Dec 2026: one choice for the number row and the digits of each place.
+        addView(activity.text(tr("عددها", "Digits"), MirzaTokens.Type.body1).apply { setPadding(0, activity.dp(12), 0, 0) })
+        addView(activity.text(tr("عددهای بالای حروف و صفحه‌ی علائم", "The digits above the letters and on the symbols page"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+        addView(android.widget.RadioGroup(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            for (c in MirzaLetterDigits.ORDER) {
+                addView(android.widget.RadioButton(activity).apply {
+                    id = View.generateViewId()
+                    text = tr(c.fa, c.en)
+                    contentDescription = text
+                    setTextColor(MirzaTokens.textPrimary)
+                    textSize = 15f
+                    minHeight = activity.dp(48)
+                    buttonTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.Accent.primary)
+                    isChecked = c == MirzaLetterDigits.choice
+                    setOnClickListener { MirzaLetterDigits.set(activity, c) }
+                })
+            }
         })
         // Spec ع۲: the digit shape learned per app (on this phone only) can be forgotten here.
         val forget = tr("فراموش کردن عدد برنامه‌ها", "Forget digits per app")
