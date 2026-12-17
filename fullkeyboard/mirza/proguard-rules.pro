@@ -26,3 +26,13 @@
 -keep interface kotlin.jvm.functions.** { *; }
 -keep class kotlin.collections.ArraysKt* { *; }
 -keep class kotlin.text.StringsKt* { *; }
+
+# Store release gate (scripts/verify-store-apk.sh) reads these from the finished APK, so R8 keeps them as written:
+# BuildConfig values, the store billing libraries, the OfflineModels labels, and the Myket purchase filter (inlined, it
+# put the restore-only CoinPacks list inside the Myket purchase screen and failed the "sells no CoinPacks" check).
+-keep class app.getmirza.keyboard.BuildConfig { *; }
+-keep class ir.myket.billingclient.** { *; }
+-keep class ir.cafebazaar.poolakey.** { *; }
+-keepclassmembers class app.getmirza.qalam.OfflineModels { *; }
+-keep class app.getmirza.keyboard.MyketPurchaseDecisionKt { *; }
+-keep class app.getmirza.keyboard.StorePurchaseFlowKt { *; }
