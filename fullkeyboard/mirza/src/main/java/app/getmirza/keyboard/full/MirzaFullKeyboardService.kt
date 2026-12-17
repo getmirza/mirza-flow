@@ -789,10 +789,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Spec ک۱: while the clipboard search is open, letters, space and backspace edit its query.
         clipSearch?.takeIf { it.isOpen }?.let { if (it.onKey(primaryCode)) return }
         // Spec پ۱۶, پ۱۷: the code page's own keys, and a key pressed with Ctrl or Alt armed (two compares otherwise).
+        // A key that writes: the words of a dictation written at its stop are the person's now (also a space or Enter,
+        // and a key the code keys take).
+        if (primaryCode > 0) voicePanel.personTyped()
         if ((primaryCode <= MirzaCodeKeys.CODE_PAGE || modifiers.armed || codeOffered) && codeKey(primaryCode)) return
         if (primaryCode > 0) healPredictions("key")
-        // A key that writes: the words of a dictation written at its stop are the person's now (also a space or Enter).
-        if (primaryCode > 0) voicePanel.personTyped()
         // A held backspace (owner, 15 and 26 Nov): this repeat deletes a letter, a word, or waits (constant time).
         val held = if (primaryCode == KeyCodes.DELETE) heldDelete.step(SystemClock.uptimeMillis(), fieldDigits.field.kind != FieldKind.PASSWORD) else MirzaHeldDelete.Step.LETTER
         if (held == MirzaHeldDelete.Step.SKIP) return
@@ -1323,6 +1324,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** Text from a key's popup, quick text or the emoji page goes in at the cursor (R4: one checked read of where). */
     override fun onText(key: Keyboard.Key?, text: CharSequence?) {
         clipSearch?.takeIf { it.isOpen }?.let { if (text != null) it.onText(text); return }
+        voicePanel.personTyped() // as a key that writes ([onKeyHandled])
         beforeKeyboardEdit(selectionNow())
         bracketKey = 0
         val textBracketLog = MirzaBracketDiagnostic.logOn && text != null && text.any { MirzaParentheses.isBracket(it.code) }

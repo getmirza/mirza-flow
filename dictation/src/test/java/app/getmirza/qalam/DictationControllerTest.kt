@@ -1451,6 +1451,71 @@ class DictationControllerTest {
         assertEquals(false, ports.timings.last()["tail_refused"])
     }
 
+    // Owner, 17 Dec 2026 (alpha3): the words stay the keyboard's (underlined) after the stop, and are let go once,
+    // however the wait ends.
+
+    @Test
+    fun `the words are let go once when the tidied text is written, and not before`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        speak(ServerMessage.Finished("t1"))
+        assertEquals("held while the tidy runs", 0, ports.released)
+        ports.cleanupDone!!(Result.success("سلام، دنیا."))
+        assertEquals(1, ports.released)
+    }
+
+    @Test
+    fun `the words are let go once when the final text is the same, when the tidy fails, and when its answer is not used`() {
+        cleanupOn = false
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        speak(ServerMessage.Finished("t1"))
+        assertEquals("the same text: nothing is written, the words are let go", 1, ports.released)
+
+        cleanupOn = true
+        ports.released = 0
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        speak(ServerMessage.Finished("t1"))
+        ports.cleanupDone!!(Result.failure(RuntimeException("502")))
+        assertEquals("the tidy failed", 1, ports.released)
+
+        ports.released = 0
+        sayAndRelease(ServerMessage.Final(longRaw))
+        speak(ServerMessage.Finished("t1"))
+        ports.cleanupDone!!(Result.success("رفتم بازار."))
+        assertEquals("the tidy dropped words", 1, ports.released)
+    }
+
+    @Test
+    fun `the words are let go once when the whole audio fails, on a cancel, and when a new dictation starts`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        ports.listener!!.onFailure(RuntimeException("reset"))
+        assertEquals(0, ports.released)
+        ports.asyncDone!!(Result.failure(RuntimeException("timeout")))
+        assertEquals("the whole audio failed", 1, ports.released)
+
+        ports.released = 0
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        controller.cancel()
+        assertEquals("the keyboard went away", 1, ports.released)
+
+        ports.released = 0
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        controller.press()
+        assertEquals("a new dictation", 1, ports.released)
+    }
+
+    @Test
+    fun `the end never comes and the whole audio is refused - the words are let go once`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        ports.runDelayed() // the wait for the end is over; words came, so it goes on to its cap
+        ports.runDelayed() // the cap: the whole audio goes
+        assertEquals(0, ports.released)
+        ports.asyncDone!!(Result.failure(RuntimeException("refused")))
+        assertEquals(1, ports.released)
+        assertEquals("سلام دنیا", ports.field)
+    }
+
     @Test
     fun `the same words again after the stop are not written again`() {
         sayAndRelease(ServerMessage.Final("سلام "), ServerMessage.Partial("دنیا"))
@@ -1837,6 +1902,10 @@ internal class FakePorts : DictationPorts {
         early = text
         return true
     }
+
+    /** How often the controller said the wait for the better text is over ([DictationPorts.releaseEarly]). */
+    var released = 0
+    override fun releaseEarly() { released++ }
 
     /** The words written in the field after the stop ([DictationPorts.growEarly]), in order. */
     val grown = mutableListOf<String>()

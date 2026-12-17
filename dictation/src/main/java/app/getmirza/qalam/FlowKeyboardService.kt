@@ -344,6 +344,7 @@ class VoicePanel(
 
                 override fun writeEarly(text: String, origin: TextOrigin) = writeLiveEarly(text, origin)
                 override fun growEarly(text: String, origin: TextOrigin) = growLiveEarly(text)
+                override fun releaseEarly() = letGoEarly()
                 override fun replaceEarly(text: String, origin: TextOrigin) = replaceLiveEarly(text)
 
                 override fun post(block: () -> Unit) {
@@ -569,7 +570,7 @@ class VoicePanel(
     }
 
     /** Writes one dictation's text into the field: the dictation insert path. Never a command. True when it was written. */
-    fun insertDictation(dictated: String, recent: Boolean = true): Boolean {
+    fun insertDictation(dictated: String, recent: Boolean = true, hold: Boolean = false): Boolean {
         if (voiceCommands) commands.textWritten()
         if (recent) keepInRecent(dictated)
         val text = currentInputEditorInfo?.let { forSearchField(dictated, it.inputType, it.imeOptions) } ?: dictated
@@ -579,9 +580,11 @@ class VoicePanel(
         val written = if (liveInField && ic != null) {
             liveInField = false
             // A final text that is not the live text and found no place: the panel says so, never silent (P0 review 2).
-            replaceLive(ic, text).also {
+            replaceLive(ic, text, hold).also {
                 if (!it && text != liveText) notWritten = notWrittenNote(keysRow != null, !keepsNothing() && !attemptProtected())
             }
+        } else if (hold) {
+            (ic?.setComposingText(text, 1) == true).also { earlyHeld = it }
         } else {
             ic?.commitText(text, 1) == true
         }
@@ -602,6 +605,7 @@ class VoicePanel(
 
     /** The input left the field of [earlyText]: its better text goes to Recent Dictations only, never into another field. */
     private fun forgetEarly(why: String) {
+        letGoEarly()
         if (earlyText == null) return
         earlyText = null
         earlyGoneWhy = why
@@ -612,6 +616,21 @@ class VoicePanel(
      * 17 Dec 2026). A space the person typed must not pass for one the app added ([EarlyPlace]).
      */
     fun personTyped() = forgetEarly("typed")
+
+    /**
+     * [earlyText] is in the field as composing text (underlined): the words are still the keyboard's, from the stop
+     * until the tidied text is written or given up (owner, 17 Dec 2026, as in 1.1: «the underline must stay after the
+     * stop»). Nothing of the keyboard changes the words once they are let go ([letGoEarly]), but the tidied text
+     * written in the same step.
+     */
+    private var earlyHeld = false
+
+    /** The held words are settled as the field has them: once for each hold, however the dictation ends. */
+    private fun letGoEarly() {
+        if (!earlyHeld) return
+        earlyHeld = false
+        ims.currentInputConnection?.finishComposingText()
+    }
 
     /** Where [earlyText] ended right after it was written (the cursor then); -1 when the app does not say. */
     private var earlyEnd = -1
@@ -636,12 +655,14 @@ class VoicePanel(
         earlyGoneWhy = ""
         earlyTail = 0
         earlyToleratedTold = false
+        letGoEarly()
         if (origin.onDevice || englishRecordSession != null || liveDropped || !ready) return false
         val ic = currentInputConnection ?: return false
         val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
         voiceTurn?.result()
-        if (!insertDictation(text)) {
+        if (!insertDictation(text, hold = true)) {
             // Nothing was written in the live text's place: the final text is kept only, as it was before.
+            letGoEarly()
             dropLive("early_not_written")
             return false
         }
@@ -664,7 +685,7 @@ class VoicePanel(
     private fun growLiveEarly(text: String): Boolean {
         val old = earlyOr("keyboard_early_tail") ?: return false
         val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
-        if (!putOverEarly(old, written, "keyboard_early_tail")) return false
+        if (!putOverEarly(old, written, "keyboard_early_tail", release = false)) return false
         earlyText = written
         earlyTail++
         return true
@@ -679,7 +700,8 @@ class VoicePanel(
         val old = earlyOr("keyboard_early_not_replaced") ?: return false
         earlyText = null
         val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
-        return putOverEarly(old, written, "keyboard_early_not_replaced")
+        // Written or refused, the wait is over: the words are let go, as the field has them when nothing was written.
+        return putOverEarly(old, written, "keyboard_early_not_replaced", release = true).also { letGoEarly() }
     }
 
     /**
@@ -688,8 +710,11 @@ class VoicePanel(
      * another kind of space among them, does not count as a change ([EarlyPlace]; owner, 17 Dec 2026): exactly the
      * words are replaced, and what the app added stays after them. Text selected, changed or gone (sent), or a cursor
      * elsewhere: nothing is written, and [event] says why with lengths and counts, never the text.
+     *
+     * The words written stay composing text while they are held and not [release]d ([earlyHeld]); an app that settled
+     * them by itself gets them marked again. With [release] they are settled in the same step.
      */
-    private fun putOverEarly(old: String, written: String, event: String): Boolean {
+    private fun putOverEarly(old: String, written: String, event: String, release: Boolean): Boolean {
         fun no(why: String, shape: Map<String, Any?> = emptyMap()): Boolean {
             Monitoring.event(event, mapOf("why" to why) + shape)
             return false
@@ -705,23 +730,36 @@ class VoicePanel(
         if (!place.found) return no("text_changed", shape)
         // The cursor may be further on only by what the app added: the same words elsewhere in the text are not these.
         if (delta != null && delta != place.length - old.length + place.trailing) return no("cursor_moved", shape)
+        val hold = earlyHeld && !release
+        // What the app added after the words; with no cursor told it is written again with them.
+        val whole = written + before!!.takeLast(place.trailing)
         ic.beginBatchEdit()
         val done = if (cursor >= 0) {
             val start = cursor - place.trailing - place.length
-            val end = start + written.length + place.trailing
-            (ic.setComposingRegion(start, start + place.length) && ic.setComposingText(written, 1).also { ic.finishComposingText() }).also {
+            val end = start + whole.length
+            (ic.setComposingRegion(start, start + place.length) && ic.setComposingText(written, 1)).also {
+                if (!hold) ic.finishComposingText()
                 // The cursor goes back behind what the app added after the words.
                 if (it && place.trailing > 0) ic.setSelection(end, end)
                 if (it) earlyEnd = start + written.length
             }
         } else {
-            // The app does not share its text: the words just before the cursor, checked above, are the ones replaced,
-            // and what the app added after them is written again.
-            val was = before!!.substring(place.start)
+            // The app does not share its text: the words just before the cursor, checked above, are the ones replaced.
+            val was = before.substring(place.start)
             earlyEnd = -1
-            ic.deleteSurroundingText(was.length, 0) && (ic.commitText(written + was.takeLast(place.trailing), 1) || ic.commitText(was, 1).let { false })
+            // Still composing, the delete would skip the words and take the text before them: they are settled first.
+            ic.finishComposingText()
+            ic.deleteSurroundingText(was.length, 0) &&
+                ((if (hold) ic.setComposingText(whole, 1) else ic.commitText(whole, 1)) || ic.commitText(was, 1).let { false })
         }
         ic.endBatchEdit()
+        if (release) earlyHeld = false
+        // No cursor told, so nothing else shows where the words are: a field that did not take them as written is left
+        // alone from here on (review of alpha3).
+        if (done && cursor < 0 && ic.getTextBeforeCursor(whole.length, 0)?.toString() != whole) {
+            forgetEarly("not_as_written")
+            return no("not_as_written")
+        }
         if (done && place.tolerated && !earlyToleratedTold) {
             earlyToleratedTold = true
             Monitoring.event("keyboard_early_tolerated", shape)
@@ -735,23 +773,25 @@ class VoicePanel(
      * and the final text then landed beside the live text (P0 review 1, finding 4). A field that no longer holds the
      * live text keeps what it has: nothing is replaced, and [text] is in Recent Dictations.
      */
-    private fun replaceLive(ic: android.view.inputmethod.InputConnection, text: String): Boolean {
+    private fun replaceLive(ic: android.view.inputmethod.InputConnection, text: String, hold: Boolean = false): Boolean {
         val read = ic.getExtractedText(ExtractedTextRequest(), 0)
         val whole = read?.text?.toString()
         if (whole == null) {
             // The app does not share its text: the composing text is replaced, as before.
-            return ic.setComposingText(text, 1).also { ic.finishComposingText() }
+            return ic.setComposingText(text, 1).also { if (hold && it) earlyHeld = true else ic.finishComposingText() }
         }
         val length = liveText.length
         val at = livePlace(whole, read.selectionEnd)
+        val start = read.startOffset + at
         if (at < 0 || text == liveText) {
-            ic.finishComposingText()
+            // [hold]: the words stay composing text, marked again where the app settled them ([earlyHeld]).
+            earlyHeld = hold && at >= 0 && ic.setComposingRegion(start, start + length)
+            if (!earlyHeld) ic.finishComposingText()
             return at >= 0
         }
-        val start = read.startOffset + at
         ic.beginBatchEdit()
         val done = ic.setComposingRegion(start, start + length) && ic.setComposingText(text, 1)
-        ic.finishComposingText()
+        if (hold && done) earlyHeld = true else ic.finishComposingText()
         ic.endBatchEdit()
         return done
     }
@@ -1062,7 +1102,9 @@ class VoicePanel(
         // was left (owner, 17 Dec 2026: every tidied text was kept out, with the words unchanged in the field). Another
         // field ends it ([forgetEarly]). The voice keyboard does not tell of another field while it is closed
         // ([inputTold]): there the better text goes to Recent Dictations only, as before.
+        // The words held since the stop stay held there, and are let go with the better text or when it is given up.
         if (controller.awaitingBetterText && inputTold) return
+        letGoEarly()
         val waiting = controller.awaitingBetterText || controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }
         if (waiting && !controller.cancelPending) { dropLive("keyboard_closed"); controller.leaveField() } else controller.cancel()
     }
@@ -1428,6 +1470,9 @@ class VoicePanel(
         // The words shown are written as they are and the dictation ends: a tidy or a final text that came later was
         // written into the middle of what the person typed next (owner, 28 Nov).
         val accepted = settleDictation()
+        // Words still held after the stop are the person's from here, as they are (as in 1.1): the keys write with
+        // composing text of their own, which would take the place of the held words.
+        forgetEarly("keys")
         if (!accepted && controller.state.let { s -> s is DictationState.Recording || s is DictationState.Connecting || s is DictationState.AsyncRecording }) {
             controller.release()
         }
@@ -2496,6 +2541,7 @@ class VoicePanel(
     }
 
     private fun deleteBack() {
+        personTyped() // held words are let go first: the delete would skip them and take the text before them
         val ic = currentInputConnection ?: return
         QualityHub.telemetry?.deleted(1)
         if (ic.getSelectedText(0).isNullOrEmpty()) ic.deleteSurroundingText(1, 0)
@@ -2504,6 +2550,7 @@ class VoicePanel(
 
     /** The word before the cursor, with the spaces after it; a selection goes first, as with one character. */
     private fun deleteWord() {
+        personTyped()
         val ic = currentInputConnection ?: return
         if (!ic.getSelectedText(0).isNullOrEmpty()) { QualityHub.telemetry?.deleted(1); ic.commitText("", 1); return }
         val before = (ic.getTextBeforeCursor(WORD_LOOKBACK, 0) ?: return).toString()

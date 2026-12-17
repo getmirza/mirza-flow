@@ -91,6 +91,13 @@ interface DictationPorts {
     fun growEarly(text: String, origin: TextOrigin): Boolean = false
 
     /**
+     * The wait for the better text of what [writeEarly] wrote is over, however it ended (written, refused, failed,
+     * left for a new dictation): the keyboard lets go of the words it still holds in the field. Called once for each
+     * [writeEarly] that answered true.
+     */
+    fun releaseEarly() {}
+
+    /**
      * Puts the better [text] in place of what [writeEarly] wrote, only while the field still holds that text at the
      * same place and the person has not changed it or moved the cursor since (a space the app put after it is no
      * change). True when replaced; false leaves the field.
@@ -343,6 +350,7 @@ class DictationController(
     private fun endEarly(fallback: String) {
         val e = early ?: return
         early = null
+        ports.releaseEarly()
         ports.timing(
             mapOf(
                 "live_text_final" to (e.outcome ?: fallback),

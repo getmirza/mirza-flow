@@ -264,13 +264,15 @@ class MirzaLostDictationTest {
         kb.tap(kb.voiceView, stopName)
         settle()
         assertEquals("written at release", raw, field.value)
-        assertEquals("no composing text left", "", field.composingText)
+        // Owner, 17 Dec 2026: the words stay the keyboard's (underlined) until the cleaned text is written.
+        assertEquals("still held", raw, field.composingText)
         assertTrue("a new dictation can start at once", startName in buttons)
         link!!.onMessage(ServerMessage.Finished("tr1"))
         settle()
         hold!!.countDown()
         untilDone()
         assertEquals(cleaned, field.value)
+        assertEquals("no composing text left", "", field.composingText)
     }
 
     @Test
@@ -280,7 +282,7 @@ class MirzaLostDictationTest {
         speak()
         kb.tap(kb.voiceView, stopName)
         settle()
-        field.commitText(" و", 1) // the person goes on typing
+        kb.service.onText(null, " و") // the person goes on typing: the held words are let go first
         settle()
         link!!.onMessage(ServerMessage.Finished("tr1"))
         settle()
@@ -851,19 +853,24 @@ class MirzaLostDictationTest {
         assertTrue(cleanedAll in recent)
     }
 
+    /** As in 1.1 (owner, 28 Nov): going to the keys takes the words as they are, and nothing changes them later. */
     @Test
-    fun `P0-47 the person only goes to the keys after the stop - the late words and the cleaned text still take the place`() {
+    fun `P0-47 the person goes to the keys after the stop - the words are let go as said, and no late word or cleaned text changes them`() {
         answer = cleanedAll
         speak()
         stopOnly()
+        assertEquals(raw, held)
         kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
         kb.putOnScreen()
         settle()
+        assertEquals("the keys never work beside words that are held", "", held)
         late(tail)
-        assertEquals(raw + tail, field.value)
         finished()
         kb.waitFor("the end of the wait for the better text") { settle(); !controller.awaitingBetterText } // on the keys: no record button
-        assertEquals(cleanedAll, field.value)
+        assertEquals(raw, field.value)
+        assertEquals("", held)
+        assertTrue("the whole raw text is in recent dictations", raw + tail in recent)
+        assertTrue(cleanedAll in recent)
     }
 
     @Test
@@ -879,6 +886,240 @@ class MirzaLostDictationTest {
         finished()
         untilDone()
         assertEquals("سلام $cleanedAll ", field.value)
+    }
+
+    // ---- After the stop the keyboard still holds the words: underlined until the tidy is done or given up ------------
+    // Owner, 17 Dec 2026 (1.2.2-alpha3): «the underline must stay after the stop, as in 1.1; the text is the keyboard's
+    // until the rewrite is done». It was: settled at the stop (it looked finished), then changed.
+
+    private val held get() = field.composingText
+
+    @Test
+    fun `P0-48 after the stop the words stay underlined while the last words come and the tidy runs, and are let go with the tidied text`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleanedAll
+        speak()
+        assertEquals("while the person speaks, all the words are one underlined text", raw, held)
+        stopOnly()
+        assertEquals("the words of the stop are still the keyboard's", raw, held)
+        late(tail)
+        assertEquals("the late words too", raw + tail, held)
+        finished()
+        assertEquals("still held while the tidy runs", raw + tail, held)
+        assertEquals(raw + tail, field.value)
+        hold!!.countDown()
+        untilDone()
+        assertEquals(cleanedAll, field.value)
+        assertEquals("let go with the tidied text", "", held)
+        assertEquals(field.value.length, field.cursor)
+    }
+
+    @Test
+    fun `P0-49 the tidy fails - the words are let go as said`() {
+        answer = null
+        speak()
+        stopOnly()
+        late(tail)
+        assertEquals(raw + tail, held)
+        finished()
+        untilDone()
+        assertEquals(raw + tail, field.value)
+        assertEquals("", held)
+    }
+
+    @Test
+    fun `P0-50 the end never comes - the words are let go as said when the wait is given up`() {
+        speak()
+        stopOnly()
+        assertEquals(raw, held)
+        // No end from the recogniser: after the longest wait the whole audio goes, and the stand-in server refuses it.
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(DictationController.FINISH_WAIT_CAP_MS + 1_000))
+        kb.waitFor("the wait given up") { settle(); !controller.awaitingBetterText }
+        assertEquals(raw, field.value)
+        assertEquals("", held)
+    }
+
+    @Test
+    fun `P0-51 the keyboard closes while the tidy runs - the words are let go with the tidied text that takes their place`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        assertEquals(raw, held)
+        kb.service.onFinishInputView(false)
+        settle()
+        assertEquals(raw, field.value)
+        hold!!.countDown()
+        untilDone()
+        assertEquals(cleaned, field.value)
+        assertEquals("", held)
+    }
+
+    @Test
+    fun `P0-52 the input moves to another field while the tidy runs - the words in the first field are let go`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        assertEquals(raw, held)
+        val other = FakeField(kb.service)
+        kb.im.startInput(other, kb.textField())
+        settle()
+        assertEquals("", held)
+        assertEquals(raw, field.value)
+        hold!!.countDown()
+        untilDone()
+        assertEquals("", other.value)
+        assertEquals("", other.composingText)
+        assertEquals(raw, field.value)
+    }
+
+    @Test
+    fun `P0-53 the person taps the panel's space while the words are held - they are let go first, and the space comes after them`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        kb.tap(kb.voiceView, tr("ابزارهای بیشتر", "More tools"))
+        assertEquals(raw, held)
+        kb.tap(kb.voiceView, tr("فاصله", "Space"))
+        settle()
+        assertEquals("the space did not take the place of the words", "$raw ", field.value)
+        assertEquals("", held)
+        hold!!.countDown()
+        untilDone()
+        assertEquals("$raw ", field.value)
+        assertEquals("", held)
+    }
+
+    @Test
+    fun `P0-54 the person taps the panel's delete while the words are held - they are let go first, and one letter of them goes`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        assertEquals(raw, held)
+        val delete = kb.views(kb.voiceView).first { kb.name(it) == tr("پاک کردن", "Delete") && it.isShown }
+        val down = android.os.SystemClock.uptimeMillis()
+        delete.dispatchTouchEvent(android.view.MotionEvent.obtain(down, down, android.view.MotionEvent.ACTION_DOWN, 1f, 1f, 0))
+        delete.dispatchTouchEvent(android.view.MotionEvent.obtain(down, down + 10, android.view.MotionEvent.ACTION_UP, 1f, 1f, 0))
+        settle()
+        assertEquals(raw.dropLast(1), field.value)
+        assertEquals("", held)
+        hold!!.countDown()
+        untilDone()
+        assertEquals("the person's text stays", raw.dropLast(1), field.value)
+        assertTrue(cleaned in recent)
+    }
+
+    @Test
+    fun `P0-56 a new dictation starts while the words are held - they are let go as said`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        assertEquals(raw, held)
+        kb.tap(kb.voiceView, startName)
+        settle()
+        assertEquals(raw, field.value)
+        assertEquals("", held)
+        hold!!.countDown()
+        settle()
+        assertEquals("the old tidy writes nothing", raw, field.value)
+    }
+
+    @Test
+    fun `P0-57 the app settles the held words by itself - the late words mark them again, and the tidied text lets them go`() {
+        answer = cleanedAll
+        speak()
+        stopOnly()
+        field.finishComposingText() // a chat app ends the composing text; the words stay
+        settle()
+        assertEquals("", held)
+        late(tail)
+        assertEquals(raw + tail, field.value)
+        assertEquals("held again", raw + tail, held)
+        finished()
+        untilDone()
+        assertEquals(cleanedAll, field.value)
+        assertEquals("", held)
+    }
+
+    @Test
+    fun `P0-58 an app that tells no cursor - the words stay underlined after the stop and with the late words, and are let go with the tidied text`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleanedAll
+        field.nullSelection = true
+        speak()
+        stopOnly()
+        assertEquals(raw, held)
+        late(tail)
+        assertEquals(raw + tail, field.value)
+        assertEquals(raw + tail, held)
+        finished()
+        hold!!.countDown()
+        untilDone()
+        assertEquals(cleanedAll, field.value)
+        assertEquals("", held)
+    }
+
+    /** Review of alpha3: with no cursor told, only a read after the write shows that the field took the words as written. */
+    @Test
+    fun `P0-59 an app that tells no cursor stores the late words in another form - no more is written over them`() {
+        answer = cleanedAll
+        speak()
+        stopOnly()
+        field.nullSelection = true
+        field.nbspSpaces = true // from now on the app writes its own kind of space
+        val sent = events {
+            late(" و این هم")
+            late(" آخر حرف من بود")
+            finished()
+            untilDone()
+        }
+        assertEquals("only the first late words went in, as the app stores them", (raw + " و این هم").replace(' ', '\u00A0'), field.value)
+        assertEquals("", held)
+        assertTrue("the event says why: $sent", "keyboard_early_tail why=not_as_written" in sent)
+        assertTrue(cleanedAll in recent)
+    }
+
+    /** Review of alpha3: text from a key's popup or quick text is the person's typing too. */
+    @Test
+    fun `P0-60 the person writes a space from a popup after the stop - the words are theirs, and the tidied text is in recent dictations`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        kb.service.onText(null, " ")
+        settle()
+        assertEquals("$raw ", field.value)
+        assertEquals("", held)
+        val sent = events {
+            hold!!.countDown()
+            untilDone()
+        }
+        assertEquals("$raw ", field.value)
+        assertTrue("the event says why: $sent", "keyboard_early_not_replaced why=no_early_text:typed" in sent)
+        assertTrue(cleaned in recent)
+    }
+
+    /** Review of alpha3: a key taken by the code keys (Ctrl armed) is the person's too. */
+    @Test
+    fun `P0-61 the person taps a key with Ctrl armed after the stop - the words are theirs`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        kb.service.onKey(MirzaCodeKeys.CTRL, null, 0, intArrayOf(MirzaCodeKeys.CTRL), true)
+        kb.service.onKey('c'.code, null, 0, intArrayOf('c'.code), true)
+        settle()
+        assertEquals("", held)
+        val sent = events {
+            hold!!.countDown()
+            untilDone()
+        }
+        assertEquals(raw, field.value)
+        assertTrue("the event says why: $sent", "keyboard_early_not_replaced why=no_early_text:typed" in sent)
     }
 
     // ---- «مرتب کن», «برگردان» and the word restore on the long text ---------------------------------------------------
