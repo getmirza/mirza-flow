@@ -1424,6 +1424,73 @@ class DictationControllerTest {
         assertEquals(DictationState.Idle, controller.state)
     }
 
+    // Owner, 17 Dec 2026: the words that come after the stop show in the field too, and the tidied text takes the
+    // place of all of them.
+
+    @Test
+    fun `words that come after the stop go into the field, and the tidied text takes the place of all of them`() {
+        sayAndRelease(ServerMessage.Final("سلام "), ServerMessage.Partial("دنی"))
+        assertEquals("سلام دنی", ports.field)
+
+        speak(ServerMessage.Partial("دنیا"))
+        assertEquals("the word that grew shows", "سلام دنیا", ports.field)
+        speak(ServerMessage.Final("دنیا "), ServerMessage.Partial("چطوری"))
+        assertEquals("and the next word", "سلام دنیا چطوری", ports.field)
+        assertEquals("the keyboard stays free", DictationState.Idle, states.last())
+        assertTrue("never through the late path", ports.committed.isEmpty())
+
+        speak(ServerMessage.Final("چطوری"), ServerMessage.Finished("t1"))
+        assertEquals("the tidy gets every word", "سلام دنیا چطوری" to "t1", ports.cleanupArgs)
+        assertEquals("the whole raw text is kept", listOf("سلام دنیا چطوری"), ports.heard)
+        ports.cleanupDone!!(Result.success("سلام دنیا، چطوری؟"))
+
+        assertEquals("سلام دنیا، چطوری؟", ports.field)
+        assertEquals(listOf("سلام دنیا، چطوری؟"), ports.replaced)
+        assertEquals("replaced", ports.timings.last()["live_text_final"])
+        assertEquals(2, ports.timings.last()["tail_writes"])
+        assertEquals(false, ports.timings.last()["tail_refused"])
+    }
+
+    @Test
+    fun `the same words again after the stop are not written again`() {
+        sayAndRelease(ServerMessage.Final("سلام "), ServerMessage.Partial("دنیا"))
+        speak(ServerMessage.Final("دنیا"))
+        assertTrue("nothing new to write: ${ports.grown}", ports.grown.isEmpty())
+    }
+
+    @Test
+    fun `the person typed after the stop - later words are not written, and the tidied text is tried once and dropped`() {
+        sayAndRelease(ServerMessage.Final("سلام "), ServerMessage.Partial("دنی"))
+        speak(ServerMessage.Partial("دنیا"))
+        ports.type(" و")
+
+        speak(ServerMessage.Final("دنیا "), ServerMessage.Partial("چطو"))
+        speak(ServerMessage.Final("چطوری"), ServerMessage.Finished("t1"))
+        assertEquals("what the person has stays", "سلام دنیا و", ports.field)
+        assertEquals("one late write, before the person typed", listOf("سلام دنیا"), ports.grown)
+        assertEquals("the tidy still gets every word", "سلام دنیا چطوری", ports.cleanupArgs!!.first)
+        ports.cleanupDone!!(Result.success("سلام دنیا، چطوری؟"))
+
+        assertEquals("سلام دنیا و", ports.field)
+        assertTrue(ports.replaced.isEmpty())
+        assertEquals("the whole raw text is kept", listOf("سلام دنیا چطوری"), ports.heard)
+        assertEquals("never a failure shown", DictationState.Idle, states.last())
+        assertEquals("dropped", ports.timings.last()["live_text_final"])
+        assertEquals(true, ports.timings.last()["tail_refused"])
+    }
+
+    @Test
+    fun `no cleanup - the words that came after the stop are the final text, written once`() {
+        cleanupOn = false
+        sayAndRelease(ServerMessage.Final("سلام "), ServerMessage.Partial("دنی"))
+        speak(ServerMessage.Final("دنیا"), ServerMessage.Finished("t1"))
+
+        assertEquals("سلام دنیا", ports.field)
+        assertEquals(listOf("سلام دنیا"), ports.grown)
+        assertTrue("not replaced a second time", ports.replaced.isEmpty())
+        assertEquals("same", ports.timings.last()["live_text_final"])
+    }
+
     @Test
     fun `the person typed after release - the better text is dropped silently, with one record`() {
         sayAndRelease(ServerMessage.Final("سلام دنیا"))
@@ -1768,6 +1835,18 @@ internal class FakePorts : DictationPorts {
         if (!earlyOn) return false
         field += text
         early = text
+        return true
+    }
+
+    /** The words written in the field after the stop ([DictationPorts.growEarly]), in order. */
+    val grown = mutableListOf<String>()
+
+    override fun growEarly(text: String, origin: TextOrigin): Boolean {
+        val old = early ?: return false
+        if (touched || !field.endsWith(old)) return false
+        field = field.dropLast(old.length) + text
+        early = text
+        grown.add(text)
         return true
     }
 

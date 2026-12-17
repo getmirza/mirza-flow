@@ -541,7 +541,7 @@ class MirzaLostDictationTest {
             untilDone()
         }
         assertEquals("", field.value)
-        assertTrue("the event says why, without the text: $sent", "keyboard_early_not_replaced why=text_changed" in sent)
+        assertTrue("the event says why, without the text: $sent", sent.any { it.startsWith("keyboard_early_not_replaced why=text_changed ") })
         assertTrue(raw in recent)
         assertTrue(cleaned in recent)
     }
@@ -623,6 +623,262 @@ class MirzaLostDictationTest {
         assertTrue("the raw text is in recent dictations", raw in recent)
         hold!!.countDown()
         untilDone()
+    }
+
+    // ---- After the stop: the last words still come, and the tidied text takes the place of all of them ---------------
+    // Owner, 17 Dec 2026 (1.2.2-alpha1, a chat app): the field stopped at the words of the stop, and the tidied text was
+    // refused (keyboard_early_not_replaced why=text_changed) though the person had changed nothing.
+
+    private val tail = " و این هم آخر حرف من بود"
+    private val cleanedAll = "$cleaned و این هم آخر حرف من بود."
+
+    /** The person taps the button again; the recogniser has not said yet that it has all the audio. */
+    private fun stopOnly() {
+        kb.tap(kb.voiceView, stopName)
+        settle()
+        assertEquals("the words of the stop are in the field", raw, field.value)
+    }
+
+    /** Words the recogniser sends after the stop. */
+    private fun late(text: String) {
+        link!!.onMessage(ServerMessage.Final(text))
+        settle()
+    }
+
+    private fun finished() {
+        link!!.onMessage(ServerMessage.Finished("tr1"))
+        settle()
+    }
+
+    private fun refusals(sent: List<String>) = sent.filter { "keyboard_early_not_replaced" in it || "keyboard_early_tail" in it }
+
+    @Test
+    fun `P0-34 the app adds a space after the words - the cleaned text still takes their place, and the space stays`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        val sent = events {
+            field.appReplace("$raw ")
+            settle()
+            hold!!.countDown()
+            untilDone()
+        }
+        assertEquals("$cleaned ", field.value)
+        assertEquals("the cursor is after the app's space", field.value.length, field.cursor)
+        assertEquals("not refused: $sent", emptyList<String>(), refusals(sent))
+    }
+
+    @Test
+    fun `P0-35 the app adds a half-space after the words - the cleaned text still takes their place`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        field.appReplace("$raw\u200C")
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertEquals("$cleaned\u200C", field.value)
+    }
+
+    @Test
+    fun `P0-36 the app writes its own kind of space between the words - the cleaned text still takes their place`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        field.appReplace(raw.replace(' ', '\u00A0') + " ")
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertEquals("$cleaned ", field.value)
+    }
+
+    @Test
+    fun `P0-37 words come after the stop - they show in the field, then the cleaned text takes the place of all of them`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleanedAll
+        speak()
+        stopOnly()
+        val sent = events {
+            late(" و این هم")
+            assertEquals("the first late words are in the field", "$raw و این هم", field.value)
+            late(" آخر حرف من بود")
+            assertEquals("all the words said are in the field", raw + tail, field.value)
+            finished()
+            assertEquals("the words stay while the cleanup runs", raw + tail, field.value)
+            hold!!.countDown()
+            untilDone()
+        }
+        assertEquals(cleanedAll, field.value)
+        assertEquals("not refused: $sent", emptyList<String>(), refusals(sent))
+        assertTrue("the whole raw text is in recent dictations", raw + tail in recent)
+        assertTrue(cleanedAll in recent)
+    }
+
+    @Test
+    fun `P0-38 the app adds a space after each write - the late words and the cleaned text still take the place`() {
+        answer = cleanedAll
+        speak()
+        stopOnly()
+        field.appReplace("$raw ")
+        settle()
+        late(tail)
+        assertEquals("the late words are before the app's space", "$raw$tail ", field.value)
+        assertEquals(field.value.length, field.cursor)
+        finished()
+        untilDone()
+        assertEquals("$cleanedAll ", field.value)
+    }
+
+    @Test
+    fun `P0-39 the person changes the words after the stop - no late word and no cleaned text is written, both are in recent dictations`() {
+        answer = cleanedAll
+        speak()
+        stopOnly()
+        late(" و این هم")
+        field.appReplace(field.value.dropLast(1)) // the person deletes a letter
+        settle()
+        val mine = field.value
+        val sent = events {
+            late(" آخر حرف من بود")
+            assertEquals("the person's text stays", mine, field.value)
+            finished()
+            untilDone()
+        }
+        assertEquals("the person's text stays", mine, field.value)
+        assertTrue("one event says the late words stopped, without the text: $sent", sent.count { it.startsWith("keyboard_early_tail why=text_changed ") } == 1)
+        assertTrue("and one that the cleaned text was kept out: $sent", sent.count { it.startsWith("keyboard_early_not_replaced why=text_changed ") } == 1)
+        assertTrue("no event carries the words: $sent", sent.none { "حرف" in it || "جمله" in it })
+        assertTrue("the whole raw text is in recent dictations", raw + tail in recent)
+        assertTrue(cleanedAll in recent)
+    }
+
+    @Test
+    fun `P0-40 the app sends the words after the stop - nothing is typed into the emptied field`() {
+        answer = cleanedAll
+        speak()
+        stopOnly()
+        field.appReplace("") // the app sends the message and clears its box
+        settle()
+        late(tail)
+        assertEquals("", field.value)
+        finished()
+        untilDone()
+        assertEquals("", field.value)
+        assertTrue(raw + tail in recent)
+        assertTrue(cleanedAll in recent)
+    }
+
+    @Test
+    fun `P0-41 the person moves the cursor after the stop - the late words and the cleaned text are not written`() {
+        answer = cleanedAll
+        speak()
+        stopOnly()
+        field.setSelection(5, 5)
+        settle()
+        late(tail)
+        finished()
+        untilDone()
+        assertEquals(raw, field.value)
+        assertEquals(5, field.cursor)
+        assertTrue(cleanedAll in recent)
+    }
+
+    @Test
+    fun `P0-42 the same words stand once more later in the text and the cursor is after those - nothing is replaced there`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        field.appReplace("$raw $raw", cursor = raw.length)
+        field.setSelection(raw.length * 2 + 1, raw.length * 2 + 1) // the app's own text now ends where the cursor is
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertEquals("the words before the cursor are not the ones written", "$raw $raw", field.value)
+    }
+
+    @Test
+    fun `P0-43 the person selects words after the stop - nothing is replaced`() {
+        answer = cleanedAll
+        speak()
+        stopOnly()
+        field.setSelection(0, raw.length)
+        settle()
+        late(tail)
+        finished()
+        untilDone()
+        assertEquals(raw, field.value)
+    }
+
+    /** A space the person typed is not a space the app added: the words are theirs, as after any other key. */
+    @Test
+    fun `P0-45 the person taps the panel's space after the stop - the words stay as said, and the cleaned text is in recent dictations`() {
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        speak()
+        stop()
+        kb.tap(kb.voiceView, tr("ابزارهای بیشتر", "More tools"))
+        kb.tap(kb.voiceView, tr("فاصله", "Space"))
+        settle()
+        assertEquals("$raw ", field.value)
+        val sent = events {
+            hold!!.countDown()
+            untilDone()
+        }
+        assertEquals("$raw ", field.value)
+        assertTrue("the event says why: $sent", "keyboard_early_not_replaced why=no_early_text:typed" in sent)
+        assertTrue(cleaned in recent)
+    }
+
+    @Test
+    fun `P0-46 the person goes to the keys and types a space after the stop - no late word and no cleaned text is written`() {
+        answer = cleanedAll
+        speak()
+        stopOnly()
+        kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
+        kb.putOnScreen()
+        kb.space()
+        settle()
+        assertEquals("$raw ", field.value)
+        late(tail)
+        finished()
+        kb.waitFor("the end of the wait for the better text") { settle(); !controller.awaitingBetterText } // on the keys: no record button
+        assertEquals("$raw ", field.value)
+        assertTrue(raw + tail in recent)
+        assertTrue(cleanedAll in recent)
+    }
+
+    @Test
+    fun `P0-47 the person only goes to the keys after the stop - the late words and the cleaned text still take the place`() {
+        answer = cleanedAll
+        speak()
+        stopOnly()
+        kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
+        kb.putOnScreen()
+        settle()
+        late(tail)
+        assertEquals(raw + tail, field.value)
+        finished()
+        kb.waitFor("the end of the wait for the better text") { settle(); !controller.awaitingBetterText } // on the keys: no record button
+        assertEquals(cleanedAll, field.value)
+    }
+
+    @Test
+    fun `P0-44 an app that tells no cursor adds a space - the late words and the cleaned text still take the place`() {
+        answer = cleanedAll
+        speak()
+        stopOnly()
+        field.appReplace("سلام $raw ")
+        field.nullSelection = true
+        settle()
+        late(tail)
+        assertEquals("سلام $raw$tail ", field.value)
+        finished()
+        untilDone()
+        assertEquals("سلام $cleanedAll ", field.value)
     }
 
     // ---- «مرتب کن», «برگردان» and the word restore on the long text ---------------------------------------------------
@@ -976,8 +1232,8 @@ class MirzaLostDictationTest {
     // ---- Review of 4 Dec: the keyboard closed, the app settled the words, or the same field restarted its input ---------
 
     /**
-     * Review, finding 1: the person let go and hid the keyboard before the recogniser's last words. The words shown stay
-     * in the field as they are; the later words and the failed cleanup write nothing more there.
+     * Review, finding 1: the person let go and hid the keyboard before the recogniser's last words. The words stay in
+     * the field once; the later words join them there (owner, 17 Dec 2026), and the failed cleanup writes nothing more.
      */
     @Test
     fun `the keyboard closes while the end is awaited - later words and a cleanup error leave the words in the field once`() {
@@ -989,11 +1245,11 @@ class MirzaLostDictationTest {
         settle()
         link!!.onMessage(ServerMessage.Final(" چطوری"))
         settle()
-        assertEquals("the later words are not drawn into the field", "سلام خوبی", field.value)
+        // Owner, 17 Dec 2026: the field is as it was left, so the words that come after the stop show in it at once.
+        assertEquals("the later words take the place of the words, never beside them", "سلام خوبی چطوری", field.value)
         link!!.onMessage(ServerMessage.Finished("tr1"))
         untilDone()
         assertEquals("one cleanup call", 1, cleanups.get())
-        // Owner, 17 Dec 2026: the field is as it was left, so the whole text takes the place of the words written at release.
         assertEquals("the whole text is in the field once", "سلام خوبی چطوری", field.value)
         assertTrue("the whole text is in recent dictations: $recent", "سلام خوبی چطوری" in recent)
     }
@@ -1009,8 +1265,8 @@ class MirzaLostDictationTest {
         settle()
         link!!.onMessage(ServerMessage.Final(" چطوری"))
         settle()
-        // Owner, 14 Dec 2026: the words were written at release; later words come with the final text, in their place.
-        assertEquals("سلام خوبی", field.value)
+        // Owner, 17 Dec 2026: the words were written at release; later words take their place as they come.
+        assertEquals("سلام خوبی چطوری", field.value)
         link!!.onMessage(ServerMessage.Finished("tr1"))
         untilDone()
         assertEquals("سلام خوبی چطوری", field.value)

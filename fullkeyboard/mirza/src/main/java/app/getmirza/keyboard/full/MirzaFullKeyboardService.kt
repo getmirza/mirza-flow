@@ -791,6 +791,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Spec پ۱۶, پ۱۷: the code page's own keys, and a key pressed with Ctrl or Alt armed (two compares otherwise).
         if ((primaryCode <= MirzaCodeKeys.CODE_PAGE || modifiers.armed || codeOffered) && codeKey(primaryCode)) return
         if (primaryCode > 0) healPredictions("key")
+        // A key that writes: the words of a dictation written at its stop are the person's now (also a space or Enter).
+        if (primaryCode > 0) voicePanel.personTyped()
         // A held backspace (owner, 15 and 26 Nov): this repeat deletes a letter, a word, or waits (constant time).
         val held = if (primaryCode == KeyCodes.DELETE) heldDelete.step(SystemClock.uptimeMillis(), fieldDigits.field.kind != FieldKind.PASSWORD) else MirzaHeldDelete.Step.LETTER
         if (held == MirzaHeldDelete.Step.SKIP) return

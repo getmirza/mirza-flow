@@ -84,8 +84,16 @@ interface DictationPorts {
     fun writeEarly(text: String, origin: TextOrigin): Boolean = false
 
     /**
-     * Puts the better [text] in place of what [writeEarly] wrote, only while the field still holds exactly that text at
-     * the same place and the person has not typed or moved the cursor since. True when replaced; false leaves the field.
+     * Words came after the stop: [text], all the words heard so far, goes in place of what [writeEarly] wrote and is
+     * the text to replace from then on (owner, 17 Dec 2026). Under the checks of [replaceEarly]. True when the field
+     * has it; false leaves the field, and no later words are tried.
+     */
+    fun growEarly(text: String, origin: TextOrigin): Boolean = false
+
+    /**
+     * Puts the better [text] in place of what [writeEarly] wrote, only while the field still holds that text at the
+     * same place and the person has not changed it or moved the cursor since (a space the app put after it is no
+     * change). True when replaced; false leaves the field.
      */
     fun replaceEarly(text: String, origin: TextOrigin): Boolean = false
 
@@ -318,9 +326,13 @@ class DictationController(
      * The live text written at release ([writeEarly]; owner, 14 Dec 2026): the keyboard is free while the final text
      * and its cleanup are awaited, and the better text takes its place only through [DictationPorts.replaceEarly].
      */
-    private class Early(val text: String, val atMs: Long) {
+    private class Early(var text: String, val atMs: Long) {
         /** same, replaced or dropped, once the better text came ([deliver]). */
         var outcome: String? = null
+        /** How often words that came after the stop were written in its place ([growEarly]). */
+        var grown = 0
+        /** The field refused such words once: no more are tried, and the better text is still tried at the end. */
+        var growthRefused = false
     }
     private var early: Early? = null
 
@@ -334,6 +346,8 @@ class DictationController(
         ports.timing(
             mapOf(
                 "live_text_final" to (e.outcome ?: fallback),
+                "tail_writes" to e.grown,
+                "tail_refused" to e.growthRefused,
                 "release_to_first_text_ms" to (e.atMs - releasedAtMs).takeIf { releasedAtMs > 0 },
                 "release_to_end_ms" to (ports.nowMs() - releasedAtMs).takeIf { releasedAtMs > 0 },
             ),
@@ -356,6 +370,18 @@ class DictationController(
         if (!ports.writeEarly(text, liveOrigin())) return
         early = Early(text, ports.nowMs())
         onState(DictationState.Idle)
+    }
+
+    /**
+     * After the stop the last words still come: each newer live text takes the place of the text written at release,
+     * so the field does not stay at the words of the stop while the end and the tidy are awaited (owner, 17 Dec 2026).
+     */
+    private fun growEarly() {
+        val e = early ?: return
+        if (e.growthRefused) return
+        val text = cleanText(transcript.liveText.trim())
+        if (text.isEmpty() || text == e.text) return
+        if (ports.growEarly(text, liveOrigin())) { e.text = text; e.grown++ } else e.growthRefused = true
     }
 
     private val transcript = TranscriptAccumulator()
@@ -1090,7 +1116,7 @@ class DictationController(
                 transcript.apply(message)
                 when (val s = phase) {
                     is DictationState.Recording -> set(s.copy(live = transcript.liveText))
-                    is DictationState.Finishing -> set(s.copy(live = transcript.liveText))
+                    is DictationState.Finishing -> { set(s.copy(live = transcript.liveText)); growEarly() }
                     else -> Unit
                 }
             }

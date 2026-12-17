@@ -343,6 +343,7 @@ class VoicePanel(
                 }
 
                 override fun writeEarly(text: String, origin: TextOrigin) = writeLiveEarly(text, origin)
+                override fun growEarly(text: String, origin: TextOrigin) = growLiveEarly(text)
                 override fun replaceEarly(text: String, origin: TextOrigin) = replaceLiveEarly(text)
 
                 override fun post(block: () -> Unit) {
@@ -605,8 +606,19 @@ class VoicePanel(
         earlyText = null
         earlyGoneWhy = why
     }
-    /** Where the cursor stood right after [earlyText] was written; -1 when the app does not say. */
-    private var earlyCursor = -1
+    /**
+     * The person tapped a key that writes (the panel's space and signs here; the full keyboard tells of its keys): the
+     * words written at release are theirs now, and no late word or tidied text takes their place (owner, 28 Nov and
+     * 17 Dec 2026). A space the person typed must not pass for one the app added ([EarlyPlace]).
+     */
+    fun personTyped() = forgetEarly("typed")
+
+    /** Where [earlyText] ended right after it was written (the cursor then); -1 when the app does not say. */
+    private var earlyEnd = -1
+    /** How often words that came after the stop took the place of [earlyText] ([growLiveEarly]), for the events. */
+    private var earlyTail = 0
+    /** This dictation's event of words found past what the app added ([EarlyPlace.tolerated]) was sent: one is enough. */
+    private var earlyToleratedTold = false
 
     /** The cursor of a field with no selection, as the app shares it; -1 when it does not, or text is selected. */
     private fun cursorAt(ic: android.view.inputmethod.InputConnection): Int {
@@ -622,6 +634,8 @@ class VoicePanel(
     private fun writeLiveEarly(text: String, origin: TextOrigin): Boolean {
         earlyText = null
         earlyGoneWhy = ""
+        earlyTail = 0
+        earlyToleratedTold = false
         if (origin.onDevice || englishRecordSession != null || liveDropped || !ready) return false
         val ic = currentInputConnection ?: return false
         val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
@@ -632,38 +646,86 @@ class VoicePanel(
             return false
         }
         earlyText = written
-        earlyCursor = cursorAt(ic)
+        earlyEnd = cursorAt(ic)
+        return true
+    }
+
+    /** [earlyText], or null with the [event] that says why it is gone. */
+    private fun earlyOr(event: String): String? = earlyText ?: run {
+        Monitoring.event(event, mapOf("why" to if (earlyGoneWhy.isEmpty()) "no_early_text" else "no_early_text:$earlyGoneWhy"))
+        null
+    }
+
+    /**
+     * Words that came after the stop: [text], all the words heard so far, takes the place of [earlyText] in the field
+     * and is the text to replace from now on (owner, 17 Dec 2026: the last words did not show until the end, or not at
+     * all). Under the same checks as the better text ([putOverEarly]). False: the field keeps what it has.
+     */
+    private fun growLiveEarly(text: String): Boolean {
+        val old = earlyOr("keyboard_early_tail") ?: return false
+        val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
+        if (!putOverEarly(old, written, "keyboard_early_tail")) return false
+        earlyText = written
+        earlyTail++
         return true
     }
 
     /**
-     * The better [text] takes the place of [earlyText], only while the field holds exactly it just before the cursor,
-     * and the cursor is where it was left; the field at that moment decides, not the editor's reports. False otherwise:
-     * the field keeps what it has. Either way [text] is in Recent Dictations.
+     * The better [text] takes the place of [earlyText] ([putOverEarly]); the field at that moment decides, not the
+     * editor's reports. False: the field keeps what it has. Either way [text] is in Recent Dictations.
      */
     private fun replaceLiveEarly(text: String): Boolean {
         keepInRecent(text)
-        fun no(why: String): Boolean {
-            Monitoring.event("keyboard_early_not_replaced", mapOf("why" to why))
+        val old = earlyOr("keyboard_early_not_replaced") ?: return false
+        earlyText = null
+        val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
+        return putOverEarly(old, written, "keyboard_early_not_replaced")
+    }
+
+    /**
+     * Writes [written] in the place of [old], the words of this dictation in the field, only while the field holds them
+     * just before the cursor and the cursor is where they left it. A space or half-space the app put after them, or
+     * another kind of space among them, does not count as a change ([EarlyPlace]; owner, 17 Dec 2026): exactly the
+     * words are replaced, and what the app added stays after them. Text selected, changed or gone (sent), or a cursor
+     * elsewhere: nothing is written, and [event] says why with lengths and counts, never the text.
+     */
+    private fun putOverEarly(old: String, written: String, event: String): Boolean {
+        fun no(why: String, shape: Map<String, Any?> = emptyMap()): Boolean {
+            Monitoring.event(event, mapOf("why" to why) + shape)
             return false
         }
-        val old = earlyText ?: return no(if (earlyGoneWhy.isEmpty()) "no_early_text" else "no_early_text:$earlyGoneWhy")
-        earlyText = null
         val ic = currentInputConnection ?: return no("no_connection")
         if (liveDropped) return no("live_dropped:$dropWhy")
-        val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
         if (!ic.getSelectedText(0).isNullOrEmpty()) return no("selection")
-        if (ic.getTextBeforeCursor(old.length, 0)?.toString() != old) return no("text_changed")
+        val before = ic.getTextBeforeCursor(EarlyPlace.readLength(old), 0)?.toString()
+        val place = EarlyPlace.find(old, before)
         val cursor = cursorAt(ic)
-        if (cursor >= 0 && earlyCursor >= 0 && cursor != earlyCursor) return no("cursor_moved")
+        val delta = if (cursor >= 0 && earlyEnd >= 0) cursor - earlyEnd else null
+        val shape = place.shape(delta) + ("tail" to earlyTail)
+        if (!place.found) return no("text_changed", shape)
+        // The cursor may be further on only by what the app added: the same words elsewhere in the text are not these.
+        if (delta != null && delta != place.length - old.length + place.trailing) return no("cursor_moved", shape)
         ic.beginBatchEdit()
         val done = if (cursor >= 0) {
-            ic.setComposingRegion(cursor - old.length, cursor) && ic.setComposingText(written, 1).also { ic.finishComposingText() }
+            val start = cursor - place.trailing - place.length
+            val end = start + written.length + place.trailing
+            (ic.setComposingRegion(start, start + place.length) && ic.setComposingText(written, 1).also { ic.finishComposingText() }).also {
+                // The cursor goes back behind what the app added after the words.
+                if (it && place.trailing > 0) ic.setSelection(end, end)
+                if (it) earlyEnd = start + written.length
+            }
         } else {
-            // The app does not share its text: the words just before the cursor, checked above, are the ones replaced.
-            ic.deleteSurroundingText(old.length, 0) && (ic.commitText(written, 1) || ic.commitText(old, 1).let { false })
+            // The app does not share its text: the words just before the cursor, checked above, are the ones replaced,
+            // and what the app added after them is written again.
+            val was = before!!.substring(place.start)
+            earlyEnd = -1
+            ic.deleteSurroundingText(was.length, 0) && (ic.commitText(written + was.takeLast(place.trailing), 1) || ic.commitText(was, 1).let { false })
         }
         ic.endBatchEdit()
+        if (done && place.tolerated && !earlyToleratedTold) {
+            earlyToleratedTold = true
+            Monitoring.event("keyboard_early_tolerated", shape)
+        }
         return done
     }
 
@@ -2399,6 +2461,7 @@ class VoicePanel(
     private var lastWaitReason: WaitReason? = null
 
     private fun commit(text: String) {
+        personTyped()
         QualityHub.telemetry?.typed(text)
         currentInputConnection?.commitText(text, 1)
     }
