@@ -277,7 +277,7 @@ class DictationController(
     }
 
     /**
-     * The cleanup answered [answer] for [raw]. Written only when it still holds the person's text ([KeptWords]): an
+     * The cleanup answered [answer] for [raw]. Written only when it still holds the person's text ([KeptWords.sane]): an
      * answer cut short, a summary or an empty one is dropped and the whole raw text is written instead (owner, 27 Nov
      * 2026: a long dictation came back from cleanup with almost nothing left).
      */
@@ -1083,7 +1083,7 @@ class DictationController(
                             ports.cleanup(cleaned, null) { cleanResult ->
                                 val prepared = cleanResult.map { answer ->
                                     val textOut = cleanText(answer)
-                                    textOut to KeptWords.enough(cleaned, textOut)
+                                    textOut to KeptWords.sane(cleaned, textOut)
                                 }
                                 ports.post {
                                     if (op != operationId || phase != DictationState.Cleaning) return@post
@@ -1217,7 +1217,7 @@ class DictationController(
         ports.cleanup(raw, taskUid) { result ->
             val prepared = result.map { answer ->
                 val textOut = cleanText(answer)
-                textOut to KeptWords.enough(raw, textOut)
+                textOut to KeptWords.sane(raw, textOut)
             }
             ports.post {
                 if (op != operationId || phase != DictationState.Cleaning) return@post

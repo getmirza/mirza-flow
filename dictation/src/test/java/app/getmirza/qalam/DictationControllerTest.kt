@@ -1545,6 +1545,38 @@ class DictationControllerTest {
         assertTrue(!controller.awaitingBetterText)
     }
 
+    // Owner, 17 Dec 2026 (alpha5): the server's rewrite is written, also when it changed much of the text.
+    @Test
+    fun `the owner's five rewrites are written as the server answered them`() {
+        val examples = listOf(
+            "سلام، اممم، می‌خواستم بگم، می‌خواستم بگم فردا جلسه داریم." to "سلام، می‌خواستم بگم فردا جلسه داریم.",
+            "جلسه فردا ساعت سه، نه ببخشید ساعت چهار برگزار می‌شه." to "جلسه فردا ساعت چهار برگزار می‌شه.",
+            "به علی بگو بیاد، نه اصلاً علی رو ول کن، به محمد بگو بیاد." to "به محمد بگو بیاد.",
+            "سه تا کار داریم. یک بررسی لاگ‌ها، دو اصلاح باگ‌ها، سه انتشار نسخه جدید." to "سه تا کار داریم:\n\n۱. بررسی لاگ‌ها\n۲. اصلاح باگ‌ها\n۳. انتشار نسخه جدید",
+            "خیلی ممنونم ازت، اموجی قلب." to "خیلی ممنونم ازت ❤️",
+        )
+        for ((spoken, answer) in examples) {
+            // Written at release, held, and replaced by the answer.
+            ports.field = ""
+            sayAndRelease(ServerMessage.Final(spoken))
+            speak(ServerMessage.Finished("t1"))
+            ports.cleanupDone!!(Result.success(answer))
+            assertEquals(answer, ports.field)
+            assertEquals("no failure shown", DictationState.Idle, states.last())
+
+            // Not written at release (a server that does not say how much it heard): committed once.
+            ports.earlyOn = false
+            ports.committed.clear()
+            controller.press()
+            ports.listener!!.onOpen()
+            speak(ServerMessage.Final(spoken))
+            controller.release()
+            speak(ServerMessage.Finished("t1"))
+            ports.cleanupDone!!(Result.success(answer))
+            assertEquals(listOf(answer), ports.committed)
+        }
+    }
+
     @Test
     fun `the same words again after the stop are not written again`() {
         sayAndRelease(ServerMessage.Final("سلام "), ServerMessage.Partial("دنیا"))

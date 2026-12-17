@@ -1196,6 +1196,42 @@ class MirzaLostDictationTest {
         assertTrue("the event says why: $sent", "keyboard_early_not_replaced why=no_early_text:typed" in sent)
     }
 
+    // Owner, 17 Dec 2026 (alpha5): «substantial semantic and structural rewrites are possible». It was: the keyboard
+    // refused an answer that kept under half of the words of a text of 8 words or more, and wrote the raw text.
+
+    @Test
+    fun `P0-65 the owner's five rewrites take the place of the held words as the server answered them, the list on its lines`() {
+        val examples = listOf(
+            "سلام، اممم، می‌خواستم بگم، می‌خواستم بگم فردا جلسه داریم." to "سلام، می‌خواستم بگم فردا جلسه داریم.",
+            "جلسه فردا ساعت سه، نه ببخشید ساعت چهار برگزار می‌شه." to "جلسه فردا ساعت چهار برگزار می‌شه.",
+            "به علی بگو بیاد، نه اصلاً علی رو ول کن، به محمد بگو بیاد." to "به محمد بگو بیاد.",
+            "سه تا کار داریم. یک بررسی لاگ‌ها، دو اصلاح باگ‌ها، سه انتشار نسخه جدید." to "سه تا کار داریم:\n\n۱. بررسی لاگ‌ها\n۲. اصلاح باگ‌ها\n۳. انتشار نسخه جدید",
+            "خیلی ممنونم ازت، اموجی قلب." to "خیلی ممنونم ازت ❤️",
+        )
+        for ((spoken, written) in examples) {
+            field.appReplace("")
+            settle()
+            answer = written
+            speak(spoken)
+            stop()
+            untilDone()
+            assertEquals(written, field.value)
+            assertEquals("", held)
+            assertTrue("what was said is in recent dictations", spoken in recent)
+        }
+    }
+
+    @Test
+    fun `P0-66 an answer in other words than the person's is still not written - the held words are let go as said`() {
+        val spoken = "به علی بگو بیاد، نه اصلاً علی رو ول کن، به محمد بگو بیاد."
+        answer = "باشه، حتماً این کار رو انجام می‌دم."
+        speak(spoken)
+        stop()
+        untilDone()
+        assertEquals(spoken, field.value)
+        assertEquals("", held)
+    }
+
     // ---- «مرتب کن», «برگردان» and the word restore on the long text ---------------------------------------------------
 
     private val bar get() = kb.topBar.view

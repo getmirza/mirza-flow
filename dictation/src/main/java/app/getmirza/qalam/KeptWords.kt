@@ -28,6 +28,8 @@ object KeptWords {
     const val TAIL_KEPT = 3
     /** The end of the answer, where the person's last words must be: this share of its words, at least 2 × [TAIL]. */
     const val TAIL_REACH = 0.15
+    /** [sane]: under this share of the person's words in the answer, it is not their text. */
+    const val SANE_SHARE = 0.15
     private const val DELETE_REACH_BACK = 50
     private const val DELETE_REACH_FORWARD = 4
 
@@ -200,8 +202,43 @@ object KeptWords {
             if ((from until to).count { at[rem[it]] >= 0 } < PART_SHARE * (to - from)) return false
         }
         // The last words of remaining content: each once, fillers aside, looked for no further back than 2 × TAIL words.
+        return endKept(said, rem, at, written.size)
+    }
+
+    /**
+     * Whether the server's answer for a dictation may be written (owner, 17 Dec 2026: «substantial semantic and
+     * structural rewrites are possible»; the strict [enough] refused «به محمد بگو بیاد» for a change of mind, 4 of 14
+     * words). The server judges its own rewrite now; this is only the net under it, for an answer that is clearly
+     * broken:
+     *
+     * - Blank: never.
+     * - A text under [SHORT_MIN_WORDS] words: any answer that is not blank.
+     * - Else, of the person's words (spoken commands, and what a spoken delete command took out, aside): at least
+     *   [SANE_SHARE] of them are in the answer in their order (another language, an answer about something else, a
+     *   summary), and [TAIL_KEPT] of the last [TAIL] at its end (an answer cut short), as in [enough].
+     *
+     * A dropped or rewritten beginning or middle is the server's to judge. A wrong "no" is safe: the raw text is written.
+     */
+    fun sane(original: String, answer: String): Boolean {
+        if (answer.isBlank()) return original.isBlank()
+        if (count(original) < SHORT_MIN_WORDS) return true
+        val spoken = wordsWithZwnj(original)
+        val tokens = withoutCommands(spoken)
+        val said = tokens.words
+        if (said.isEmpty()) return false
+        val written = words(answer)
+        val at = keptAt(said, written)
+        val exempt = deleteExemptMask(tokens, at)
+        val rem = said.indices.filter { !exempt[it] }
+        if (rem.isEmpty()) return false
+        if (rem.count { at[it] >= 0 } < ceil(SANE_SHARE * rem.size).toInt()) return false
+        return endKept(said, rem, at, written.size)
+    }
+
+    /** The last words of [rem], the person's words that count: each once, fillers aside, looked for at the end of the answer. */
+    private fun endKept(said: List<String>, rem: List<Int>, at: IntArray, writtenSize: Int): Boolean {
         val last = rem.asReversed().take(2 * TAIL).filter { said[it] !in fillers }.distinctBy { said[it] }.take(TAIL)
-        val end = written.size - maxOf(2 * TAIL, (TAIL_REACH * written.size).toInt())
+        val end = writtenSize - maxOf(2 * TAIL, (TAIL_REACH * writtenSize).toInt())
         return last.count { at[it] >= end } >= minOf(TAIL_KEPT, last.size)
     }
 

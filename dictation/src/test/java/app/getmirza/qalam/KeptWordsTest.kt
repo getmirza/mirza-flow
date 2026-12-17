@@ -266,4 +266,46 @@ class KeptWordsTest {
         val spoken = "بخش اول محفوظ است $dropped پل اضافه1 اضافه2 اضافه3 اضافه4 اضافه5 پاک کن"
         assertFalse(KeptWords.enough(spoken, "بخش اول محفوظ است پل"))
     }
+
+    // Owner, 17 Dec 2026 (1.2.2-alpha5): «substantial semantic and structural rewrites are possible». The server judges
+    // its own answer now; the keyboard's dictation only refuses an answer that is clearly broken ([KeptWords.sane]).
+
+    /** The owner's five examples: what was said, and the server's answer that must be written. */
+    private val examples = listOf(
+        "سلام، اممم، می‌خواستم بگم، می‌خواستم بگم فردا جلسه داریم." to "سلام، می‌خواستم بگم فردا جلسه داریم.",
+        "جلسه فردا ساعت سه، نه ببخشید ساعت چهار برگزار می‌شه." to "جلسه فردا ساعت چهار برگزار می‌شه.",
+        "به علی بگو بیاد، نه اصلاً علی رو ول کن، به محمد بگو بیاد." to "به محمد بگو بیاد.",
+        "سه تا کار داریم. یک بررسی لاگ‌ها، دو اصلاح باگ‌ها، سه انتشار نسخه جدید." to "سه تا کار داریم:\n\n۱. بررسی لاگ‌ها\n۲. اصلاح باگ‌ها\n۳. انتشار نسخه جدید",
+        "خیلی ممنونم ازت، اموجی قلب." to "خیلی ممنونم ازت ❤️",
+    )
+
+    @Test
+    fun `the owner's five rewrites are sane, also the one the strict rule refused`() {
+        for ((spoken, answer) in examples) assertTrue("«$answer»", KeptWords.sane(spoken, answer))
+        assertFalse("the strict rule refused the change of mind", KeptWords.enough(examples[2].first, examples[2].second))
+    }
+
+    @Test
+    fun `a normal cleanup, a dropped middle part and the raw text itself are sane`() {
+        assertTrue(KeptWords.sane(raw, tidy.joinToString("\n")))
+        assertTrue(KeptWords.sane(raw, raw))
+        assertTrue("the server may drop what the person took back", KeptWords.sane(raw, (tidy.take(2) + tidy.drop(3)).joinToString("\n")))
+    }
+
+    @Test
+    fun `an empty answer, an answer in other words, a summary and a cut answer are not sane`() {
+        assertFalse(KeptWords.sane(raw, " "))
+        assertFalse("another language", KeptWords.sane(raw, "Hello engineer, I wanted to give a short report about yesterday's meeting with the sales team."))
+        assertFalse("a summary", KeptWords.sane(raw, "گزارش جلسهٔ فروش داده شد."))
+        assertFalse("under 15 percent of the words", KeptWords.sane(raw, "سلام مهندس وقت بخیر ممنون."))
+        val whole = tidy.joinToString(" ").split(" ")
+        for (share in listOf(30, 65, 90)) assertFalse("cut at $share percent: the end is missing", KeptWords.sane(raw, whole.take(whole.size * share / 100).joinToString(" ")))
+        assertFalse("a short text cut before its end", KeptWords.sane("امروز صبح زود رفتم بازار و کمی میوه و نان تازه خریدم برای خانه", "رفتم بازار."))
+        assertFalse("a short text answered with other words", KeptWords.sane(examples[2].first, "باشه، حتماً این کار رو انجام می‌دم."))
+    }
+
+    @Test
+    fun `a paragraph the person asked to delete at the end is gone and the answer is sane`() {
+        assertTrue(KeptWords.sane("$raw این آخری رو پاک کن", tidy.dropLast(1).joinToString("\n")))
+    }
 }
