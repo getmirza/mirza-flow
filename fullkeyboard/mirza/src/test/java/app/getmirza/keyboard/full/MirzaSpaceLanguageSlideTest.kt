@@ -341,6 +341,57 @@ class MirzaSpaceLanguageSlideTest {
         assertEquals("pill hides after release hold and fade", View.GONE, pill.visibility)
     }
 
+    /** Owner, 10 Dec (Samsung video): while space moves the cursor the keys fade and «کنترل مکان‌نما» shows. */
+    @Test
+    fun `holding space to move the cursor fades the keys and shows the cursor label until the lift`() {
+        field("سلام دوست", 9)
+        val label = view().rootView.findViewWithTag<android.widget.TextView>(MirzaCursorModeOverlay.TAG)
+            ?: error("cursor label missing from input shell")
+        assertEquals("hidden before the slide", View.GONE, label.visibility)
+        assertEquals(1f, view().alpha)
+
+        val x0 = Keyboard.Key.getCenterX(space()).toFloat()
+        val y = Keyboard.Key.getCenterY(space()).toFloat()
+        val down = now()
+        var x = x0
+        touch(down, MotionEvent.ACTION_DOWN, x, y)
+        pause(800)
+        repeat(10) {
+            pause(16); x -= 4f
+            touch(down, MotionEvent.ACTION_MOVE, x, y)
+        }
+        pause(MirzaCursorModeOverlay.FADE_MS + 50)
+        assertEquals("label shows while the finger is down", View.VISIBLE, label.visibility)
+        assertEquals("کنترل مکان‌نما", label.text.toString())
+        assertTrue("keys fade: ${view().alpha}", view().alpha < 0.5f)
+
+        touch(down, MotionEvent.ACTION_UP, x, y)
+        kb.idle()
+        assertEquals("label goes at the lift", View.GONE, label.visibility)
+        assertEquals("keys come back at the lift", 1f, view().alpha)
+        assertEquals("the cursor moved, the text did not change", "سلام دوست", kb.field.value)
+    }
+
+    @Test
+    fun `a language slide shows no cursor label and leaves the keys as they are`() {
+        val label = view().rootView.findViewWithTag<android.widget.TextView>(MirzaCursorModeOverlay.TAG)!!
+        val x0 = Keyboard.Key.getCenterX(space()).toFloat()
+        val y = Keyboard.Key.getCenterY(space()).toFloat()
+        val down = now()
+        var x = x0
+        touch(down, MotionEvent.ACTION_DOWN, x, y)
+        pause(60)
+        repeat(10) {
+            pause(16); x += 4f
+            touch(down, MotionEvent.ACTION_MOVE, x, y)
+        }
+        assertEquals("en", language())
+        assertEquals(View.GONE, label.visibility)
+        assertEquals(1f, view().alpha)
+        touch(down, MotionEvent.ACTION_UP, x, y)
+        kb.idle()
+    }
+
     @Test
     fun `space bar arrows have wider breathing room around the language name`() {
         assertTrue(
