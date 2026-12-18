@@ -9,6 +9,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# The Rust crates (jni, libc) are not in the runner's cargo cache; build_swipe_core.sh defaults to offline.
+env:
+  CARGO_NET_OFFLINE: "false"
+
 permissions:
   contents: read
 
