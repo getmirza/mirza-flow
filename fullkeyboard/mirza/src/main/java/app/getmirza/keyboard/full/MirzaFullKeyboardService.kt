@@ -3185,7 +3185,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             } else if (answer == null) {
                 showServerRow(row)
             } else if (answer.first.trim() == text.trim()) {
-                topBar?.setAiState("متن مرتب بود", false)
+                topBar?.setAiState("متن مرتب بود", false, fadeAfterMs = MirzaTopBar.AI_HINT_MS)
             } else if (!app.getmirza.qalam.KeptWords.enough(text, answer.first)) {
                 // The answer dropped much of the text (cut short, or a summary): shown beside the person's text, and
                 // written only if they choose it (owner, 27 Nov 2026: a long dictation was almost all lost).
@@ -3212,7 +3212,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (keepsNothing() || !bar.isAiOpen) return discardRewrite()
         if (session != editorSession || wholeField()?.text != source.whole) {
             if (transcript != null) return discardRewrite()
-            return bar.setAiState("متن عوض شد؛ دوباره بزنید", tidyUndo != null)
+            return bar.setAiState("متن عوض شد؛ دوباره بزنید", tidyUndo != null, fadeAfterMs = MirzaTopBar.AI_HINT_MS)
         }
         if (answer == null && transcript == null) return showServerRow(row)
         val proposal = MirzaRewrite.Proposal(style, source.whole, source.start, source.end, answer, changes, session, transcript)
@@ -3232,7 +3232,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         discardRewrite()
         if (keepsNothing() || !proposal.stillFits(wholeField()?.text, editorSession)) {
             if (voice != null) return writeUnreviewed(voice)
-            return topBar?.setAiState("متن عوض شد؛ دوباره بزنید", tidyUndo != null) ?: Unit
+            return topBar?.setAiState("متن عوض شد؛ دوباره بزنید", tidyUndo != null, fadeAfterMs = MirzaTopBar.AI_HINT_MS) ?: Unit
         }
         val source = TidySource(proposal.whole, proposal.start, proposal.end)
         // «برگردان» gives back what the field held in that place: for a dictation, the selection it replaced (often
@@ -3279,7 +3279,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     ) {
         if (editConnection == null || wholeField()?.text != source.whole) {
             if (unreviewed != null) return writeUnreviewed(unreviewed)
-            return topBar?.setAiState("متن عوض شد؛ دوباره بزنید", false) ?: Unit
+            return topBar?.setAiState("متن عوض شد؛ دوباره بزنید", false, fadeAfterMs = MirzaTopBar.AI_HINT_MS) ?: Unit
         }
         beforeKeyboardEdit(null)
         abortCorrectionAndResetPredictionState(false)
@@ -3293,7 +3293,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             val bar = topBar
             when (outcome) {
                 MirzaRangeEdit.FieldResult.NOT_WRITTEN ->
-                    if (unreviewed != null) writeUnreviewed(unreviewed) else bar?.setAiState("متن عوض شد؛ دوباره بزنید", false)
+                    if (unreviewed != null) writeUnreviewed(unreviewed) else bar?.setAiState("متن عوض شد؛ دوباره بزنید", false, fadeAfterMs = MirzaTopBar.AI_HINT_MS)
                 MirzaRangeEdit.FieldResult.UNSURE -> {
                     if (unreviewed != null) voicePanel.qualityEndUnknown() // not known what the field holds: no insert
                     tidyUndo = tidyAsWritten(source, original)
