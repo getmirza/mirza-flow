@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -27,13 +28,21 @@ class OwnVoiceRow(private val activity: Activity, private val redraw: () -> Unit
         val state = when {
             pending && percent != null -> Dates.persianDigits(tr("ضبط شد؛ دانلود ${maxOf(percent, 0)}٪", "Recorded; downloading ${maxOf(percent, 0)}%"))
             pending -> "✗ " + tr("ضبط شد؛ نیاز به دانلود", "Recorded; needs download")
-            !OwnVoiceStore.isEnrolled(activity) -> "✗ " + tr("ثبت نشده", "Not recorded")
             percent != null -> Dates.persianDigits(tr("دانلود ${maxOf(percent, 0)}٪", "Downloading ${maxOf(percent, 0)}%"))
+            !OwnVoiceStore.isEnrolled(activity) -> "✗ " + tr("ثبت نشده", "Not recorded")
             // The voice is recorded but the model went with the offline files: it works again after the download.
             !OwnVoiceStore.isModelReady(activity) -> "✗ " + tr("نیاز به دانلود", "Needs download")
             else -> "✓ " + tr("ثبت شده", "Recorded")
         }
         addView(navRow(activity, null, TITLE(), state) { tap() })
+        if (percent != null) {
+            addView(ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                styleMirza()
+                isIndeterminate = percent < 0
+                if (percent >= 0) progress = percent.coerceIn(0, 100)
+            }, LinearLayout.LayoutParams(MATCH, activity.dp(6)).apply { bottomMargin = activity.dp(4) })
+        }
         addView(activity.text(tr("تشخیص گوینده: در دیکته، آنلاین و آفلاین، فقط صدای خودتان نوشته می‌شود، نه صدای تلویزیون یا آدم‌های دیگر.", "Speaker recognition: in dictation, online and offline, only your own voice is written, not a TV or other people."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         // The page that started the download may be gone; the one showing now follows it.
         onDownload = follow

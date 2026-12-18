@@ -704,6 +704,8 @@ class MirzaPackSync(
     private val report: (Pair<String, Map<String, Any?>>) -> Unit,
     /** Where downloaded sticker packs live ([MirzaStickerPacks.root]); null: this sync takes none. */
     private val stickerRoot: File? = null,
+    /** Download progress (0..100, or null while unknown) for a pack being fetched; any thread. */
+    private val onProgress: (MirzaPackKind, Int?) -> Unit = { _, _ -> },
     /** A pack needs a newer app: the app's own update look (U1; a store build's chip opens the store page). */
     private val onNeedsApp: () -> Unit,
 ) {
@@ -755,7 +757,11 @@ class MirzaPackSync(
             when (MirzaPackPolicy.decide(e, running, store.have(e.kind), store.refused(e.kind), config.debugOrigin)) {
                 MirzaPackPolicy.Decision.DOWNLOAD -> {
                     // One byte more than listed: a longer answer is refused, a shorter one is tried again later.
-                    val bytes = fetch(packHttp, e.url, e.sizeBytes, longIsNull = false) ?: continue
+                    val bytes = try {
+                        fetch(packHttp, e.url, e.sizeBytes, longIsNull = false, onPercent = { p -> onProgress(e.kind, p) })
+                    } finally {
+                        onProgress(e.kind, null)
+                    } ?: continue
                     if (bytes.size < e.sizeBytes) continue
                     if (store.accept(e, bytes) == MirzaPackStore.Accept.OK) ready++
                 }
@@ -819,7 +825,13 @@ class MirzaPackSync(
      * At most [max] bytes; an answer that is not 200 (a redirect too) is null. A longer one is null when [longIsNull],
      * else its first [max] + 1 bytes, so the size check refuses it. The answer's end is never waited for.
      */
-    private fun fetch(client: OkHttpClient, url: String, max: Long, longIsNull: Boolean): ByteArray? = runCatching {
+    private fun fetch(
+        client: OkHttpClient,
+        url: String,
+        max: Long,
+        longIsNull: Boolean,
+        onPercent: ((Int?) -> Unit)? = null,
+    ): ByteArray? = runCatching {
         val sep = if ('?' in url) '&' else '?'
         // The minute in the address keeps a cache from handing back an old document.
         val target = if (url.endsWith(".json")) "$url${sep}t=${System.currentTimeMillis() / 60_000}" else url
@@ -827,13 +839,39 @@ class MirzaPackSync(
             val body = res.body
             if (res.code != 200 || body == null) return@runCatching null
             if (longIsNull && body.contentLength() > max) return@runCatching null
-            val source = body.source()
-            val long = source.request(max + 1)
-            when {
-                long && longIsNull -> null
-                long -> source.buffer.readByteArray(max + 1)
-                else -> source.buffer.readByteArray()
+            if (onPercent == null) {
+                val source = body.source()
+                val long = source.request(max + 1)
+                return@use when {
+                    long && longIsNull -> null
+                    long -> source.buffer.readByteArray(max + 1)
+                    else -> source.buffer.readByteArray()
+                }
             }
+            val expected = body.contentLength().takeIf { it > 0 } ?: max.takeIf { it > 0 }
+            val limit = max + 1
+            val out = java.io.ByteArrayOutputStream(minOf(limit, 64 * 1024L).toInt())
+            val buf = ByteArray(16 * 1024)
+            var read = 0L
+            var lastPercent = if (expected != null) 0 else -1
+            onPercent(if (expected != null) 0 else null)
+            body.byteStream().use { input ->
+                while (read < limit) {
+                    val want = minOf(buf.size.toLong(), limit - read).toInt()
+                    val n = input.read(buf, 0, want)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    read += n
+                    if (expected != null) {
+                        val pct = ((read * 100L) / expected).toInt().coerceIn(0, 100)
+                        if (pct != lastPercent) {
+                            lastPercent = pct
+                            onPercent(pct)
+                        }
+                    }
+                }
+            }
+            if (read >= limit && longIsNull) null else out.toByteArray()
         }
     }.getOrNull()
 }
@@ -970,7 +1008,16 @@ object MirzaPacks {
         val s = attach(application)
         val config = MirzaPackConfig.build(BuildConfig.DEBUG, BuildConfig.UPDATE_CHANNEL, testUrl(application))
         val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
-        sync = MirzaPackSync(config, s, http, BuildConfig.VERSION_CODE, ::report, MirzaStickerPacks.root(application)) { MirzaUpdates.instance?.maybeCheck() }
+        sync = MirzaPackSync(
+            config, s, http, BuildConfig.VERSION_CODE, ::report, MirzaStickerPacks.root(application),
+            onNeedsApp = { MirzaUpdates.instance?.maybeCheck() },
+            onProgress = { kind, pct ->
+                if (kind == MirzaPackKind.LANGUAGE_MODEL && modelDownloadPercent != pct) {
+                    modelDownloadPercent = pct
+                    onModelChanged?.invoke()
+                }
+            },
+        )
         // Read while the phone was locked: the built-in copies. Now the packs of this start, if any.
         if (attachedNow && installed) s.post { s.boot().active.keys.forEach { tables[it]?.invoke(application) } }
     }
@@ -1026,7 +1073,10 @@ object MirzaPacks {
         val s = sync ?: return true
         if (kill) return s.fetchKill() != null
         if (packs) {
-            val ok = try { s.syncPacks() >= 0 } finally { modelDownloading = false }
+            val ok = try { s.syncPacks() >= 0 } finally {
+                modelDownloading = false
+                modelDownloadPercent = null
+            }
             // A first model downloaded now is read now (the first run's models page), not at the next start.
             val context = app
             if (context != null && store?.activateFirstModel() == true) MirzaNextWordLm.reload(context)
@@ -1041,7 +1091,11 @@ object MirzaPacks {
     @Volatile var modelDownloading = false
         private set
 
-    /** The models page on the screen, told when a download ended; any thread. */
+    /** Percent (0..100) of the running next-word model download, or null while unknown / not started. */
+    @Volatile var modelDownloadPercent: Int? = null
+        private set
+
+    /** The models page on the screen, told when a download moves on or ends; any thread. */
     @Volatile var onModelChanged: (() -> Unit)? = null
 
     /** The next-word model is in use in this process. Not on the main thread. */
@@ -1054,6 +1108,8 @@ object MirzaPacks {
     fun downloadModelNow(context: Context) {
         val s = store ?: attach(context.applicationContext)
         modelDownloading = true
+        modelDownloadPercent = null
+        onModelChanged?.invoke()
         s.post { s.markUsed("persian") }
         val request = OneTimeWorkRequestBuilder<MirzaPackWorker>()
             .setInputData(workDataOf(MirzaPackWorker.PACKS to true))

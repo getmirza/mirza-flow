@@ -120,6 +120,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private val updateBar by lazy { MirzaUpdateBar(this) { window?.window?.decorView } }
     /** Occasions, verses and courtesy phrases (spec ه۳, ه۵, WP I3): the occasion's chip and the «شعر و پیام» page. */
     private val occasionBar by lazy { MirzaOccasionBar(this) { openIranianTexts(occasion = true) } }
+    /** In-keyboard store rating strip (Cafe Bazaar / Myket builds only; site builds never show it). */
+    private val ratingBar by lazy { MirzaRatingBar(this) }
     private var iranianPanel: MirzaIranianTextsPanel? = null
     private var editPanel: MirzaEditPanel? = null
     /** Ctrl and Alt of the code page (spec پ۱۶): armed by a tap, used by the next key. */
@@ -245,7 +247,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         hookVoicePrivacy()
         voicePanel.onCreate()
         // A dictation result can arrive after the person went back to the keys: it is not what they typed (R4).
-        voicePanel.beforeWrite = { occasionBar.onTyping(); beforeKeyboardEdit(null) }
+        voicePanel.beforeWrite = { occasionBar.onTyping(); ratingBar.onTyping(); beforeKeyboardEdit(null) }
         // A4: text of the phone's Persian model skips the server cleanup; Mirza's Persian writing rules tidy it. The
         // language is the one of the model that decoded this result, not the current choice (review A4-3).
         voicePanel.offlineText = { text, language ->
@@ -266,7 +268,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel.reviewEnglishTranscript = { startAiEdit(MirzaRewrite.ENGLISH, it) }
         voicePanel.privateNow = ::privateNow
         voicePanel.sensitiveField = { fieldDigits.field.sensitive }
-        voicePanel.dictationWritten = MirzaStats::voiceWritten // م۹, memory only
+        voicePanel.dictationWritten = { written ->
+            MirzaStats.voiceWritten(written) // م۹, memory only
+            if (!keepsNothing()) MirzaRatingStore.recordDictationWritten(this, MirzaStats.countWords(written))
+        }
+        voicePanel.onDictationFriction = {
+            if (!keepsNothing()) MirzaRatingStore.recordFriction(this)
+        }
+        voicePanel.onVoiceDelete = {
+            if (!keepsNothing()) MirzaRatingStore.recordDeleted(this)
+        }
+        voicePanel.ratingOffer = { buildVoiceRatingOffer() }
         voicePanel.typedWords = { typedWords(applicationContext) }
         voicePanel.typedWordsVersion = { UserWords.version.get() }
         // B3: before the first unlock after a restart the app's own storage is closed; Android throws on opening it.
@@ -293,6 +305,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         digitHandler.removeCallbacks(digitRefresh)
         digitAsk++ // a read on its way labels nothing
         occasionBar.onClose()
+        ratingBar.onClose()
         if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
         endEditorSession()
         clipPanel?.detach()
@@ -468,6 +481,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         clipPanel = clips
         updateBar.attach(bar, resolvePalette())
         occasionBar.attach(bar, resolvePalette())
+        ratingBar.attach(bar, resolvePalette())
         val iranian = MirzaIranianTextsPanel(this, resolvePalette(), onPick = ::writeIranianText, onKeys = ::closePages)
         iranianPanel = iranian
         val edit = MirzaEditPanel(this, resolvePalette(), onAction = ::handleEditAction, onKeys = ::closePages)
@@ -614,6 +628,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         keepTopBarRoom()
         hideAskStripActions(inputViewContainer)
         modeController.onStartInputView(restarting, passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
+        if (!ratingBlocked()) MirzaRatingStore.recordActiveDay(this)
         if (modeController.mode == KeyboardMode.VOICE) ensureVoiceView()
         voicePanel.onStartInputView(restarting)
         closePages()
@@ -641,6 +656,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         com.anysoftkeyboard.mirza.MirzaDiag.sPaused = keepsNothing() // nothing of a sensitive field or private mode
         updateBar.onOpen(passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
         occasionBar.onOpen(blocked = keepsNothing(), restarting = restarting)
+        ratingBar.onOpen(blocked = ratingBlocked(), fieldEmpty = isFieldEmpty(), visible = modeController.mode == KeyboardMode.KEYS && !voiceRewriteReview, restarting = restarting)
         topBar?.setIranianTextsAvailable(!keepsNothing())
         MirzaPacks.onKeyboardOpen()
         if (!restarting) remindModels()
@@ -700,6 +716,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         closePages()
         MirzaSymbolStore.save()
         MirzaStats.flush(this) // م۹: the counts go to disk when the keyboard closes, never on a key
+        if (!keepsNothing() && MirzaRatingPolicy.supportedStore(MirzaRatingStore.activeStore())) {
+            val c = MirzaStats.read(this)
+            MirzaRatingStore.recordTypingSessionEnd(this, c.suggestionKeys + c.swipeKeys)
+        }
         MirzaTypingDaily.flush(this)
         MirzaNextWordLm.savePersonal(this) // card 133dcxZR: the personal layer, on the model's thread
         toneFlush() // K3: the same for «لحن‌یاد»
@@ -711,6 +731,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
         updateBar.onClose()
         occasionBar.onClose()
+        ratingBar.onClose()
         modeController.onFinishInputView()
         voicePanel.onFinishInputView()
         quality?.inputEnded()
@@ -815,6 +836,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         updateBar.onTyping()
         occasionBar.onTyping()
+        ratingBar.onTyping()
+        if (primaryCode == KeyCodes.DELETE && !keepsNothing()) MirzaRatingStore.recordDeleted(this)
         lmAsk++ // a model answer on its way was for the text before this key
         spaceSlide.forget()
         if (primaryCode > 0) topBar?.onTyped() // a typed letter or space brings the suggestions back (owner, 26 Nov)
@@ -1575,7 +1598,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val ic = editConnection
         val charBefore = ic?.getTextBeforeCursor(1, 0)?.lastOrNull()
         val written = super.onGestureTypingInputDone()
-        if (written) occasionBar.onTyping()
+        if (written) {
+            occasionBar.onTyping()
+            ratingBar.onTyping()
+        }
         // The first word of an empty field (owner, 27 Nov): the engine fills the strip inside the call above, before
         // the app reports the cursor past the word, so the bar still took the field for empty and kept its buttons.
         if (written && cursorAtStart) {
@@ -2752,6 +2778,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voiceView?.visibility = if (isVoice) View.VISIBLE else View.GONE
         com.anysoftkeyboard.mirza.MirzaDiag.voice(isVoice)
         askShell?.visibility = if (isVoice) View.INVISIBLE else View.VISIBLE
+        ratingBar.onModeVisible(modeController.mode == KeyboardMode.KEYS && !voiceRewriteReview)
         syncTopBarVisibility()
     }
 
@@ -3056,6 +3083,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val bar = topBar ?: return
         when (action) {
             MirzaTopBar.AiAction.RESTORE -> {
+                if (!keepsNothing()) MirzaRatingStore.recordRewriteUndone(this)
                 if (privateNow()) tidyUndo = null
                 restoreTidy { result ->
                     tidyUndo = null
@@ -3250,6 +3278,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // nothing), not the transcript (V4 review 1, finding 3). The transcript stays in Recent Dictations.
         val restoreText = if (proposal.transcript != null) source.text else proposal.original
         writeAiEdit(source, restoreText, answer, if (usePersian) emptyList() else proposal.changes, null, voice)
+        if (!usePersian && !keepsNothing()) MirzaRatingStore.recordRewriteAccepted(this)
     }
 
     /**
@@ -3342,6 +3371,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             privacyBoundary()
             topBar?.setIranianTextsAvailable(!keepsNothing())
             occasionBar.onPrivacyChanged(keepsNothing())
+            ratingBar.onPrivacyChanged(ratingBlocked())
             if (keepsNothing() && iranianPanel?.isShowing == true) closePages()
             if (clipSearch?.isOpen == true) closePages()
         }
@@ -3416,6 +3446,46 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** Private mode, or a sensitive field ([FieldContext.sensitive]): nothing is learnt, kept or sent. */
     private fun keepsNothing(): Boolean = privateNow() || fieldDigits.field.sensitive
+
+    /** True where the store rating strip must stay away: private, non-text, sensitive or search fields. */
+    private fun ratingBlocked(): Boolean {
+        if (keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT) return true
+        val action = (startedInfo?.imeOptions ?: 0) and android.view.inputmethod.EditorInfo.IME_MASK_ACTION
+        return action == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+    }
+
+    /** True only when the editor has no text around the cursor (never interrupt an unfinished draft). */
+    private fun isFieldEmpty(): Boolean {
+        val ic = currentInputConnection ?: return false
+        return runCatching {
+            ic.getSelectedText(0).isNullOrEmpty() &&
+                ic.getTextBeforeCursor(1, 0).isNullOrEmpty() &&
+                ic.getTextAfterCursor(1, 0).isNullOrEmpty()
+        }.getOrDefault(false)
+    }
+
+    private fun buildVoiceRatingOffer(): VoicePanel.RatingOffer? {
+        if (modeController.mode != KeyboardMode.VOICE || voiceRewriteReview) return null
+        if (!MirzaRatingStore.shouldShow(this, blocked = ratingBlocked(), fieldEmpty = isFieldEmpty())) return null
+        val store = MirzaRatingStore.activeStore()
+        return VoicePanel.RatingOffer(
+            text = MirzaRatingPolicy.voicePromptText(store),
+            rateLabel = MirzaRatingPolicy.voiceRateButton(),
+            laterLabel = MirzaRatingPolicy.laterButton(),
+            onRate = {
+                MirzaRatingStore.markRated(this)
+                Monitoring.event("rating_prompt_tapped", mapOf("store" to store, "surface" to "voice"))
+                MirzaRatingStore.openStore(this, store)
+            },
+            onLater = {
+                val count = MirzaRatingStore.markLater(this)
+                Monitoring.event("rating_prompt_later", mapOf("store" to store, "surface" to "voice", "count" to count))
+            },
+            onShown = {
+                Monitoring.event("rating_prompt_shown", mapOf("store" to store, "surface" to "voice"))
+            },
+        )
+    }
 
     private val hideModelsNotice = Runnable { topBar?.showNotice(null) }
 

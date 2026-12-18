@@ -29,6 +29,10 @@ class MirzaModelsStatusTest {
         assertTrue(MirzaModelsStatus.state(ok = false, downloading = false, missing = "x").startsWith("✗"))
         val busy = MirzaModelsStatus.state(ok = false, downloading = true, missing = "x")
         assertFalse(busy.contains("✓") || busy.contains("✗"))
+        assertFalse(busy.contains("٪"))
+        val withPercent = MirzaModelsStatus.state(ok = false, downloading = true, missing = "x", percent = 45)
+        assertFalse(withPercent.contains("✓") || withPercent.contains("✗"))
+        assertTrue(withPercent, withPercent.contains("۴۵٪"))
     }
 
     @Test fun `the head line says all ready only when every model is there`() {

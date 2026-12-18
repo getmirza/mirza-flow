@@ -8,10 +8,13 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import app.getmirza.qalam.DialogButton
+import app.getmirza.qalam.MATCH
 import app.getmirza.qalam.MirzaDialog
 import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.ModelDownloads
+import app.getmirza.qalam.OfflineEngine
 import app.getmirza.qalam.OfflineFallbackDownloads
 import app.getmirza.qalam.OfflineModelSpec
 import app.getmirza.qalam.OfflineSetup
@@ -19,7 +22,9 @@ import app.getmirza.qalam.OwnVoiceStore
 import app.getmirza.qalam.ModelsPage
 import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.OwnVoiceRow
+import app.getmirza.qalam.dp
 import app.getmirza.qalam.navRow
+import app.getmirza.qalam.styleMirza
 import app.getmirza.qalam.text
 import app.getmirza.qalam.tr
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
@@ -54,34 +59,47 @@ object MirzaModelsPage : ModelsPage {
 
     override fun view(activity: Activity, redraw: () -> Unit): View = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        MirzaPacks.onModelChanged = { main.post { if (!activity.isDestroyed) { refreshReady(activity, redraw) } } }
+        activeRedraw = { if (!activity.isDestroyed) redraw() }
+        MirzaPacks.onModelChanged = {
+            if (!MirzaPacks.modelDownloading) {
+                main.post { if (!activity.isDestroyed) refreshReady(activity, forceRedraw = true) { activeRedraw?.invoke() } }
+            } else {
+                scheduleRedraw()
+            }
+        }
         if (offlineListener == null) {
-            val l: (OfflineModelSpec?) -> Unit = { main.post { if (!activity.isDestroyed) redraw() } }
+            val l: (OfflineModelSpec?) -> Unit = { main.post { activeRedraw?.invoke() } }
             offlineListener = l
             OfflineFallbackDownloads.listen(l)
-            // The offline model's percent, at most twice a second.
-            val d = ModelDownloads.Listener { if (!redrawSoon) { redrawSoon = true; main.postDelayed({ redrawSoon = false; if (!activity.isDestroyed) redraw() }, 500) } }
+            // The offline model's percent, at most four times a second.
+            val d = ModelDownloads.Listener { scheduleRedraw() }
             downloadListener = d
             ModelDownloads.listen(d)
         }
-        refreshReady(activity, redraw) // redraws only when it changed
+        refreshReady(activity) { activeRedraw?.invoke() } // redraws only when it changed
         // Owner, 15 Dec 2026: «هنوز نمی‌تونم مطمئن باشم ... را روش گذاشته‌ام یا نه». Every model on its own row with a
         // plain ✓ or ✗, and one line on top that counts them.
         val lm = ready == true
+        val lmDownloading = !lm && MirzaPacks.modelDownloading
+        val lmPercent = MirzaPacks.modelDownloadPercent
         val voiceSupported = OfflineSetup.isSupported()
         val voice = OfflineSetup.isReady(activity)
         // «صدای من» is the speaker recognition: one row, its model and the recording together (owner, 15 Dec 2026:
         // «مدل ۳ و ۴ یکی نیستند؟»).
         val mine = OwnVoiceStore.isEnrolled(activity) && OwnVoiceStore.isModelReady(activity)
         val voiceQueued = !voice && OfflineFallbackDownloads.isQueued(activity)
+        val voiceOnline = voiceQueued && OfflineEngine.isOnline(activity)
         val counted = listOfNotNull(lm, voice.takeIf { voiceSupported }, mine)
-        val busy = (!lm && MirzaPacks.modelDownloading) || (voiceSupported && voiceQueued && !OfflineFallbackDownloads.isWifiOnly(activity)) || OwnVoiceStore.hasPending(activity)
+        val busy = lmDownloading || (voiceSupported && voiceOnline && !OfflineFallbackDownloads.isWifiOnly(activity)) || OwnVoiceStore.hasPending(activity)
         addView(activity.text(MirzaModelsStatus.head(counted.count { it }, counted.size, busy), MirzaTokens.Type.body1, MirzaTokens.textPrimary))
 
-        addView(navRow(activity, null, tr("مدل زبانی فارسی", "Persian language model"), MirzaModelsStatus.state(lm, MirzaPacks.modelDownloading,
-            tr("نصب نشده، $MODEL_MB مگابایت", "Not installed, $MODEL_MB MB"))) {
+        addView(navRow(activity, null, tr("مدل زبانی فارسی", "Persian language model"), MirzaModelsStatus.state(lm, lmDownloading,
+            tr("نصب نشده، $MODEL_MB مگابایت", "Not installed, $MODEL_MB MB"), lmPercent)) {
             if (!lm && !MirzaPacks.modelDownloading) { MirzaPacks.downloadModelNow(activity); answer(activity, "download"); redraw() }
         })
+        if (lmDownloading) {
+            addView(downloadBar(activity, lmPercent), LinearLayout.LayoutParams(MATCH, activity.dp(6)).apply { bottomMargin = activity.dp(4) })
+        }
         addView(activity.text(tr("کلمه‌ی بعدی را حدس می‌زند و در سوایپ، کلمه‌ی درست را انتخاب می‌کند؛ مثلاً «سلام» به‌جای «سالم».",
             "Guesses the next word and picks the right word in a swipe."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
 
@@ -90,9 +108,12 @@ object MirzaModelsPage : ModelsPage {
             // looked frozen. For an online person this model is the backup: it waits for Wi-Fi unless tapped, and
             // shows its percent.
             val running = ModelDownloads.state?.takeIf { it.fallback }
+            val voiceDownloading = !voice && (running != null || (voiceOnline && !OfflineFallbackDownloads.isWifiOnly(activity)))
+            val voicePercent = running?.fraction?.let { (it * 100f).toInt().coerceIn(0, 100) }
             val voiceState = when {
                 voice -> MirzaModelsStatus.state(true, false, "")
-                running != null -> persianDigits(tr("دانلود ${((running.fraction ?: 0f) * 100).toInt()}٪", "Downloading ${((running.fraction ?: 0f) * 100).toInt()}%"))
+                running != null && voicePercent != null -> persianDigits(tr("دانلود $voicePercent٪", "Downloading $voicePercent%"))
+                running != null -> tr("در حال دانلود…", "Downloading…")
                 voiceQueued && OfflineFallbackDownloads.isWifiOnly(activity) -> tr("منتظر وای‌فای؛ برای دانلود الان بزنید", "Waits for Wi-Fi; tap to download now")
                 voiceQueued -> tr("در صف دانلود…", "Queued…")
                 else -> MirzaModelsStatus.state(false, false, tr("نصب نشده", "Not installed"))
@@ -102,15 +123,36 @@ object MirzaModelsPage : ModelsPage {
                     OfflineFallbackDownloads.startNow(activity, "models_page"); redraw()
                 }
             })
+            if (voiceDownloading) {
+                addView(downloadBar(activity, voicePercent), LinearLayout.LayoutParams(MATCH, activity.dp(6)).apply { bottomMargin = activity.dp(4) })
+            }
         }
 
         val row = OwnVoiceRow(activity, redraw).also { ownVoice = it }
         addView(row.view(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
+    private fun downloadBar(activity: Activity, percent: Int?) =
+        ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            styleMirza()
+            isIndeterminate = percent == null
+            if (percent != null) progress = percent.coerceIn(0, 100)
+        }
+
+    private fun scheduleRedraw() {
+        if (!redrawPending.compareAndSet(false, true)) return
+        main.postDelayed(redrawTask, 250)
+    }
+
+    @Volatile private var activeRedraw: (() -> Unit)? = null
     private var offlineListener: ((OfflineModelSpec?) -> Unit)? = null
     private var downloadListener: ModelDownloads.Listener? = null
-    private var redrawSoon = false
+    private val redrawPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val redrawTask = Runnable {
+        redrawPending.set(false)
+        activeRedraw?.invoke()
+    }
 
     /** The offline speech model, the same download as the backup card's ([OfflineFallbackDownloads]); on Wi-Fi. */
     private fun startVoiceModel(context: Context) {
@@ -137,12 +179,12 @@ object MirzaModelsPage : ModelsPage {
         }
     }
 
-    private fun refreshReady(context: Context, redraw: () -> Unit) {
+    private fun refreshReady(context: Context, forceRedraw: Boolean = false, redraw: () -> Unit) {
         check.execute {
             val now = runCatching { MirzaPacks.modelReady() }.getOrDefault(false)
             val changed = now != ready
             ready = now
-            if (changed) main.post(redraw)
+            if (changed || forceRedraw) main.post(redraw)
         }
     }
 
@@ -161,6 +203,9 @@ object MirzaModelsPage : ModelsPage {
     }
 
     override fun detach() {
+        activeRedraw = null
+        redrawPending.set(false)
+        main.removeCallbacks(redrawTask)
         ownVoice?.detach()
         ownVoice = null
         MirzaPacks.onModelChanged = null
@@ -181,8 +226,9 @@ object MirzaModelsStatus {
         else -> tr("آماده: $ready از $total.", "Ready: $ready of $total.")
     })
 
-    fun state(ok: Boolean, downloading: Boolean, missing: String): String = app.getmirza.qalam.Dates.persianDigits(when {
+    fun state(ok: Boolean, downloading: Boolean, missing: String, percent: Int? = null): String = app.getmirza.qalam.Dates.persianDigits(when {
         ok -> "✓ " + tr("نصب و فعال", "Installed and on")
+        downloading && percent != null -> tr("دانلود ${percent.coerceIn(0, 100)}٪", "Downloading ${percent.coerceIn(0, 100)}%")
         downloading -> tr("در حال دانلود…", "Downloading…")
         else -> "✗ $missing"
     })
@@ -230,11 +276,11 @@ class MirzaModelsActivity : Activity() {
         // All on the phone: nothing to download, only «بستن».
         MirzaModelsPage.whenRead(this) { all ->
             if (isFinishing || isDestroyed) return@whenRead
-            if (all) show(listOf(DialogButton(tr("بستن", "Close")) {})) else askDownload(::show) { busy = it }
+            if (all) show(listOf(DialogButton(tr("بستن", "Close")) {})) else askDownload(::show, ::fill) { busy = it }
         }
     }
 
-    private fun askDownload(show: (List<DialogButton>) -> Any, setBusy: (Boolean) -> Unit) {
+    private fun askDownload(show: (List<DialogButton>) -> Any, refresh: () -> Unit, setBusy: (Boolean) -> Unit) {
         show(listOf(
             DialogButton(tr("بعداً", "Later")) { MirzaModelsPage.later(this) },
             DialogButton(tr("دانلود", "Download"), DialogButton.Style.PRIMARY) {
@@ -243,6 +289,7 @@ class MirzaModelsActivity : Activity() {
                 window.decorView.post {
                     show(listOf(DialogButton(tr("بستن", "Close")) { setBusy(false) }))
                     MirzaModelsPage.download(this) { }
+                    refresh()
                 }
             },
         ))

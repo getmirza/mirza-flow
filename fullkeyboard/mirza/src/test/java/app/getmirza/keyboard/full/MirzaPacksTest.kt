@@ -799,6 +799,29 @@ class MirzaPacksTest {
         assertTrue("not waited for", System.nanoTime() - started < 10_000_000_000L)
     }
 
+    @Test
+    fun `pack download reports progress percentages up to 100 and clears on completion`() {
+        val s = store()
+        val bigPack = buildString {
+            repeat(2_000) { append("واژه$it\tواژه‌$it\n") }
+        }.toByteArray()
+        site.publish(half, 2, bigPack)
+        val reported = mutableListOf<Int?>()
+        val progressSync = MirzaPackSync(
+            MirzaPackConfig.build(true, "stable", site.base),
+            s,
+            OkHttpClient(),
+            19,
+            MirzaPacks::report,
+            onNeedsApp = { needsApp++ },
+            onProgress = { kind, pct -> if (kind == half) reported += pct },
+        )
+        assertEquals(1, progressSync.syncPacks())
+        assertTrue("reported progress: $reported", reported.any { it != null && it in 1..100 })
+        assertEquals("reaches 100%", 100, reported.filterNotNull().lastOrNull())
+        assertNull("cleared on completion", reported.lastOrNull())
+    }
+
     // ---- Review 3 (PR #79) ----
 
     @Test

@@ -182,6 +182,10 @@ class MirzaTopBar(
     /** The occasion's chip row ([MirzaOccasionBar], spec ه۳): after the update chip, before the buttons. */
     private var occasionRow: View? = null
     private var showingOccasion = false
+    /** The store rating strip ([MirzaRatingBar]): lowest priority, after the occasion chip, before the buttons. */
+    private var ratingRow: View? = null
+    private var showingRating = false
+    private var onRatingShown: (() -> Unit)? = null
     /** The code-mode row (spec پ۱۷): on the code page in place of the symbols, and as an offer in a terminal app. */
     private var codeRow: View? = null
     private var showingCode = false
@@ -505,6 +509,20 @@ class MirzaTopBar(
         sync()
     }
 
+    fun setRatingRow(row: View, onShown: (() -> Unit)? = null) {
+        ratingRow?.let { view.removeView(it) }
+        ratingRow = row
+        onRatingShown = onShown
+        view.addView(row, 1, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { rightMargin = micSlotWidthPx })
+        sync()
+    }
+
+    fun showRating(show: Boolean) {
+        if (showingRating == show) return
+        showingRating = show
+        sync()
+    }
+
     /**
      * A short line in place of the row (owner, 2 Dec: why swipe does not work here); null takes it away. It wins over
      * every row while it shows, so the person sees it.
@@ -739,11 +757,12 @@ class MirzaTopBar(
             showingClip && clipRow != null -> clipRow
             showingUpdate && updateRow != null -> updateRow
             showingOccasion && occasionRow != null -> occasionRow
+            showingRating && ratingRow != null -> ratingRow
             else -> primaryRow
         }
         // Every keystroke syncs (owner, 14 Dec 2026: the keys feel slow): a view's visibility is set only when it changes.
         // Hiding every row and showing one again asked for a layout of the whole keyboard window on each key.
-        for (row in listOf(primaryRow, overflowRow, aiRow, clipRow, updateRow, occasionRow, codeRow, symbolRow)) {
+        for (row in listOf(primaryRow, overflowRow, aiRow, clipRow, updateRow, occasionRow, ratingRow, codeRow, symbolRow)) {
             row?.let { setShown(it, it === shownRow) }
         }
         // The toggle is there whenever suggestions can show, except while «بیشتر» or the «میرزا» row is open.
@@ -757,7 +776,11 @@ class MirzaTopBar(
         clipRow?.let { startRoom(it, start) }
         updateRow?.let { startRoom(it, start) }
         occasionRow?.let { startRoom(it, start) }
+        ratingRow?.let { startRoom(it, start) }
         codeRow?.let { startRoom(it, start) }
+        if (shownRow === ratingRow && ratingRow != null && noticeRow?.visibility != View.VISIBLE) {
+            onRatingShown?.invoke()
+        }
     }
 
     private fun setShown(v: View, shown: Boolean) {

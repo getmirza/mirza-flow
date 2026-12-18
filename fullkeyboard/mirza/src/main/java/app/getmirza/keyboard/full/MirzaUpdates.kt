@@ -303,7 +303,11 @@ class MirzaUpdater(
     fun startDownload(userAsked: Boolean, replace: Boolean = false) {
         val o = offer ?: return
         if (!config.selfUpdate || readyFile() != null) return
-        if (userAsked) prefs.edit().putBoolean(K_USER_ASKED, true).apply()
+        if (userAsked) {
+            prefs.edit().putBoolean(K_USER_ASKED, true).apply()
+            // Show download progress right away on the same page, without waiting for WorkManager to start the worker.
+            if (phase != Phase.DOWNLOADING) setPhaseFor(o, Phase.DOWNLOADING, percent)
+        }
         scheduleDownload(MirzaUpdatePolicy.anyNetwork(userAsked || prefs.getBoolean(K_USER_ASKED, false), o.forced), replace)
     }
 

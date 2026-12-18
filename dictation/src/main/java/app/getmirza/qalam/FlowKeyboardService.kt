@@ -110,6 +110,20 @@ class VoicePanel(
     var offlineWritten: () -> Unit = {}
     /** Called with each dictation's text right after it is written (the full keyboard's «آمار من», spec م۹). */
     var dictationWritten: (String) -> Unit = {}
+    /** Non-blocking store rating offer shown in the fixed status slot when idle after a clean win. */
+    class RatingOffer(
+        val text: String,
+        val rateLabel: String,
+        val laterLabel: String,
+        val onRate: () -> Unit,
+        val onLater: () -> Unit,
+        val onShown: () -> Unit,
+    )
+    var ratingOffer: (() -> RatingOffer?)? = null
+    /** Called when dictation fails or is cancelled by the user (local rating-prompt cooldown). */
+    var onDictationFriction: (() -> Unit)? = null
+    /** Called when backspace is pressed on the voice panel (local immediate-edit check). */
+    var onVoiceDelete: (() -> Unit)? = null
     /** Voice commands (spec ص۷, keyboard/VOICE_COMMANDS.md): the full keyboard turns them on; the voice keyboard does not. */
     var voiceCommands = false
 
@@ -898,10 +912,16 @@ class VoicePanel(
         // A dictation that is recording now becomes protected: the audio it already put on the disk goes.
         if (ready && keepsNothing()) controller.protect()
         // Private mode or a sensitive field: no English mode, and it stays off after (V4).
+        var rerender = false
         if (keepsNothing() && englishOn) {
             englishOn = false
-            if (ready) render(controller.shown)
+            rerender = true
         }
+        if (keepsNothing() && ratingRow?.visibility == View.VISIBLE) {
+            showRatingPrompt(null)
+            rerender = true
+        }
+        if (rerender && ready) render(controller.shown)
         showEnglish()
         val off = noHintsNow()
         if (off) privacyEpoch++
@@ -1050,6 +1070,8 @@ class VoicePanel(
     }
 
     fun onStartInputView(restarting: Boolean) {
+        ratingWindowOpen = true
+        if (!restarting) ratingShownLogged = false
         // The live link's token and connection, ready before the mic is pressed (MirzaApi.prepareRealtime).
         if (::api.isInitialized) {
             api.prepareRealtime()
@@ -1081,6 +1103,7 @@ class VoicePanel(
         refreshHints()
         showLanguage()
         if (keysClipboard == null) readClip() // the keyboard in use may read the clipboard; a copy made in another app shows up here
+        if (!restarting && controller.shown == DictationState.Idle) render(controller.shown)
     }
 
     /**
@@ -1094,6 +1117,7 @@ class VoicePanel(
     }
 
     fun onFinishInputView() {
+        ratingWindowOpen = false
         endVoiceTurn()
         stopDeleting()
         if (!ready) return
@@ -1302,6 +1326,8 @@ class VoicePanel(
             addView(actionButtons().also { actionRow = it },
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             addView(signInButton().also { signInRow = it },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            addView(ratingButtons().also { ratingRow = it },
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             // In the keys' frame the status line gives way first: its room shrinks (weight), the gap under it stays.
             if (row != null) setPadding(0, 0, 0, dp(STATUS_GAP_DP))
@@ -2084,6 +2110,99 @@ class VoicePanel(
         statusView?.visibility = if (on) View.INVISIBLE else View.VISIBLE
     }
 
+    /** Non-blocking store rating strip in the fixed status slot above the mic; never shifts the microphone. */
+    private var ratingRow: View? = null
+    private var ratingMessage: TextView? = null
+    private var ratingRateButton: TextView? = null
+    private var ratingLaterButton: TextView? = null
+    private var activeRatingOffer: RatingOffer? = null
+    private var ratingShownLogged = false
+    private var ratingWindowOpen = false
+    private var lastFailedForFriction: DictationState.Failed? = null
+    private var cancelFrictionLogged = false
+
+    private fun ratingButtons(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        visibility = View.GONE
+        ratingMessage = TextView(context).apply {
+            textSize = 12f
+            setTextColor(theme.statusText)
+            gravity = Gravity.CENTER
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+            setPadding(dp(8), 0, dp(8), 0)
+        }
+        addView(ratingMessage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val buttons = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        ratingRateButton = TextView(context).apply {
+            textSize = 13f
+            setTextColor(MIRZA_CYAN)
+            gravity = Gravity.CENTER
+            minHeight = dp(32)
+            setPadding(dp(16), 0, dp(16), 0)
+            background = GradientDrawable().apply {
+                setColor(theme.key)
+                setStroke(dp(1), MIRZA_CYAN)
+                cornerRadius = dp(16).toFloat()
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                val offer = activeRatingOffer
+                showRatingPrompt(null)
+                offer?.onRate?.invoke()
+                if (ready) render(controller.shown)
+            }
+        }
+        buttons.addView(ratingRateButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        ratingLaterButton = TextView(context).apply {
+            textSize = 12f
+            setTextColor(theme.statusText)
+            gravity = Gravity.CENTER
+            minHeight = dp(32)
+            setPadding(dp(12), 0, dp(12), 0)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                val offer = activeRatingOffer
+                showRatingPrompt(null)
+                offer?.onLater?.invoke()
+                if (ready) render(controller.shown)
+            }
+        }
+        buttons.addView(ratingLaterButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+        addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+    }
+
+    private fun showRatingPrompt(offer: RatingOffer?): Boolean {
+        val row = ratingRow ?: return false
+        if (offer == null) {
+            activeRatingOffer = null
+            if (row.visibility == View.VISIBLE) {
+                row.visibility = View.GONE
+                statusView?.visibility = View.VISIBLE
+            }
+            return false
+        }
+        activeRatingOffer = offer
+        ratingMessage?.text = offer.text
+        ratingRateButton?.apply { text = offer.rateLabel; contentDescription = offer.rateLabel }
+        ratingLaterButton?.apply { text = offer.laterLabel; contentDescription = offer.laterLabel }
+        row.visibility = View.VISIBLE
+        if (!ratingShownLogged) {
+            ratingShownLogged = true
+            offer.onShown()
+        }
+        return true
+    }
+
     /** Shows flow screen 10 in place of the status line, or the status line again. */
     private fun showNoCredit(on: Boolean) {
         noCreditRow?.visibility = if (on) View.VISIBLE else View.GONE
@@ -2458,7 +2577,28 @@ class VoicePanel(
             (state as? DictationState.Failed)?.takeIf { it.action != DictationState.FailAction.NONE && !it.signIn && !undo }
         } else null
         showFailureAction(failureAction)
-        statusView?.visibility = if (noCredit || signIn || noInternet || failureAction != null) View.INVISIBLE else View.VISIBLE
+        if (state is DictationState.Failed && !undo) {
+            if (lastFailedForFriction !== state) {
+                lastFailedForFriction = state
+                onDictationFriction?.invoke()
+            }
+        } else if (state == DictationState.Idle) {
+            lastFailedForFriction = null
+        }
+        if (controller.cancelPending) {
+            if (!cancelFrictionLogged) {
+                cancelFrictionLogged = true
+                onDictationFriction?.invoke()
+            }
+        } else {
+            cancelFrictionLogged = false
+        }
+        val rating = if (ratingWindowOpen && state == DictationState.Idle && !undo && note == null && !noCredit && !signIn && !noInternet && failureAction == null && !englishActive()) {
+            showRatingPrompt(ratingOffer?.invoke())
+        } else {
+            showRatingPrompt(null)
+        }
+        statusView?.visibility = if (noCredit || signIn || noInternet || failureAction != null || rating) View.INVISIBLE else View.VISIBLE
         statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, STATUS_LINES)
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
@@ -2557,6 +2697,7 @@ class VoicePanel(
     private fun deleteBack() {
         personTyped() // held words are let go first: the delete would skip them and take the text before them
         val ic = currentInputConnection ?: return
+        onVoiceDelete?.invoke()
         QualityHub.telemetry?.deleted(1)
         if (ic.getSelectedText(0).isNullOrEmpty()) ic.deleteSurroundingText(1, 0)
         else ic.commitText("", 1)
@@ -2565,6 +2706,7 @@ class VoicePanel(
     /** The word before the cursor, with the spaces after it; a selection goes first, as with one character. */
     private fun deleteWord() {
         personTyped()
+        onVoiceDelete?.invoke()
         val ic = currentInputConnection ?: return
         if (!ic.getSelectedText(0).isNullOrEmpty()) { QualityHub.telemetry?.deleted(1); ic.commitText("", 1); return }
         val before = (ic.getTextBeforeCursor(WORD_LOOKBACK, 0) ?: return).toString()

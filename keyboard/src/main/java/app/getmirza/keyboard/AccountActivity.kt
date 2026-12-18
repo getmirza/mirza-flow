@@ -42,6 +42,7 @@ import app.getmirza.qalam.dp
 import app.getmirza.qalam.pageHeader
 import app.getmirza.qalam.rowDivider
 import app.getmirza.qalam.scrollPage
+import app.getmirza.qalam.styleMirza
 import app.getmirza.qalam.text
 import app.getmirza.qalam.textButton
 import app.getmirza.qalam.tr
@@ -702,6 +703,14 @@ class AccountActivity : android.app.Activity() {
                 accessibilityLiveRegion = if (look.ring == null) View.ACCESSIBILITY_LIVE_REGION_POLITE else View.ACCESSIBILITY_LIVE_REGION_NONE
             }, LinearLayout.LayoutParams(WRAP, WRAP))
         }, LinearLayout.LayoutParams(WRAP, WRAP))
+        look.ring?.let { r ->
+            updateFooter.addView(android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                styleMirza()
+                isIndeterminate = r == UpdateFooter.TURNING
+                if (r != UpdateFooter.TURNING) progress = r.coerceIn(0, 100)
+            }, LinearLayout.LayoutParams(MATCH, dp(8)).apply { topMargin = dp(8) })
+        }
         look.button?.let { label ->
             updateFooter.addView(textButton(label) {
                 if (look.failed) KeyboardUpdates.retry?.invoke(this) else KeyboardUpdates.install?.invoke(this)

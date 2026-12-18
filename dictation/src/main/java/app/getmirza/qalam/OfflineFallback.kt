@@ -167,6 +167,7 @@ object OfflineFallback {
                     else -> tr("به‌محض وصل شدن اینترنت خودکار دانلود می‌شود ($mb مگابایت).", "Downloads automatically once online ($mb MB).")
                 }
                 val canOverrideMobile = state.phase == Phase.QUEUED_WIFI && state.online && state.metered
+                val startingNow = state.phase == Phase.QUEUED_ANY && state.online
                 CardLook(
                     title = tr("پشتیبان آفلاین در صف دانلود است", "Offline backup is queued"),
                     body = Dates.persianDigits(body),
@@ -176,6 +177,8 @@ object OfflineFallback {
                     secondaryAction = CardAction.CANCEL_QUEUE,
                     linkLabel = if (canOverrideMobile) tr("الان با اینترنت همراه دانلود کن", "Download now on mobile data") else null,
                     linkAction = if (canOverrideMobile) CardAction.DOWNLOAD_NOW else null,
+                    progressPercent = if (startingNow) -1 else null,
+                    progressText = if (startingNow) tr("در حال شروع دانلود…", "Starting download…") else null,
                 )
             }
             Phase.FAILED -> {
