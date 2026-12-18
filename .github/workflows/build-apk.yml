@@ -35,6 +35,8 @@ jobs:
           java-version: "21"
 
       - uses: gradle/actions/setup-gradle@v4
+      - name: Rust Android targets
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 
       - name: Test, lint, build
         run: ./gradlew --no-daemon :dictation:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :keyboard:testDebugUnitTest

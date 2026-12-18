@@ -33,6 +33,8 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Rust Android targets
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       - name: Unit tests
         run: ./gradlew --no-daemon :dictation:testDebugUnitTest :app:testDebugUnitTest :keyboard:testDebugUnitTest
 
@@ -51,6 +53,8 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Rust Android targets
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       # Feature guard (plan rule 4a): every built spec row names a test in keyboard/SPEC_TESTS.md, and that test exists.
       - name: Spec rows have tests
         run: fullkeyboard/scripts/spec_tests_check.sh
