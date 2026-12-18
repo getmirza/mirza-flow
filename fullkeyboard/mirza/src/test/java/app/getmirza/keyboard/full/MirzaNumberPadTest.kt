@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The number pad in a bank amount field (owner, 27 Nov: our pad beside Samsung's, «کیبرد عددی ها جایی کار داره»).
+ * The number pad in a bank amount field (owner, 27 Nov: our pad beside Samsung's, «کیبورد عددی ها جایی کار داره»).
  * On his phone the space key read «phone» in English, and the enter key of a «Done» field was a plain white disc: the
  * check mark inside the icon was filled over, so nothing said what the key does.
  */

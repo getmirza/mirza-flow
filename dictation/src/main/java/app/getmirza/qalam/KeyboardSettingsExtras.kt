@@ -25,7 +25,7 @@ class SettingsSection(
      * The settings list's headed groups, in the order shown (owner, 3 Dec: short headed sections, the most used first).
      */
     enum class Group(val title: () -> String) {
-        KEYBOARD({ tr("کیبرد", "Keyboard") }),
+        KEYBOARD({ tr("کیبورد", "Keyboard") }),
         DICTATION({ tr("دیکته", "Dictation") }),
         ACCOUNT({ tr("حساب و اشتراک", "Account and plan") }),
         // Privacy has one row of its own name: it shares a heading with help (review, 3 Dec).
@@ -54,7 +54,7 @@ object KeyboardSettingsExtras {
     var models: ModelsPage? = null
 }
 
-/** The choices of the first run's «قبلاً با کدام کیبرد تایپ می‌کردید؟» page; the full keyboard knows the layouts. */
+/** The choices of the first run's «قبلاً با کدام کیبورد تایپ می‌کردید؟» page; the full keyboard knows the layouts. */
 interface PreviousKeyboardPage {
     /** The person already answered (or the page is not needed): the first run does not ask. */
     fun answered(activity: Activity): Boolean

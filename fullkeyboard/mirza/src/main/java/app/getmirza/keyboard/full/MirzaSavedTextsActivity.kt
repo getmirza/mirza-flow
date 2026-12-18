@@ -64,7 +64,7 @@ class MirzaSavedTextsActivity : Activity() {
         val page = scrollPage {
             addView(pageHeader(tr("متن‌های آماده", "Saved texts"), textButton(tr("بستن", "Close")) { finish() }))
             addView(card {
-                addView(text(tr("واژه‌ی کوتاه را بنویس تا متن در نوار بالای کیبرد بیاید. «امروز» تاریخ امروز را می‌دهد. این متن‌ها فقط روی همین گوشی می‌مانند.", "Type the short word and the text shows in the keyboard's bar. «امروز» gives today's date. These texts stay on this phone."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+                addView(text(tr("واژه‌ی کوتاه را بنویس تا متن در نوار بالای کیبورد بیاید. «امروز» تاریخ امروز را می‌دهد. این متن‌ها فقط روی همین گوشی می‌مانند.", "Type the short word and the text shows in the keyboard's bar. «امروز» gives today's date. These texts stay on this phone."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
                 addView(shortcut, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
                 addView(body, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
                 addView(primaryButton(tr("افزودن", "Add")) {

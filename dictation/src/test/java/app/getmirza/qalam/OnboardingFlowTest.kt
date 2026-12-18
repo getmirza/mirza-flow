@@ -17,7 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OnboardingFlowTest {
-    // ---- «قبلاً با کدام کیبرد تایپ می‌کردید؟» (owner, 15 Dec 2026) ----
+    // ---- «قبلاً با کدام کیبورد تایپ می‌کردید؟» (owner, 15 Dec 2026) ----
 
     @Test fun `the full keyboard asks which keyboard before, between the keyboard step and the try screen`() {
         assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD, FROM, TRY, CLOSING), OnboardingFlow.shown(tryScreen = true, fromStep = true))

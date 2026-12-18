@@ -9,7 +9,7 @@ import app.getmirza.qalam.tr
 
 /**
  * The one sign for «back to the keys» on every page that covers them: the keyboard icon of the clipboard page (card 108:
- * the emoji page said «اب», the edit page «کیبرد», the Iranian texts «صفحه‌کلید», the clipboard showed the icon).
+ * the emoji page said «اب», the edit page «کیبورد», the Iranian texts «صفحه‌کلید», the clipboard showed the icon).
  */
 object MirzaKeysButton {
     const val TAG = "keys"

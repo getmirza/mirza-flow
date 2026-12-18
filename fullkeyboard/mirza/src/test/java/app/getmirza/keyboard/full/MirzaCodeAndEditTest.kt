@@ -93,7 +93,7 @@ class MirzaCodeAndEditTest {
     // ---- پ۱۵: the edit page ----
 
     @Test
-    fun `پ۱۵ «انتخاب» in «بیشتر» opens the edit page in the keys' frame with every button, and «کیبرد» closes it`() {
+    fun `پ۱۵ «انتخاب» in «بیشتر» opens the edit page in the keys' frame with every button, and «کیبورد» closes it`() {
         openEditPage()
         val page = kb.editPanel.view
         assertEquals("the page is shown", View.VISIBLE, page.visibility)

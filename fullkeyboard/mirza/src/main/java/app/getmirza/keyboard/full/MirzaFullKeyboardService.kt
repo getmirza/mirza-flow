@@ -43,7 +43,7 @@ import com.menny.android.anysoftkeyboard.SoftKeyboard
 private val PAD_KINDS = setOf(FieldKind.PHONE, FieldKind.NUMBER, FieldKind.ONE_TIME_CODE, FieldKind.CARD)
 
 /**
- * Unified IME service for «کیبرد کامل میرزا» (app.getmirza.keyboard.full).
+ * Unified IME service for «کیبورد کامل میرزا» (app.getmirza.keyboard.full).
  *
  * Hosts Mirza's [VoicePanel] as the default view and AnySoftKeyboard's full keyboard view
  * (Persian Samsung-like layout, English, Arabic, swipe typing, 3 suggestions, 5-button toolbar)

@@ -2,7 +2,7 @@ package app.getmirza.qalam
 
 /**
  * Which app is running the shared dictation code, and which version: the full app («میرزا قلم») today, and the
- * keyboard app («کیبرد صوتی میرزا») later (docs/APP_SPLIT_PLAN_2026-11.md). The shared code cannot read the app's own
+ * keyboard app («کیبورد صوتی میرزا») later (docs/APP_SPLIT_PLAN_2026-11.md). The shared code cannot read the app's own
  * build settings, so each app fills this in first thing when it starts ([android.app.Application.onCreate], which
  * Android always runs before the keyboard, the bubble or a background job).
  *

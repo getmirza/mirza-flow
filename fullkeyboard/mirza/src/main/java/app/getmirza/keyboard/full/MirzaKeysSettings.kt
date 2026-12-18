@@ -169,7 +169,7 @@ object MirzaKeyboardProfile {
     }
 
     /**
-     * Layout templates (owner, 13 Dec 2026, card «چیدمان از روی کیبرد قبلی»): one tap sets the three layout settings
+     * Layout templates (owner, 13 Dec 2026, card «چیدمان از روی کیبورد قبلی»): one tap sets the three layout settings
      * below like a known keyboard. Apple: all letters, the language key and boxed keys, as on the iPhone's Persian keys.
      * Changing any one of the three afterwards makes the picker show «سفارشی»; each setting keeps its own saved value.
      */
@@ -442,7 +442,7 @@ object MirzaKeysSettings {
             MirzaLanguages.summary(AnyApplication.getKeyboardFactory(activity).enabledIds)
         }, icon = Icon.GLOBE),
         SettingsSection(tr("تایپ", "Typing"), tr("پیشنهاد واژه، اصلاح خودکار و تایپ کشیدنی", "Word suggestions, auto-correct and swipe typing"), typing(activity), icon = Icon.TEXT),
-        SettingsSection(tr("چیدمان و کلیدها", "Layout and keys"), tr("ردیف عدد، بلندی کیبرد و اندازه‌ی حروف", "Number row, keyboard height and letter size"), keys(activity), icon = Icon.KEYBOARD),
+        SettingsSection(tr("چیدمان و کلیدها", "Layout and keys"), tr("ردیف عدد، بلندی کیبورد و اندازه‌ی حروف", "Number row, keyboard height and letter size"), keys(activity), icon = Icon.KEYBOARD),
         SettingsSection(tr("صدا و لرزش", "Sound and vibration"), tr("صدا و لرزش هنگام زدن کلید", "Sound and vibration on key press"), sound(activity), icon = Icon.WAVE),
         // Owner, 15 Dec 2026: one place that says plainly which models are on the phone.
         SettingsSection(tr("مدل‌های میرزا", "Mirza's models"), tr("مدل زبانی، مدل صوتی و صدای من", "Language model, voice model and my voice"), null,
@@ -458,7 +458,7 @@ object MirzaKeysSettings {
         val factory = AnyApplication.getKeyboardFactory(activity)
         val present = factory.allAddOns.map { it.id }.toSet() // load the add-on list before reading which ones are on
 
-        addView(header(activity, tr("زبان‌های کیبرد", "Keyboard languages")))
+        addView(header(activity, tr("زبان‌های کیبورد", "Keyboard languages")))
         val dictRows = ArrayList<() -> Unit>()
         // A language whose pack is not in this build has no row.
         for (language in MirzaLanguages.ALL.filter { it.id in present }) {
@@ -550,7 +550,7 @@ object MirzaKeysSettings {
                 Toast.makeText(activity, tr("پاک شد", "Cleared"), Toast.LENGTH_SHORT).show()
             }
             addView(activity.text(forget, MirzaTokens.Type.body1))
-            addView(activity.text(tr("کیبرد یاد می‌گیرد در هر برنامه عدد فارسی می‌زنید یا لاتین", "The keyboard learns whether you type Persian or Latin digits in each app"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            addView(activity.text(tr("کیبورد یاد می‌گیرد در هر برنامه عدد فارسی می‌زنید یا لاتین", "The keyboard learns whether you type Persian or Latin digits in each app"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         })
         // Card 133dcxZR: the words the keyboard learned from this person's writing (the personal layer) can be erased here.
         val clearLearning = tr("پاک کردن یادگیری", "Clear learning")
@@ -566,14 +566,14 @@ object MirzaKeysSettings {
                 Toast.makeText(activity, tr("پاک شد", "Cleared"), Toast.LENGTH_SHORT).show()
             }
             addView(activity.text(clearLearning, MirzaTokens.Type.body1))
-            addView(activity.text(tr("کیبرد از نوشته‌های شما روی همین گوشی یاد می‌گیرد کدام کلمه را بعد از کدام می‌نویسید", "The keyboard learns on this phone which words you write after which"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            addView(activity.text(tr("کیبورد از نوشته‌های شما روی همین گوشی یاد می‌گیرد کدام کلمه را بعد از کدام می‌نویسید", "The keyboard learns on this phone which words you write after which"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         })
         val height = prefs.getInteger(AskR.string.settings_key_zoom_percent_in_portrait, AskR.integer.settings_default_zoom_percent_in_portrait)
         addView(LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = activity.dp(56)
-            addView(activity.text(tr("ارتفاع کیبرد", "Keyboard height"), MirzaTokens.Type.body1), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = activity.dp(8) })
+            addView(activity.text(tr("ارتفاع کیبورد", "Keyboard height"), MirzaTokens.Type.body1), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = activity.dp(8) })
             addView(segmented(activity, listOf(tr("کوتاه", "Short"), tr("معمولی", "Normal"), tr("بلند", "Tall")), MirzaKeyboardHeight.indexOf(height.get())) { i ->
                 height.set(MirzaKeyboardHeight.PERCENTS[i])
             })
@@ -607,7 +607,7 @@ object MirzaKeysSettings {
         val gesture = prefs.getBoolean(AskR.string.settings_key_gesture_typing, AskR.bool.settings_default_gesture_typing)
         addView(toggle(activity, tr("تایپ کشیدنی", "Swipe typing"), tr("نوشتن با کشیدن انگشت روی حرف‌ها", "Write by sliding over the letters"), gesture.get()) { gesture.set(it) })
         val suggestions = prefs.getBoolean(AskR.string.settings_key_show_suggestions, AskR.bool.settings_default_show_suggestions)
-        addView(toggle(activity, tr("پیشنهاد کلمه", "Word suggestions"), tr("سه پیشنهاد بالای کیبرد هنگام تایپ", "Three suggestions above the keys"), suggestions.get()) { suggestions.set(it) })
+        addView(toggle(activity, tr("پیشنهاد کلمه", "Word suggestions"), tr("سه پیشنهاد بالای کیبورد هنگام تایپ", "Three suggestions above the keys"), suggestions.get()) { suggestions.set(it) })
         val autoPick = prefs.getString(NextWordR.string.settings_key_auto_pick_suggestion_aggressiveness, NextWordR.string.settings_default_auto_pick_suggestion_aggressiveness)
         addView(toggle(activity, tr("اصلاح خودکار", "Auto-correct"), tr("با زدن فاصله، کلمه‌ی غلط با بهترین پیشنهاد عوض می‌شود", "Space replaces a misspelled word with the best suggestion"), MirzaAutoCorrect.isOn(autoPick.get())) {
             autoPick.set(MirzaAutoCorrect.valueFor(it))
@@ -652,7 +652,7 @@ object MirzaKeysSettings {
             addView(activity.text(tr("سنجاق‌های نگه‌داشته‌شده روی حساب پاک می‌شود و همگام‌سازی خاموش می‌شود", "The pins kept on your account are removed and syncing turns off"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         })
         // Spec ه۳: the occasion's chip (Nowruz, Yalda…) on its own day only; the person can switch it off.
-        addView(toggle(activity, tr("مناسبت‌ها", "Occasions"), tr("پیام آماده‌ی نوروز، یلدا و… فقط در روز خودش، بالای کیبرد", "Ready messages for Nowruz, Yalda… on their own day, above the keys"), MirzaOccasions.isOn(activity)) {
+        addView(toggle(activity, tr("مناسبت‌ها", "Occasions"), tr("پیام آماده‌ی نوروز، یلدا و… فقط در روز خودش، بالای کیبورد", "Ready messages for Nowruz, Yalda… on their own day, above the keys"), MirzaOccasions.isOn(activity)) {
             MirzaOccasions.set(activity, it)
         })
         addView(deleteSpeed(activity))
@@ -666,7 +666,7 @@ object MirzaKeysSettings {
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(activity.text(tr("فرهنگ واژه‌ی شخصی", "Personal dictionary"), MirzaTokens.Type.body1))
-                addView(activity.text(tr("واژه‌هایی که کیبرد باید بشناسد", "Words the keyboard should know"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+                addView(activity.text(tr("واژه‌هایی که کیبورد باید بشناسد", "Words the keyboard should know"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(IconView(activity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)))
         })
@@ -725,7 +725,7 @@ object MirzaKeysSettings {
             orientation = LinearLayout.VERTICAL
             setPadding(0, activity.dp(8), 0, activity.dp(8))
             addView(activity.text(tr("قالب چیدمان", "Layout template"), MirzaTokens.Type.body1))
-            addView(activity.text(tr("مثل کیبردی که به آن عادت داری؛ بعد هر تنظیم را می‌شود عوض کرد", "Like the keyboard you are used to; each setting below can still be changed"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            addView(activity.text(tr("مثل کیبوردی که به آن عادت داری؛ بعد هر تنظیم را می‌شود عوض کرد", "Like the keyboard you are used to; each setting below can still be changed"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
             val names = listOf(tr("سامسونگ", "Samsung"), tr("گوگل", "Google"), tr("اپل", "Apple"), tr("سفارشی", "Custom"))
             addView(segmented(activity, names, current?.let { templates.indexOf(it) } ?: templates.size) { i ->
                 if (i < templates.size) {

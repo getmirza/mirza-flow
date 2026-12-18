@@ -159,6 +159,8 @@ object MirzaDialog {
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(8) })
         if (message != null) {
             val text = TextView(context).apply {
+                // A web address in the message (an update's notes point to the blog post) opens when tapped.
+                autoLinkMask = android.text.util.Linkify.WEB_URLS
                 this.text = message
                 applyType(MirzaTokens.Type.body2)
                 setTextColor(MirzaTokens.textSecondary)

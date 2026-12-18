@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Owner, 1 Dec (flow screen 11): the long «کمک به بهتر شدن کیبرد» page no longer comes right after the first run. A
+ * Owner, 1 Dec (flow screen 11): the long «کمک به بهتر شدن کیبورد» page no longer comes right after the first run. A
  * short card at the top of Settings asks, once, after a few days of use.
  */
 class MirzaWordsConsentTimingTest {

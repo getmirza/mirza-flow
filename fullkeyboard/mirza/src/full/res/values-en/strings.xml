@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Owner + Hamidi, 5 Dec 2026: Persian brand name even on English-locale phones. -->
-    <string name="keyboard_app_name">کیبرد صوتی فارسی میرزا</string>
-    <string name="keyboard_launcher_name">کیبرد صوتی میرزا</string>
-    <string name="ime_name">کیبرد صوتی فارسی میرزا</string>
-    <string name="keyboard_display_name">کیبرد صوتی فارسی میرزا</string>
+    <string name="keyboard_app_name">کیبورد صوتی فارسی میرزا</string>
+    <string name="keyboard_launcher_name">کیبورد صوتی میرزا</string>
+    <string name="ime_name">کیبورد صوتی فارسی میرزا</string>
+    <string name="keyboard_display_name">کیبورد صوتی فارسی میرزا</string>
 </resources>

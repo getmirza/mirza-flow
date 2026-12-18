@@ -53,7 +53,7 @@ class KeyboardSettingsCard(
             setOnClickListener { MirzaKeyboard.setUp(activity) }
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(context.text(tr("کیبرد میرزا", "Mirza keyboard"), MirzaTokens.Type.body1))
+                addView(context.text(tr("کیبورد میرزا", "Mirza keyboard"), MirzaTokens.Type.body1))
                 addView(keyboardValue)
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
             addView(IconView(context, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(context.dp(20), context.dp(20)))
@@ -78,7 +78,7 @@ class KeyboardSettingsCard(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = context.dp(MirzaTokens.Size.LIST_ROW)
-            addView(context.text(tr("ظاهر کیبرد", "Keyboard look"), MirzaTokens.Type.body1), LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
+            addView(context.text(tr("ظاهر کیبورد", "Keyboard look"), MirzaTokens.Type.body1), LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
             addView(segmented(context, listOf(tr("مثل گوشی", "Like phone"), tr("روشن", "Light"), tr("تیره", "Dark")), prefs.keyboardLook.ordinal) { i ->
                 prefs.keyboardLook = KeyboardLook.entries[i]
             })
@@ -126,11 +126,11 @@ class KeyboardSettingsCard(
     fun missing(): String? {
         if (!MirzaKeyboard.isInUse(activity)) {
             // Says what the tap does (owner, 22 Nov: a user who had switched keyboards did not know what to do).
-            return if (MirzaKeyboard.isOn(activity)) tr("کیبرد دیگری انتخاب شده. اینجا بزنید و «${MirzaKeyboard.name()}» را انتخاب کنید.", "Another keyboard is in use. Tap here and pick «${MirzaKeyboard.name()}».")
-            else tr("کیبرد میرزا خاموش است. اینجا بزنید و کلید کنار «${MirzaKeyboard.name()}» را روشن کنید.", "The Mirza keyboard is off. Tap here and switch on «${MirzaKeyboard.name()}».")
+            return if (MirzaKeyboard.isOn(activity)) tr("کیبورد دیگری انتخاب شده. اینجا بزنید و «${MirzaKeyboard.name()}» را انتخاب کنید.", "Another keyboard is in use. Tap here and pick «${MirzaKeyboard.name()}».")
+            else tr("کیبورد میرزا خاموش است. اینجا بزنید و کلید کنار «${MirzaKeyboard.name()}» را روشن کنید.", "The Mirza keyboard is off. Tap here and switch on «${MirzaKeyboard.name()}».")
         }
         // A person who skipped the try screen, or said no once, had no way in the app to allow it (review, 1 Dec).
-        if (micMissing()) return tr("کیبرد هنوز اجازه‌ی میکروفون ندارد. اینجا بزنید و اجازه بدهید.", "The keyboard can't use the microphone yet. Tap here to allow it.")
+        if (micMissing()) return tr("کیبورد هنوز اجازه‌ی میکروفون ندارد. اینجا بزنید و اجازه بدهید.", "The keyboard can't use the microphone yet. Tap here to allow it.")
         if (bubbleNeeded()) return bubbleLine(bubbleMissing())
         // A processor the voice model cannot run on would be told to do a step it can never finish (review, 16 Dec).
         return if (OfflineSetup.isSupported()) voiceLine(OwnVoiceStore.isEnrolled(activity), OwnVoiceStore.hasPending(activity)) else null

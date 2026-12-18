@@ -1095,7 +1095,7 @@ class VoicePanel(
         // The look was changed in settings (or the phone's mode): rebuild with the new colours.
         if (ready && keyboardRoot != null && theme != resolveTheme()) rebuild()
         syncEnter()
-        // Locked: only the message and «کیبرد دیگر». No switch by itself: a switch made now stays after the unlock and
+        // Locked: only the message and «کیبورد دیگر». No switch by itself: a switch made now stays after the unlock and
         // Mirza would no longer be the phone's keyboard (tested 21 Nov).
         if (DirectBoot.locked(this)) return
         if (!ready) { setUp(); rebuild() }
@@ -1544,13 +1544,13 @@ class VoicePanel(
         setBackgroundColor(theme.background)
         setPadding(dp(20), dp(20), dp(20), dp(BOTTOM_PAD_DP))
         addView(TextView(context).apply {
-            text = "قفل گوشی را باز کنید؛ بعد کیبرد میرزا کار می‌کند.\nUnlock the phone first; then the Mirza keyboard works."
+            text = "قفل گوشی را باز کنید؛ بعد کیبورد میرزا کار می‌کند.\nUnlock the phone first; then the Mirza keyboard works."
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(theme.statusText)
         })
         addView(TextView(context).apply {
-            text = "کیبرد دیگر · Other keyboard"
+            text = "کیبورد دیگر · Other keyboard"
             textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(theme.keyText)

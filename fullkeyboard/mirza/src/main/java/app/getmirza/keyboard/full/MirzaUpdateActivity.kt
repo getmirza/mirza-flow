@@ -45,14 +45,14 @@ class MirzaUpdateActivity : Activity() {
                     // Android's «نصب» screen (when the phone wants it) opens over this one; then this one goes.
                     if (ok) window.decorView.postDelayed({ finish() }, 5_000)
                     // The keyboard came back before the copy ended: it installs once the keyboard closes (R5).
-                    else if (updater.tapWaiting) say(tr("پس از بستن کیبرد نصب می‌شود.", "It installs once the keyboard closes."))
+                    else if (updater.tapWaiting) say(tr("نسخه‌ی تازه آماده است. کیبورد را یک بار ببندید و دوباره باز کنید تا نصب شود.", "The new version is ready. Close the keyboard once and open it again to install it."))
                     else say(tr("نصب شروع نشد؛ دوباره امتحان کنید.", "The installation didn't start; try again."))
                 }
             } else {
                 updater.startDownload(userAsked = true)
                 say(
-                    if (updater.route() == Route.SILENT) tr("دریافت نسخه‌ی تازه شروع شد. وقتی تمام شد، پس از بستن کیبرد خودش نصب می‌شود.", "The new version is downloading. When it's done, it installs itself after you close the keyboard.")
-                    else tr("دریافت نسخه‌ی تازه شروع شد. وقتی تمام شد، در نوار بالای کیبرد «به‌روزرسانی» را بزنید.", "The new version is downloading. When it's done, tap “Update” in the keyboard's top bar."),
+                    if (updater.route() == Route.SILENT) tr("نسخه‌ی تازه در حال دریافت است. وقتی تمام شد، کیبورد را یک بار ببندید و دوباره باز کنید تا نصب شود.", "The new version is downloading. When it's done, close the keyboard once and open it again to install it.")
+                    else tr("دریافت نسخه‌ی تازه شروع شد. وقتی تمام شد، در نوار بالای کیبورد «به‌روزرسانی» را بزنید.", "The new version is downloading. When it's done, tap “Update” in the keyboard's top bar."),
                 )
             }
         }

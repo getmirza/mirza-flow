@@ -178,7 +178,7 @@ class MirzaKeyboardProfileTest {
     }
 
     /**
-     * Owner, 13 Dec 2026 (card «چیدمان از روی کیبرد قبلی»): the settings show the templates Samsung, Google, Apple and
+     * Owner, 13 Dec 2026 (card «چیدمان از روی کیبورد قبلی»): the settings show the templates Samsung, Google, Apple and
      * Custom. Picking one sets the three layout settings; changing one setting after that shows «سفارشی», and the change
      * stays after the keyboard is closed and opened again.
      */

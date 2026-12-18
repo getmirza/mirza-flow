@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** «قبلاً با کدام کیبرد تایپ می‌کردید؟» (owner, 15 Dec 2026): the keyboard the phone used before comes first. */
+/** «قبلاً با کدام کیبورد تایپ می‌کردید؟» (owner, 15 Dec 2026): the keyboard the phone used before comes first. */
 class MirzaPreviousKeyboardTest {
     @Test fun `the phone's keyboard before Mirza is known from its id`() {
         assertEquals(Origin.SAMSUNG, MirzaPreviousKeyboard.originOf("com.samsung.android.honeyboard/.service.HoneyBoardService"))

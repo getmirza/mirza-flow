@@ -76,7 +76,7 @@ class BazaarSubscriptionActivity : ComponentActivity() {
             addView(card {
                 addView(cardTitle(tr("بسته‌های ماهانه", "Monthly packages")))
                 addView(text(
-                    tr("پرداخت با بازار است و هر ماه خودکار تمدید می‌شود. لغو تمدید از برنامهٔ بازار انجام می‌شود. کیبرد آفلاین همیشه رایگان است.", "Paid through Bazaar and renewed every month. Cancel the renewal in the Bazaar app. Offline dictation is always free."),
+                    tr("پرداخت با بازار است و هر ماه خودکار تمدید می‌شود. لغو تمدید از برنامهٔ بازار انجام می‌شود. کیبورد آفلاین همیشه رایگان است.", "Paid through Bazaar and renewed every month. Cancel the renewal in the Bazaar app. Offline dictation is always free."),
                     MirzaTokens.Type.body2, MirzaTokens.textSecondary,
                 ))
                 addView(plans)

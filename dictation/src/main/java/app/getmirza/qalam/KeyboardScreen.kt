@@ -86,7 +86,7 @@ class KeyboardScreen(
     /** Without [micToTry]: the field where the keyboard opens. */
     private val keyboardField = if (micToTry) null else EditText(activity).apply {
         styleOutlined()
-        hint = tr("اینجا بزنید تا کیبرد میرزا باز شود", "Tap here to open the Mirza keyboard")
+        hint = tr("اینجا بزنید تا کیبورد میرزا باز شود", "Tap here to open the Mirza keyboard")
         gravity = Gravity.TOP or Gravity.START
         minLines = 3
         textDirection = View.TEXT_DIRECTION_ANY_RTL
@@ -94,7 +94,7 @@ class KeyboardScreen(
 
 
     val view: View = activity.scrollPage {
-        addView(context.pageHeader(tr("کیبرد", "Keyboard"), headerBar))
+        addView(context.pageHeader(tr("کیبورد", "Keyboard"), headerBar))
         topCard?.let { addView(it) }
         if (!settingsHere) addView(setupRow)
         addView(tryCard())
@@ -158,7 +158,7 @@ class KeyboardScreen(
         addView(context.cardTitle(tr("اینجا امتحان کنید", "Try it here")))
         tryOut?.let { addView(it.view) }
         keyboardField?.let {
-            val how = tr("در هر برنامه‌ای همین است: روی جای نوشتن بزنید، بعد میکروفون آبی کیبرد را بزنید و حرف بزنید. برای تمام‌کردن دوباره آن را بزنید.", "It works the same in any app: tap where you type, then tap the keyboard's blue microphone and speak. Tap it again to finish.")
+            val how = tr("در هر برنامه‌ای همین است: روی جای نوشتن بزنید، بعد میکروفون آبی کیبورد را بزنید و حرف بزنید. برای تمام‌کردن دوباره آن را بزنید.", "It works the same in any app: tap where you type, then tap the keyboard's blue microphone and speak. Tap it again to finish.")
             addView(context.text(how, MirzaTokens.Type.body2, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(8) })
             addView(it, LinearLayout.LayoutParams(MATCH, WRAP))
         }

@@ -50,7 +50,7 @@ class OnboardingScreen(
     private val askMicrophone: () -> Unit,
     /** [setUpBubble]: the user chose the floating bubble; the Activity turns it on and opens its setup. */
     private val onDone: (setUpBubble: Boolean) -> Unit,
-    /** The keyboard app: the free week at sign-in and the last «کیبرد را امتحان کنید» screen. Qalam keeps its own first run. */
+    /** The keyboard app: the free week at sign-in and the last «کیبورد را امتحان کنید» screen. Qalam keeps its own first run. */
     private val keyboardApp: Boolean = false,
     /** The keyboard app's own icon on its welcome screen (owner, 1 Dec); 0 keeps Mirza's mark. */
     private val welcomeIcon: Int = 0,
@@ -347,20 +347,20 @@ class OnboardingScreen(
         val card = when {
             !on -> KeyboardStepCard(
                 tr("مرحله‌ی ۱ از ۲", "Step 1 of 2"),
-                if (keyboardApp) tr("روشن کردن $keyboardName", "Turn on $keyboardName") else tr("روشن کردن کیبرد میرزا", "Turn on the Mirza keyboard"),
+                if (keyboardApp) tr("روشن کردن $keyboardName", "Turn on $keyboardName") else tr("روشن کردن کیبورد میرزا", "Turn on the Mirza keyboard"),
                 tr("در صفحه‌ی بعد کلید کنار «$keyboardName» را روشن کنید. اندروید یک هشدار عمومی نشان می‌دهد؛ «تأیید» را بزنید و با دکمه‌ی برگشت به اینجا بیایید.", "On the next screen, switch on “$keyboardName”. Android shows a general warning; tap OK, then come back here with the back button."),
                 switchRow(keyboardName),
             )
             !inUse -> KeyboardStepCard(
                 tr("مرحله‌ی ۲ از ۲", "Step 2 of 2"),
-                if (keyboardApp) tr("انتخاب $keyboardName", "Choose $keyboardName") else tr("انتخاب کیبرد میرزا", "Choose the Mirza keyboard"),
+                if (keyboardApp) tr("انتخاب $keyboardName", "Choose $keyboardName") else tr("انتخاب کیبورد میرزا", "Choose the Mirza keyboard"),
                 tr("در پنجره‌ای که باز می‌شود «$keyboardName» را انتخاب کنید.", "In the window that opens, choose “$keyboardName”."),
                 radioRow(keyboardName, selected = false),
             )
             else -> KeyboardStepCard(
                 tr("مرحله‌ی ۲ از ۲", "Step 2 of 2"),
                 tr("اجازه‌ی میکروفون", "Allow the microphone"),
-                tr("میرزا فقط از وقتی میکروفون کیبرد را می‌زنید تا وقتی دوباره آن را بزنید صدا را می‌شنود.", "Mirza only hears you from when you tap the keyboard's microphone until you tap it again."),
+                tr("میرزا فقط از وقتی میکروفون کیبورد را می‌زنید تا وقتی دوباره آن را بزنید صدا را می‌شنود.", "Mirza only hears you from when you tap the keyboard's microphone until you tap it again."),
                 radioRow(keyboardName, selected = true),
             )
         }
@@ -389,10 +389,10 @@ class OnboardingScreen(
         body.addView(activity.primaryButton(card.label) { act() }, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
-    /** «قبلاً با کدام کیبرد تایپ می‌کردید؟» (owner, 15 Dec 2026; see [OnboardingFlow.afterFrom]). */
+    /** «قبلاً با کدام کیبورد تایپ می‌کردید؟» (owner, 15 Dec 2026; see [OnboardingFlow.afterFrom]). */
     private fun from() {
         val page = KeyboardSettingsExtras.previousKeyboard ?: return show(OnboardingFlow.afterFrom())
-        body.addView(title(tr("قبلاً با کدام کیبرد تایپ می‌کردید؟", "Which keyboard did you type with before?")), LinearLayout.LayoutParams(MATCH, WRAP))
+        body.addView(title(tr("قبلاً با کدام کیبورد تایپ می‌کردید؟", "Which keyboard did you type with before?")), LinearLayout.LayoutParams(MATCH, WRAP))
         body.addView(line(tr("میرزا را شبیه همان می‌چینیم تا دستتان جا بیفتد. بعداً در تنظیمات عوض می‌شود.", "Mirza lays out its keys like it, so your hands feel at home. You can change it later in Settings.")),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(activity.card { addView(page.choices(activity)) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
@@ -561,7 +561,7 @@ class OnboardingScreen(
             gravity = Gravity.CENTER
             androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
-        column.addView(activity.text(tr("کیبرد میرزا حالا در همه‌ی برنامه‌ها کار می‌کند: تلگرام، واتس‌اپ، یادداشت و مرورگر.", "Mirza now works in every app: Telegram, WhatsApp, notes and the browser."),
+        column.addView(activity.text(tr("کیبورد میرزا حالا در همه‌ی برنامه‌ها کار می‌کند: تلگرام، واتس‌اپ، یادداشت و مرورگر.", "Mirza now works in every app: Telegram, WhatsApp, notes and the browser."),
             MirzaTokens.Type.body1, MirzaTokens.textSecondary).apply {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })

@@ -105,7 +105,7 @@ class AccountActivity : android.app.Activity() {
             addView(cardTitle(tr("پشتیبانی", "Support")))
             addView(supportForm.view)
             addView(rowDivider(this@AccountActivity), LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(12) })
-            DiagnosticLogRows.addTo(this, this@AccountActivity, prefs, "$packageName.logs", tr("کیبرد صوتی فارسی میرزا ${BuildConfig.VERSION_NAME}", "Mirza Persian Voice Keyboard ${BuildConfig.VERSION_NAME}"))
+            DiagnosticLogRows.addTo(this, this@AccountActivity, prefs, "$packageName.logs", tr("کیبورد صوتی فارسی میرزا ${BuildConfig.VERSION_NAME}", "Mirza Persian Voice Keyboard ${BuildConfig.VERSION_NAME}"))
         }
         val extras = KeyboardSettingsExtras.sections?.invoke(this)
         // The full keyboard has many settings: a list of pages first, each opening on its own (owner, 24 Nov, like
@@ -129,7 +129,7 @@ class AccountActivity : android.app.Activity() {
             // The keyboard apps (owner, 1 Dec; hero + Settings split: owner + Hamidi, 5 Dec): full keyboard opens on its
             // own home (hero status card, subscription, then «تنظیمات»); account icon sits at the top.
             addView(pageHeader(
-                if (sections != null) tr("کیبرد صوتی میرزا", "کیبرد صوتی میرزا") else tr("تنظیمات", "Settings"),
+                if (sections != null) tr("کیبورد صوتی میرزا", "کیبورد صوتی میرزا") else tr("تنظیمات", "Settings"),
                 if (sections != null) accountSlot else textButton(tr("بستن", "Close")) { finish() },
             ))
             // The full keyboard's app opens here: one clear primary hero card on top (setup CTA when anything is off,
@@ -339,8 +339,8 @@ class AccountActivity : android.app.Activity() {
             val keyboardOn = app.getmirza.qalam.MirzaKeyboard.isOn(this)
             val keyboardSelected = app.getmirza.qalam.MirzaKeyboard.isInUse(this)
             val (title, cta) = when {
-                !keyboardSelected && keyboardOn -> tr("کیبرد میرزا انتخاب نشده", "Mirza keyboard is not selected") to tr("انتخاب کیبرد میرزا", "Select Mirza keyboard")
-                !keyboardSelected -> tr("کیبرد میرزا روشن نیست", "Mirza keyboard is off") to tr("روشن کردن کیبرد میرزا", "Turn on Mirza keyboard")
+                !keyboardSelected && keyboardOn -> tr("کیبورد میرزا انتخاب نشده", "Mirza keyboard is not selected") to tr("انتخاب کیبورد میرزا", "Select Mirza keyboard")
+                !keyboardSelected -> tr("کیبورد میرزا روشن نیست", "Mirza keyboard is off") to tr("روشن کردن کیبورد میرزا", "Turn on Mirza keyboard")
                 settings.micMissing() -> tr("اجازه‌ی میکروفون داده نشده", "Microphone permission needed") to tr("دادن اجازه‌ی میکروفون", "Allow microphone")
                 settings.voiceIsNext() -> tr("صدای شما هنوز ثبت نشده", "Your voice is not recorded yet") to
                     if (app.getmirza.qalam.OwnVoiceStore.hasPending(this)) tr("تمام کردن ثبت صدا", "Finish saving my voice") else tr("ضبط صدای من", "Record my voice")
@@ -412,7 +412,7 @@ class AccountActivity : android.app.Activity() {
                     LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(12) },
                 )
             })
-            setupText.text = tr("برو در هر برنامه‌ای که می‌خواهی از کیبرد صوتی میرزا استفاده کن؛ حرف بزن تا تایپ شود.", "Go use Mirza Voice Keyboard in any app; just speak to type.")
+            setupText.text = tr("برو در هر برنامه‌ای که می‌خواهی از کیبورد صوتی میرزا استفاده کن؛ حرف بزن تا تایپ شود.", "Go use Mirza Voice Keyboard in any app; just speak to type.")
             setupText.setTextColor(MirzaTokens.textSecondary)
             heroBody.addView(setupText, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
@@ -426,7 +426,7 @@ class AccountActivity : android.app.Activity() {
         (view.parent?.parent as? View)?.contentDescription = section.title + tr("، ", ", ") + section.caption
     }
 
-    /** A short heading over a group of rows (owner, 3 Dec: «کیبرد»، «دیکته»، «حساب و اشتراک»…). */
+    /** A short heading over a group of rows (owner, 3 Dec: «کیبورد»، «دیکته»، «حساب و اشتراک»…). */
     private fun groupHeading(title: String) = text(title, MirzaTokens.Type.label, MirzaTokens.textSecondary).apply {
         setPadding(dp(8), dp(8), dp(8), dp(6))
         isFocusable = false
@@ -761,4 +761,4 @@ private fun AccountActivity.qualityCard() = card {
 /** The «تنظیمات دیکته» row's caption names the bubble only in a build that has it (owner, 4 Dec). */
 internal fun dictationSettingsCaption(bubble: Boolean): String =
     if (bubble) tr("حباب، مرتب‌سازی متن، دیکته‌ی آفلاین", "Bubble, text cleanup, offline dictation")
-    else tr("مرتب‌سازی متن، دیکته‌ی آفلاین، ظاهر کیبرد", "Text cleanup, offline dictation, keyboard look")
+    else tr("مرتب‌سازی متن، دیکته‌ی آفلاین، ظاهر کیبورد", "Text cleanup, offline dictation, keyboard look")

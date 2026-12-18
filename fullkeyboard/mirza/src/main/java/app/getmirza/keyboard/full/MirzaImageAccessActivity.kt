@@ -27,7 +27,7 @@ class MirzaImageAccessActivity : Activity() {
             this,
             tr("نمایش عکس‌های صفحه", "Show screenshots"),
             tr(
-                "میرزا با این اجازه، عکس صفحه‌ی تازه‌ای را که گرفته‌اید در کلیپ‌بورد کیبرد نشان می‌دهد تا با یک ضربه، یا پس از بریدن، بفرستید. عکس‌ها از گوشی بیرون نمی‌روند و فقط وقتی خودتان «فرستادن» را بزنید به برنامه‌ای که در آن می‌نویسید داده می‌شوند. بدون این اجازه هم کلیپ‌بورد کامل کار می‌کند.",
+                "میرزا با این اجازه، عکس صفحه‌ی تازه‌ای را که گرفته‌اید در کلیپ‌بورد کیبورد نشان می‌دهد تا با یک ضربه، یا پس از بریدن، بفرستید. عکس‌ها از گوشی بیرون نمی‌روند و فقط وقتی خودتان «فرستادن» را بزنید به برنامه‌ای که در آن می‌نویسید داده می‌شوند. بدون این اجازه هم کلیپ‌بورد کامل کار می‌کند.",
                 "With this permission Mirza shows your newest screenshot in the keyboard's clipboard, so you can send it with one tap, or crop it first. Pictures never leave the phone; one goes to the app you are typing in only when you tap “Send”. The clipboard works fully without this permission.",
             ),
             listOf(

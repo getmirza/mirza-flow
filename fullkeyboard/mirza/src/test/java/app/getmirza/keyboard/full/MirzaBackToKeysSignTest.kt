@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Card 108 (feedback, 23 Azar 1405): the button back to the keys had a different sign on each page («اب» on the emoji
- * page, «کیبرد» on the edit page, «صفحه‌کلید» on the Iranian texts, the keyboard icon on the clipboard). Every page now
+ * page, «کیبورد» on the edit page, «صفحه‌کلید» on the Iranian texts, the keyboard icon on the clipboard). Every page now
  * has the clipboard's keyboard icon, and a tap on it goes back to the keys.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -33,7 +33,7 @@ class MirzaBackToKeysSignTest {
         val icon = back.single() as ImageView
         assertEquals("$page: the keyboard icon", DictR.drawable.sol_keyboard, shadowOf(icon.drawable).createdFromResId)
         val texts = views(root).filterIsInstance<TextView>().map { it.text.toString() }
-        for (old in listOf("اب", "کیبرد", MirzaIranianTextsPanel.KEYS)) assertFalse("$page: the old word «$old» is gone", old in texts)
+        for (old in listOf("اب", "کیبورد", MirzaIranianTextsPanel.KEYS)) assertFalse("$page: the old word «$old» is gone", old in texts)
         icon.performClick()
         assertEquals("$page: the tap goes back to the keys", 1, taps())
     }

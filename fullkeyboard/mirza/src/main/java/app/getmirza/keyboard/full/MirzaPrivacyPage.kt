@@ -28,7 +28,7 @@ object MirzaPrivacyPage {
     val TITLE get() = tr("حریم خصوصی", "Privacy")
     val USAGE get() = tr("گزارش استفاده", "Usage reports")
     val QUALITY get() = tr("آمار کیفیت تایپ و دیکته", "Typing and dictation quality counts")
-    val WORDS get() = tr("فرستادن واژه‌ها برای بهتر شدن کیبرد", "Send words to improve the keyboard")
+    val WORDS get() = tr("فرستادن واژه‌ها برای بهتر شدن کیبورد", "Send words to improve the keyboard")
     val DELETE get() = tr("درخواست پاک شدن داده‌هایم", "Ask to delete my data")
     val POLICY get() = tr("متن کامل سیاست حریم خصوصی", "Full privacy policy")
 
@@ -70,7 +70,7 @@ object MirzaPrivacyPage {
             })
         }
         if (MirzaWordReports.shown) {
-            addView(ToggleRow(activity, WORDS, tr("واژه‌ی تایپ‌شده، پیشنهاد کیبرد و انتخاب شما؛ نه متن کامل", "Typed word, suggestion and your choice; never full text")).apply {
+            addView(ToggleRow(activity, WORDS, tr("واژه‌ی تایپ‌شده، پیشنهاد کیبورد و انتخاب شما؛ نه متن کامل", "Typed word, suggestion and your choice; never full text")).apply {
                 isChecked = MirzaWordReports.isOn(activity)
                 // On opens the disclosure; only its «موافقم» turns reports on (C2 review 1, finding 5).
                 onChange = { on ->

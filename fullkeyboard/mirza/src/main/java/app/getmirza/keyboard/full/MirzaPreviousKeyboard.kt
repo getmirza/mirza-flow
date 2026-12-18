@@ -21,20 +21,20 @@ import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
 import com.menny.android.anysoftkeyboard.AnyApplication
 
 /**
- * «قبلاً با کدام کیبرد تایپ می‌کردید؟» (owner, 15 Dec 2026): the first run asks which keyboard the person's hands
+ * «قبلاً با کدام کیبورد تایپ می‌کردید؟» (owner, 15 Dec 2026): the first run asks which keyboard the person's hands
  * know, and lays Mirza's keys out like it ([MirzaKeyboardProfile.Template]: language by sliding the space bar or by
  * its own key, all Persian letters or Shift, boxed keys or not). The list starts with the keyboard this phone used
  * before Mirza, chosen; then the other keyboards on the phone; then the iPhone, for people who come from one.
  */
 object MirzaPreviousKeyboard : PreviousKeyboardPage {
     enum class Origin(val fa: String, val en: String, val template: MirzaKeyboardProfile.Template?) {
-        SAMSUNG("کیبرد سامسونگ", "Samsung Keyboard", MirzaKeyboardProfile.Template.SAMSUNG),
-        GBOARD("جی‌برد (کیبرد گوگل)", "Gboard", MirzaKeyboardProfile.Template.GOOGLE),
+        SAMSUNG("کیبورد سامسونگ", "Samsung Keyboard", MirzaKeyboardProfile.Template.SAMSUNG),
+        GBOARD("جی‌برد (کیبورد گوگل)", "Gboard", MirzaKeyboardProfile.Template.GOOGLE),
         // SwiftKey switches language by sliding the space bar and hides ث and پ behind a hold, like Samsung's.
         SWIFTKEY("سوئیفت‌کی", "SwiftKey", MirzaKeyboardProfile.Template.SAMSUNG),
         IPHONE("آیفون", "iPhone", MirzaKeyboardProfile.Template.APPLE),
         // Another keyboard: the keys stay as they are.
-        OTHER("کیبرد دیگری", "Another keyboard", null),
+        OTHER("کیبورد دیگری", "Another keyboard", null),
     }
 
     private const val PREV_IME = "mirza_previous_ime"
@@ -53,7 +53,7 @@ object MirzaPreviousKeyboard : PreviousKeyboardPage {
 
     /**
      * The order of the list: the keyboard used before ([previous]; unknown: the phone's own, Samsung's on a Samsung),
-     * then the other keyboards switched on ([enabled]), then the iPhone, then the rest, and «کیبرد دیگری» last.
+     * then the other keyboards switched on ([enabled]), then the iPhone, then the rest, and «کیبورد دیگری» last.
      * Samsung's keyboard is offered only on a Samsung phone or when it is on the phone.
      */
     fun order(previous: Origin?, enabled: Set<Origin>, samsungPhone: Boolean): List<Origin> {
@@ -96,7 +96,7 @@ object MirzaPreviousKeyboard : PreviousKeyboardPage {
 
     /**
      * The keys as they are now, drawn by the keyboard's own view (owner, 16 Dec 2026: «وقتی گزینه‌ها را می‌بیند و انتخاب
-     * می‌کند، باید شمایی از کیبرد فعلی ببیند»): the Persian letters with the template's language key or space slide,
+     * می‌کند، باید شمایی از کیبورد فعلی ببیند»): the Persian letters with the template's language key or space slide,
      * Shift or all letters, borders or none. Not touchable. Null when no keyboard can be made.
      */
     private fun showKeys(view: DemoAnyKeyboardView): Boolean = runCatching {
@@ -134,7 +134,7 @@ object MirzaPreviousKeyboard : PreviousKeyboardPage {
             list.forEachIndexed { i, origin ->
                 addView(RadioButton(activity).apply {
                     id = View.generateViewId()
-                    text = if (origin == previous) "${tr(origin.fa, origin.en)}\n${tr("کیبرد قبلی همین گوشی", "This phone's keyboard before Mirza")}" else tr(origin.fa, origin.en)
+                    text = if (origin == previous) "${tr(origin.fa, origin.en)}\n${tr("کیبورد قبلی همین گوشی", "This phone's keyboard before Mirza")}" else tr(origin.fa, origin.en)
                     setTextColor(MirzaTokens.textPrimary)
                     textSize = 16f
                     minHeight = activity.dp(48)
@@ -153,7 +153,7 @@ object MirzaPreviousKeyboard : PreviousKeyboardPage {
         return LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             addView(Shrunk(activity, keys!!).apply {
-                contentDescription = tr("نمای کیبرد با این انتخاب", "The keyboard with this choice")
+                contentDescription = tr("نمای کیبورد با این انتخاب", "The keyboard with this choice")
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = activity.dp(12) })
             addView(group, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }

@@ -115,7 +115,7 @@ class KeyboardActivity : android.app.Activity() {
                 // The first run tried the keyboard and ended on its closing screen (owner, 3 Dec): home opens with its
                 // subscription card in view, no keyboard over it.
                 // The bubble needs two Android permissions; the keyboard page lists the missing ones with «اجازه بده».
-                if (setUpBubble && !bubbleReady()) Snack.show(this, tr("برای دکمه‌ی شناور، دو اجازه‌ی «نمایش روی برنامه‌ها» و «دسترس‌پذیری» را در صفحه‌ی کیبرد بدهید.", "For the floating button, allow «Display over other apps» and «Accessibility» on the keyboard page."), long = true)
+                if (setUpBubble && !bubbleReady()) Snack.show(this, tr("برای دکمه‌ی شناور، دو اجازه‌ی «نمایش روی برنامه‌ها» و «دسترس‌پذیری» را در صفحه‌ی کیبورد بدهید.", "For the floating button, allow «Display over other apps» and «Accessibility» on the keyboard page."), long = true)
             },
             keyboardApp = true,
             welcomeIcon = R.drawable.ic_keyboard_app_icon,

@@ -12,7 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Owner, 14 Dec 2026 («قرار بود فاصله های زیر کیبرد را تا حد امکان کمتر کنی و فاصله ی نوار بالا و پایین برابر بشه»):
+ * Owner, 14 Dec 2026 («قرار بود فاصله های زیر کیبورد را تا حد امکان کمتر کنی و فاصله ی نوار بالا و پایین برابر بشه»):
  * on a 1080x2400 phone the room between the top bar and the first row equals the room between the last row and the
  * system's navigation bar (within 1 px), and neither is more than one row gap (6dp). The navigation bar's own room is
  * kept: no key lies on it. Gesture navigation (24dp), three buttons (48dp) and no bar (0).

@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 /**
  * Mr Zare, 22 Dec (Trello «رنگ کیبورد و نوار بالا ناپایدار»): the keys were sometimes grey, sometimes almost black.
  * The engine painted its own black «power saving» colours over Mirza's theme when the phone's battery saver was on
- * or the battery was low. The keys keep the theme of the «ظاهر کیبرد» setting in every battery state.
+ * or the battery was low. The keys keep the theme of the «ظاهر کیبورد» setting in every battery state.
  */
 @RunWith(AnySoftKeyboardRobolectricTestRunner::class)
 @Config(

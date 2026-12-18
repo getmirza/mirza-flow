@@ -14,7 +14,7 @@ import com.anysoftkeyboard.saywhat.PublicNotice
 import com.menny.android.anysoftkeyboard.AnyApplication
 
 /**
- * Application class for «کیبرد کامل میرزا» (app.getmirza.keyboard.full).
+ * Application class for «کیبورد کامل میرزا» (app.getmirza.keyboard.full).
  * Extends [AnyApplication] so AnySoftKeyboard's keyboard, dictionary, theme and gesture factories work,
  * and boots Mirza's shared dictation, sign-in, subscription and offline-model stack via [startMirzaKeyboard].
  */
@@ -62,7 +62,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         }
         DirectBoot.whenUnlocked(this) {
             startMirzaKeyboard(this, betaUpdateUrl = MirzaUpdateConfig.BETA_LIST)
-            AppIdentity.displayName = AppName("کیبرد صوتی فارسی میرزا", "کیبرد صوتی فارسی میرزا")
+            AppIdentity.displayName = AppName("کیبورد صوتی فارسی میرزا", "کیبورد صوتی فارسی میرزا")
             MirzaUpdates.start(this)
             MirzaPacks.start(this)
         }
@@ -80,7 +80,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
     fun syncSystemTheme() = MirzaLook.apply(this)
 
     companion object {
-        /** The voice panel's «ظاهر کیبرد» setting (phone / light / dark), so keys, bar and voice panel always match. */
+        /** The voice panel's «ظاهر کیبورد» setting (phone / light / dark), so keys, bar and voice panel always match. */
         fun isDarkLook(context: android.content.Context): Boolean {
             val phoneDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
             val look = runCatching { app.getmirza.qalam.Prefs(context).keyboardLook }.getOrDefault(app.getmirza.qalam.KeyboardLook.PHONE)

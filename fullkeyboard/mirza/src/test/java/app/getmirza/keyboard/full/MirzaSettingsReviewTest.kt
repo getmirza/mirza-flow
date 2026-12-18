@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
 class MirzaSettingsReviewTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private val app get() = shadowOf(context as android.app.Application)
-    private val micLine = "کیبرد هنوز اجازه‌ی میکروفون ندارد. اینجا بزنید و اجازه بدهید."
+    private val micLine = "کیبورد هنوز اجازه‌ی میکروفون ندارد. اینجا بزنید و اجازه بدهید."
 
     @Before
     fun setUp() {
@@ -183,8 +183,8 @@ class MirzaSettingsReviewTest {
         header.performClick()
         idle()
         val expanded = texts(activity.window.decorView)
-        assertTrue("the card before the groups", expanded.indexOf("تنظیمات") < expanded.indexOf("کیبرد") && expanded.indexOf("کیبرد") < expanded.indexOf("زبان‌ها"))
-        for (heading in listOf("کیبرد", "دیکته", "حساب و اشتراک", "حریم خصوصی و راهنما")) {
+        assertTrue("the card before the groups", expanded.indexOf("تنظیمات") < expanded.indexOf("کیبورد") && expanded.indexOf("کیبورد") < expanded.indexOf("زبان‌ها"))
+        for (heading in listOf("کیبورد", "دیکته", "حساب و اشتراک", "حریم خصوصی و راهنما")) {
             assertTrue("heading $heading: $expanded", expanded.contains(heading))
         }
         // Tap again to collapse.
@@ -226,7 +226,7 @@ class MirzaSettingsReviewTest {
         val titles = rows.map { (it.tag as SettingsSection).title }
         assertTrue("the keyboard's rows first: $titles", titles.indexOf("زبان‌ها") < titles.indexOf("تنظیمات دیکته"))
         // Review, 3 Dec: no heading over a single row of the same name.
-        val headings = listOf("کیبرد", "دیکته", "حساب و اشتراک", "حریم خصوصی و راهنما")
+        val headings = listOf("کیبورد", "دیکته", "حساب و اشتراک", "حریم خصوصی و راهنما")
         assertTrue("a row named like its heading: $titles", titles.none { it in headings })
     }
 

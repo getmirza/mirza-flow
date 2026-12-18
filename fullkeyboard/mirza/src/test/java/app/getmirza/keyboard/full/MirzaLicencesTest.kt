@@ -25,7 +25,7 @@ class MirzaLicencesTest {
     fun theSettingsShowTheDictionaryAttribution() {
         val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val section = MirzaKeysSettings.sections(activity).last()
-        assertTrue(section.title, section.title == "درباره‌ی کیبرد و مجوزها" || section.title == "About and licences")
+        assertTrue(section.title, section.title == "درباره‌ی کیبورد و مجوزها" || section.title == "About and licences")
         val shown = texts(section.view!!).joinToString("\n")
         val required = MirzaLicences.LEIPZIG_CORPORA + listOf(
             "Leipzig Corpora Collection", "Universität Leipzig", "Goldhahn", "LREC 2012", "CC BY 4.0",

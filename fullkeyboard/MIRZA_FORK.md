@@ -29,7 +29,7 @@ Persian word data (work package D1, 25 Nov 2026; rebuild with `addons/languages/
 - Hand lists written for Mirza (no outside source): `dictionary/tools/everyday.txt` (apps, brands, chat words, spoken
   verbs, months, cities, names), `dictionary/tools/offensive.txt` (kept typeable, never offered) and
   `dictionary/tools/misspellings.txt` (wave 2a: 47 corpus misspellings such as «دانلد», removed by `misspellings.py`).
-- In the app: settings → «دربارهٔ کیبرد و مجوزها» shows this attribution (corpora, institutions, citation, CC BY 4.0,
+- In the app: settings → «دربارهٔ کیبورد و مجوزها» shows this attribution (corpora, institutions, citation, CC BY 4.0,
   source and licence links, what was derived) beside the engine's and the font's notices
   (`mirza/src/main/java/app/getmirza/keyboard/full/MirzaLicences.kt`; `MirzaLicencesTest` checks both stay in step).
 - Not used: OpenSubtitles-based frequency lists (the subtitles' own copyright is unclear), the persian-writing skill's
@@ -110,7 +110,7 @@ Kept: the keyboard engine (`ime/`, `api/`), the build setup, and three language 
 Removed: every other language pack, the themes and quick-text add-on packs, store assets and the Bazel build.
 
 Mirza's changes are listed in git history under this folder (`git log -- fullkeyboard`).
-Owner decision for this base: 2026-11-22 (Trello card «کیبرد کامل میرزا ۱.۰»).
+Owner decision for this base: 2026-11-22 (Trello card «کیبورد کامل میرزا ۱.۰»).
 
 Release install (30 Nov 2026): R8 shrinks and drops unused resources (`mirza/proguard-rules.pro`; not obfuscated, the native
 dictionaries register classes by name); only the `fa` and `en` locales; only the Persian and English packs (the Arabic pack

@@ -71,7 +71,7 @@ class MirzaDiagReportActivity : Activity() {
                     .setType("application/json")
                     .putExtra(Intent.EXTRA_STREAM, uri)
                     .putExtra(Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
-                    .putExtra(Intent.EXTRA_SUBJECT, tr("گزارش مشکل کیبرد میرزا", "Mirza keyboard problem report"))
+                    .putExtra(Intent.EXTRA_SUBJECT, tr("گزارش مشکل کیبورد میرزا", "Mirza keyboard problem report"))
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 runCatching { startActivity(Intent.createChooser(share, TITLE)) }
                     .onFailure { Snack.show(app, tr("برنامه‌ای برای فرستادن پیدا نشد.", "No app found to send it.")) }
@@ -88,7 +88,7 @@ class MirzaDiagReportActivity : Activity() {
             "This report helps find why a tap typed another key, a popup stayed open, or the hide button did nothing. It leaves the phone only when you tap “Send”.",
         )
         val WHAT get() = tr(
-            "در گزارش هست: آخرین ۲۰۰۰ رویداد کیبرد؛ برای هر ضربه، نوع کلید (حرف، عدد، نشانه یا کلید کاری مثل فاصله و پاک کردن)، اینکه کلید زیر انگشت همان کلیدی بود که نوشته شد یا نه، فاصله‌ی ضربه از وسط کلید، زمان، فشار و اندازه‌ی لمس؛ باز و بسته شدن پنجره‌های کیبرد، دکمه‌ی پنهان کردن، تغییر زبان و صفحه، دیکته و حالت کم‌مصرف؛ نسخه‌ی کیبرد، مدل گوشی و نسخه‌ی اندروید.",
+            "در گزارش هست: آخرین ۲۰۰۰ رویداد کیبورد؛ برای هر ضربه، نوع کلید (حرف، عدد، نشانه یا کلید کاری مثل فاصله و پاک کردن)، اینکه کلید زیر انگشت همان کلیدی بود که نوشته شد یا نه، فاصله‌ی ضربه از وسط کلید، زمان، فشار و اندازه‌ی لمس؛ باز و بسته شدن پنجره‌های کیبورد، دکمه‌ی پنهان کردن، تغییر زبان و صفحه، دیکته و حالت کم‌مصرف؛ نسخه‌ی کیبورد، مدل گوشی و نسخه‌ی اندروید.",
             "In the report: the keyboard's last 2000 events; for each tap, the kind of key (letter, digit, sign, or a key like space or delete), whether the key under the finger is the one that was typed, how far from the key's centre the tap was, its time, pressure and touch size; popups opening and closing, the hide button, language and page changes, dictation and power saving; the keyboard's version, the phone model and the Android version.",
         )
         val NOT get() = tr(
@@ -100,7 +100,7 @@ class MirzaDiagReportActivity : Activity() {
             "After “Send” you pick the app to send it with (e-mail or Bale, for example). Your address or user name in that app reaches the Mirza team with it.",
         )
         val OFF get() = tr(
-            "ثبت رویدادهای کیبرد خاموش است، پس گزارشی برای فرستادن نیست. با «روشن کن»، کیبرد از این پس این رویدادها را فقط روی همین گوشی نگه می‌دارد. سپس مشکل را یک بار دیگر پیش بیاورید و دوباره «ارسال گزارش مشکل» را بزنید. «ثبت گزارش عیب‌یابی» در «پشتیبانی» تنظیمات آن را خاموش می‌کند و رویدادها پاک می‌شود.",
+            "ثبت رویدادهای کیبورد خاموش است، پس گزارشی برای فرستادن نیست. با «روشن کن»، کیبورد از این پس این رویدادها را فقط روی همین گوشی نگه می‌دارد. سپس مشکل را یک بار دیگر پیش بیاورید و دوباره «ارسال گزارش مشکل» را بزنید. «ثبت گزارش عیب‌یابی» در «پشتیبانی» تنظیمات آن را خاموش می‌کند و رویدادها پاک می‌شود.",
             "Recording the keyboard's events is off, so there is no report to send. “Turn on” keeps these events on this phone only, from now on. Then make the problem happen once more and tap “Report a problem” again. “Keep a diagnostic log” under Support in Settings turns it off, and the events are deleted.",
         )
     }

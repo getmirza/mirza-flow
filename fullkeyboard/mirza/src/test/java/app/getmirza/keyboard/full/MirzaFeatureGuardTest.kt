@@ -605,8 +605,8 @@ class MirzaFeatureGuardTest {
 
     /**
      * ظ۱۰: the app as Android reads it (merged manifest and resources): its id and its name. Owner, 28 Nov: one product,
-     * «کیبرد صوتی میرزا» (Mirza Voice Keyboard), on app.getmirza.keyboard; no separate «full keyboard» any more.
-     * Owner, 1 Dec: the name is «کیبرد صوتی فارسی میرزا» (also in Android's microphone question, which shows the app's
+     * «کیبورد صوتی میرزا» (Mirza Voice Keyboard), on app.getmirza.keyboard; no separate «full keyboard» any more.
+     * Owner, 1 Dec: the name is «کیبورد صوتی فارسی میرزا» (also in Android's microphone question, which shows the app's
      * name); the home-screen icon keeps the short name.
      */
     @Test
@@ -617,8 +617,8 @@ class MirzaFeatureGuardTest {
         val imeLabel = if (ime.labelRes != 0) ime.labelRes else context.applicationInfo.labelRes
         val launcher = context.packageManager.getActivityInfo(android.content.ComponentName(context, app.getmirza.keyboard.KeyboardActivity::class.java), 0)
         for ((language, name, short) in listOf(
-            Triple("fa", "کیبرد صوتی فارسی میرزا", "کیبرد صوتی میرزا"),
-            Triple("en", "کیبرد صوتی فارسی میرزا", "کیبرد صوتی میرزا"),
+            Triple("fa", "کیبورد صوتی فارسی میرزا", "کیبورد صوتی میرزا"),
+            Triple("en", "کیبورد صوتی فارسی میرزا", "کیبورد صوتی میرزا"),
         )) {
             val config = android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale(language)) }
             val res = context.createConfigurationContext(config).resources

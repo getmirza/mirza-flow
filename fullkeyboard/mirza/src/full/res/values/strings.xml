@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
-    <!-- Owner, 1 Dec: «کیبرد صوتی فارسی میرزا». Android's microphone question shows the app name; the home-screen
+    <!-- Owner, 1 Dec: «کیبورد صوتی فارسی میرزا». Android's microphone question shows the app name; the home-screen
          icon keeps the short name, which launchers do not cut. -->
-    <string name="keyboard_app_name">کیبرد صوتی فارسی میرزا</string>
-    <string name="keyboard_launcher_name">کیبرد صوتی میرزا</string>
-    <string name="ime_name">کیبرد صوتی فارسی میرزا</string>
-    <string name="keyboard_display_name">کیبرد صوتی فارسی میرزا</string>
+    <string name="keyboard_app_name">کیبورد صوتی فارسی میرزا</string>
+    <string name="keyboard_launcher_name">کیبورد صوتی میرزا</string>
+    <string name="ime_name">کیبورد صوتی فارسی میرزا</string>
+    <string name="keyboard_display_name">کیبورد صوتی فارسی میرزا</string>
 
     <!-- AnySoftKeyboard default overrides for Mirza Full Keyboard 1.0 -->
     <!-- Default keyboard: Persian (Samsung-like layout). English and Arabic stay enabled beside it. -->
@@ -20,7 +20,7 @@
     <string name="settings_default_keyboard_theme_key">f4b8c1d0-6a9e-4b3a-9d21-100000000002</string>
     <string name="settings_default_night_mode_value">follow_system</string>
     <!-- Mr Zare, 22 Dec: the keys were grey, then almost black. The engine painted its black power-saving colours
-         over Mirza's theme on low battery or battery saver; the keys keep the «ظاهر کیبرد» theme in every battery state. -->
+         over Mirza's theme on low battery or battery saver; the keys keep the «ظاهر کیبورد» theme in every battery state. -->
     <bool name="settings_default_power_save_mode_theme_control">false</bool>
     <!-- Mirza handles crash reporting via Sentry, not ASK's Chewbacca dialog or second launcher icon. -->
     <bool name="settings_default_show_chewbacca">false</bool>

@@ -75,7 +75,7 @@ object OnboardingFlow {
     }
 
     /**
-     * «قبلاً با کدام کیبرد تایپ می‌کردید؟» (owner, 15 Dec 2026): the full keyboard asks once, after it is on and before
+     * «قبلاً با کدام کیبورد تایپ می‌کردید؟» (owner, 15 Dec 2026): the full keyboard asks once, after it is on and before
      * the try screen, so the person tries it already laid out like the keyboard their hands know.
      */
     fun afterFrom(askModels: Boolean = false): OnboardingStep = if (askModels) OnboardingStep.MODELS else OnboardingStep.TRY
@@ -185,7 +185,7 @@ object OnboardingFlow {
         ClosingTip(Tip.DICTATION, tr("حرف بزنید، می‌نویسد", "Speak, it writes"),
             tr("در هر برنامه، میکروفون آبی را بزنید. آنلاین، با نقطه‌گذاری و متن مرتب.", "In any app, tap the blue microphone. Online, with punctuation and tidy text.")),
         if (fullKeyboard) ClosingTip(Tip.REWRITE, tr("بازنویسی با یک لمس", "Rewrite with one tap"),
-            tr("ستاره‌ها (هوش مصنوعی میرزا) را در نوار بالای کیبرد بزنید؛ متن مرتب می‌شود یا لحنش عوض می‌شود.", "Tap the stars (Mirza AI) in the keyboard's top bar; the text is tidied or its tone changed.")) else null,
+            tr("ستاره‌ها (هوش مصنوعی میرزا) را در نوار بالای کیبورد بزنید؛ متن مرتب می‌شود یا لحنش عوض می‌شود.", "Tap the stars (Mirza AI) in the keyboard's top bar; the text is tidied or its tone changed.")) else null,
         if (fullKeyboard) ClosingTip(Tip.SWIPE, tr("تایپ با کشیدن انگشت", "Type by sliding your finger"),
             tr("انگشت را روی حرف‌های واژه بکشید و بردارید؛ واژه نوشته می‌شود.", "Slide your finger over the word's letters and lift it; the word is written.")) else null,
     )

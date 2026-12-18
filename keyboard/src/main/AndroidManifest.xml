@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  «کیبرد صوتی میرزا». Only what dictation needs: the internet, the microphone, and — only when the user turns the
+  «کیبورد صوتی میرزا». Only what dictation needs: the internet, the microphone, and — only when the user turns the
   bubble on — showing the bubble over other apps. The keyboard, the bubble and the recovery screen come from the shared
   module (package app.getmirza.qalam), declared here by their full names.
 -->

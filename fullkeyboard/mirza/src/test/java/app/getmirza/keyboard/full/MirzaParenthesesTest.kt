@@ -96,8 +96,8 @@ class MirzaParenthesesTest {
     /*
      * Rule 1, changed by the owner on 4 Dec 2026 (an owner-driven change, not a weakening). Before, the key's drawn
      * shape decided (27 Nov), then the text before the cursor (3 Dec). The owner, 4 Dec: «اصل مشکل اینه که معلوم نیست
-     * چه زمانی کیبرد داره پرانتز باز را ثبت می‌کنه و چه زمانی پرانتز بسته … )( الان هر دوی این علامت ها با دکمه ی
-     * پرانتز باز از کیبرد فارسی در میانه ی جمله فارسی نوشته شده است!!!! این ها هم هر دو با دکمه پرانتز بسته نوشته شده
+     * چه زمانی کیبورد داره پرانتز باز را ثبت می‌کنه و چه زمانی پرانتز بسته … )( الان هر دوی این علامت ها با دکمه ی
+     * پرانتز باز از کیبورد فارسی در میانه ی جمله فارسی نوشته شده است!!!! این ها هم هر دو با دکمه پرانتز بسته نوشته شده
      * است )()(!!!!». Now each key always writes the same character: «(» U+0028, «)» U+0029.
      */
 

@@ -49,5 +49,5 @@ fun startMirzaKeyboard(application: Application, betaUpdateUrl: String = "https:
         english = BuildConfig.ENGLISH,
         liveTextInField = true,
     ))
-    app.getmirza.qalam.AppIdentity.displayName = app.getmirza.qalam.AppName("کیبرد صوتی فارسی میرزا", "Mirza Persian Voice Keyboard")
+    app.getmirza.qalam.AppIdentity.displayName = app.getmirza.qalam.AppName("کیبورد صوتی فارسی میرزا", "Mirza Persian Voice Keyboard")
 }

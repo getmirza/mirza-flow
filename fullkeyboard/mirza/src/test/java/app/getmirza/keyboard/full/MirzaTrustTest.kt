@@ -144,7 +144,7 @@ class MirzaTrustTest {
     fun `C2 the privacy page says what goes where, with an on-phone or with-server mark on each line`() {
         val page = privacyPage()
         val lines = kb.views(page).mapNotNull { it.contentDescription?.toString() }
-        for (line in listOf("کلیپ‌بورد: داخل گوشی", "«مرتب کن»: با سرور", "گفتن با میکروفون بدون اینترنت: داخل گوشی", "گزارش استفاده: با سرور", "واژه‌ها برای بهتر شدن کیبرد: با سرور")) {
+        for (line in listOf("کلیپ‌بورد: داخل گوشی", "«مرتب کن»: با سرور", "گفتن با میکروفون بدون اینترنت: داخل گوشی", "گزارش استفاده: با سرور", "واژه‌ها برای بهتر شدن کیبورد: با سرور")) {
             assertTrue("$line in $lines", line in lines)
         }
         val texts = kb.views(page).filterIsInstance<TextView>().map { it.text.toString() }

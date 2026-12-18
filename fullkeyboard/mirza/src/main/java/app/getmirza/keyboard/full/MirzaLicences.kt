@@ -12,7 +12,7 @@ import app.getmirza.qalam.text
 import app.getmirza.qalam.tr
 
 /**
- * The keyboard's third-party notices, shown in settings («درباره‌ی کیبرد و مجوزها»; wave 2a review, D3: the Leipzig
+ * The keyboard's third-party notices, shown in settings («درباره‌ی کیبورد و مجوزها»; wave 2a review, D3: the Leipzig
  * attribution must travel with the app). Same facts as fullkeyboard/MIRZA_FORK.md (MirzaLicencesTest checks both).
  */
 object MirzaLicences {
@@ -274,7 +274,7 @@ object MirzaLicences {
     )
 
     fun section(activity: Activity) = app.getmirza.qalam.SettingsSection(
-        tr("درباره‌ی کیبرد و مجوزها", "About and licences"),
+        tr("درباره‌ی کیبورد و مجوزها", "About and licences"),
         tr("نسخه و مجوز واژه‌نامه، مدل‌ها و قلم", "Licences of the dictionary, models and font"),
         view(activity),
         icon = app.getmirza.qalam.Icon.INFO,
@@ -317,7 +317,7 @@ object MirzaLicences {
         Notice(tr("فهرست ایموجی‌ها", "Emoji list"), tr("یونیکد، مجوز Unicode v3", "Unicode, Unicode License v3"), UNICODE),
         Notice(tr("متن‌های ایرانی", "Iranian texts"), tr("پیام‌های خود میرزا و بیت‌ها از گنجور", "Mirza's own messages and verses from Ganjoor"), IRANIAN_TEXTS),
         Notice(tr("استیکرهای ایرانی", "Iranian stickers"), tr("تصویرهای خود میرزا", "Mirza's own pictures"), STICKERS),
-        Notice(tr("موتور کیبرد", "Keyboard engine"), tr("AnySoftKeyboard، مجوز Apache 2.0", "AnySoftKeyboard, Apache 2.0"), ENGINE),
+        Notice(tr("موتور کیبورد", "Keyboard engine"), tr("AnySoftKeyboard، مجوز Apache 2.0", "AnySoftKeyboard, Apache 2.0"), ENGINE),
         Notice(tr("قلم عربی کلیدها", "Arabic key font"), tr("Noto Sans Arabic، مجوز SIL OFL 1.1", "Noto Sans Arabic, SIL OFL 1.1"), FONT),
         Notice(tr("قلم فارسی کلیدها", "Persian key font"), tr("Vazirmatn، مجوز SIL OFL 1.1", "Vazirmatn, SIL OFL 1.1"), VAZIRMATN),
     )

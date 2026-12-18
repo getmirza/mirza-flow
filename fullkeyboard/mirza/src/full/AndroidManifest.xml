@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Manifest overlay for «کیبرد کامل میرزا» (app.getmirza.keyboard.full).
+  Manifest overlay for «کیبورد کامل میرزا» (app.getmirza.keyboard.full).
   Replaces the voice-only service and app class with the combined voice + AnySoftKeyboard service,
   and removes AnySoftKeyboard's standalone IME service and launcher icon so only one app icon and
   one keyboard entry appear on the phone.
