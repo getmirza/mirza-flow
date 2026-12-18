@@ -148,7 +148,7 @@ class KeyboardActivity : android.app.Activity() {
         }
         val page = KeyboardScreen(this, prefs, api, object : KeyboardScreen.Actions {
             override fun askMicrophone() = this@KeyboardActivity.askMicrophone()
-        }, below = recentCard, topCard = top, openSettings = { openSettings() }, micToTry = false, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName, app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openSettings() } })
+        }, below = recentCard, topCard = top, openSettings = { openSettings() }, micToTry = false, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, app.getmirza.qalam.shownAccountName(prefs.userDisplayName).orEmpty(), app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openSettings() } })
         keyboardPage = page
         content.removeAllViews()
         content.addView(page.view, FrameLayout.LayoutParams(MATCH, MATCH))

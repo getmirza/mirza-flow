@@ -69,8 +69,15 @@ fun extractUserDisplayName(token: String): String? {
         ?: json.optString("preferred_username").takeIf { it.isNotBlank() }
         ?: json.optString("phone_number").takeIf { it.isNotBlank() }
         ?: json.optString("email").takeIf { it.isNotBlank() }
-        ?: json.optString("sub").takeIf { it.isNotBlank() }
 }
+
+private val ACCOUNT_ID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+/**
+ * The name the account page shows, or null for none. The account id is never shown (owner, 18 Dec 2026: an id
+ * under «وارد شده‌اید» confuses people); earlier builds saved it as the name when the token had no other claim.
+ */
+fun shownAccountName(saved: String): String? = saved.trim().takeIf { it.isNotEmpty() && !ACCOUNT_ID.matches(it) }
 
 /** Parses tokens from OAuth standard response or legacy response. */
 fun parseOAuthTokens(raw: String): UssoTokens? = try {

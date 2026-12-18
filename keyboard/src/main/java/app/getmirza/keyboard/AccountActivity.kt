@@ -284,7 +284,7 @@ class AccountActivity : android.app.Activity() {
 
     private fun drawAccountButton() {
         accountSlot.removeAllViews()
-        val badge = AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName, app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openAccount() }
+        val badge = AccountBadge.create(this, api.auth.isSignedIn, app.getmirza.qalam.shownAccountName(prefs.userDisplayName).orEmpty(), app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openAccount() }
         // The badge is 36 dp; the touch target is 48 dp around it, and the whole of it is the button.
         badge.isClickable = false
         badge.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -516,8 +516,8 @@ class AccountActivity : android.app.Activity() {
         if (api.auth.isSignedIn) {
             signInPanel?.destroy()
             signInPanel = null
-            val name = prefs.userDisplayName.trim().ifEmpty { tr("حساب میرزا", "Mirza account") }
-            account.addView(text(tr("وارد شده‌اید: $name", "Signed in: $name"), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+            val name = app.getmirza.qalam.shownAccountName(prefs.userDisplayName)
+            account.addView(text(if (name != null) tr("وارد شده‌اید: $name", "Signed in: $name") else tr("وارد شده‌اید.", "Signed in."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
             photo.refresh()
             account.addView(photo.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
             drawAccountDetails()
