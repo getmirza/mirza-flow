@@ -231,6 +231,11 @@ class KeyboardActivity : android.app.Activity() {
         app.getmirza.qalam.OwnVoiceRow.onMicAnswer(this, requestCode)
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) onboarding?.stopped()
+    }
+
     override fun onResume() {
         super.onResume()
         if (isFinishing) return // the full keyboard went on to its settings page

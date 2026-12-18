@@ -58,6 +58,8 @@ class OnboardingScreen(
     private val keyboardStep: Boolean = true,
 ) {
     private var step = OnboardingStep.WELCOME
+    /** When the current step appeared, for the seconds spent on it in the funnel events. */
+    private var stepShownAtMs = 0L
     /** The language and quality chooser of the offline step, while it shows. */
     private var chooser: OfflineCard? = null
     private val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -108,6 +110,16 @@ class OnboardingScreen(
         if (step == OnboardingStep.CLOSING) fallbackCard?.refresh()
     }
 
+    /**
+     * The Activity went out of sight (home button, another app, the phone locked) while the first run showed: the
+     * step and the seconds on it say where people give up or go to Android's settings and do not come back.
+     * Not sent for a turn of the phone, which builds the page again (the Activity checks that).
+     */
+    fun stopped() {
+        if (stepShownAtMs == 0L) return
+        Monitoring.event("onboarding_leave", OnboardingFlow.leaveProps(step, System.currentTimeMillis() - stepShownAtMs))
+    }
+
     fun destroy() {
         hideKeyboard()
         MicRequest.onTry = null
@@ -138,10 +150,13 @@ class OnboardingScreen(
         fallbackCard?.destroy()
         fallbackCard = null
         val changed = next != step || body.childCount == 0
+        val from = if (stepShownAtMs == 0L) null else step
+        val spent = if (stepShownAtMs == 0L) 0L else System.currentTimeMillis() - stepShownAtMs
         step = next
+        if (changed) stepShownAtMs = System.currentTimeMillis()
         prefs.onboardingStep = next.name
         if (changed) {
-            Monitoring.event("onboarding_step", mapOf("step" to next.name.lowercase()))
+            Monitoring.event("onboarding_step", OnboardingFlow.stepProps(next, from, spent))
             // The funnel (owner, 2 Dec): the try screen comes only once the keyboard is on and chosen.
             if (next == OnboardingStep.TRY) FirstRun.of(prefs).apply {
                 step(FirstRun.Step.ENABLE_KEYBOARD, FirstRun.Result.DONE)
