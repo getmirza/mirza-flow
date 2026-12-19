@@ -472,7 +472,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             clipSearch = search
             MirzaClipboardPanel(
                 this, palette, clipboard, onPaste = ::pasteClip, onKeys = ::closePages,
-                shots = shotFeature.shots, onShot = shotFeature::onAction, search = search,
+                shots = shotFeature.shots, onShot = shotFeature::onAction, search = search, onFile = shotFeature::sendFile,
             )
         }
         val crop = shots?.createCropPanel(resolvePalette())

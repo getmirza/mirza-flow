@@ -5,6 +5,7 @@ import java.util.Base64
 /**
  * One clipboard item. [copiedAt] is wall-clock time (ms), so expiry survives a reboot. [formatted]: the copy had
  * styling (bold, links), so «متن ساده» is offered. [uri] is for an image item (B4); text items leave it null.
+ * A copied file ([ClipKind.FILE], [MirzaClipFiles]): [text] is its name, [mime] its type, [size] its bytes.
  */
 data class ClipItem(
     val id: Long,
@@ -14,6 +15,8 @@ data class ClipItem(
     val pinned: Boolean = false,
     val formatted: Boolean = false,
     val uri: String? = null,
+    val mime: String? = null,
+    val size: Long = 0,
 )
 
 /**
@@ -63,6 +66,16 @@ object MirzaClipHistory {
         // Newest first, as the copies are: before the first unpinned item that is older.
         val at = items.indexOfFirst { !it.pinned && it.copiedAt <= takenAt }.let { if (it < 0) items.size else it }
         return items.take(at) + item + items.drop(at)
+    }
+
+    /**
+     * A picture or a file copied in another app ([MirzaClipFiles]) comes in as the newest item. The same one copied
+     * again (the same bytes, so the same [ClipItem.uri]) is one item: it moves to the front, and a pinned one stays as
+     * it is.
+     */
+    fun addCopied(items: List<ClipItem>, item: ClipItem): List<ClipItem> {
+        if (items.any { it.uri == item.uri && it.pinned }) return items
+        return listOf(item.copy(id = (items.maxOfOrNull { it.id } ?: 0) + 1, pinned = false)) + items.filter { it.uri != item.uri }
     }
 
     fun addImage(items: List<ClipItem>, uri: String, label: String, takenAt: Long): List<ClipItem> {
@@ -159,17 +172,18 @@ object MirzaClipHistory {
 
 /**
  * The history file's format: one line per item, tab-separated: id, copiedAt, pinned, kind, formatted, base64(text),
- * base64(uri). A line that does not read (a broken file, a kind from a newer version) is skipped.
+ * base64(uri); a copied file's line has two more: base64(mime), size. A line that does not read (a broken file, a kind
+ * from a newer version) is skipped; a line without the last two (written before files were kept) reads as before.
  */
 object MirzaClipCodec {
     private val enc = Base64.getEncoder()
     private val dec = Base64.getDecoder()
 
     fun encode(items: List<ClipItem>): String = items.joinToString("\n") {
-        listOf(
+        (listOf(
             it.id, it.copiedAt, if (it.pinned) 1 else 0, it.kind.name, if (it.formatted) 1 else 0,
             enc.encodeToString(it.text.toByteArray()), it.uri?.let { u -> enc.encodeToString(u.toByteArray()) }.orEmpty(),
-        ).joinToString("\t")
+        ) + if (it.mime == null && it.size == 0L) emptyList() else listOf(enc.encodeToString(it.mime.orEmpty().toByteArray()), it.size)).joinToString("\t")
     }
 
     fun decode(data: String): List<ClipItem> = data.lineSequence().mapNotNull { line ->
@@ -184,6 +198,8 @@ object MirzaClipCodec {
                 formatted = f[4] == "1",
                 text = String(dec.decode(f[5])),
                 uri = f[6].takeIf { it.isNotEmpty() }?.let { String(dec.decode(it)) },
+                mime = f.getOrNull(7)?.takeIf { it.isNotEmpty() }?.let { String(dec.decode(it)) },
+                size = f.getOrNull(8)?.toLongOrNull() ?: 0,
             )
         }.getOrNull()
     }.toList()

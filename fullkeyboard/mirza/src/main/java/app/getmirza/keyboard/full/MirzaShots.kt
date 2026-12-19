@@ -160,6 +160,10 @@ class MirzaShots(
     var reads = 0
         private set
 
+    /** Pictures copied in other apps (the clipboard's own copies): read without image access, which is for the phone's library. */
+    private val clipImages = ClipImageSource(MirzaClipFiles.dirs(context))
+    private fun sourceOf(shot: Shot) = if (MirzaClipFiles.isOwn(shot.uri)) clipImages else source
+
     private var open = false
     private var stopWatch: (() -> Unit)? = null
     private var generation = 0
@@ -241,9 +245,9 @@ class MirzaShots(
 
     /** Loads a small picture of [shot] on [io] and gives it on the main thread (null when it cannot be read). */
     fun thumbnail(shot: Shot, px: Int, done: (Bitmap?) -> Unit) {
-        if (!granted()) return done(null)
+        if (!MirzaClipFiles.isOwn(shot.uri) && !granted()) return done(null)
         io.execute {
-            val bitmap = runCatching { source.thumbnail(shot, px) }.getOrNull()
+            val bitmap = runCatching { sourceOf(shot).thumbnail(shot, px) }.getOrNull()
             main.post { done(bitmap) }
         }
     }
@@ -253,18 +257,32 @@ class MirzaShots(
      * gets the file's address, or null. The file is deleted after [MirzaCrop.KEEP_MS].
      */
     fun prepare(shot: Shot, box: CropBox, done: (Uri?) -> Unit) {
-        if (!granted()) return done(null)
+        if (!MirzaClipFiles.isOwn(shot.uri) && !granted()) return done(null)
         io.execute {
             val thread = Thread.currentThread()
             val priority = thread.priority
             thread.priority = Thread.NORM_PRIORITY
             val file = try {
-                runCatching { MirzaCrop.writeForSending(context, source, shot, box) }
+                runCatching { MirzaCrop.writeForSending(context, sourceOf(shot), shot, box) }
                     .onFailure { android.util.Log.w("MirzaShots", "prepare: ${it.javaClass.simpleName}") }.getOrNull()
             } finally { thread.priority = priority }
             val uri = file?.let { runCatching { FileProvider.getUriForFile(context, context.packageName, it) }.getOrNull() }
             if (file != null) main.postDelayed({ io.execute { file.delete() } }, MirzaCrop.KEEP_MS)
             main.post { done(uri) }
+        }
+    }
+
+    /**
+     * Copies a copied file ([MirzaClipFiles]) for sending under its [name], on [io]; [done] gets the copy's address, or
+     * null. The copy is deleted after [MirzaCrop.KEEP_MS]. The name is not logged.
+     */
+    fun prepareFile(uri: String, name: String, done: (Uri?) -> Unit) {
+        io.execute {
+            val file = runCatching { MirzaClipFiles.fileOf(MirzaClipFiles.dirs(context), uri)?.let { MirzaCrop.copyForSending(context, it, name) } }
+                .onFailure { android.util.Log.w("MirzaShots", "prepare file: ${it.javaClass.simpleName}") }.getOrNull()
+            val shared = file?.let { runCatching { FileProvider.getUriForFile(context, context.packageName, it) }.getOrNull() }
+            if (file != null) main.postDelayed({ io.execute { file.parentFile?.deleteRecursively() } }, MirzaCrop.KEEP_MS)
+            main.post { done(shared) }
         }
     }
 

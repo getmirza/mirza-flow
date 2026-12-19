@@ -40,6 +40,8 @@ class MirzaClipboardPanel(
     private val shots: MirzaShots? = null,
     private val onShot: (ShotAction, Shot?) -> Unit = { _, _ -> },
     private val search: MirzaClipSearchBar? = null,
+    /** A tap on a copied file's tile: the keyboard sends it. */
+    private val onFile: (ClipItem) -> Unit = {},
 ) {
     /** The items on the page now (the system clip first when it is not in the history yet), for tests too. */
     var shownItems: List<ClipItem> = emptyList()
@@ -398,7 +400,81 @@ class MirzaClipboardPanel(
         clipboard.report("pin")
     }
 
+    /**
+     * A copied file (owner, 19 Dec 2026): the file icon, its name (cut in the middle, so its ending shows) and its
+     * size. A tap sends it; a long press selects it, as any tile.
+     */
+    private fun fileTile(item: ClipItem): View {
+        val picked = item.id in selected
+        val size = android.text.format.Formatter.formatShortFileSize(context, item.size)
+        val tile = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            background = GradientDrawable().apply {
+                cornerRadius = context.dp(12).toFloat()
+                setColor(palette.pill and 0x00FFFFFF or 0x55000000)
+                setStroke(context.dp(if (picked) 2 else 1), if (picked || item.pinned) palette.accent else palette.border)
+            }
+            setPadding(context.dp(10), context.dp(8), context.dp(10), context.dp(8))
+            minimumHeight = context.dp(TILE_DP)
+            isClickable = true
+            isSelected = picked
+            tag = item.id
+            contentDescription = listOfNotNull(
+                tr("فرستادن فایل", "Send file") + " " + item.text,
+                size,
+                tr("سنجاق‌شده", "pinned").takeIf { item.pinned },
+                tr("انتخاب‌شده", "selected").takeIf { picked },
+            ).joinToString(tr("، ", ", "))
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                if (selected.isNotEmpty()) select(item, !picked) else onFile(item)
+            }
+            setOnLongClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                select(item, true)
+                true
+            }
+        }
+        if (!picked) ViewCompat.addAccessibilityAction(tile, tr("انتخاب", "Select")) { _, _ -> select(item, true); true }
+        tile.addView(icon(DictR.drawable.sol_files, palette.accent, 22).apply { tag = "file-icon" }, LinearLayout.LayoutParams(context.dp(22), context.dp(22)))
+        tile.addView(
+            TextView(context).apply {
+                text = item.text
+                textSize = 14f
+                setSingleLine(true)
+                ellipsize = TextUtils.TruncateAt.MIDDLE
+                gravity = Gravity.CENTER_VERTICAL
+                setTextColor(palette.icon)
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                tag = "file-name"
+            },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
+        )
+        val marks = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        marks.addView(
+            TextView(context).apply {
+                text = size
+                textSize = 11f
+                maxLines = 1
+                setTextColor(palette.icon)
+                tag = "file-size"
+            },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+        )
+        marks.addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
+        if (item.pinned) marks.addView(icon(DictR.drawable.sol_mark, palette.accent, 14).apply { tag = "pin" }, LinearLayout.LayoutParams(context.dp(14), context.dp(14)))
+        tile.addView(marks, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(18)))
+        return tile
+    }
+
     private fun tile(item: ClipItem): View {
+        if (item.kind == ClipKind.FILE) return fileTile(item)
         if (item.uri != null && shots != null) return pictureTile(item, shots)
         val picked = item.id in selected
         // The other shapes of this text, on the tile itself (owner, 28 Nov): one tap, no selecting first. Not in a
