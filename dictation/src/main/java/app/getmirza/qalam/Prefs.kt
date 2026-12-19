@@ -53,6 +53,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("mirza_quality_detail", detailDefault)
         set(value) = prefs.edit().putBoolean("mirza_quality_detail", value).apply()
 
+    /** The person has been told (first-run card or the one-time notice) that the two quality switches are on. */
+    var qualityNoticeShown: Boolean
+        get() = prefs.getBoolean("mirza_quality_notice_shown", false)
+        set(value) = prefs.edit().putBoolean("mirza_quality_notice_shown", value).apply()
+
     /** The one-time «on» of an alpha test build was applied (see QualityHub.install). */
     var detailAlphaApplied: Boolean
         get() = prefs.getBoolean("mirza_quality_detail_alpha_applied", false)
