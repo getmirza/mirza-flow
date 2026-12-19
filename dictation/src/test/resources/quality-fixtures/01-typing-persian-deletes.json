@@ -7,6 +7,7 @@
           {
             "active_ms": 3200,
             "app_version": "1.0.37",
+            "del_after_letter": 1,
             "deleted_chars": 2,
             "id": "00000000-0000-4000-8000-000000000001",
             "keyboard": "full",

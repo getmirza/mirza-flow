@@ -29,6 +29,12 @@ class QualityAccumulator(
     private var lastDeleteMs = -1L
     private var swipe: Swipe? = null
     private var sameWordKnown = false
+
+    // What the person did last, so a delete run can be given a cause (letter, space, swipe, suggestion, voice, paste).
+    private var origin: String? = null
+    private var originMs = -1L
+    private var quickLetterMs = -1L
+    private var quickDeleteMs = -1L
     private val trace = ArrayList<String>()
     private var lastTraceMs = -1L
     private var traceStartMs = -1L
@@ -40,8 +46,13 @@ class QualityAccumulator(
         val now = begin()
         manualKey(now)
         if (deleteRun && now - lastDeleteMs <= QualityConfig.REWRITE_MS) add("rewrites")
+        // A letter, one backspace and a letter again, each quickly: a slip of the finger (mistouch), not a change of mind.
+        if (clusters == 1L && quickDeleteMs >= 0 && now - quickDeleteMs <= QUICK_FIX_MS) add("quick_fixes")
+        quickDeleteMs = -1L
+        quickLetterMs = if (clusters == 1L && text.none { it.isWhitespace() }) now else -1L
         deleteRun = false
         add("typed_chars", clusters)
+        setOrigin(if (clusters == 1L) (if (text.all { it.isWhitespace() }) "space" else "letter") else "other", now)
         if (clusters == 1L) record(if (text.all { it.isWhitespace() }) "S" else "L", now) else record("T", now, clusters)
     }
 
@@ -49,6 +60,10 @@ class QualityAccumulator(
         if (count <= 0) return
         val now = begin()
         manualKey(now)
+        // The first delete of a run is given the cause: what was done last, if that was a moment ago.
+        if (!deleteRun) add("del_after_" + (origin?.takeIf { now - originMs <= ORIGIN_MS } ?: "other"))
+        quickDeleteMs = if (count == 1 && quickLetterMs >= 0 && now - quickLetterMs <= QUICK_FIX_MS) now else -1L
+        quickLetterMs = -1L
         deleteRun = true
         lastDeleteMs = now
         add("deleted_chars", count.toLong())
@@ -74,6 +89,7 @@ class QualityAccumulator(
         swipe = Swipe(now, 0)
         add("swipe_inserted")
         add("swipe_chars", chars.coerceAtLeast(0).toLong())
+        setOrigin("swipe", now)
         record("W", now, chars.toLong())
     }
 
@@ -100,6 +116,7 @@ class QualityAccumulator(
         if (clusters == 0L) return
         val now = begin()
         add("paste_chars", clusters)
+        setOrigin("paste", now)
         record("X", now, clusters)
     }
 
@@ -108,13 +125,25 @@ class QualityAccumulator(
         if (clusters == 0L) return
         val now = begin()
         add("voice_chars", clusters)
+        setOrigin("voice", now)
         record("V", now, clusters)
+    }
+
+    /** A word from the suggestion strip went in ([chars] clusters). Counts and a trace event only, never the word. */
+    fun suggestionPicked(chars: Int) {
+        val now = begin()
+        add("suggest_picked")
+        setOrigin("suggest", now)
+        record("P", now, chars.coerceAtLeast(1).toLong())
     }
 
     /** The caret was moved by the person: a delete run does not continue across it. */
     fun caretMoved() {
         val now = begin()
         deleteRun = false
+        origin = null
+        quickLetterMs = -1L
+        quickDeleteMs = -1L
         record("C", now)
     }
 
@@ -252,12 +281,23 @@ class QualityAccumulator(
         lastDeleteMs = -1L
         swipe = null
         sameWordKnown = false
+        origin = null
+        originMs = -1L
+        quickLetterMs = -1L
+        quickDeleteMs = -1L
+    }
+
+    private fun setOrigin(what: String, now: Long) {
+        origin = what
+        originMs = now
     }
 
     private fun clusters(text: String): Long = clusterCount(text, breaker)
 
     companion object {
-        private const val SIZED = "TWXVD"
+        private const val SIZED = "TWXVDP"
+        private const val QUICK_FIX_MS = 1_500L
+        private const val ORIGIN_MS = 10_000L
 
         /** Gap since the previous event: 0 under 150 ms, 1 under 400 ms, 2 under 1 s, 3 under 2 s, 4 under 5 s, 5 more. */
         fun gapDigit(ms: Long): Int = when {

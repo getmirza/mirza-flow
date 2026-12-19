@@ -111,6 +111,7 @@ class QualityTelemetry(
     fun swipeAttempt() = act { swipeAttempt() }
     fun swipeInserted(chars: Int) { act { swipeInserted(chars) }; det { textChangedElsewhere() } }
     fun swipePickedOther() = act { swipePickedOther() }
+    fun suggestionPicked(chars: Int) = act { suggestionPicked(chars) }
     fun swipeDeletedFirstBackspace() = act { swipeDeletedFirstBackspace() }
     fun pasted(text: String) { act { pasted(text) }; det { textChangedElsewhere() } }
     fun voiceInserted(text: String) { act { voiceInserted(text) }; det { textChangedElsewhere(voice = true) } }

@@ -37,11 +37,20 @@ object QualityJson {
     /** The detailed trace is schema 2 (key identity, touch offsets, correction episodes); the rest stays 1. */
     const val SCHEMA_KEYTRACE = 2
 
+    /**
+     * Why a delete run began (what was done last) and slips fixed at once. Counts only. Written only when above zero,
+     * so a summary without them stays what schema 1 had, and the server reads a missing one as 0.
+     */
+    val TYPING_CAUSE_COUNTS = listOf(
+        "del_after_letter", "del_after_space", "del_after_swipe", "del_after_suggest", "del_after_voice",
+        "del_after_paste", "del_after_other", "quick_fixes", "suggest_picked",
+    )
+
     val TYPING_COUNTS = listOf(
         "typed_chars", "deleted_chars", "active_ms", "long_pauses", "swipe_chars", "paste_chars", "voice_chars",
         "rewrites", "rewrites_same_word", "swipe_attempts", "swipe_inserted", "swipe_accepted", "swipe_corrected",
         "swipe_deleted", "swipe_unknown",
-    )
+    ) + TYPING_CAUSE_COUNTS
     val TYPING_FLAGS = listOf("swipe_supported", "rewrites_same_word_known")
     val VOICE_STAGES = listOf(
         "start", "result", "edit_enter", "back_to_typing", "insert", "insert_edited", "cancel", "end_unknown",
@@ -67,7 +76,7 @@ object QualityJson {
     ) + TYPING_COUNTS + TYPING_FLAGS + VOICE_COUNTS + KEYTRACE_COUNTS
 
     /** A trace event: class letter + gap digit (0-5), and a size digit (1-4) for the sized classes. */
-    private val TRACE_EVENT_RE = Regex("[LSBCK][0-5]|[TWXVD][0-5][1-4]")
+    private val TRACE_EVENT_RE = Regex("[LSBCK][0-5]|[TWXVDP][0-5][1-4]")
     private val UUID_RE = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     /**
      * App versions only, e.g. 1.0.37, 1.0.37-alpha80 or 1.0.37-alpha80-lmtest: at most two short suffixes of lowercase
@@ -94,7 +103,7 @@ object QualityJson {
         when (s.kind) {
             "typing" -> {
                 o.put("kind", "typing")
-                s.counts.forEach { (k, v) -> if (k in TYPING_COUNTS) o.put(k, v.coerceAtLeast(0)) }
+                s.counts.forEach { (k, v) -> if (k in TYPING_COUNTS && (k !in TYPING_CAUSE_COUNTS || v > 0)) o.put(k, v.coerceAtLeast(0)) }
                 s.flags.forEach { (k, v) -> if (k in TYPING_FLAGS) o.put(k, v) }
             }
             "voice" -> {
