@@ -28,7 +28,7 @@ object MirzaPrivacyPage {
     val TITLE get() = tr("حریم خصوصی", "Privacy")
     val USAGE get() = tr("گزارش استفاده", "Usage reports")
     val CONTACTS get() = tr("نام مخاطبین در پیشنهادها", "Contact names in suggestions")
-    val QUALITY get() = tr("آمار کیفیت تایپ و دیکته", "Typing and dictation quality counts")
+    val QUALITY get() = tr("کمک به بهبود کیفیت میرزا، به‌صورت ناشناس", "Help improve Mirza's quality, anonymously")
     val WORDS get() = tr("فرستادن واژه‌ها برای بهتر شدن کیبورد", "Send words to improve the keyboard")
     val DELETE get() = tr("درخواست پاک شدن داده‌هایم", "Ask to delete my data")
     val POLICY get() = tr("متن کامل سیاست حریم خصوصی", "Full privacy policy")
@@ -75,16 +75,12 @@ object MirzaPrivacyPage {
         }
         // Keyboard quality counts (keyboard/QUALITY_TELEMETRY.md): shown only in a build with the flag on, on by default (owner, 19 Dec 2026).
         if (app.getmirza.keyboard.BuildConfig.QUALITY_TELEMETRY) {
-            addView(ToggleRow(activity, QUALITY, tr("شمار و زمان تایپ و دیکته، و ترتیب کلی کارها (نوشتن، فاصله، پاک کردن، دیکته) با فاصله‌ی زمانی تقریبی؛ هرگز حرف‌ها و متن شما؛ هرگز در کادر رمز. خاموش کنید تا داده‌ی فرستاده‌نشده پاک شود.", "Counts and times of typing and dictation, and the rough order of actions (typing, space, delete, dictation) with approximate gaps; never your letters or text; never in password fields. Turning it off deletes unsent data.")).apply {
-                isChecked = QualityHub.consentOn(activity)
-                onChange = { QualityHub.setConsent(activity, it) }
+            // One switch for both the counts and the detailed trace (owner, 19 Dec 2026); the full text of what is sent is under it.
+            addView(ToggleRow(activity, QUALITY, tr("آمار استفاده و خطاها و ردیابی تایپ، بی‌نام؛ متن کامل آنچه فرستاده می‌شود زیر همین کلید است. خاموش کنید تا داده‌ی فرستاده‌نشده پاک شود.", "Usage counts, errors and the typing trace, anonymous; the full text of what is sent is under this switch. Turn it off to delete unsent data.")).apply {
+                isChecked = QualityHub.consentOn(activity) && QualityHub.detailConsentOn(activity)
+                onChange = { QualityHub.setConsent(activity, it); QualityHub.setDetailConsent(activity, it) }
             })
-            // The detailed trace (docs/KEYBOARD_TRACE_V2_2026-12.md): its own box, default off, with the whole text above it.
-            addView(header(activity, tr(TraceConsentText.TITLE_FA, TraceConsentText.TITLE_EN)))
-            addView(ConsentCheckRow(activity, tr(TraceConsentText.CHECK_FA, TraceConsentText.CHECK_EN), tr(TraceConsentText.BODY_FA, TraceConsentText.BODY_EN)).apply {
-                isChecked = QualityHub.detailConsentOn(activity)
-                onChange = { QualityHub.setDetailConsent(activity, it) }
-            })
+            addView(activity.text(tr(TraceConsentText.BODY_FA, TraceConsentText.BODY_EN), MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(4) })
         }
         if (MirzaWordReports.shown) {
             addView(ToggleRow(activity, WORDS, tr("واژه‌ی تایپ‌شده، پیشنهاد کیبورد و انتخاب شما؛ نه متن کامل", "Typed word, suggestion and your choice; never full text")).apply {
