@@ -25,6 +25,13 @@ object MirzaContactsAccess {
 
     /** On = the permission is held and the engine's switch is on (its default is on). */
     fun isOn(context: Context): Boolean {
+        val on = compute(context)
+        // A count of states only (no names): which of the three decides what the switch shows.
+        app.getmirza.qalam.Monitoring.event("keyboard_contacts_state", mapOf("granted" to isGranted(context), "key" to prefs(context).getBoolean(KEY, true), "user_off" to prefs(context).getBoolean(USER_OFF, false), "shown_on" to on))
+        return on
+    }
+
+    private fun compute(context: Context): Boolean {
         if (!available || !isGranted(context)) return false
         // The switch follows the permission: a stored «off» counts only if the person turned it off here (owner, 19 Dec 2026).
         if (!prefs(context).getBoolean(USER_OFF, false) && !prefs(context).getBoolean(KEY, true)) setOn(context, true)
