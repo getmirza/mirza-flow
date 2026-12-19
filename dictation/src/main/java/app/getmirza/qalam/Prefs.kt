@@ -47,10 +47,10 @@ class Prefs(private val context: Context) {
 
     /**
      * The detailed keyboard trace (docs/KEYBOARD_TRACE_V2_2026-12.md): key identity, where the finger landed and the
-     * text of corrections. Off until the person ticks the box in the privacy text; unticking deletes the id below.
+     * text of corrections. Off in a release until the person ticks the box in the privacy text (on by default only in an «-alpha» test build); unticking deletes the id below.
      */
     var qualityDetail: Boolean
-        get() = prefs.getBoolean("mirza_quality_detail", false)
+        get() = prefs.getBoolean("mirza_quality_detail", detailDefault)
         set(value) = prefs.edit().putBoolean("mirza_quality_detail", value).apply()
 
     /** The random id of the detailed trace ([TraceIdKeeper]); null while the box is unticked. */
@@ -287,6 +287,8 @@ class Prefs(private val context: Context) {
     fun isOfflineModelDownloaded(): Boolean = OfflineSetup.isReady(context)
 
     companion object {
+        /** On for the owner's test builds (an «-alpha» version, owner 19 Dec 2026), off in every release; set by QualityHub.install. A stored choice always wins. */
+        @Volatile var detailDefault = false
         const val DEFAULT_API_BASE = "https://getmirza.ir/api/ai/v1"
         private const val KEY_ACCESS = "usso_access"
         private const val KEY_REFRESH = "usso_refresh"

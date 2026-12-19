@@ -58,7 +58,8 @@ class MirzaContactsAccessActivity : Activity() {
     }
 
     private fun answer(granted: Boolean) {
-        MirzaContactsAccess.setOn(this, granted)
+        // Granted turns it on. A refusal changes nothing: the switch follows the permission (owner, 19 Dec 2026), so allowing it later in Android's settings turns it on by itself.
+        if (granted) MirzaContactsAccess.setOn(this, true)
         Monitoring.event("keyboard_contacts_access", mapOf("granted" to granted))
         finish()
     }
