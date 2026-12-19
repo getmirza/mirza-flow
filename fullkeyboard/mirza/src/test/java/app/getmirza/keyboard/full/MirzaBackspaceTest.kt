@@ -730,6 +730,18 @@ class MirzaBackspaceTest {
         assertTrue("wrote «${field.value}»", !field.value.contains("کیر"))
     }
 
+    @Test
+    fun `a swiped word deleted by the first backspace is not offered by the next swipe`() {
+        swipeReady(listOf("سلام", "سلان", "کتاب"))
+        swipe("سلام")
+        val first = field.value
+        assertTrue("wrote «$first»", first.contains("سلام"))
+        backspace()
+        assertTrue("word gone, left «${field.value}»", !field.value.contains("سلام"))
+        swipe("سلام", mustWrite = false)
+        assertTrue("offered the rejected word again: «${field.value}»", !field.value.contains("سلام"))
+    }
+
     /** X3: the one rule for private mode, on its own. */
     @Test
     fun `X3 private mode is the switch OR the field's requirement`() {

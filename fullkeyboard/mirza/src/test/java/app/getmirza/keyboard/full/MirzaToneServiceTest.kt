@@ -299,6 +299,7 @@ class MirzaToneServiceTest {
         inApp(office)
         kb.swipeReady(listOf("میخوام"))
         repeat(MirzaTone.MIN_SENTENCES) {
+            kb.service.clearSwipeRejected() // the same word is swiped each round; a deleted swipe is otherwise not offered again
             kb.swipe("میخوام")
             kb.backspace() // a swiped word goes in one backspace (picked words go char by char)
             kb.type("میخ")

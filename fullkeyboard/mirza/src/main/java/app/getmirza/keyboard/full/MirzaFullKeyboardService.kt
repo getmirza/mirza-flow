@@ -1440,6 +1440,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         ic.endBatchEdit()
         if (deleted && toneLearns()) tone.deleteWord() // K3
         if (deleted) {
+            if (swiped) rejectSwipedWord(gone)
             if (swiped) quality?.swipeDeletedFirstBackspace()
             quality?.deleted(clustersDeleted(gone, length))
         }
@@ -1785,8 +1786,23 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         addWordToDictionary(word)
     }
 
+    /** Swiped words the person deleted with the first backspace: not offered by a swipe again until the keyboard restarts. */
+    private val swipeRejected = LinkedHashSet<String>()
+
+    /** Tests that swipe the same word again and again start each swipe with an empty list. */
+    internal fun clearSwipeRejected() = swipeRejected.clear()
+
+    private fun rejectSwipedWord(gone: CharSequence?) {
+        val word = gone?.toString()?.trim().orEmpty()
+        if (word.isEmpty()) return
+        swipeRejected.remove(word)
+        swipeRejected.add(word)
+        if (swipeRejected.size > 50) swipeRejected.remove(swipeRejected.first())
+    }
+
     /** D2: an offensive word (score 1 in the Persian list) is never written by a swipe; it stays typeable. */
     override fun filterGestureCandidates(candidates: MutableList<String>) {
+        if (swipeRejected.isNotEmpty()) candidates.removeAll { it in swipeRejected }
         val fixer = MirzaTypoFix.fixer
         if (fixer != null && MirzaTypoFix.persianActive) candidates.removeAll { fixer.isOffensive(it) }
         // پ۱۴: the swipe gives a word, and the engine writes the first one right after this.
