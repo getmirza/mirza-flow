@@ -31,6 +31,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         // Keyboard quality counters (keyboard/QUALITY_TELEMETRY.md): off unless the build flag and the person's switch are on.
         QualityHub.install(this, "full", app.getmirza.keyboard.BuildConfig.QUALITY_TELEMETRY, app.getmirza.keyboard.BuildConfig.VERSION_NAME, settings = MirzaTraceSettings::snapshot)
         MirzaWordReports.start(this)
+        app.getmirza.keyboard.KeyboardActivity.afterHome = MirzaContactsAccess::offerOnce // contact names: asked once, after the first run (owner, 19 Dec 2026)
         MirzaToneStore.load(this) // «لحن‌یاد» (spec ص۹): off until the person turns it on
         KeyboardSettingsExtras.topCard = MirzaWordReports::consentCard
         // The keyboard's own inner settings never show (owner, 24 Nov): every way into them opens Mirza's settings.

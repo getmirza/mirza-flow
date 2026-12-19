@@ -48,6 +48,9 @@ object QualityHub {
         val api by lazy { MirzaApi(Prefs(app)) }
         // Before the first unlock the switch cannot be read: consent stays off, so nothing is counted or sent.
         DirectBoot.whenUnlocked(app) {
+            // An «-alpha» test build turns the detailed trace on once, over a «no» stored by an earlier test build (owner, 19 Dec 2026:
+            // «still not on by default»); a later choice in the privacy page stays. A release never does this.
+            if (Prefs.detailDefault) Prefs(app).let { if (!it.detailAlphaApplied) { it.qualityDetail = true; it.detailAlphaApplied = true } }
             Prefs(app).let { consentOn = it.qualityStats; detailOn = it.qualityDetail }
             tagSentry()
         }

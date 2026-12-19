@@ -14,6 +14,7 @@ import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
  */
 object MirzaContactsAccess {
     private const val KEY = "settings_key_use_contacts_dictionary" // the engine's own switch
+    private const val OFFERED = "mirza_contacts_offered"
 
     /** Only a store build declares the permission. */
     val available get() = BuildConfig.STORE.isNotEmpty()
@@ -23,6 +24,17 @@ object MirzaContactsAccess {
 
     /** On = the permission is held and the engine's switch is on (its default is on). */
     fun isOn(context: Context) = available && isGranted(context) && prefs(context).getBoolean(KEY, true)
+
+    /**
+     * Asked once, the first time the home page shows after this version is installed (and so after a new install's first
+     * run): the explanation, then Android's question. A «no» is not asked again; the switch in «حریم خصوصی» stays
+     * (owner, 19 Dec 2026: the person should not have to find it).
+     */
+    fun offerOnce(activity: android.app.Activity) {
+        if (!available || isGranted(activity) || prefs(activity).getBoolean(OFFERED, false)) return
+        prefs(activity).edit().putBoolean(OFFERED, true).apply()
+        activity.startActivity(MirzaContactsAccessActivity.intent(activity))
+    }
 
     fun setOn(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY, on).apply()
 

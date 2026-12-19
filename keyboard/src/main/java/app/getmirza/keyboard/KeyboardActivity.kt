@@ -236,6 +236,7 @@ class KeyboardActivity : android.app.Activity() {
         if (isFinishing) return // the full keyboard went on to its settings page
         if (Appearance.changed(this, appliedDark)) { recreate(); return }
         if (prefs.onboardingCompleted) SessionNotice.showIfNeeded(this, prefs, api) { afterSignIn(null) }
+        if (prefs.onboardingCompleted) afterHome?.invoke(this)
         // Back from Android's settings (keyboard list, overlay, accessibility): show what is now on.
         onboarding?.refresh()
         refresh()
@@ -262,7 +263,9 @@ class KeyboardActivity : android.app.Activity() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val REQ_MIC = 22
+    companion object {
+        /** A hook of the full keyboard: runs when the home page is on screen (it offers contact names there, once). */
+        @JvmStatic var afterHome: ((android.app.Activity) -> Unit)? = null
+        private const val REQ_MIC = 22
     }
 }

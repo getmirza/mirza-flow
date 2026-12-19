@@ -53,6 +53,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("mirza_quality_detail", detailDefault)
         set(value) = prefs.edit().putBoolean("mirza_quality_detail", value).apply()
 
+    /** The one-time «on» of an alpha test build was applied (see QualityHub.install). */
+    var detailAlphaApplied: Boolean
+        get() = prefs.getBoolean("mirza_quality_detail_alpha_applied", false)
+        set(value) = prefs.edit().putBoolean("mirza_quality_detail_alpha_applied", value).apply()
+
     /** The random id of the detailed trace ([TraceIdKeeper]); null while the box is unticked. */
     var qualityTraceId: String?
         get() = prefs.getString("mirza_quality_trace_id", null)
