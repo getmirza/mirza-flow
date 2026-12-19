@@ -1,11 +1,11 @@
 # Keyboard quality telemetry (typing, swipe, dictation)
 
 Scope: the two Mirza keyboards only (`keyboard/` voice keyboard, `fullkeyboard/` full keyboard). The Qalam app (`app/`) is out of scope and must not change behaviour.
-Status: test environment only. Off by default. Not enabled in production until the owner has seen the test output.
+Status: in production from 1.2.5 (19 Dec 2026): counts and timings only, on by default for signed-in people, with an off switch in «حریم خصوصی». The detailed trace (key identity, typed phrases) stays off until its own consent.
 
 ## Gates (all must hold, checked before every count and before every send)
 1. Build flag `BuildConfig.QUALITY_TELEMETRY` in each keyboard (default `false`; `-PqualityTelemetry=true` turns it on). It is passed to `QualityHub.install` in each keyboard app.
-2. Explicit user consent, a separate pref `mirza_quality_stats` (default off, own switch, own text; independent of the existing usage-reports switch).
+2. User consent, a separate pref `mirza_quality_stats` (default ON from 1.2.5, owner 19 Dec 2026, because the stats are counts and timings only and sign-in is required; own switch, own text, independent of the existing usage-reports switch; a stored «off» is kept). The detailed trace has its own pref and stays default off.
 3. Field is not sensitive: password / number-password / web-password / visible-password, `IME_FLAG_NO_PERSONALIZED_LEARNING`, full-keyboard private mode, or field kind unknown. Existing helpers: `RecentDictations.isPrivateField`, `MirzaService.keepsNothing()`, `FieldContext.sensitive`.
    If the field turns sensitive mid-session the accumulator is discarded, not flushed.
 4. Signed in (Bearer token). No new Android permission. iOS Full Access is not used (no iOS code in this repo).

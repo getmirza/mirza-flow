@@ -597,7 +597,6 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onStartInputView(attribute: EditorInfo, restarting: Boolean) {
         lifecycle.startInputView(restarting, SystemClock.elapsedRealtime())
-        System.err.println("MirzaSendDiag " + "startInputView restarting=$restarting alphabet=$isInAlphabetKeyboardMode pkg=${attribute.packageName} sel=${attribute.initialSelStart}/${attribute.initialSelEnd}")
         // Phone evidence, 19 Dec 2026 (Bale): Send empties the field and restarts the input with an empty selection; no
         // selection report with the old text comes. Same field, text was there, now empty, symbols page: letters back.
         val sendCleared = viewField == (attribute.packageName to attribute.fieldId) && attribute.initialSelStart <= 0 &&
@@ -624,7 +623,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         appAskedNoSuggestions = attribute.inputType and EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0 // پ۱۴ rule 3: the app's own flag
         startCodeMode()
         if ((sendCleared || freshEmpty) && fieldDigits.field.kind !in PAD_KINDS) {
-            digitHandler.post { if (!isInAlphabetKeyboardMode) onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true) }
+            // The field must still be empty then: an app that rewrites its text on every key (amounts, masks) restarts with 0/0 too.
+            digitHandler.post { if (!isInAlphabetKeyboardMode && fieldIsEmpty()) onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true) }
         }
         if (!restarting) privateInSession = false
         // A sign-in since the last open, or a sync that failed offline: picked up here, in the background.
@@ -2644,9 +2644,6 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // the letters, as it does after this keyboard's own Enter. Backspace and the number pads and the code page stay.
         if (appEdit && atStart && oldSelEnd >= 2 && fieldIsEmpty() && !isInAlphabetKeyboardMode && !codePageOpen && fieldDigits.field.kind !in PAD_KINDS) {
             onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true)
-        }
-        if (!isInAlphabetKeyboardMode) {
-            System.err.println("MirzaSendDiag " + "sel appEdit=$appEdit old=$oldSelStart/$oldSelEnd new=$newSelStart/$newSelEnd empty=${fieldIsEmpty()} kind=${fieldDigits.field.kind} code=$codePageOpen pkg=${currentInputEditorInfo?.packageName}")
         }
         pushTouchContext()
         // The text around the cursor may now want the other digits (ع۱): checked once typing pauses, off the key path.
