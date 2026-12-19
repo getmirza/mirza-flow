@@ -484,13 +484,17 @@ class MirzaCodeAndEditTest {
         }
         assertEquals("²³∞°", kb.field.value)
         kb.field.appReplace("")
+        kb.idle() // the app's report reaches the keyboard on the letters, not on the symbols page opened next
         // Persian symbols page (ع۶: page 1 has the Latin digits while the letters show Persian ones).
         kb.press(KeyCodes.MODE_SYMBOLS)
         for ((key, math) in listOf('2' to '²', '3' to '³', '8' to '∞', '0' to '°', '=' to '≠', '<' to '≤', '>' to '≥', '+' to '±', '*' to '×', '/' to '√', '/' to '÷')) kb.longPress(key.code, math)
         assertEquals("²³∞°≠≤≥±×√÷", kb.field.value)
         assertTrue("the Latin digit offers its Persian digit first", keys().first { it.primaryCode == '2'.code }.popupCharacters.toString().startsWith("۲"))
         kb.press(KeyCodes.MODE_SYMBOLS) // page 2: Persian digits
-        kb.field.appReplace("")
+        kb.field.appReplace("") // an emptied field sends the symbols page back to the letters (19 Dec): open page 2 again
+        kb.idle()
+        kb.press(KeyCodes.MODE_SYMBOLS)
+        kb.press(KeyCodes.MODE_SYMBOLS)
         for ((key, math) in listOf('۲' to '²', '۳' to '³', '۸' to '∞', '۰' to '°')) kb.longPress(key.code, math)
         assertEquals("²³∞°", kb.field.value)
         assertTrue("the Persian digit still offers its Latin digit first", keys().first { it.primaryCode == '۲'.code }.popupCharacters.toString().startsWith("2"))

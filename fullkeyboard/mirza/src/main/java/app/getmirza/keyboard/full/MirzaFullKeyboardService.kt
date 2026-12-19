@@ -2579,6 +2579,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
     }
 
+    private fun fieldIsEmpty(): Boolean {
+        val ic = currentInputConnection ?: return false
+        return ic.getTextBeforeCursor(1, 0)?.isEmpty() == true && ic.getTextAfterCursor(1, 0)?.isEmpty() == true
+    }
+
     override fun onUpdateSelection(
         oldSelStart: Int,
         oldSelEnd: Int,
@@ -2590,6 +2595,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Before the engine restarts suggestions at the cursor (O-1): a field change the keyboard did not make drops
         // the own-word records first, so no offer is made from a stale place.
         // The digit run goes on only through the echo of the digit itself: one character on, nothing selected (D-4).
+        val appEdit = !ownEditSinceReport // the app or a tap changed the field, not this keyboard
         if (!ownEditSinceReport || newSelStart != newSelEnd || newSelEnd - oldSelEnd !in 0..1) digitRunOpen = false
         if (!ownEditSinceReport) {
             touchWordStart = false // A6: the app or a tap moved the cursor
@@ -2615,6 +2621,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (atStart && !cursorAtStart) topBar?.setSuggestionsVisible(false)
         cursorAtStart = atStart
         if (atStart) touchWordStart = true
+        // As Samsung (owner, 19 Dec 2026): the app's Send button emptied a field that held text; a symbols page goes back to
+        // the letters, as it does after this keyboard's own Enter. Backspace and the number pads and the code page stay.
+        if (appEdit && atStart && oldSelEnd >= 2 && fieldIsEmpty() && !isInAlphabetKeyboardMode && !codePageOpen && fieldDigits.field.kind !in PAD_KINDS) {
+            onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true)
+        }
         pushTouchContext()
         // The text around the cursor may now want the other digits (ع۱): checked once typing pauses, off the key path.
         if (MirzaFieldDigits.rowKeys(if (isInAlphabetKeyboardMode) currentKeyboard else null).isNotEmpty()) {
