@@ -23,6 +23,8 @@ data class Shot(val id: Long, val uri: String, val takenAt: Long)
 /** Where screenshots come from; [MediaStoreShotSource] on a phone, a fake in tests. Every call is off the main thread except [watch]. */
 interface ShotSource {
     fun newest(): Shot?
+    /** Screenshots with an id above [afterId], oldest first, at most [limit]: several taken while the keyboard was closed (owner, 19 Dec 2026). */
+    fun since(afterId: Long, limit: Int): List<Shot> = listOfNotNull(newest()).filter { it.id > afterId }
     fun open(shot: Shot): InputStream?
     fun thumbnail(shot: Shot, px: Int): Bitmap?
     /** Calls [onChange] (on the main thread) when the phone's images change; the returned function stops it. */
@@ -208,14 +210,22 @@ class MirzaShots(
         reads++
         io.execute {
             val shot = runCatching { source.newest() }.getOrNull()
+            // Every screenshot taken since the last one added, not only the newest: three taken with the keyboard closed
+            // were three to add, and only the last one reached the clipboard (owner, 19 Dec 2026). The first time ever
+            // (nothing added yet) only the newest is added, so old screenshots do not flood the history.
+            val last = MirzaImageAccess.lastAdded(context)
+            val missed = if (last < 0) listOfNotNull(shot) else (runCatching { source.since(last, MISSED_MAX) }.getOrDefault(emptyList()) + listOfNotNull(shot)).distinctBy { it.id }
             main.post {
                 if (asked != generation) return@post
                 // Checked again here: private mode may have come on while it was read (review of 28 Nov, finding 6). A
                 // screenshot is added once ever, so one the person deleted does not come back (finding 7).
-                if (shot != null && !blocked() && shot.id > MirzaImageAccess.lastAdded(context)) {
-                    MirzaImageAccess.setLastAdded(context, shot.id)
-                    onSeen(shot)
+                if (!blocked()) for (m in missed.sortedBy { it.id }) {
+                    if (m.id <= MirzaImageAccess.lastAdded(context) || now() - m.takenAt >= CARD_MS) continue
+                    MirzaImageAccess.setLastAdded(context, m.id)
+                    onSeen(m)
                 }
+                // A screenshot older than a day is not added, but is still passed over, so it is not offered later.
+                if (shot != null && !blocked() && shot.id > MirzaImageAccess.lastAdded(context)) MirzaImageAccess.setLastAdded(context, shot.id)
                 newest = shot
                 if (open) offerChip()
                 onNewest()
@@ -288,6 +298,7 @@ class MirzaShots(
         /** The page shows the newest screenshot of the last day. */
         const val CARD_MS = 24 * 60 * 60 * 1000L
         private const val WATCH_DELAY_MS = 600L
+        private const val MISSED_MAX = 10
         /** Screenshots show only in ordinary text fields and address fields: none in password, code, card, phone, number or e-mail fields. */
         fun allows(kind: FieldKind): Boolean = kind == FieldKind.TEXT || kind == FieldKind.URL
 
@@ -320,6 +331,28 @@ class MediaStoreShotSource(private val context: Context) : ShotSource {
             return Shot(id, Uri.withAppendedPath(images, id.toString()).toString(), c.getLong(1) * 1000)
         }
         return null
+    }
+
+    override fun since(afterId: Long, limit: Int): List<Shot> {
+        val path = if (Build.VERSION.SDK_INT >= 29) MediaStore.Images.Media.RELATIVE_PATH else @Suppress("DEPRECATION") MediaStore.Images.Media.DATA
+        val (where, whereArgs) = selection(path)
+        val args = Bundle().apply {
+            putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, "($where) AND ${MediaStore.Images.Media._ID} > ?")
+            putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, whereArgs + afterId.toString())
+            putStringArray(android.content.ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(MediaStore.Images.Media._ID))
+            putInt(android.content.ContentResolver.QUERY_ARG_SORT_DIRECTION, android.content.ContentResolver.QUERY_SORT_DIRECTION_ASCENDING)
+            putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, limit)
+        }
+        val columns = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED, path, MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+        val out = ArrayList<Shot>()
+        context.contentResolver.query(images, columns, args, null)?.use { c ->
+            while (c.moveToNext()) {
+                if (!isScreenshotFolder(folderOf(c.getString(2)), c.getString(3))) continue
+                val id = c.getLong(0)
+                out += Shot(id, Uri.withAppendedPath(images, id.toString()).toString(), c.getLong(1) * 1000)
+            }
+        }
+        return out
     }
 
     companion object {
