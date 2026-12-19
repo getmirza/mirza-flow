@@ -266,8 +266,9 @@ class OnboardingScreen(
                 addView(activity.text(title, MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(0, WRAP, 1f))
                 addView(MirzaToggle(activity).apply { isChecked = on; onChange = change })
             }
-            column.addView(smallRow(tr("آمار کیفیت تایپ (اختیاری)", "Typing quality stats (optional)"), QualityHub.consentOn(activity)) { QualityHub.setConsent(activity, it) }, LinearLayout.LayoutParams(MATCH, WRAP))
-            column.addView(smallRow(tr("ردیابی دقیق تایپ (اختیاری)", "Detailed typing trace (optional)"), QualityHub.detailConsentOn(activity)) { QualityHub.setDetailConsent(activity, it) }, LinearLayout.LayoutParams(MATCH, WRAP))
+            column.addView(smallRow(tr("کمک به بهبود کیفیت میرزا، به‌صورت ناشناس (اختیاری)", "Help improve Mirza's quality, anonymously (optional)"), QualityHub.consentOn(activity) && QualityHub.detailConsentOn(activity)) {
+                QualityHub.setConsent(activity, it); QualityHub.setDetailConsent(activity, it)
+            }, LinearLayout.LayoutParams(MATCH, WRAP))
         }
         body.addView(android.widget.ScrollView(activity).apply {
             isFillViewport = true
