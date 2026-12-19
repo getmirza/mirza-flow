@@ -310,4 +310,25 @@ class QualityAccumulatorTest {
         assertEquals(listOf("P02"), t.events)
         assertTrue(QualityJson.serialise(t) != null)
     }
+
+    @Test fun deleteInsertDeleteGivesEachDeleteItsOwnCause() {
+        val a = full()
+        clock.now = 0; a.swipeAttempt(); a.swipeInserted(4)
+        clock.now = 400; a.deleted(4)
+        clock.now = 1_000; a.swipeAttempt(); a.swipeInserted(3)
+        clock.now = 1_400; a.deleted(3)
+        clock.now = 2_000; a.voiceInserted("سلام"); clock.now = 2_300; a.deleted(4)
+        val s = a.flush()!!
+        assertEquals(2L, s.n("del_after_swipe"))
+        assertEquals(1L, s.n("del_after_voice"))
+    }
+
+    @Test fun aPickBetweenLetterAndBackspaceIsNotAQuickFix() {
+        val a = full()
+        clock.now = 0; a.typed("ب")
+        clock.now = 200; a.suggestionPicked(3)
+        clock.now = 400; a.deleted(1)
+        clock.now = 700; a.typed("پ")
+        assertEquals(0L, a.flush()!!.n("quick_fixes"))
+    }
 }

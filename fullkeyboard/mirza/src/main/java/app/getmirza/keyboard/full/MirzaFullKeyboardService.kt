@@ -1673,7 +1673,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Another suggestion for the swiped word: a correction (the other choice is not counted).
         if (!handlingKey && swiped && suggestion.toString() != typed) quality?.swipePickedOther()
         // A word picked from the strip: the cause for a delete that follows it (counts only, never the word).
-        if (!handlingKey) quality?.suggestionPicked(QualityAccumulator.clusterCount(suggestion.toString()))
+        // Not when a new gesture or a letter only confirms the swiped word (the engine calls this with the word itself).
+        if (!handlingKey && !(swiped && suggestion.toString() == typed)) quality?.suggestionPicked(QualityAccumulator.clusterCount(suggestion.toString()))
         // The detailed trace: a pick of the person's own typed word is a suggestion turned down; any other pick takes one.
         quality?.apply {
             if (!handlingKey && typed.isNotEmpty()) if (suggestion.toString() == typed) suggestionRejected() else suggestionAccepted()

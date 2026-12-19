@@ -61,7 +61,7 @@ class QualityAccumulator(
         val now = begin()
         manualKey(now)
         // The first delete of a run is given the cause: what was done last, if that was a moment ago.
-        if (!deleteRun) add("del_after_" + (origin?.takeIf { now - originMs <= ORIGIN_MS } ?: "other"))
+        if (!deleteRun || originMs > lastDeleteMs) add("del_after_" + (origin?.takeIf { now - originMs <= ORIGIN_MS } ?: "other"))
         quickDeleteMs = if (count == 1 && quickLetterMs >= 0 && now - quickLetterMs <= QUICK_FIX_MS) now else -1L
         quickLetterMs = -1L
         deleteRun = true
@@ -290,6 +290,11 @@ class QualityAccumulator(
     private fun setOrigin(what: String, now: Long) {
         origin = what
         originMs = now
+        // A pick, swipe, paste or dictation between a letter and a backspace is not a slip of the finger.
+        if (what != "letter" && what != "space") {
+            quickLetterMs = -1L
+            quickDeleteMs = -1L
+        }
     }
 
     private fun clusters(text: String): Long = clusterCount(text, breaker)
