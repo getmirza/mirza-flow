@@ -597,6 +597,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onStartInputView(attribute: EditorInfo, restarting: Boolean) {
         lifecycle.startInputView(restarting, SystemClock.elapsedRealtime())
+        android.util.Log.i("MirzaSendDiag", "startInputView restarting=$restarting alphabet=$isInAlphabetKeyboardMode pkg=${attribute.packageName} sel=${attribute.initialSelStart}/${attribute.initialSelEnd}")
         viewField = attribute.packageName to attribute.fieldId
         MirzaSpeed.waitForFrame(MirzaSpeed.OPEN, SystemClock.uptimeMillis())
         // C3: font size or high contrast changed in settings since the view was made (two preference reads at open).
@@ -2625,6 +2626,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // the letters, as it does after this keyboard's own Enter. Backspace and the number pads and the code page stay.
         if (appEdit && atStart && oldSelEnd >= 2 && fieldIsEmpty() && !isInAlphabetKeyboardMode && !codePageOpen && fieldDigits.field.kind !in PAD_KINDS) {
             onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true)
+        }
+        if (!isInAlphabetKeyboardMode) {
+            android.util.Log.i("MirzaSendDiag", "sel appEdit=$appEdit old=$oldSelStart/$oldSelEnd new=$newSelStart/$newSelEnd empty=${fieldIsEmpty()} kind=${fieldDigits.field.kind} code=$codePageOpen pkg=${currentInputEditorInfo?.packageName}")
         }
         pushTouchContext()
         // The text around the cursor may now want the other digits (ع۱): checked once typing pauses, off the key path.
