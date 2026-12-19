@@ -602,6 +602,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // selection report with the old text comes. Same field, text was there, now empty, symbols page: letters back.
         val sendCleared = viewField == (attribute.packageName to attribute.fieldId) && attribute.initialSelStart <= 0 &&
             attribute.initialSelEnd <= 0 && lastSelEnd >= 2 && !isInAlphabetKeyboardMode && !codePageOpen
+        // ChatGPT (phone, 19 Dec 2026): Send hides the keyboard and reports nothing. An empty field opened afresh on a
+        // symbols page, as on Samsung, starts on the letters.
+        val freshEmpty = !restarting && attribute.initialSelStart <= 0 && attribute.initialSelEnd <= 0 && !isInAlphabetKeyboardMode && !codePageOpen
         lastSelEnd = 0
         viewField = attribute.packageName to attribute.fieldId
         MirzaSpeed.waitForFrame(MirzaSpeed.OPEN, SystemClock.uptimeMillis())
@@ -620,7 +623,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         fieldDigits.start(attribute)
         appAskedNoSuggestions = attribute.inputType and EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0 // پ۱۴ rule 3: the app's own flag
         startCodeMode()
-        if (sendCleared && fieldDigits.field.kind !in PAD_KINDS) {
+        if ((sendCleared || freshEmpty) && fieldDigits.field.kind !in PAD_KINDS) {
             digitHandler.post { if (!isInAlphabetKeyboardMode) onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true) }
         }
         if (!restarting) privateInSession = false

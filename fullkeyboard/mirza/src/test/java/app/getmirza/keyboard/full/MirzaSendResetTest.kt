@@ -63,6 +63,17 @@ class MirzaSendResetTest {
     }
 
     @Test
+    fun `an empty field opened afresh on a symbols page starts on the letters (ChatGPT hides the keyboard on Send)`() {
+        onSymbolsWith("سلام")
+        kb.closeAndOpen()
+        kb.field.appReplace("")
+        kb.reopen()
+        kb.settle()
+        kb.idle()
+        assertTrue("the letters", letters())
+    }
+
+    @Test
     fun `deleting the text with backspace keeps the symbols page`() {
         onSymbolsWith("سل")
         kb.press(KeyCodes.DELETE)
