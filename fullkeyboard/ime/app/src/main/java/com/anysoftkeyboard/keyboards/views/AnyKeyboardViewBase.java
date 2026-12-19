@@ -113,9 +113,17 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   /** Mirza (owner, 6 Dec 2026): show/hide key boxes around letter keys (Samsung default: true, Google default: false). */
   public static volatile boolean sMirzaShowKeyBorders = true;
   private boolean mMirzaLastDrawnKeyBorders = true;
+  private boolean mMirzaLastDrawnSoftIcons = false;
   /** Mirza (owner, 6 Dec 2026): draw < > arrows on spacebar only when space-slide switches language (Samsung mode). */
   public static volatile boolean sMirzaShowSpaceLanguageArrows = true;
   private boolean mMirzaLastDrawnSpaceLanguageArrows = true;
+  /**
+   * Mirza (owner, 19 Dec 2026): soft, Samsung-like shift and half-space icons while the Samsung layout template is
+   * chosen. Set by the Mirza app from its settings.
+   */
+  public static volatile boolean sMirzaSoftIcons = false;
+  /** Cache slot of the soft shift icon in {@link #mKeysIcons}, apart from every key code. */
+  private static final int MIRZA_SOFT_SHIFT_SLOT = Integer.MIN_VALUE + 1;
   // Miscellaneous constants
   public static final int NOT_A_KEY = -1;
   static final String TAG = "ASKKbdViewBase";
@@ -1448,7 +1456,9 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     Canvas canvas = viewCanvas;
     if (mKeyboardChanged
         || mMirzaLastDrawnKeyBorders != sMirzaShowKeyBorders
+        || mMirzaLastDrawnSoftIcons != sMirzaSoftIcons
         || mMirzaLastDrawnSpaceLanguageArrows != sMirzaShowSpaceLanguageArrows) {
+      mMirzaLastDrawnSoftIcons = sMirzaSoftIcons;
       mMirzaLastDrawnKeyBorders = sMirzaShowKeyBorders;
       mMirzaLastDrawnSpaceLanguageArrows = sMirzaShowSpaceLanguageArrows;
       invalidateAllKeys();
@@ -2089,6 +2099,13 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       return key.iconPreview;
     }
     if (key.icon != null) {
+      if (sMirzaSoftIcons && key.getPrimaryCode() == com.anysoftkeyboard.mirza.MirzaKeyIcon.HALF_SPACE) {
+        final Drawable soft = getContext().getDrawable(R.drawable.mirza_soft_half_space);
+        if (soft != null) {
+          KeyboardSupport.updateDrawableBounds(soft);
+          return soft;
+        }
+      }
       return key.icon;
     }
 
@@ -2097,6 +2114,17 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
 
   @Nullable
   public Drawable getDrawableForKeyCode(int keyCode) {
+    if (sMirzaSoftIcons && keyCode == KeyCodes.SHIFT) {
+      Drawable soft = mKeysIcons.get(MIRZA_SOFT_SHIFT_SLOT);
+      if (soft == null) {
+        soft = getContext().getDrawable(R.drawable.mirza_soft_shift_set);
+        if (soft != null) {
+          mThemeOverlayCombiner.applyOnIcon(soft);
+          mKeysIcons.put(MIRZA_SOFT_SHIFT_SLOT, soft);
+        }
+      }
+      if (soft != null) return soft;
+    }
     Drawable icon = mKeysIcons.get(keyCode);
 
     if (icon == null) {

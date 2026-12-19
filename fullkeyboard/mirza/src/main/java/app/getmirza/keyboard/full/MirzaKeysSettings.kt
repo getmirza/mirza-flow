@@ -192,6 +192,15 @@ object MirzaKeyboardProfile {
         MirzaKeyBorders.set(context, template.borders)
     }
 
+    /**
+     * Soft, Samsung-like shift and half-space icons (owner, 19 Dec 2026): on while the three layout settings match the
+     * Samsung template, off for any other template and for «سفارشی».
+     */
+    fun refreshSoftIcons(context: Context) {
+        com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaSoftIcons =
+            currentTemplate(context) == Template.SAMSUNG
+    }
+
     internal fun setForTests(context: Context, preset: Preset?) {
         val ed = DirectBootAwareSharedPreferences.create(context).edit()
         if (preset == null) ed.remove(PREF) else ed.putString(PREF, preset.name)
@@ -240,6 +249,7 @@ object MirzaSpaceLanguage {
         this.on = on
         AnyKeyboardViewBase.sMirzaShowSpaceLanguageArrows = on
         syncHideLanguageKey(context, on)
+        MirzaKeyboardProfile.refreshSoftIcons(context)
     }
 }
 
@@ -278,6 +288,7 @@ object MirzaPersianLayout {
             MirzaNumberRow.topRowFor(MirzaNumberRow.isOn(context)),
             true,
         )
+        MirzaKeyboardProfile.refreshSoftIcons(context)
     }
 }
 
@@ -309,6 +320,7 @@ object MirzaKeyBorders {
         DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF, on).apply()
         this.on = on
         com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaShowKeyBorders = on
+        MirzaKeyboardProfile.refreshSoftIcons(context)
     }
 }
 
