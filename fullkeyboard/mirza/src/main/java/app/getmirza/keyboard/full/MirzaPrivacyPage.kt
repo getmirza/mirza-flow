@@ -69,6 +69,8 @@ object MirzaPrivacyPage {
                     } else MirzaContactsAccess.setOn(activity, on)
                 }
                 viewTreeObserver.addOnWindowFocusChangeListener { focused -> if (focused) isChecked = MirzaContactsAccess.isOn(activity) }
+                // The page is built once and stays alive while the person answers Android's question or its settings page, and window focus is not reliably reported back (owner, 19 Dec 2026: the switch stayed off until he left the app and came back). So the switch is re-read on every frame drawn; a no-op when it already matches.
+                viewTreeObserver.addOnPreDrawListener { isChecked = MirzaContactsAccess.isOn(activity); true }
             })
         }
         // Keyboard quality counts (keyboard/QUALITY_TELEMETRY.md): shown only in a build with the flag on, on by default (owner, 19 Dec 2026).

@@ -24,13 +24,7 @@ object MirzaContactsAccess {
         context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
     /** On = the permission is held and the engine's switch is on (its default is on). */
-    fun isOn(context: Context): Boolean {
-        val on = compute(context)
-        android.util.Log.w("MirzaContacts", "isOn granted=${isGranted(context)} key=${prefs(context).getBoolean(KEY, true)} userOff=${prefs(context).getBoolean(USER_OFF, false)} available=$available -> $on")
-        // A count of states only (no names): which of the three decides what the switch shows.
-        app.getmirza.qalam.Monitoring.event("keyboard_contacts_state", mapOf("granted" to isGranted(context), "key" to prefs(context).getBoolean(KEY, true), "user_off" to prefs(context).getBoolean(USER_OFF, false), "shown_on" to on))
-        return on
-    }
+    fun isOn(context: Context): Boolean = compute(context)
 
     private fun compute(context: Context): Boolean {
         if (!available || !isGranted(context)) return false
