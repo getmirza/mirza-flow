@@ -114,6 +114,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   public static volatile boolean sMirzaShowKeyBorders = true;
   private boolean mMirzaLastDrawnKeyBorders = true;
   private boolean mMirzaLastDrawnSoftIcons = false;
+  private Drawable mMirzaSoftHalfSpace;
   /** Mirza (owner, 6 Dec 2026): draw < > arrows on spacebar only when space-slide switches language (Samsung mode). */
   public static volatile boolean sMirzaShowSpaceLanguageArrows = true;
   private boolean mMirzaLastDrawnSpaceLanguageArrows = true;
@@ -2100,11 +2101,11 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     }
     if (key.icon != null) {
       if (sMirzaSoftIcons && key.getPrimaryCode() == com.anysoftkeyboard.mirza.MirzaKeyIcon.HALF_SPACE) {
-        final Drawable soft = getContext().getDrawable(R.drawable.mirza_soft_half_space);
-        if (soft != null) {
-          KeyboardSupport.updateDrawableBounds(soft);
-          return soft;
+        if (mMirzaSoftHalfSpace == null) {
+          mMirzaSoftHalfSpace = getContext().getDrawable(R.drawable.mirza_soft_half_space);
+          if (mMirzaSoftHalfSpace != null) KeyboardSupport.updateDrawableBounds(mMirzaSoftHalfSpace);
         }
+        if (mMirzaSoftHalfSpace != null) return mMirzaSoftHalfSpace;
       }
       return key.icon;
     }

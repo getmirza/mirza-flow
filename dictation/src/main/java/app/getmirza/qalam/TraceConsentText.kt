@@ -25,8 +25,9 @@ object TraceConsentText {
             "نوع و نام بسته‌ی برنامه، و برای هر برنامه‌ی دیگر فقط «دیگر» بدون نام. " +
             "۶) کارهایی که روی صفحه‌های خود کیبورد می‌کنید (اموجی، تغییر زبان، کلیپ‌بورد، دیکته، تنظیمات، بستن کیبورد) فقط به‌صورت " +
             "نام کار و ثانیه، مثل «اموجی باز شد»، بدون هیچ محتوا، تا بفهمیم کجا گیر می‌کنید. " +
-            "فهرست ترتیب‌دار همه‌ی کلیدهایی که زده‌اید و بقیه‌ی متن شما فرستاده نمی‌شود. شناسه‌ی گوشی، شناسه‌ی تبلیغاتی، " +
-            "نشانی اینترنتی (IP) و حساب شما هرگز فرستاده نمی‌شود. " +
+            "فهرست ترتیب‌دار همه‌ی کلیدهایی که زده‌اید و بقیه‌ی متن شما فرستاده نمی‌شود. شناسه‌ی گوشی و شناسه‌ی تبلیغاتی " +
+            "هرگز فرستاده نمی‌شود. برای فرستادن، کیبورد با حساب شما وارد می‌شود تا سرور فقط درخواست‌های معتبر را بپذیرد؛ " +
+            "حساب و نشانی اینترنتی شما در داده‌ی ثبت‌شده نمی‌ماند. " +
             "در کادر رمز، ایمیل، نشانی اینترنتی، عدد، جست‌وجو، کادرهای حساس و حالت خصوصی هیچ چیز ثبت نمی‌شود. " +
             "داده با یک شناسه‌ی تصادفی می‌رود که به حساب یا گوشی شما وصل نیست و هر ۳۰ روز عوض می‌شود. با برداشتن علامت، " +
             "داده‌ی فرستاده‌نشده و آن شناسه پاک می‌شود."
@@ -47,8 +48,9 @@ object TraceConsentText {
             "6) What you do on the keyboard's own screens (emoji, language switch, clipboard, dictation, settings, closing " +
             "the keyboard) as the name of the action and the second it happened, such as \"emoji opened\", with no content, " +
             "so we can see where you get stuck. " +
-            "An ordered list of all the keys you pressed, and the rest of your text, is not sent. Your phone id, advertising " +
-            "id, IP address and account are never sent. Nothing is recorded in password, e-mail, web address, number or " +
+            "An ordered list of all the keys you pressed, and the rest of your text, is not sent. Your phone id and advertising " +
+            "id are never sent. To send, the keyboard signs in with your account so the server accepts only valid requests; " +
+            "your account and IP address are not kept in the recorded data. Nothing is recorded in password, e-mail, web address, number or " +
             "search fields, in sensitive fields, or in private mode. The data goes with a random id that is not tied to your " +
             "account or phone and changes every 30 days. Unticking the box deletes unsent data and that id."
 }

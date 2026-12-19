@@ -10,6 +10,11 @@ public final class MirzaKeyIcon {
   private MirzaKeyIcon() {}
 
   public static void tint(Keyboard.Key key, Drawable icon, int keyTextColor) {
-    if (key.getPrimaryCode() == HALF_SPACE) icon.setTint(keyTextColor);
+    final int code = key.getPrimaryCode();
+    if (code == HALF_SPACE
+        || (code == com.anysoftkeyboard.api.KeyCodes.SHIFT
+            && com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaSoftIcons)) {
+      icon.setTint(keyTextColor);
+    }
   }
 }
