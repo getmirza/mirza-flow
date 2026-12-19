@@ -14,6 +14,7 @@ import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
  */
 object MirzaContactsAccess {
     private const val KEY = "settings_key_use_contacts_dictionary" // the engine's own switch
+    private const val USER_OFF = "mirza_contacts_user_off"
     private const val OFFERED = "mirza_contacts_offered"
 
     /** Only a store build declares the permission. */
@@ -23,7 +24,12 @@ object MirzaContactsAccess {
         context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
     /** On = the permission is held and the engine's switch is on (its default is on). */
-    fun isOn(context: Context) = available && isGranted(context) && prefs(context).getBoolean(KEY, true)
+    fun isOn(context: Context): Boolean {
+        if (!available || !isGranted(context)) return false
+        // The switch follows the permission: a stored «off» counts only if the person turned it off here (owner, 19 Dec 2026).
+        if (!prefs(context).getBoolean(USER_OFF, false) && !prefs(context).getBoolean(KEY, true)) setOn(context, true)
+        return prefs(context).getBoolean(KEY, true)
+    }
 
     /**
      * Asked once, the first time the home page shows after this version is installed (and so after a new install's first
@@ -36,7 +42,7 @@ object MirzaContactsAccess {
         activity.startActivity(MirzaContactsAccessActivity.intent(activity))
     }
 
-    fun setOn(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY, on).apply()
+    fun setOn(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY, on).putBoolean(USER_OFF, !on).apply()
 
     private fun prefs(context: Context) = DirectBootAwareSharedPreferences.create(context.applicationContext)
 }
