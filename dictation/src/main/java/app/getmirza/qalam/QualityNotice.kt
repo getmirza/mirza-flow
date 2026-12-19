@@ -15,17 +15,17 @@ object QualityNotice {
         prefs.qualityNoticeShown = true
         val dialog = MirzaDialog.show(
             activity,
-            tr("برای بهتر شدن کیبورد", "To make the keyboard better"),
+            tr("موافقت شما", "Your agreement"),
             tr(
-                "دو مورد روشن است: «آمار کیفیت تایپ» (شمار و زمان تایپ، نه حرف‌ها) و «ردیابی دقیق تایپ» (محل لمس کلیدها و عبارت‌های کوتاهی که اصلاح می‌کنید، بی‌نام). هرگز در کادر رمز، ایمیل و شماره ثبت نمی‌شود. هر وقت خواستید از «حریم خصوصی» خاموش می‌شود.",
-                "Two things are on: «Typing quality stats» (counts and times, not your letters) and «Detailed typing trace» (where keys are touched and the short phrases you correct, anonymously). Never recorded in password, email or phone fields. You can turn them off any time under Privacy.",
+                "آیا موافقت می‌کنید برای افزایش دقت و کیفیت کیبورد میرزا، داده‌های استفاده و خطاهای میرزا به‌صورت ناشناس به سرور ارسال شود؟",
+                "Do you agree that, to improve the accuracy and quality of the Mirza keyboard, Mirza's usage data and errors are sent anonymously to the server?",
             ),
             listOf(
-                DialogButton(tr("خاموش کن", "Turn off")) {
+                DialogButton(tr("نه", "No")) {
                     QualityHub.setConsent(activity, false)
                     QualityHub.setDetailConsent(activity, false)
                 },
-                DialogButton(tr("باشه", "OK"), DialogButton.Style.PRIMARY) {},
+                DialogButton(tr("بله، موافقم", "Yes, I agree"), DialogButton.Style.PRIMARY) {},
             ),
         )
         dialog.setOnDismissListener { activity.window.decorView.post { onClose() } }
