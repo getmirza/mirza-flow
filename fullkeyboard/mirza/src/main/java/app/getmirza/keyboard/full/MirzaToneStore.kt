@@ -23,7 +23,7 @@ object MirzaToneStore {
     /** One app on the settings page: its counts in plain Persian (null: not enough typing yet), and its switch. */
     data class App(val packageName: String, val summary: String?, val on: Boolean)
 
-    /** Off until the person turns it on, and until the setting can be read after a restart. */
+    /** On unless the person turned it off; off until the setting can be read after a restart. */
     @Volatile var on = false
         private set
 
@@ -52,7 +52,8 @@ object MirzaToneStore {
             val counts = MirzaTone.Counts.decode(value.substringAfter(';')) ?: continue
             apps[key.removePrefix(APP)] = Entry(day, counts)
         }
-        on = all[ON] == true
+        // On unless the person turned it off (owner, 19 Dec 2026: «لحن‌یاد» is on by default); a stored choice wins.
+        on = (all[ON] as? Boolean) ?: true
     }
 
     /** The person's switch. Off deletes every count and the names of the apps the person switched off. */

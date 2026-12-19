@@ -132,6 +132,8 @@ class KeyboardActivity : android.app.Activity() {
     }
 
     private fun showHome() {
+        // Right after the first run ends this is the first time the home page shows: the full keyboard may offer contact names (once).
+        content.post { afterHome?.invoke(this) }
         // Order of the page: the update (when there is one), what is still off, try it, recent writing.
         val recentCard = RecentWritingsCard(this, api, io).also { recent = it }.view
         (updateCard.view.parent as? android.view.ViewGroup)?.removeView(updateCard.view)
