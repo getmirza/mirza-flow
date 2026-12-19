@@ -53,6 +53,16 @@ class MirzaSendResetTest {
     }
 
     @Test
+    fun `Send that clears the field and restarts the input (Bale, Telegram) brings the letters back`() {
+        onSymbolsWith("سلام خوبی")
+        kb.field.appReplace("")
+        kb.reopen()
+        kb.settle()
+        kb.idle()
+        assertTrue("the letters are back", letters())
+    }
+
+    @Test
     fun `deleting the text with backspace keeps the symbols page`() {
         onSymbolsWith("سل")
         kb.press(KeyCodes.DELETE)

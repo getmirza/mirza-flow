@@ -598,6 +598,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onStartInputView(attribute: EditorInfo, restarting: Boolean) {
         lifecycle.startInputView(restarting, SystemClock.elapsedRealtime())
         System.err.println("MirzaSendDiag " + "startInputView restarting=$restarting alphabet=$isInAlphabetKeyboardMode pkg=${attribute.packageName} sel=${attribute.initialSelStart}/${attribute.initialSelEnd}")
+        // Phone evidence, 19 Dec 2026 (Bale): Send empties the field and restarts the input with an empty selection; no
+        // selection report with the old text comes. Same field, text was there, now empty, symbols page: letters back.
+        val sendCleared = viewField == (attribute.packageName to attribute.fieldId) && attribute.initialSelStart <= 0 &&
+            attribute.initialSelEnd <= 0 && lastSelEnd >= 2 && !isInAlphabetKeyboardMode && !codePageOpen
+        lastSelEnd = 0
         viewField = attribute.packageName to attribute.fieldId
         MirzaSpeed.waitForFrame(MirzaSpeed.OPEN, SystemClock.uptimeMillis())
         // C3: font size or high contrast changed in settings since the view was made (two preference reads at open).
@@ -615,6 +620,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         fieldDigits.start(attribute)
         appAskedNoSuggestions = attribute.inputType and EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0 // پ۱۴ rule 3: the app's own flag
         startCodeMode()
+        if (sendCleared && fieldDigits.field.kind !in PAD_KINDS) {
+            digitHandler.post { if (!isInAlphabetKeyboardMode) onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true) }
+        }
         if (!restarting) privateInSession = false
         // A sign-in since the last open, or a sync that failed offline: picked up here, in the background.
         if (!restarting) MirzaPinSync.peek()?.maybeSync()
@@ -2580,6 +2588,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
     }
 
+    /** Where the cursor was at the last report of this field; a Send that restarts the input shows it was text before. */
+    private var lastSelEnd = 0
+
     private fun fieldIsEmpty(): Boolean {
         val ic = currentInputConnection ?: return false
         return ic.getTextBeforeCursor(1, 0)?.isEmpty() == true && ic.getTextAfterCursor(1, 0)?.isEmpty() == true
@@ -2616,6 +2627,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (bracketKey != 0) bracketReport(newSelStart, newSelEnd)
         // Moving the cursor away from the word ends its whole-word backspace (spec پ۴ب).
         lastWord.onSelection(newSelStart, newSelEnd, inputSession) { snapshot(lastWord.lookBehind) }
+        lastSelEnd = newSelEnd
         val atStart = newSelStart <= 0 && newSelEnd <= 0
         // Owner, 24 Nov: with no suggestions the bar shows its buttons. Deleting everything left the last word's
         // suggestions on the strip (emulator: «س سال سه» in an empty field).
