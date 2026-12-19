@@ -253,6 +253,20 @@ class OnboardingScreen(
             addView(activity.textButton(choices.offlineAction) { choose(ProcessingMode.OFFLINE) }.apply { minHeight = activity.dp(48) },
                 LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = activity.dp(4); gravity = Gravity.CENTER_HORIZONTAL }) // centred (owner, 4 Dec)
         })
+        // Typing-quality data: on by default and said plainly here, with the two switches (owner, 19 Dec 2026).
+        if (QualityHub.telemetry != null) column.addView(activity.card(padV = 16) {
+            addView(activity.text(tr("برای بهتر شدن کیبورد", "To make the keyboard better"), MirzaTokens.Type.h6))
+            addView(activity.text(tr("این دو مورد روشن است و هر وقت خواستید در «حریم خصوصی» خاموش می‌شود. هرگز در کادر رمز، ایمیل و شماره ثبت نمی‌شود.", "These two are on, and you can turn them off any time under Privacy. Never recorded in password, email or phone fields."), MirzaTokens.Type.body2, MirzaTokens.textSecondary),
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+            addView(ToggleRow(activity, tr("آمار کیفیت تایپ", "Typing quality stats"), tr("شمار و زمان تایپ و دیکته؛ نه حرف‌ها", "Counts and times of typing and dictation; not your letters")).apply {
+                isChecked = QualityHub.consentOn(activity)
+                onChange = { QualityHub.setConsent(activity, it) }
+            })
+            addView(ToggleRow(activity, tr("ردیابی دقیق تایپ", "Detailed typing trace"), tr("محل لمس کلیدها و عبارت‌های کوتاهی که اصلاح می‌کنید، برای پیدا کردن مشکل کیبورد", "Where keys are touched and the short phrases you correct, to find keyboard problems")).apply {
+                isChecked = QualityHub.detailConsentOn(activity)
+                onChange = { QualityHub.setDetailConsent(activity, it) }
+            })
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         // The terms line at the very bottom of the screen, under both ways (owner, 4 Dec, after alpha75).
         column.addView(signInTermsLine(activity), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(android.widget.ScrollView(activity).apply {

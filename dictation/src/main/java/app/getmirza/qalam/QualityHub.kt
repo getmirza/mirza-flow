@@ -34,7 +34,8 @@ object QualityHub {
         appVersion: String,
         settings: (Context) -> Map<String, Any> = { emptyMap() },
     ) {
-        Prefs.detailDefault = appVersion.contains("-alpha")
+        // On by default in every build, with the choice shown on the first screen (owner, 19 Dec 2026); a stored choice wins.
+        Prefs.detailDefault = true
         val app = context.applicationContext
         val file = File(app.filesDir, "quality-outbox.json")
         // Build flag off: no object, and a queue saved by an earlier build is deleted, not kept.

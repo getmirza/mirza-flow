@@ -13,7 +13,7 @@ object TraceConsentText {
     const val CHECK_EN = "I agree: send my detailed typing trace, anonymously"
 
     const val BODY_FA =
-        "این کار اختیاری است و تا علامت نزنید چیزی ثبت یا فرستاده نمی‌شود. با علامت زدن، کیبورد این‌ها را بی‌نام می‌فرستد " +
+        "این کار اختیاری است و از اول روشن است؛ علامتش را بردارید تا چیزی ثبت یا فرستاده نشود. تا وقتی علامت دارد، کیبورد این‌ها را بی‌نام می‌فرستد " +
             "تا بفهمیم کجا کار با کیبورد به شما سخت می‌گذرد. " +
             "۱) تایپ: هر کلیدی که زده‌اید و انگشت‌تان چند درصد از وسط آن دور بوده، کجا مجبور شده‌اید چند بار کلید بزنید، " +
             "و عبارت‌های کوتاهی که اشتباه نوشته‌اید، پاک کرده‌اید و دوباره نوشته‌اید، همراه با متن همان عبارت. " +
@@ -33,7 +33,7 @@ object TraceConsentText {
             "داده‌ی فرستاده‌نشده و آن شناسه پاک می‌شود."
 
     const val BODY_EN =
-        "This is optional, and nothing is recorded or sent until you tick the box. When ticked, the keyboard sends the " +
+        "This is optional and is on from the start; untick the box and nothing is recorded or sent. While it is ticked, the keyboard sends the " +
             "following anonymously so we can see where the keyboard is hard to use for you. " +
             "1) Typing: each key you pressed and how far from its centre your finger landed, where you had to press extra " +
             "keys, and short phrases you typed wrongly, deleted and typed again, with the text of that phrase. Digits are " +
