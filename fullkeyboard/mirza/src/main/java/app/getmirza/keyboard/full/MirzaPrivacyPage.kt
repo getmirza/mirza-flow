@@ -27,6 +27,7 @@ import app.getmirza.qalam.tr
 object MirzaPrivacyPage {
     val TITLE get() = tr("حریم خصوصی", "Privacy")
     val USAGE get() = tr("گزارش استفاده", "Usage reports")
+    val CONTACTS get() = tr("نام مخاطبین در پیشنهادها", "Contact names in suggestions")
     val QUALITY get() = tr("آمار کیفیت تایپ و دیکته", "Typing and dictation quality counts")
     val WORDS get() = tr("فرستادن واژه‌ها برای بهتر شدن کیبورد", "Send words to improve the keyboard")
     val DELETE get() = tr("درخواست پاک شدن داده‌هایم", "Ask to delete my data")
@@ -56,6 +57,20 @@ object MirzaPrivacyPage {
             isChecked = MirzaPrivacy.usageOn
             onChange = { MirzaPrivacy.setUsage(activity, it) }
         })
+        // Contact names as suggestions: opt-in, store builds only (the site build never declares the permission; owner, 19 Dec 2026).
+        if (MirzaContactsAccess.available) {
+            addView(ToggleRow(activity, CONTACTS, tr("نام‌های مخاطبین در پیشنهادها و سوایپ می‌آیند؛ فقط روی گوشی خوانده می‌شوند و جایی فرستاده نمی‌شوند.", "Names from your contacts appear in suggestions and swipe; read on the phone only, never sent anywhere.")).apply {
+                isChecked = MirzaContactsAccess.isOn(activity)
+                onChange = { on ->
+                    // On without the permission opens the explanation; its answer sets the switch (shown again on return).
+                    if (on && !MirzaContactsAccess.isGranted(activity)) {
+                        isChecked = false
+                        activity.startActivity(MirzaContactsAccessActivity.intent(activity))
+                    } else MirzaContactsAccess.setOn(activity, on)
+                }
+                viewTreeObserver.addOnWindowFocusChangeListener { focused -> if (focused) isChecked = MirzaContactsAccess.isOn(activity) }
+            })
+        }
         // Keyboard quality counts (keyboard/QUALITY_TELEMETRY.md): shown only in a build with the flag on, on by default (owner, 19 Dec 2026).
         if (app.getmirza.keyboard.BuildConfig.QUALITY_TELEMETRY) {
             addView(ToggleRow(activity, QUALITY, tr("شمار و زمان تایپ و دیکته، و ترتیب کلی کارها (نوشتن، فاصله، پاک کردن، دیکته) با فاصله‌ی زمانی تقریبی؛ هرگز حرف‌ها و متن شما؛ هرگز در کادر رمز. خاموش کنید تا داده‌ی فرستاده‌نشده پاک شود.", "Counts and times of typing and dictation, and the rough order of actions (typing, space, delete, dictation) with approximate gaps; never your letters or text; never in password fields. Turning it off deletes unsent data.")).apply {

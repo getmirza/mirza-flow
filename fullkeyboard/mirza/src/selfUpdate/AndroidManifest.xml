@@ -4,9 +4,12 @@
   Android 12+: updates install without a tap when Android allows it (MirzaUpdates, keyboard/UPDATES.md).
   REQUEST_INSTALL_PACKAGES comes from the voice keyboard's manifest.
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- Play Protect refused a side-loaded keyboard that can read contacts (owner, 24 Nov): only the store builds keep it. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />
 
     <application>
         <!-- Android's installer answers the full keyboard's own update here. -->

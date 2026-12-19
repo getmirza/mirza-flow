@@ -8,10 +8,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Google Play Protect refused to install a side-loaded keyboard that can also read contacts (owner, 24 Nov).
-         AnySoftKeyboard's contacts word list checks this permission and simply stays empty. The floating button's
-         permissions are switched off by the floatingButton flag in build.gradle, as in the voice keyboard. -->
-    <uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />
+    <!-- Google Play Protect refused to install a side-loaded keyboard that can also read contacts (owner, 24 Nov), so the site
+         build removes READ_CONTACTS (src/selfUpdate). The Bazaar and Myket builds keep it: contact names as suggestions are
+         opt-in there (owner, 19 Dec 2026; MirzaContactsAccess). The floating button's permissions are switched off by the
+         floatingButton flag in build.gradle, as in the voice keyboard. -->
     <!-- The app's own install parts (UPDATE_PACKAGES_WITHOUT_USER_ACTION, MirzaUpdateReceiver) are in
          src/selfUpdate/AndroidManifest.xml, added to every build except the store builds (U3, build.gradle). -->
     <!-- Screenshots in the clipboard (spec ک۵, MirzaShots): asked only at first use, from the clipboard page
@@ -88,6 +88,14 @@
         <!-- Image access at first use, with a plain explanation, over whatever is open (spec ک۵). -->
         <activity
             android:name="app.getmirza.keyboard.full.MirzaImageAccessActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Contact names as suggestions: a plain explanation, then Android asks (store builds only; the site build never shows it). -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaContactsAccessActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:taskAffinity=""
