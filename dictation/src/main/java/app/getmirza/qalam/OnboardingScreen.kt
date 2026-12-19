@@ -253,23 +253,22 @@ class OnboardingScreen(
             addView(activity.textButton(choices.offlineAction) { choose(ProcessingMode.OFFLINE) }.apply { minHeight = activity.dp(48) },
                 LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = activity.dp(4); gravity = Gravity.CENTER_HORIZONTAL }) // centred (owner, 4 Dec)
         })
-        // Typing-quality data: on by default and said plainly here, with the two switches (owner, 19 Dec 2026).
-        if (QualityHub.telemetry != null) column.addView(activity.card(padV = 16) {
-            prefs.qualityNoticeShown = true // told here: no later notice
-            addView(activity.text(tr("موافقت شما", "Your agreement"), MirzaTokens.Type.h6))
-            addView(activity.text(tr("آیا موافقت می‌کنید برای افزایش دقت و کیفیت کیبورد میرزا، داده‌های استفاده و خطاهای میرزا به‌صورت ناشناس به سرور ارسال شود؟ روشن است و هر وقت خواستید در «حریم خصوصی» خاموش می‌شود.", "Do you agree that, to improve the accuracy and quality of the Mirza keyboard, Mirza's usage data and errors are sent anonymously to the server? It is on, and you can turn it off any time under Privacy."), MirzaTokens.Type.body2, MirzaTokens.textSecondary),
-                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
-            addView(ToggleRow(activity, tr("آمار کیفیت تایپ", "Typing quality stats"), tr("شمار و زمان تایپ و دیکته؛ نه حرف‌ها", "Counts and times of typing and dictation; not your letters")).apply {
-                isChecked = QualityHub.consentOn(activity)
-                onChange = { QualityHub.setConsent(activity, it) }
-            })
-            addView(ToggleRow(activity, tr("ردیابی دقیق تایپ", "Detailed typing trace"), tr("محل لمس کلیدها و عبارت‌های کوتاهی که اصلاح می‌کنید، برای پیدا کردن مشکل کیبورد", "Where keys are touched and the short phrases you correct, to find keyboard problems")).apply {
-                isChecked = QualityHub.detailConsentOn(activity)
-                onChange = { QualityHub.setDetailConsent(activity, it) }
-            })
-        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         // The terms line at the very bottom of the screen, under both ways (owner, 4 Dec, after alpha75).
         column.addView(signInTermsLine(activity), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        // Typing-quality data, in small type under the terms, no card of its own (owner, 19 Dec 2026): the terms are required to sign in; these two are optional and on.
+        if (QualityHub.telemetry != null) {
+            prefs.qualityNoticeShown = true // told here: no later notice
+            column.addView(activity.text(tr("آیا موافقت می‌کنید برای افزایش دقت و کیفیت کیبورد میرزا، داده‌های استفاده و خطاهای میرزا به‌صورت ناشناس به سرور ارسال شود؟ (اختیاری؛ هر وقت خواستید در «حریم خصوصی» خاموش می‌شود)", "Do you agree that, to improve the accuracy and quality of the Mirza keyboard, Mirza's usage data and errors are sent anonymously to the server? (Optional; turn it off any time under Privacy)"), MirzaTokens.Type.caption, MirzaTokens.textSecondary),
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
+            fun smallRow(title: String, on: Boolean, change: (Boolean) -> Unit) = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(activity.text(title, MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(MirzaToggle(activity).apply { isChecked = on; onChange = change })
+            }
+            column.addView(smallRow(tr("آمار کیفیت تایپ (اختیاری)", "Typing quality stats (optional)"), QualityHub.consentOn(activity)) { QualityHub.setConsent(activity, it) }, LinearLayout.LayoutParams(MATCH, WRAP))
+            column.addView(smallRow(tr("ردیابی دقیق تایپ (اختیاری)", "Detailed typing trace (optional)"), QualityHub.detailConsentOn(activity)) { QualityHub.setDetailConsent(activity, it) }, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
         body.addView(android.widget.ScrollView(activity).apply {
             isFillViewport = true
             addView(column)
