@@ -643,6 +643,8 @@ class AccountActivity : android.app.Activity() {
         super.onResume()
         // Back from Android's settings (keyboard list, overlay, accessibility): show what is now on.
         drawAccount()
+        // The full keyboard's home is this settings page (KeyboardActivity.settingsHome): contact names are offered here, once, after the first run.
+        if (app.getmirza.qalam.Prefs(this).onboardingCompleted) KeyboardActivity.afterHome?.invoke(this)
         if (KeyboardSettingsExtras.sections != null) {
             status.refresh()
             topCards.removeAllViews()
