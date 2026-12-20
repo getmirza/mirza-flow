@@ -258,8 +258,6 @@ class OnboardingScreen(
         // Typing-quality data, in small type under the terms, no card of its own (owner, 19 Dec 2026): the terms are required to sign in; these two are optional and on.
         if (QualityHub.telemetry != null) {
             prefs.qualityNoticeShown = true // told here: no later notice
-            column.addView(activity.text(tr("آیا موافقت می‌کنید برای افزایش دقت و کیفیت کیبورد میرزا، داده‌های استفاده و خطاهای میرزا به‌صورت ناشناس به سرور ارسال شود؟ (اختیاری؛ هر وقت خواستید در «حریم خصوصی» خاموش می‌شود)", "Do you agree that, to improve the accuracy and quality of the Mirza keyboard, Mirza's usage data and errors are sent anonymously to the server? (Optional; turn it off any time under Privacy)"), MirzaTokens.Type.caption, MirzaTokens.textSecondary),
-                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
             fun smallRow(title: String, on: Boolean, change: (Boolean) -> Unit) = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -268,7 +266,7 @@ class OnboardingScreen(
             }
             column.addView(smallRow(tr("کمک به بهبود کیفیت میرزا، به‌صورت ناشناس (اختیاری)", "Help improve Mirza's quality, anonymously (optional)"), QualityHub.consentOn(activity) && QualityHub.detailConsentOn(activity)) {
                 QualityHub.setConsent(activity, it); QualityHub.setDetailConsent(activity, it)
-            }, LinearLayout.LayoutParams(MATCH, WRAP))
+            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
         }
         body.addView(android.widget.ScrollView(activity).apply {
             isFillViewport = true
