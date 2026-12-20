@@ -827,6 +827,29 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         q.keyLatency((SystemClock.elapsedRealtimeNanos() - start) / 1_000_000)
     }
 
+    /**
+     * Monitoring (owner, 20 Dec 2026): what a person reaches for first after leaving the voice screen for the keys, so
+     * a need the voice screen did not meet shows. Only the kind of key and the seconds; never the character itself.
+     */
+    private fun logFirstKeyAfterVoice(code: Int) {
+        val since = voiceBackAt
+        if (since == 0L) return
+        voiceBackAt = 0L
+        val ms = SystemClock.elapsedRealtime() - since
+        if (ms > 120_000 || !countsTyping()) return
+        val kind = when {
+            code == 32 -> "space"
+            code == 10 || code == KeyCodes.ENTER -> "enter"
+            code == KeyCodes.DELETE || code == KeyCodes.DELETE_WORD -> "delete"
+            code == KeyCodes.MODE_SYMBOLS -> "symbols"
+            code < 0 -> "key_$code"
+            Character.isDigit(code) -> "digit"
+            Character.isLetter(code) -> "letter"
+            else -> "punctuation"
+        }
+        api.logTelemetry("voice_to_keys_next", mapOf("kind" to kind, "ms" to ms.toString()))
+    }
+
     private fun onKeyHandled(
         primaryCode: Int,
         key: Keyboard.Key?,
@@ -835,6 +858,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         fromUI: Boolean,
     ) {
         layerKey = primaryCode
+        logFirstKeyAfterVoice(primaryCode)
         // This key ends a slide from «۱۲۳» (read once; an early return below leaves the page as it is).
         val afterSlide = symbolsBySlide && primaryCode != KeyCodes.MODE_SYMBOLS
         if (afterSlide) symbolsBySlide = false
@@ -2798,7 +2822,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     // ---- Mode switching & toolbar actions -------------------------------------------------------
 
+    /** When the person came back from the voice screen to the keys (0: not waiting); the first key they use is logged. */
+    private var voiceBackAt = 0L
+
     private fun switchToKeys() {
+        voiceBackAt = SystemClock.elapsedRealtime()
         voicePanel.qualityBackToTyping()
         // Nothing is written here. Records of offline voice text made since the last edit stay, also the word right
         // before the cursor (A4: the last dictated word must be restorable); any other state ends as before.

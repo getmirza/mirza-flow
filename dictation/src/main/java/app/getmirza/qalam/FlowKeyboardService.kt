@@ -1378,8 +1378,15 @@ class VoicePanel(
                 openSettings()
             }
         }
-        // Full keyboard (Hamidi meeting, 20 Dec 2026): settings live in the «⋯» tools, so its place here stays empty.
-        hero.addView(cell(if (row == null) settings else View(this).apply { layoutParams = ViewGroup.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)) }, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
+        // Full keyboard (Hamidi meeting, owner, 20 Dec 2026): the language key takes settings' place; settings live in the «⋯» tools.
+        val leftKey = if (row == null) settings else sideButton(R.drawable.sol_globe, tr("زبان", "Language")).apply {
+            languageKey = this
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                switchWrittenLanguage()
+            }
+        }
+        hero.addView(cell(leftKey, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
         hero.addView(cell(fab, Gravity.CENTER), cellParams())
         val backspace = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
         hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
@@ -1464,13 +1471,7 @@ class VoicePanel(
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER_VERTICAL
             visibility = if (row == null) View.GONE else View.VISIBLE // Hamidi meeting, 20 Dec 2026: space and Enter show by default
-            if (row != null) addView(sideButton(R.drawable.sol_globe, tr("زبان", "Language")).apply {
-                languageKey = this
-                setOnClickListener {
-                    it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    switchWrittenLanguage()
-                }
-            }, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { rightMargin = dp(12) })
+
             addView(space, LinearLayout.LayoutParams(0, dp(KEY_H_DP), 1f))
             addView(rowDelete, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { leftMargin = dp(12) })
             if (row != null) addView(sideButton(R.drawable.sol_enter, tr("اینتر", "Enter")).apply {
