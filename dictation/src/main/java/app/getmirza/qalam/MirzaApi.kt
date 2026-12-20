@@ -356,6 +356,38 @@ class MirzaApi(private val prefs: Prefs) {
     }
 
     /**
+     * «اعتبار دلخواه»: today's price in rials of [minutes] a year (the shop's live dollar rate).
+     * Throws [ApiException] with the shop's code.
+     */
+    fun keyboardCreditQuote(minutes: Int): Long {
+        val req = Request.Builder()
+            .url("$siteRoot/api/shop/v1/keyboard/credit-quote?minutes=$minutes")
+            .header("Authorization", "Bearer ${auth.accessToken()}")
+            .build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return runCatching { JSONObject(raw).getLong("price_irr") }.getOrElse { throw ApiException(res.code, "no price") }
+        }
+    }
+
+    /** The payment page of [minutes] of custom credit for a year; the shop prices it at the live rate. */
+    fun keyboardCreditLink(minutes: Int): String {
+        val req = Request.Builder()
+            .url("$siteRoot/api/shop/v1/keyboard/credit-purchases")
+            .header("Authorization", "Bearer ${auth.accessToken()}")
+            .post(JSONObject().put("minutes", minutes).toString().toRequestBody(json))
+            .build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            val url = runCatching { JSONObject(raw).optString("redirect_url") }.getOrDefault("")
+            if (!url.startsWith("https://")) throw ApiException(res.code, "no payment link")
+            return url
+        }
+    }
+
+    /**
      * Blocking. The payment gateway link of one keyboard package bought on the site (site build only;
      * `POST /api/shop/v1/keyboard/purchases`). The browser opens it; once paid, the shop adds the package's hours.
      * Throws [ApiException] with the shop's code.
