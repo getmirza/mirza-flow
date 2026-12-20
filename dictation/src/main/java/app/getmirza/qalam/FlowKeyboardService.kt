@@ -1378,7 +1378,8 @@ class VoicePanel(
                 openSettings()
             }
         }
-        hero.addView(cell(settings, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
+        // Full keyboard (Hamidi meeting, 20 Dec 2026): settings live in the «⋯» tools, so its place here stays empty.
+        hero.addView(cell(if (row == null) settings else View(this).apply { layoutParams = ViewGroup.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)) }, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
         hero.addView(cell(fab, Gravity.CENTER), cellParams())
         val backspace = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
         hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
@@ -1462,7 +1463,7 @@ class VoicePanel(
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER_VERTICAL
-            visibility = if (row == null) View.GONE else if (toolsOpen) View.VISIBLE else View.INVISIBLE
+            visibility = if (row == null) View.GONE else View.VISIBLE // Hamidi meeting, 20 Dec 2026: space and Enter show by default
             if (row != null) addView(sideButton(R.drawable.sol_globe, tr("زبان", "Language")).apply {
                 languageKey = this
                 setOnClickListener {
@@ -1502,6 +1503,12 @@ class VoicePanel(
     /** To the keys (the full keyboard). Speech already said is kept: a running dictation ends and its text is still written. */
     private fun showKeys() {
         stopDeleting()
+        // Monitoring (Hamidi meeting, 20 Dec 2026): what the person was doing when they went back to the keys. No text.
+        if (usageAllowed()) api.logTelemetry("voice_to_keys", mapOf(
+            "state" to (controller.state::class.simpleName ?: "unknown"),
+            "tools_open" to toolsOpen.toString(),
+            "panel" to (openPanel?.name ?: "none"),
+        ))
         // The words shown are written as they are and the dictation ends: a tidy or a final text that came later was
         // written into the middle of what the person typed next (owner, 28 Nov).
         val accepted = settleDictation()
@@ -1601,6 +1608,7 @@ class VoicePanel(
         add(toolIcon(R.drawable.sol_wave, recent, KeyboardTools.Panel.RECENT))
         add(toolText("😊", tr("شکلک", "Emoji"), KeyboardTools.Panel.EMOJI))
         add(toolIcon(R.drawable.sol_copy, tr("کلیپ‌بورد", "Clipboard"), KeyboardTools.Panel.CLIPBOARD))
+        add(toolIcon(R.drawable.sol_settings, tr("تنظیمات", "Settings")) { openSettings() })
     }
 
     /** The tools when closed: gone in the voice keyboard; in the full keyboard hidden with their room kept. */
@@ -1644,7 +1652,6 @@ class VoicePanel(
     private fun setToolsOpen(open: Boolean) {
         toolsOpen = open
         toolsBar?.visibility = if (open) View.VISIBLE else closedTools()
-        toolsRow?.visibility = if (open) View.VISIBLE else View.INVISIBLE
         if (!open) {
             stopDeleting()
             showPanel(null)
