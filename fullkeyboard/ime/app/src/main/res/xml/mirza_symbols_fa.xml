@@ -51,8 +51,8 @@
         <Key android:codes="58" android:keyLabel=":"/>
         <Key android:codes="1563" android:keyLabel="؛"/>
         <Key android:codes="1548" android:keyLabel="،"/>
-        <Key android:codes="1567" android:keyLabel="؟"/>
         <Key android:codes="33" android:keyLabel="!"/>
+        <Key android:codes="1567" android:keyLabel="؟"/>
         <Key android:codes="@integer/key_code_delete" android:keyWidth="15%p" android:isRepeatable="true" android:keyEdgeFlags="right"/>
     </Row>
     <Row android:rowEdgeFlags="bottom" android:keyHeight="@integer/mirza_bottom_row_height">

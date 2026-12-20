@@ -33,8 +33,8 @@ android {
         applicationId 'app.getmirza.keyboard'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 213
-        versionName '1.2.7-alpha6'
+        versionCode 214
+        versionName '1.2.7-alpha7'
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
         buildConfigField 'String', 'SENTRY_DSN', "\"${flowProp('sentryDsn')}\""
         buildConfigField 'String', 'USAGE_URL', "\"${flowProp('usageUrl')}\""
@@ -314,7 +314,7 @@ def checkReleaseNoDebugMic = tasks.register('checkReleaseNoDebugMic') {
             def zip = new java.util.zip.ZipFile(apk)
             try {
                 // Every entry: its name, and the contents of code, the manifest, resources and every asset (review of
-                // alpha63). Native libraries (.so) and the big model files are names-only: they hold no app strings.
+                // alpha73). Native libraries (.so) and the big model files are names-only: they hold no app strings.
                 zip.entries().each { e ->
                     for (needle in needles) {
                         if (e.name.toLowerCase().contains(needle.toLowerCase()))

@@ -35,7 +35,7 @@ class MirzaRewrite(
         val SHORTER = MirzaRewrite("shorter", "shorter", "کوتاه‌تر", "Shorter", true, "minus")
         val REGISTER = MirzaRewrite("register", "register", "محاوره ↔ نوشتاری", "Casual ↔ Formal", true, "refresh")
         val ENGLISH = MirzaRewrite("english", "english", "ترجمه", "Translate", false, "globe")
-        val PROOFREAD = MirzaRewrite("proofread", "proofread", "ویراستاری", "Proofread", true, "pencil")
+        val PROOFREAD = MirzaRewrite("proofread", "proofread", "ویراستاری", "Proofread", true, "check")
         /** «لحن‌یاد» (K3, spec ص۹): in the person's own tone in this app; sent with a `tone_profile` ([MirzaTone]). */
         val OWN = MirzaRewrite("own", "own", "مثل خودم", "Like me", true, "user")
         /**

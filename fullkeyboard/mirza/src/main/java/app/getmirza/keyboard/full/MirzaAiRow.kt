@@ -47,7 +47,7 @@ class MirzaAiRow(
             chips = listOf(
                 Chip(Kind.TONE, "لحن", "Tone", "chat", null),
                 Chip(Kind.TRANSLATE, MirzaRewrite.ENGLISH.fa, MirzaRewrite.ENGLISH.en, "globe", MirzaRewrite.ENGLISH),
-                Chip(Kind.STYLE, MirzaRewrite.PROOFREAD.fa, MirzaRewrite.PROOFREAD.en, "pencil", MirzaRewrite.PROOFREAD),
+                Chip(Kind.STYLE, MirzaRewrite.PROOFREAD.fa, MirzaRewrite.PROOFREAD.en, "check", MirzaRewrite.PROOFREAD),
             ),
             tones = listOf(MirzaRewrite.FORMAL, MirzaRewrite.FRIENDLY, MirzaRewrite.SHORTER, MirzaRewrite.REGISTER),
             own = MirzaRewrite.OWN,
