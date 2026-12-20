@@ -445,10 +445,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val emoji = MirzaEmojiPanel(
             context = this,
             palette = resolvePalette(),
-            onEmoji = { quality?.uiAction("emoji_pick"); beforeKeyboardEdit(selectionNow()); onText(null, it); if (toneLearns()) tone.text(it) },
+            onEmoji = { ui("emoji_pick"); beforeKeyboardEdit(selectionNow()); onText(null, it); if (toneLearns()) tone.text(it) },
             onDelete = { ownWordsEditAtCursor(); super.onKey(KeyCodes.DELETE, null, 0, intArrayOf(KeyCodes.DELETE), true) },
             onKeys = ::closePages,
-            onUi = { quality?.uiAction(it) },
+            onUi = { ui(it) },
             onSticker = ::sendSticker,
         )
         emojiPanel = emoji
@@ -822,7 +822,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val q = quality
         if (q == null) return onKeyHandled(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI)
         val start = SystemClock.elapsedRealtimeNanos()
-        if (primaryCode == KeyCodes.KEYBOARD_CYCLE || primaryCode == KeyCodes.KEYBOARD_REVERSE_CYCLE) q.uiAction("lang_switch")
+        if (primaryCode == KeyCodes.KEYBOARD_CYCLE || primaryCode == KeyCodes.KEYBOARD_REVERSE_CYCLE) ui("lang_switch")
         onKeyHandled(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI)
         q.keyLatency((SystemClock.elapsedRealtimeNanos() - start) / 1_000_000)
     }
@@ -848,6 +848,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             else -> "punctuation"
         }
         api.logTelemetry("voice_to_keys_next", mapOf("kind" to kind, "ms" to ms.toString()))
+    }
+
+    /** A button of the keyboard (emoji, clipboard, settings, …): the quality log as before, and the first use after the voice screen. */
+    private fun ui(name: String) {
+        quality?.uiAction(name)
+        val since = voiceBackAt
+        if (since == 0L) return
+        voiceBackAt = 0L
+        val ms = SystemClock.elapsedRealtime() - since
+        if (ms > 120_000 || !countsTyping()) return
+        api.logTelemetry("voice_to_keys_next", mapOf("kind" to name, "ms" to ms.toString()))
     }
 
     private fun onKeyHandled(
@@ -2882,7 +2893,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             ToolbarAction.EMOJI -> togglePage(ToolbarAction.EMOJI)
             // Mirza's page, not the engine's dialog: that one showed nothing after a restart (owner, 25 Nov).
             ToolbarAction.CLIPBOARD -> togglePage(ToolbarAction.CLIPBOARD)
-            ToolbarAction.AI, ToolbarAction.MORE -> { /* rows inside MirzaTopBar */ }
+            ToolbarAction.AI -> ui("ai_open") // the rows are inside MirzaTopBar
+            ToolbarAction.MORE -> ui("more_open")
             ToolbarAction.MIC -> { switchToVoice(); voicePanel.startListening() }
         }
     }
@@ -2890,8 +2902,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** Closes the emoji and clipboard pages, and the tool buttons show again (owner, 26 Nov). */
     private fun closePages() {
         discardRewrite()
-        if (emojiPanel?.isShowing == true) quality?.uiAction("emoji_close")
-        if (clipPanel?.isShowing == true) quality?.uiAction("clip_close")
+        if (emojiPanel?.isShowing == true) ui("emoji_close")
+        if (clipPanel?.isShowing == true) ui("clip_close")
         clipSearch?.close()
         emojiPanel?.hide()
         clipPanel?.hide()
@@ -2921,7 +2933,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         val opened = if (action == ToolbarAction.EMOJI) emojiPanel?.isShowing == true else clipPanel?.isShowing == true
         topBar?.setOpenPage(if (opened) action else null)
-        if (opened) quality?.uiAction(if (action == ToolbarAction.EMOJI) "emoji_open" else "clip_open")
+        if (opened) ui(if (action == ToolbarAction.EMOJI) "emoji_open" else "clip_open")
     }
 
     /**
@@ -2944,7 +2956,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** Back with no engine popup open: Mirza's pages and rows reset and the system is asked to hide the keyboard. */
     private fun closeByBack(source: Int = com.anysoftkeyboard.mirza.MirzaDiag.SRC_GESTURE) {
         com.anysoftkeyboard.mirza.MirzaDiag.hide(source, com.anysoftkeyboard.mirza.MirzaDiag.HIDE_REQUESTED)
-        quality?.uiAction("hide_tap")
+        ui("hide_tap")
         closePages()
         topBar?.closeRows()
         requestHideSelf(0)
@@ -3025,6 +3037,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (keepsNothing()) return
         val height = (container.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0)
         iranianPanel?.show(height, container.bottomPadding, occasion)
+        ui("iranian_open")
         topBar?.setOpenPage(ToolbarAction.MORE)
     }
 
@@ -3737,7 +3750,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         ic.commitText(text, 1)
         ic.endBatchEdit()
         quality?.pasted(text)
-        quality?.uiAction("clip_paste")
+        ui("clip_paste")
     }
 
     // ---- Edit page, code page and code mode (spec پ۱۵–پ۱۷, keyboard/CODE_AND_MATH.md) -------------------------------
@@ -3745,6 +3758,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** The edit page below the bar, in the keys' frame. */
     private fun openEditPage() {
         val container = askContainerView ?: return
+        ui("edit_open")
         closePages()
         val height = (container.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0)
         editPanel?.show(height, container.bottomPadding, fieldDigits.field.sensitive)
@@ -4029,7 +4043,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     private fun openMirzaSettings() {
-        quality?.uiAction("settings_open")
+        ui("settings_open")
         val intent = Intent(VoicePanel.ACTION_SETTINGS).apply {
             setPackage(packageName)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -4047,7 +4061,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      */
     override fun showLanguageSelectionDialog() {
         closeLanguageSheet()
-        quality?.uiAction("lang_sheet_open")
+        ui("lang_sheet_open")
         val token = (inputView as? View)?.windowToken ?: return
         // The sheet takes its colours from MirzaTokens while it is built; an app screen open in this process keeps its own.
         val appDark = app.getmirza.qalam.MirzaTokens.dark
