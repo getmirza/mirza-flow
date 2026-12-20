@@ -691,7 +691,8 @@ class MirzaTopBar(
         val actions = !comparing && !toneOpen && !langOpen
         val quiet = statusText.isEmpty()
         fun View.show(on: Boolean) { visibility = if (on) View.VISIBLE else View.GONE }
-        aiTidy.show(actions)
+        // Owner, 20 Dec 2026: once any command is chosen (running, a message, a proposal) «مرتب کن» goes; it shows only in the idle row.
+        aiTidy.show(actions && quiet)
         aiRewrites.forEach { it.show(actions && quiet && rewritesOffered) }
         aiTones.forEach { it.show(toneOpen && !comparing) }
         aiOwnTone?.show(toneOpen && !comparing && ownToneOffered())
