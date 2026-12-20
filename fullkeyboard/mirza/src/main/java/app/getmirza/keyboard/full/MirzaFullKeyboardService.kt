@@ -3255,6 +3255,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                         style = style?.wire,
                         toneProfile = ownTone,
                         targetLanguage = target,
+                        tidy = style == null,
                     ).first
                 } catch (e: app.getmirza.qalam.ApiException) {
                     if (style == MirzaRewrite.OWN && e.code == 422) notOnServer.set(true)
