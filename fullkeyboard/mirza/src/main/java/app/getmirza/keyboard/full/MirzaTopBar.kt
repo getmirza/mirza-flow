@@ -632,7 +632,7 @@ class MirzaTopBar(
      * «نویسنده» before any text (owner, 20 Dec 2026, like Samsung's box): the person writes the idea in the field, then
      * «بنویس» runs it. The row shows what to do, with «بنویس» and «انصراف» where a proposal has «بگذار» and «نه».
      */
-    fun showIdea(kindLabel: String) {
+    fun showIdea(kindLabel: String, typed: String = "") {
         fadeHandler.removeCallbacks(fadeStatus)
         comparing = true
         rewriteRunning = false
@@ -641,7 +641,7 @@ class MirzaTopBar(
         hasRewrite = true
         usePersian = false
         ideaShown = true
-        statusText = tr("ایده‌ات را بنویس ($kindLabel)", "Write your idea ($kindLabel)")
+        statusText = typed.ifEmpty { tr("ایده‌ات را بنویس… ($kindLabel)", "Write your idea… ($kindLabel)") }
         aiAccept.text = tr("بنویس", "Write")
         aiAccept.contentDescription = aiAccept.text
         aiReject.text = tr("انصراف", "Cancel")

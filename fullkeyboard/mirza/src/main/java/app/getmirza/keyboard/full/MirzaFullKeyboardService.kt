@@ -696,6 +696,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         lifecycle.startInput(restarting, SystemClock.elapsedRealtime())
         startedInfo = attribute
+        if (!restarting) endIdeaBox() // an idea box never goes into another field
         discardRewrite()
         if (attribute?.packageName != fieldDigits.field.packageName) toneFlush() // K3: the typing belongs to the app it was typed in
         // Read first (C2 review 2, finding 2): the engine decides private mode for this field inside super, shown or not.
@@ -709,6 +710,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onFinishInput() {
         lifecycle.finishInput(SystemClock.elapsedRealtime())
+        endIdeaBox()
         discardRewrite()
         heldDelete.release()
         voicePanel.onInputRestarted()
@@ -838,6 +840,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (afterSlide) symbolsBySlide = false
         // Spec ک۱: while the clipboard search is open, letters, space and backspace edit its query.
         clipSearch?.takeIf { it.isOpen }?.let { if (it.onKey(primaryCode)) return }
+        // The idea box (owner, 20 Dec): while it is open, typing goes only into its buffer, never into the app's field.
+        if (ideaKind != null && ideaKey(primaryCode)) return
         // Spec پ۱۶, پ۱۷: the code page's own keys, and a key pressed with Ctrl or Alt armed (two compares otherwise).
         // A key that writes: the words of a dictation written at its stop are the person's now (also a space or Enter,
         // and a key the code keys take).
@@ -1376,6 +1380,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** Text from a key's popup, quick text or the emoji page goes in at the cursor (R4: one checked read of where). */
     override fun onText(key: Keyboard.Key?, text: CharSequence?) {
         clipSearch?.takeIf { it.isOpen }?.let { if (text != null) it.onText(text); return }
+        if (ideaKind != null) { if (text != null) ideaAppend(text.toString()); return }
         voicePanel.personTyped() // as a key that writes ([onKeyHandled])
         beforeKeyboardEdit(selectionNow())
         bracketKey = 0
@@ -3179,6 +3184,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             MirzaTopBar.AiAction.REJECT, MirzaTopBar.AiAction.CLOSE -> {
                 if (ideaKind != null) {
                     ideaKind = null
+                    ideaBuffer.clear()
                     if (action == MirzaTopBar.AiAction.REJECT) { topBar?.setAiState(null, tidyUndo != null); return }
                 }
                 discardRewrite()
@@ -3186,21 +3192,48 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
     }
 
-    /** The «نویسنده» kind waiting for the person's idea in the field (null: no idea box is open). */
+    /** The «نویسنده» kind waiting for the person's idea in the box (null: no idea box is open). */
     private var ideaKind: MirzaTranslateTargets.Target? = null
+    private val ideaBuffer = MirzaIdeaBuffer()
 
     /** A «نویسنده» option: with text in the field it writes at once; with none it opens the idea box. */
     private fun openWriter(kind: MirzaTranslateTargets.Target) {
         if (wholeField()?.text?.isBlank() == true) {
             ideaKind = kind
-            topBar?.showIdea(tr(kind.fa, kind.en))
+            ideaBuffer.clear()
+            showIdeaBox()
         } else startAiEdit(MirzaRewrite.WRITE, writeKind = kind.code)
     }
 
-    /** «بنویس» in the idea box: the field's text is the idea. Still empty: the box stays. */
-    private fun writeIdea(kind: MirzaTranslateTargets.Target) {
-        if (wholeField()?.text?.isBlank() == true) { topBar?.showIdea(tr(kind.fa, kind.en)); return }
+    private fun endIdeaBox() {
         ideaKind = null
+        ideaBuffer.clear()
+    }
+
+    private fun showIdeaBox() {
+        val kind = ideaKind ?: return
+        topBar?.showIdea(tr(kind.fa, kind.en), ideaBuffer.text)
+    }
+
+    /** A key while the idea box is open: true when the box took it; layout keys pass. */
+    private fun ideaKey(code: Int): Boolean {
+        if (!ideaBuffer.key(code, inputView?.isShifted == true)) return false
+        showIdeaBox()
+        return true
+    }
+
+    private fun ideaAppend(text: String) {
+        ideaBuffer.append(text)
+        showIdeaBox()
+    }
+
+    /** «بنویس»: the typed idea goes into the (empty) field and the existing writer takes it from there. Nothing typed: the box stays. */
+    private fun writeIdea(kind: MirzaTranslateTargets.Target) {
+        val idea = ideaBuffer.text.trim()
+        if (idea.isEmpty()) { showIdeaBox(); return }
+        ideaKind = null
+        ideaBuffer.clear()
+        editConnection?.commitText(idea, 1)
         startAiEdit(MirzaRewrite.WRITE, writeKind = kind.code)
     }
 
