@@ -2676,6 +2676,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // A7 (review 1, finding 4): a space-bar slide's own cursor moves are read once, after its last place.
         if (!spaceSlide.deferReads(newSelStart)) reportOwnWords(newSelStart, newSelEnd)
         digitUndo?.first?.let { if (it.start != newSelStart || it.end != newSelEnd) digitUndo = null }
+        if (topBar?.isAiOpen == true) syncFieldEmpty()
         voicePanel.onSelectionReported(newSelStart, newSelEnd, candidatesStart) // an editor change ends a voice command's undo (V5, review 3)
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (parenOpened) parenOpenedReport(newSelStart, newSelEnd) // پ۱۴
@@ -3063,6 +3064,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (e.startOffset != 0 || a < 0 || b > text.length) null else FieldSnapshot(text, a, b)
     }.getOrNull()
 
+    /**
+     * The AI row needs a text to work on (a user, 20 Dec 2026): in an empty field it offers only «نویسنده» and says so.
+     * A field that does not give its text counts as not empty, so nothing is hidden by a guess.
+     */
+    private fun syncFieldEmpty() {
+        topBar?.setFieldEmpty(wholeField()?.text?.isBlank() == true)
+    }
+
     /** What «مرتب کن» asked for: the whole field read at the request, and the range it tidies (the selection, else all). */
     private class TidySource(val whole: String, val start: Int, val end: Int) {
         val text: String get() = whole.substring(start, end)
@@ -3199,6 +3208,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 }
             }
             MirzaTopBar.AiAction.OPEN -> {
+                syncFieldEmpty()
                 // Signed out: the row offers «ورود» at once, before any tap on «مرتب کن». Not over «برگردان» for
                 // offline voice text (A4): that needs no account.
                 if (tidyUndo == null && !serverAction.running && !privateNow() && !api.auth.isSignedIn) {

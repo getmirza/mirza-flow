@@ -677,6 +677,15 @@ class MirzaTopBar(
     }
 
     /** «لحن», «ترجمه» and «فهرست» are offered (false in private mode or a sensitive field: nothing is sent; V4). */
+    /** The field has no text: only the writer is offered, with a line that says why the others are not (a user, 20 Dec 2026). */
+    fun setFieldEmpty(empty: Boolean) {
+        if (fieldEmpty == empty) return
+        fieldEmpty = empty
+        syncAi()
+    }
+
+    private var fieldEmpty = false
+
     fun setRewritesOffered(offered: Boolean) {
         if (rewritesOffered == offered) return
         rewritesOffered = offered
@@ -691,10 +700,16 @@ class MirzaTopBar(
     private fun syncAi() {
         val actions = !comparing && !toneOpen && !langOpen
         val quiet = statusText.isEmpty()
+        // No text to work on: the line says so beside «نویسنده», the one option that starts from nothing.
+        val emptyHint = quiet && actions && fieldEmpty && rewritesOffered
         fun View.show(on: Boolean) { visibility = if (on) View.VISIBLE else View.GONE }
         // Owner, 20 Dec 2026: once any command is chosen (running, a message, a proposal) «مرتب کن» goes; it shows only in the idle row.
         aiTidy.show(actions && quiet && TIDY_BUTTON)
-        aiRewrites.forEach { it.show(actions && quiet && rewritesOffered) }
+        val chips = MirzaAiRow.current.chips
+        aiRewrites.forEachIndexed { i, v ->
+            val writer = chips.getOrNull(i)?.kind == MirzaAiRow.Kind.WRITER
+            v.show(actions && quiet && rewritesOffered && (!fieldEmpty || writer))
+        }
         aiTones.forEach { it.show(toneOpen && !comparing) }
         aiOwnTone?.show(toneOpen && !comparing && ownToneOffered())
         aiLangs.forEachIndexed { i, v -> v.show(langOpen && !comparing && langTargets[i] != null) }
@@ -702,11 +717,11 @@ class MirzaTopBar(
         aiReject.show(comparing)
         aiServerButton.show((actions || !hasRewrite && comparing) && aiServerAction != ServerActionState.Button.NONE)
         aiRestore.show(actions && restoreOffered)
-        aiStatus.text = statusText
-        aiStatus.show(!toneOpen && !langOpen && !quiet && (!comparing || !hasRewrite || ideaShown))
+        aiStatus.text = if (emptyHint) tr("برای بقیه، اول متنی بنویس", "Write some text first for the rest") else statusText
+        aiStatus.show(!toneOpen && !langOpen && (!quiet || emptyHint) && (!comparing || !hasRewrite || ideaShown))
         // «مرتب کن» keeps one width, so it stays in its place with a message or without (card 114: it jumped). «برگردان»
         // has the old fixed width beside a message; without one it takes its text's width and a share of the rest.
-        val share = toneOpen || langOpen || quiet
+        val share = toneOpen || langOpen || (quiet && !emptyHint)
         aiRestore.layoutParams = (aiRestore.layoutParams as LinearLayout.LayoutParams).apply {
             width = if (share) LinearLayout.LayoutParams.WRAP_CONTENT else context.dp(72)
             weight = if (share) 1f else 0f
