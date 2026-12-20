@@ -121,7 +121,7 @@ class MirzaEmojiPanel(
     /** A tap on an image sticker in the «ایرانی» tab (owner, 16 Dec 2026); the keyboard sends it as a picture. */
     private val onSticker: (MirzaStickers.Pack, MirzaStickers.Item) -> Unit = { _, _ -> },
 ) {
-    private val prefs = context.getSharedPreferences("mirza_emoji", Context.MODE_PRIVATE)
+    private val prefs = app.getmirza.qalam.DirectBoot.prefs(context, "mirza_emoji") // before the first unlock the app's own storage is closed
     private val main = Handler(Looper.getMainLooper())
     private var groups: Map<String, List<String>> = emptyMap()
     private var stickerGroups: List<Pair<String, List<Pair<MirzaStickers.Pack, MirzaStickers.Item>>>> = emptyList()

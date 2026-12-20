@@ -222,7 +222,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         MirzaPacks.installTables()
         // A downloaded word list is used the moment it is checked: the engine rebuilds its dictionaries then.
         MirzaLanguageDicts.listen(dictsChanged)
-        MirzaLanguageDicts.ensure(this, com.menny.android.anysoftkeyboard.AnyApplication.getKeyboardFactory(this).enabledIds)
+        // Its settings are in storage that opens with the first unlock; before it, Android throws on opening them.
+        DirectBoot.whenUnlocked(this) { MirzaLanguageDicts.ensure(this, com.menny.android.anysoftkeyboard.AnyApplication.getKeyboardFactory(this).enabledIds) }
         MirzaNextWordLm.start(this) // the language model's next words (test build): loaded off the main thread
         MirzaSwipeRanking.install() // A7: swipe candidates ranked by letter coverage too
         com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = spaceLanguageSlide // A7, ن۲: the space-bar slide (language or cursor)
@@ -230,7 +231,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSymbolsSlide = symbolsSlide
         MirzaTouchBias.install(this) // A6: probability-sized touch areas
         MirzaDiagLog.install(this) // the keys' diagnostic log, while «ثبت گزارش عیب‌یابی» is on (owner, 14 Dec 2026)
-        MirzaTouchDrift.shared.load(this) // step 1: the learned thumb drift (local only)
+        DirectBoot.whenUnlocked(this) { MirzaTouchDrift.shared.load(this) } // step 1: the learned thumb drift (local only); its file opens with the first unlock
         MirzaWrongLanguage.install(this) // پ۱۳: the other language's word by key position
         freeVoiceEdgesForBack()
         voicePanel = VoicePanel(
@@ -840,7 +841,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (held == MirzaHeldDelete.Step.SKIP) return
         // full_typing_daily (owner, 2 Dec): counts only, and nothing in private mode or a sensitive field.
         // The first-run funnel: the first word typed and ended by a space (owner, 2 Dec); not in a private or sensitive field.
-        if (primaryCode == KeyCodes.SPACE && currentComposedWord.typedWord.isNotEmpty() && !keepsNothing())
+        if (primaryCode == KeyCodes.SPACE && currentComposedWord.typedWord.isNotEmpty() && !keepsNothing() && !DirectBoot.locked(this)) // locked: its store is closed
             app.getmirza.qalam.FirstRun.of(funnelPrefs).step(app.getmirza.qalam.FirstRun.Step.FIRST_TYPED_WORD, app.getmirza.qalam.FirstRun.Result.DONE)
         if (countsTyping()) typingDaily().apply {
             keyAfterPick(delete = primaryCode == KeyCodes.DELETE)
@@ -1021,7 +1022,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 val t = MirzaTouchDrift.Touch(MirzaTouchAreas.sLastTouchX, MirzaTouchAreas.sLastTouchY, MirzaTouchAreas.sLastKeyX, MirzaTouchAreas.sLastKeyY, MirzaTouchAreas.sLastKeyW, MirzaTouchAreas.sLastKeyH)
                 val learned = drift.onLetter(primaryCode, t, now)
                 if (t.keyW > 0) drift.publish(t.keyW, t.keyH) // also applies a drift loaded from the preferences
-                if (learned && drift.samples % 8 == 0) drift.save(this)
+                if (learned && drift.samples % 8 == 0 && !DirectBoot.locked(this)) drift.save(this) // before the first unlock its file is closed
             }
             else -> drift.onOther()
         }
