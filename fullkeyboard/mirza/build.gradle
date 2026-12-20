@@ -33,8 +33,8 @@ android {
         applicationId 'app.getmirza.keyboard'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 227
-        versionName '1.2.7-alpha20'
+        versionCode 228
+        versionName '1.2.7-alpha21'
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
         buildConfigField 'String', 'SENTRY_DSN', "\"${flowProp('sentryDsn')}\""
         buildConfigField 'String', 'USAGE_URL', "\"${flowProp('usageUrl')}\""
@@ -152,6 +152,7 @@ android {
             includeAndroidResources = true
             all {
                 maxHeapSize = '2048m'
+                systemProperty 'mirza.tidyButton', 'on' // «مرتب کن» is hidden in the app (owner, 20 Dec 2026); its code and tests stay
                 forkEvery = 25
                 maxParallelForks = 4 // one fork took 14 minutes (owner, 11 Dec 2026)
                 // Day-to-day runs: -PskipBench leaves out the typing-quality bench (4 of 14 minutes). CI and releases run it.

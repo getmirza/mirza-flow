@@ -693,7 +693,7 @@ class MirzaTopBar(
         val quiet = statusText.isEmpty()
         fun View.show(on: Boolean) { visibility = if (on) View.VISIBLE else View.GONE }
         // Owner, 20 Dec 2026: once any command is chosen (running, a message, a proposal) «مرتب کن» goes; it shows only in the idle row.
-        aiTidy.show(actions && quiet)
+        aiTidy.show(actions && quiet && TIDY_BUTTON)
         aiRewrites.forEach { it.show(actions && quiet && rewritesOffered) }
         aiTones.forEach { it.show(toneOpen && !comparing) }
         aiOwnTone?.show(toneOpen && !comparing && ownToneOffered())
@@ -1071,6 +1071,12 @@ class MirzaTopBar(
         const val NOTICE_TAG = "notice"
         /** How long a hint with nothing to do («اول چیزی بنویسید») stays in the «میرزا» row (card 114). */
         const val AI_HINT_MS = 3_000L
+
+        /**
+         * «مرتب کن» is not in the row (owner, 20 Dec 2026: it overlaps «ویراستاری», which fixes spelling, grammar and
+         * punctuation and shows what it changed). Its code and «برگردان» stay; only unit tests switch the button on.
+         */
+        val TIDY_BUTTON: Boolean = System.getProperty("mirza.tidyButton") == "on"
         /** The tag of each entry of the «…» row (tests find them by it). */
         const val OVERFLOW_TAG = "overflow-entry"
         /** The tag of each entry of the «میرزا» AI row (tests find them by it). */
