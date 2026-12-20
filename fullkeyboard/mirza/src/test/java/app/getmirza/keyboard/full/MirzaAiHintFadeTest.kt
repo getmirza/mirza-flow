@@ -64,14 +64,15 @@ class MirzaAiHintFadeTest {
 
         bar.setAiState(hint, canRestore = false, fadeAfterMs = MirzaTopBar.AI_HINT_MS)
         assertTrue("the hint shows", shown(bar, hint))
-        assertEquals("«مرتب کن» stays in its place beside the hint", before, tidyBounds(bar))
+        assertFalse("«مرتب کن» gives way while the hint shows (owner, 20 Dec 2026)", shown(bar, "مرتب کن"))
 
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MirzaTopBar.AI_HINT_MS - 100))
         assertTrue("still there just before the time", shown(bar, hint))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
         assertFalse("the hint is gone", shown(bar, hint))
         for (label in listOf("مرتب کن", "لحن", "ترجمه", "ویراستاری")) assertTrue("«$label» is back", shown(bar, label))
-        assertEquals("«مرتب کن» in the same place again", before, tidyBounds(bar))
+        val after = tidyBounds(bar)
+        assertTrue("«مرتب کن» in the same place again (±1 px of weight rounding)", kotlin.math.abs(before.first - after.first) <= 1 && kotlin.math.abs(before.second - after.second) <= 1)
     }
 
     @Test

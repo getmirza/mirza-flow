@@ -302,7 +302,8 @@ class MirzaTopBar(
         // put back, the status line, then close by the microphone's side. Each chip shows a top icon above its label,
         // matching the «بیشتر» row.
         aiTidy = makeAiEntry(tr("مرتب کن", "Tidy"), rewriteIcon(MirzaRewrite.TIDY)) { onAiAction(AiAction.TIDY) }
-        aiRow.addView(aiTidy, LinearLayout.LayoutParams(context.dp(84), LinearLayout.LayoutParams.MATCH_PARENT))
+        // Owner, 20 Dec 2026: one of the row's chips, same size and spacing as the others, not a separate fixed-width item.
+        aiRow.addView(aiTidy, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
         buildAiChips()
         // The row's settings can change after the bar is built (an over-the-air pack): its chips are made again.
         MirzaAiRow.onChange = { android.os.Handler(android.os.Looper.getMainLooper()).post { buildAiChips(); syncAi() } }
