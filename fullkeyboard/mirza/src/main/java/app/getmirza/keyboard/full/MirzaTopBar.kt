@@ -593,6 +593,9 @@ class MirzaTopBar(
     ) {
         fadeHandler.removeCallbacks(fadeStatus)
         if (fadeAfterMs > 0) fadeHandler.postDelayed(fadeStatus, fadeAfterMs)
+        leaveIdea()
+        aiReject.text = tr("نه", "No")
+        aiReject.contentDescription = aiReject.text
         comparing = false
         rewriteRunning = false
         toneOpen = false
@@ -625,8 +628,41 @@ class MirzaTopBar(
         sync()
     }
 
+    /**
+     * «نویسنده» before any text (owner, 20 Dec 2026, like Samsung's box): the person writes the idea in the field, then
+     * «بنویس» runs it. The row shows what to do, with «بنویس» and «انصراف» where a proposal has «بگذار» and «نه».
+     */
+    fun showIdea(kindLabel: String) {
+        fadeHandler.removeCallbacks(fadeStatus)
+        comparing = true
+        rewriteRunning = false
+        toneOpen = false
+        langOpen = false
+        hasRewrite = true
+        usePersian = false
+        ideaShown = true
+        statusText = tr("ایده‌ات را بنویس ($kindLabel)", "Write your idea ($kindLabel)")
+        aiAccept.text = tr("بنویس", "Write")
+        aiAccept.contentDescription = aiAccept.text
+        aiReject.text = tr("انصراف", "Cancel")
+        aiReject.contentDescription = aiReject.text
+        syncAi()
+        sync()
+    }
+
+    private var ideaShown = false
+
+    /** The labels of a proposal's buttons come back when the idea box is left. */
+    private fun leaveIdea() {
+        if (!ideaShown) return
+        ideaShown = false
+        aiAccept.text = tr("بگذار", "Use it")
+        aiAccept.contentDescription = aiAccept.text
+    }
+
     fun showProposal(hasRewrite: Boolean, usePersian: Boolean) {
         fadeHandler.removeCallbacks(fadeStatus)
+        leaveIdea()
         comparing = true
         rewriteRunning = false
         toneOpen = false

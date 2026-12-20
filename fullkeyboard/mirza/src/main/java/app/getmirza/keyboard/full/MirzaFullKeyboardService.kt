@@ -421,7 +421,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 MirzaTranslateTargets.choices(text, locales)
             },
             onTranslate = { startAiEdit(MirzaRewrite.ENGLISH, target = it.code) },
-            onWrite = { startAiEdit(MirzaRewrite.WRITE, writeKind = it.code) },
+            onWrite = { openWriter(it) },
             ownToneOffered = { toneProfile() != null },
             onOverflowOpen = ::offerDigitConversion,
             onSymbol = { s -> s.codePointAt(0).let { onKey(it, null, 0, intArrayOf(it), true) } },
@@ -3174,10 +3174,34 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 showServerRow(it)
             }
             MirzaTopBar.AiAction.TIDY -> startAiEdit()
-            MirzaTopBar.AiAction.ACCEPT -> acceptRewrite(usePersian = false)
+            MirzaTopBar.AiAction.ACCEPT -> ideaKind?.let { writeIdea(it) } ?: acceptRewrite(usePersian = false)
             MirzaTopBar.AiAction.USE_PERSIAN -> acceptRewrite(usePersian = true)
-            MirzaTopBar.AiAction.REJECT, MirzaTopBar.AiAction.CLOSE -> discardRewrite()
+            MirzaTopBar.AiAction.REJECT, MirzaTopBar.AiAction.CLOSE -> {
+                if (ideaKind != null) {
+                    ideaKind = null
+                    if (action == MirzaTopBar.AiAction.REJECT) { topBar?.setAiState(null, tidyUndo != null); return }
+                }
+                discardRewrite()
+            }
         }
+    }
+
+    /** The «نویسنده» kind waiting for the person's idea in the field (null: no idea box is open). */
+    private var ideaKind: MirzaTranslateTargets.Target? = null
+
+    /** A «نویسنده» option: with text in the field it writes at once; with none it opens the idea box. */
+    private fun openWriter(kind: MirzaTranslateTargets.Target) {
+        if (wholeField()?.text?.isBlank() == true) {
+            ideaKind = kind
+            topBar?.showIdea(tr(kind.fa, kind.en))
+        } else startAiEdit(MirzaRewrite.WRITE, writeKind = kind.code)
+    }
+
+    /** «بنویس» in the idea box: the field's text is the idea. Still empty: the box stays. */
+    private fun writeIdea(kind: MirzaTranslateTargets.Target) {
+        if (wholeField()?.text?.isBlank() == true) { topBar?.showIdea(tr(kind.fa, kind.en)); return }
+        ideaKind = null
+        startAiEdit(MirzaRewrite.WRITE, writeKind = kind.code)
     }
 
     /**
