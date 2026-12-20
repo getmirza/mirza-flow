@@ -30,12 +30,36 @@ object MirzaHalfSpace {
             AnySoftKeyboardSuggestions.sMirzaSuggestionRewriter =
                 AnySoftKeyboardSuggestions.SuggestionRewriter { typed, list, highlighted, autoCorrect ->
                     val target = corrections[typed.toString()]
-                    // No half-space pair: Persian typo fixing (MirzaTypoFix, work package D1).
-                    if (target == null) MirzaTypoFix.rewrite(typed, list, highlighted, autoCorrect)
-                    // A joined form that is also a word («میدانی»): the half-space form is offered, space keeps it (D1-R2).
-                    else rewrite(target, typed, list, highlighted, autoCorrect && typed.toString() !in BAR_ONLY)
+                    val index =
+                        // No half-space pair: Persian typo fixing (MirzaTypoFix, work package D1).
+                        if (target == null) MirzaTypoFix.rewrite(typed, list, highlighted, autoCorrect)
+                        // A joined form that is also a word («میدانی»): the half-space form is offered, space keeps it (D1-R2).
+                        else rewrite(target, typed, list, highlighted, autoCorrect && typed.toString() !in BAR_ONLY)
+                    offerStartedPhrase(typed, list, index)
                 }
         }, "mirza-halfspace").start()
+    }
+
+    /**
+     * Words with a half-space cannot be found by their first letters: the dictionary lists «ان‌شاءالله», and the
+     * letters «انشا» stop at the half-space (owner, 20 Dec 2026). Each phrase here is offered, spelled with its
+     * half-space, as soon as the first four letters of one of its spellings are typed.
+     */
+    private val STARTED_PHRASES = mapOf(
+        "ان‌شاءالله" to listOf("انشاءالله", "انشاالله", "انشالله"),
+    )
+    private const val MIN_STARTED = 4
+
+    /** Adds the phrase [typed] starts (if any) at the third place, and returns the chosen index moved with the list. */
+    fun offerStartedPhrase(typed: CharSequence, list: MutableList<CharSequence>, index: Int): Int {
+        val letters = typed.toString().replace("\u200c", "")
+        if (letters.length < MIN_STARTED) return index
+        val phrase = STARTED_PHRASES.entries.firstOrNull { (_, spellings) -> spellings.any { it.startsWith(letters) } }?.key
+            ?: return index
+        if (list.any { it.toString() == phrase }) return index
+        val at = minOf(2, list.size)
+        list.add(at, phrase)
+        return if (index >= at) index + 1 else index
     }
 
     fun parse(text: String): Map<String, String> =
