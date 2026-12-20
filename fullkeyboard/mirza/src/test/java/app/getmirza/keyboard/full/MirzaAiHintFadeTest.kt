@@ -70,7 +70,7 @@ class MirzaAiHintFadeTest {
         assertTrue("still there just before the time", shown(bar, hint))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
         assertFalse("the hint is gone", shown(bar, hint))
-        for (label in listOf("مرتب کن", "لحن", "ترجمه", "فهرست")) assertTrue("«$label» is back", shown(bar, label))
+        for (label in listOf("مرتب کن", "لحن", "ترجمه", "ویراستاری")) assertTrue("«$label» is back", shown(bar, label))
         assertEquals("«مرتب کن» in the same place again", before, tidyBounds(bar))
     }
 

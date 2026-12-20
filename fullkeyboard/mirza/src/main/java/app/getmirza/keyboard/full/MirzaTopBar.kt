@@ -136,7 +136,7 @@ class MirzaTopBar(
     /** The four tone choices, in place of the actions while «لحن» is open. */
     private val aiTones = mutableListOf<TextView>()
     /** «مثل خودم» (K3), after the four tones, only while [ownToneOffered]. */
-    private val aiOwnTone: TextView
+    private var aiOwnTone: TextView? = null
     private val aiAccept: TextView
     private val aiReject: TextView
     private var toneOpen = false
@@ -299,22 +299,9 @@ class MirzaTopBar(
         // matching the «بیشتر» row.
         aiTidy = makeAiEntry(tr("مرتب کن", "Tidy"), rewriteIcon(MirzaRewrite.TIDY)) { onAiAction(AiAction.TIDY) }
         aiRow.addView(aiTidy, LinearLayout.LayoutParams(context.dp(84), LinearLayout.LayoutParams.MATCH_PARENT))
-        fun rewriteChip(label: String, iconRes: Int, onClick: () -> Unit) = makeAiEntry(label, iconRes, onClick).apply {
-            visibility = View.GONE
-            aiRow.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
-        }
-        aiRewrites += rewriteChip(tr("لحن", "Tone"), DictR.drawable.sol_chat) { toneOpen = true; syncAi() }
-        aiRewrites += rewriteChip(MirzaRewrite.ENGLISH.label, rewriteIcon(MirzaRewrite.ENGLISH)) { openLanguages() }
-        aiRewrites += rewriteChip(MirzaRewrite.PROOFREAD.label, rewriteIcon(MirzaRewrite.PROOFREAD)) { onRewrite(MirzaRewrite.PROOFREAD) }
-        for (i in 0 until MirzaTranslateTargets.MAX) {
-            aiLangs += rewriteChip("", rewriteIcon(MirzaRewrite.ENGLISH)) {
-                val t = langTargets[i] ?: return@rewriteChip
-                langOpen = false
-                onTranslate(t)
-            }
-        }
-        for (t in MirzaRewrite.TONES) aiTones += rewriteChip(t.label, rewriteIcon(t)) { toneOpen = false; onRewrite(t) }
-        aiOwnTone = rewriteChip(MirzaRewrite.OWN.label, rewriteIcon(MirzaRewrite.OWN)) { toneOpen = false; onRewrite(MirzaRewrite.OWN) }
+        buildAiChips()
+        // The row's settings can change after the bar is built (an over-the-air pack): its chips are made again.
+        MirzaAiRow.onChange = { android.os.Handler(android.os.Looper.getMainLooper()).post { buildAiChips(); syncAi() } }
         aiAccept = makeAiEntry(tr("بگذار", "Use it"), DictR.drawable.sol_check) { onAiAction(AiAction.ACCEPT) }.apply {
             setTextColor(palette.accent)
             compoundDrawableTintList = android.content.res.ColorStateList.valueOf(palette.accent)
@@ -667,7 +654,7 @@ class MirzaTopBar(
         aiTidy.show(actions)
         aiRewrites.forEach { it.show(actions && quiet && rewritesOffered) }
         aiTones.forEach { it.show(toneOpen && !comparing) }
-        aiOwnTone.show(toneOpen && !comparing && ownToneOffered())
+        aiOwnTone?.show(toneOpen && !comparing && ownToneOffered())
         aiLangs.forEachIndexed { i, v -> v.show(langOpen && !comparing && langTargets[i] != null) }
         aiAccept.show(comparing && hasRewrite)
         aiReject.show(comparing)
@@ -682,6 +669,41 @@ class MirzaTopBar(
             width = if (share) LinearLayout.LayoutParams.WRAP_CONTENT else context.dp(72)
             weight = if (share) 1f else 0f
         }
+    }
+
+    /**
+     * The chips between «مرتب کن» and «بگذار» as [MirzaAiRow.current] describes them: the actions, the languages, the
+     * tones and «مثل خودم». Made once, and again when a new document of the row is read.
+     */
+    private fun buildAiChips() {
+        val row = MirzaAiRow.current
+        (aiRewrites + aiLangs + aiTones + listOfNotNull(aiOwnTone)).forEach { aiRow.removeView(it) }
+        aiRewrites.clear(); aiLangs.clear(); aiTones.clear(); aiOwnTone = null
+        toneOpen = false; langOpen = false
+        aiTidy.text = tr(row.tidyFa, row.tidyEn)
+        var at = 1
+        fun rewriteChip(label: String, iconRes: Int, onClick: () -> Unit) = makeAiEntry(label, iconRes, onClick).apply {
+            visibility = View.GONE
+            aiRow.addView(this, at++, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+        }
+        for (c in row.chips) {
+            val label = tr(c.fa, c.en)
+            val icon = iconRes(c.icon)
+            aiRewrites += when (c.kind) {
+                MirzaAiRow.Kind.TONE -> rewriteChip(label, icon) { toneOpen = true; syncAi() }
+                MirzaAiRow.Kind.TRANSLATE -> rewriteChip(label, icon) { openLanguages() }
+                MirzaAiRow.Kind.STYLE -> rewriteChip(label, icon) { onRewrite(c.rewrite!!) }
+            }
+        }
+        for (i in 0 until MirzaTranslateTargets.MAX) {
+            aiLangs += rewriteChip("", iconRes("globe")) {
+                val t = langTargets[i] ?: return@rewriteChip
+                langOpen = false
+                onTranslate(t)
+            }
+        }
+        for (t in row.tones) aiTones += rewriteChip(t.label, iconRes(t.icon)) { toneOpen = false; onRewrite(t) }
+        row.own?.let { o -> aiOwnTone = rewriteChip(o.label, iconRes(o.icon)) { toneOpen = false; onRewrite(MirzaRewrite.OWN) } }
     }
 
     private fun openLanguages() {
@@ -918,17 +940,20 @@ class MirzaTopBar(
     private fun makeAiEntry(label: String, iconRes: Int?, onClick: () -> Unit): TextView =
         makeIconEntry(label, iconRes, AI_ENTRY_TAG, mirrored = false, onClick)
 
-    /** Top bar icons for each AI rewrite action in [MirzaRewrite]. */
-    private fun rewriteIcon(style: MirzaRewrite): Int = when (style) {
-        MirzaRewrite.TIDY -> DictR.drawable.sol_pencil
-        MirzaRewrite.ENGLISH -> DictR.drawable.sol_globe
-        MirzaRewrite.PROOFREAD -> DictR.drawable.sol_pencil
-        MirzaRewrite.FORMAL -> DictR.drawable.sol_text
-        MirzaRewrite.FRIENDLY -> KbR.drawable.sol_emoji
-        MirzaRewrite.SHORTER -> DictR.drawable.sol_minus
-        MirzaRewrite.REGISTER -> DictR.drawable.sol_refresh
-        MirzaRewrite.OWN -> DictR.drawable.sol_user
+    /** The drawable of an icon name of [MirzaAiRow.ICONS]. */
+    private fun iconRes(name: String): Int = when (name) {
+        "globe" -> DictR.drawable.sol_globe
+        "text" -> DictR.drawable.sol_text
+        "emoji" -> KbR.drawable.sol_emoji
+        "minus" -> DictR.drawable.sol_minus
+        "refresh" -> DictR.drawable.sol_refresh
+        "user" -> DictR.drawable.sol_user
+        "chat" -> DictR.drawable.sol_chat
+        "check" -> DictR.drawable.sol_check
+        else -> DictR.drawable.sol_pencil
     }
+
+    private fun rewriteIcon(style: MirzaRewrite): Int = iconRes(style.icon)
 
     private fun makeOverflowChip(label: String, onClick: () -> Unit): TextView = TextView(context).apply {
         text = label

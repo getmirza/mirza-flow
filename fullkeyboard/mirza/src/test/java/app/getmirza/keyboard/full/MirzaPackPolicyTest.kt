@@ -58,10 +58,10 @@ class MirzaPackPolicyTest {
     @Test
     fun `every pack kind of the spec has an id, and the wired tables ship a built-in copy`() {
         assertEquals(
-            listOf("dictionary", "half_space", "next_words", "letters", "emoji", "stickers", "themes", "voice_commands", "iranian_texts", "language_model", "language_model_pieces"),
+            listOf("dictionary", "half_space", "next_words", "letters", "emoji", "stickers", "themes", "voice_commands", "iranian_texts", "language_model", "language_model_pieces", "ai_row"),
             MirzaPackKind.entries.map { it.id },
         )
-        for (k in listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS)) assertTrue(k.asset.isNotEmpty() && k.builtin >= 1)
+        for (k in listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS, MirzaPackKind.AI_ROW)) assertTrue(k.asset.isNotEmpty() && k.builtin >= 1)
     }
 
     /** Owner, 15 Dec 2026: no model is built in, so the site's first model pack (version 1) is downloaded. */
@@ -118,7 +118,7 @@ class MirzaPackPolicyTest {
     @Test
     fun `only the kinds with a reader today take packs, each up to its own size`() {
         val readable = MirzaPackKind.entries.filter { it.readable }
-        assertEquals(listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS, MirzaPackKind.LANGUAGE_MODEL, MirzaPackKind.LANGUAGE_MODEL_PIECES), readable)
+        assertEquals(listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS, MirzaPackKind.LANGUAGE_MODEL, MirzaPackKind.LANGUAGE_MODEL_PIECES, MirzaPackKind.AI_ROW), readable)
         for (k in MirzaPackKind.entries - readable) {
             val e = MirzaPackEntry(k, 2, "https://getmirza.ir/app/keyboard-full/packs/${k.id}-2.tsv", 1000, sha)
             assertEquals(k.id, Decision.NO_READER, MirzaPackPolicy.decide(e, 19, 1, emptyList(), null))

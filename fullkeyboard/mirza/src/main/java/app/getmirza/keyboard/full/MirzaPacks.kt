@@ -902,6 +902,7 @@ object MirzaPacks {
         MirzaPackKind.HALF_SPACE to MirzaHalfSpace::install,
         MirzaPackKind.NEXT_WORDS to MirzaNextWords::install,
         MirzaPackKind.IRANIAN_TEXTS to MirzaIranianTexts::install,
+        MirzaPackKind.AI_ROW to MirzaAiRow::install,
     )
 
     val settings: MirzaPackPolicy.Settings get() = store?.settings ?: MirzaPackPolicy.Settings.DEFAULTS

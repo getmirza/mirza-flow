@@ -7,37 +7,45 @@ import app.getmirza.qalam.tr
  * cleanup endpoint with a `style` (keyboard/VOICE_PANEL.md, "Rewrite"). The new text is a proposal: it shows beside
  * the person's text and goes into the field only when they tap «بگذار» (principle 2: tone belongs to the person).
  */
-enum class MirzaRewrite(
+class MirzaRewrite(
+    /** The name this rewrite goes by in the row's remote settings ([MirzaAiRow]). */
+    val id: String,
     /** The server's `style` value. */
     val wire: String,
-    private val faLabel: String,
-    private val enLabel: String,
+    val fa: String,
+    val en: String,
     /**
      * After the proposal is written, the cursor on a changed word offers the person's own word (V2). Only where the
      * word comparison means something: a translation has no word-for-word match, so translate («ترجمه») keeps «برگردان» only.
      */
     val wordRestore: Boolean,
+    /** An icon name of [MirzaAiRow.ICONS]. */
+    val icon: String = "pencil",
 ) {
-    FORMAL("formal", "رسمی", "Formal", true),
-    FRIENDLY("friendly", "دوستانه", "Friendly", true),
-    SHORTER("shorter", "کوتاه‌تر", "Shorter", true),
-    REGISTER("register", "محاوره ↔ نوشتاری", "Casual ↔ Formal", true),
-    ENGLISH("english", "ترجمه", "Translate", false),
-    PROOFREAD("proofread", "ویراستاری", "Proofread", true),
-    /** «لحن‌یاد» (K3, spec ص۹): in the person's own tone in this app; sent with a `tone_profile` ([MirzaTone]). */
-    OWN("own", "مثل خودم", "Like me", true),
-    /**
-     * «مرتب کن» itself, only when its answer dropped much of the text ([app.getmirza.qalam.KeptWords]): then it is a
-     * proposal like the others, never written by itself (owner, 27 Nov 2026). No chip, and never sent as a style.
-     */
-    TIDY("tidy", "مرتب کن", "Tidy", true),
-    ;
+    val label: String get() = tr(fa, en)
 
-    val label: String get() = tr(faLabel, enLabel)
+    // A rewrite is its id: the row's settings make new objects for the same choice.
+    override fun equals(other: Any?) = other is MirzaRewrite && other.id == id
+    override fun hashCode() = id.hashCode()
+    override fun toString() = id
 
     companion object {
-        /** The four choices behind «لحن», in the order the row shows them (right to left). */
-        val TONES = listOf(FORMAL, FRIENDLY, SHORTER, REGISTER)
+        val FORMAL = MirzaRewrite("formal", "formal", "رسمی", "Formal", true, "text")
+        val FRIENDLY = MirzaRewrite("friendly", "friendly", "دوستانه", "Friendly", true, "emoji")
+        val SHORTER = MirzaRewrite("shorter", "shorter", "کوتاه‌تر", "Shorter", true, "minus")
+        val REGISTER = MirzaRewrite("register", "register", "محاوره ↔ نوشتاری", "Casual ↔ Formal", true, "refresh")
+        val ENGLISH = MirzaRewrite("english", "english", "ترجمه", "Translate", false, "globe")
+        val PROOFREAD = MirzaRewrite("proofread", "proofread", "ویراستاری", "Proofread", true, "pencil")
+        /** «لحن‌یاد» (K3, spec ص۹): in the person's own tone in this app; sent with a `tone_profile` ([MirzaTone]). */
+        val OWN = MirzaRewrite("own", "own", "مثل خودم", "Like me", true, "user")
+        /**
+         * «مرتب کن» itself, only when its answer dropped much of the text ([app.getmirza.qalam.KeptWords]): then it is a
+         * proposal like the others, never written by itself (owner, 27 Nov 2026). No chip, and never sent as a style.
+         */
+        val TIDY = MirzaRewrite("tidy", "tidy", "مرتب کن", "Tidy", true, "pencil")
+
+        /** The four choices behind «لحن», in the order the row shows them (right to left): the row's settings decide. */
+        val TONES: List<MirzaRewrite> get() = MirzaAiRow.current.tones
     }
 
     /**

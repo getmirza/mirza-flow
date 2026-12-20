@@ -8,7 +8,7 @@ import app.getmirza.qalam.tr
 object MirzaTranslateTargets {
     data class Target(val code: String, val fa: String, val en: String)
 
-    private val ALL = listOf(
+    private val BUILT_IN = listOf(
         Target("en", "انگلیسی", "English"),
         Target("fa", "فارسی", "Persian"),
         Target("ar", "عربی", "Arabic"),
@@ -25,6 +25,9 @@ object MirzaTranslateTargets {
         Target("nl", "هلندی", "Dutch"),
         Target("ru", "روسی", "Russian"),
     ).associateBy { it.code }
+
+    /** The row's settings may name other languages ([MirzaAiRow.languages]); else the built-in ones. */
+    private val ALL: Map<String, Target> get() = MirzaAiRow.current.languages?.associateBy { it.code } ?: BUILT_IN
 
     const val MAX = 5
 
@@ -48,10 +51,12 @@ object MirzaTranslateTargets {
         if (persianText) order += "en" else order += listOf("fa", "en")
         order += own
         order += listOf("ar", "tr", "de", "fr", "ru", "es")
+        val all = ALL
+        order += all.keys
         return order.distinct()
-            .filter { it in ALL && !(persianText && it == "fa") }
+            .filter { it in all && !(persianText && it == "fa") }
             .take(MAX)
-            .map { ALL.getValue(it) }
+            .map { all.getValue(it) }
     }
 
     fun label(t: Target): String = tr(t.fa, t.en)

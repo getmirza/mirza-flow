@@ -41,7 +41,9 @@ enum class MirzaPackKind(
     // Debug builds keep a copy in their assets for the tests. The speed gate drops the model.
     LANGUAGE_MODEL("language_model", "", 0, 15L shl 20),
     // Its pieces (SentencePiece vocabulary, a tab and a score a line): 16,000 lines, 337 KB today.
-    LANGUAGE_MODEL_PIECES("language_model_pieces", "", 0, 2L shl 20, 100_000, 100_000);
+    LANGUAGE_MODEL_PIECES("language_model_pieces", "", 0, 2L shl 20, 100_000, 100_000),
+    // The «میرزا» row (labels, chips, tones, translate languages): one small JSON document ([MirzaAiRow], owner, 20 Dec 2026).
+    AI_ROW("ai_row", MirzaAiRow.ASSET, 1, 64L shl 10);
 
     /** A reader takes this kind's packs today. */
     val readable get() = maxBytes > 0
@@ -201,6 +203,7 @@ object MirzaPackPolicy {
     fun fits(kind: MirzaPackKind, text: String): Boolean {
         if (!kind.readable || text.length > kind.maxBytes) return false
         // One record a line in its own format (MirzaIranianTexts.parse): good as a whole or refused.
+        if (kind == MirzaPackKind.AI_ROW) return MirzaAiRow.parse(text) != null
         if (kind == MirzaPackKind.IRANIAN_TEXTS) return text.lineSequence().count { it.isNotEmpty() } <= kind.maxRows && MirzaIranianTexts.parse(text) != null
         var rows = 0
         var words = 0
