@@ -82,6 +82,10 @@ class MirzaTopBar(
     private val onCodePage: (() -> Unit)? = null,
     /** A rewrite chip of the «میرزا» row was tapped (V4): a tone, English or bullets. */
     private val onRewrite: (MirzaRewrite) -> Unit = {},
+    /** The languages «ترجمه» offers for the text now in the field (owner, 20 Dec 2026). */
+    private val translateChoices: () -> List<MirzaTranslateTargets.Target> = { emptyList() },
+    /** A language was chosen under «ترجمه». */
+    private val onTranslate: (MirzaTranslateTargets.Target) -> Unit = {},
     /** «مثل خودم» is offered now (K3): «لحن‌یاد» is on and this app has enough of the person's typing. */
     private val ownToneOffered: () -> Boolean = { false },
 ) {
@@ -136,6 +140,10 @@ class MirzaTopBar(
     private val aiAccept: TextView
     private val aiReject: TextView
     private var toneOpen = false
+    /** The language choices under «ترجمه», in place of the actions while open. */
+    private val aiLangs = mutableListOf<TextView>()
+    private val langTargets = arrayOfNulls<MirzaTranslateTargets.Target>(MirzaTranslateTargets.MAX)
+    private var langOpen = false
     /** The proposal the row offers now (V4); null: none. */
     private var comparing = false
     private var hasRewrite = false
@@ -296,8 +304,15 @@ class MirzaTopBar(
             aiRow.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
         }
         aiRewrites += rewriteChip(tr("لحن", "Tone"), DictR.drawable.sol_chat) { toneOpen = true; syncAi() }
-        aiRewrites += rewriteChip(MirzaRewrite.ENGLISH.label, rewriteIcon(MirzaRewrite.ENGLISH)) { onRewrite(MirzaRewrite.ENGLISH) }
+        aiRewrites += rewriteChip(MirzaRewrite.ENGLISH.label, rewriteIcon(MirzaRewrite.ENGLISH)) { openLanguages() }
         aiRewrites += rewriteChip(MirzaRewrite.PROOFREAD.label, rewriteIcon(MirzaRewrite.PROOFREAD)) { onRewrite(MirzaRewrite.PROOFREAD) }
+        for (i in 0 until MirzaTranslateTargets.MAX) {
+            aiLangs += rewriteChip("", rewriteIcon(MirzaRewrite.ENGLISH)) {
+                val t = langTargets[i] ?: return@rewriteChip
+                langOpen = false
+                onTranslate(t)
+            }
+        }
         for (t in MirzaRewrite.TONES) aiTones += rewriteChip(t.label, rewriteIcon(t)) { toneOpen = false; onRewrite(t) }
         aiOwnTone = rewriteChip(MirzaRewrite.OWN.label, rewriteIcon(MirzaRewrite.OWN)) { toneOpen = false; onRewrite(MirzaRewrite.OWN) }
         aiAccept = makeAiEntry(tr("بگذار", "Use it"), DictR.drawable.sol_check) { onAiAction(AiAction.ACCEPT) }.apply {
@@ -341,7 +356,7 @@ class MirzaTopBar(
         // The row's last button has the icon of «میرزا», the one that opened it; it closes the row (owner, 26 Nov).
         // From the tone choices it goes back to the actions; a proposal shown when the row closes is «نه» (V4).
         aiRow.addView(
-            makeIconButton(DictR.drawable.sol_sparkles, tr("بستن", "Close")) { if (toneOpen) { toneOpen = false; syncAi() } else closeAi() },
+            makeIconButton(DictR.drawable.sol_sparkles, tr("بستن", "Close")) { if (toneOpen || langOpen) { toneOpen = false; langOpen = false; syncAi() } else closeAi() },
             LinearLayout.LayoutParams(context.dp(40), LinearLayout.LayoutParams.MATCH_PARENT),
         )
         syncAi()
@@ -590,6 +605,7 @@ class MirzaTopBar(
         comparing = false
         rewriteRunning = false
         toneOpen = false
+        langOpen = false
         statusText = text.orEmpty()
         restoreOffered = canRestore
         aiServerAction = button
@@ -623,6 +639,7 @@ class MirzaTopBar(
         comparing = true
         rewriteRunning = false
         toneOpen = false
+        langOpen = false
         this.hasRewrite = hasRewrite
         this.usePersian = usePersian
         aiReject.text = if (usePersian) tr("متن فارسی", "Use Persian") else tr("نه", "No")
@@ -635,7 +652,7 @@ class MirzaTopBar(
     fun setRewritesOffered(offered: Boolean) {
         if (rewritesOffered == offered) return
         rewritesOffered = offered
-        if (!offered) toneOpen = false
+        if (!offered) { toneOpen = false; langOpen = false }
         syncAi()
     }
 
@@ -644,26 +661,40 @@ class MirzaTopBar(
      * shows whole beside its button on a 320 dp phone (MirzaAiRowWidthTest). Without a message the chips share the row.
      */
     private fun syncAi() {
-        val actions = !comparing && !toneOpen
+        val actions = !comparing && !toneOpen && !langOpen
         val quiet = statusText.isEmpty()
         fun View.show(on: Boolean) { visibility = if (on) View.VISIBLE else View.GONE }
         aiTidy.show(actions)
         aiRewrites.forEach { it.show(actions && quiet && rewritesOffered) }
         aiTones.forEach { it.show(toneOpen && !comparing) }
         aiOwnTone.show(toneOpen && !comparing && ownToneOffered())
+        aiLangs.forEachIndexed { i, v -> v.show(langOpen && !comparing && langTargets[i] != null) }
         aiAccept.show(comparing && hasRewrite)
         aiReject.show(comparing)
         aiServerButton.show((actions || !hasRewrite && comparing) && aiServerAction != ServerActionState.Button.NONE)
         aiRestore.show(actions && restoreOffered)
         aiStatus.text = statusText
-        aiStatus.show(!toneOpen && !quiet && (!comparing || !hasRewrite))
+        aiStatus.show(!toneOpen && !langOpen && !quiet && (!comparing || !hasRewrite))
         // «مرتب کن» keeps one width, so it stays in its place with a message or without (card 114: it jumped). «برگردان»
         // has the old fixed width beside a message; without one it takes its text's width and a share of the rest.
-        val share = toneOpen || quiet
+        val share = toneOpen || langOpen || quiet
         aiRestore.layoutParams = (aiRestore.layoutParams as LinearLayout.LayoutParams).apply {
             width = if (share) LinearLayout.LayoutParams.WRAP_CONTENT else context.dp(72)
             weight = if (share) 1f else 0f
         }
+    }
+
+    private fun openLanguages() {
+        val list = translateChoices()
+        if (list.isEmpty()) { onRewrite(MirzaRewrite.ENGLISH); return }
+        for (i in aiLangs.indices) {
+            val t = list.getOrNull(i)
+            langTargets[i] = t
+            aiLangs[i].text = t?.let { MirzaTranslateTargets.label(it) }.orEmpty()
+            aiLangs[i].contentDescription = aiLangs[i].text
+        }
+        langOpen = true
+        syncAi()
     }
 
     private fun closeAi() {
@@ -675,6 +706,8 @@ class MirzaTopBar(
     /** The row closed (any way): the tone choices close, and a proposal it showed is «نه» (nothing written). */
     private fun aiClosed() {
         toneOpen = false
+        langOpen = false
+        langOpen = false
         if (!comparing) return
         comparing = false
         syncAi()

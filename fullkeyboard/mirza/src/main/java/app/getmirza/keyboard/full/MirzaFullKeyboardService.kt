@@ -414,6 +414,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             onOverflowAction = ::handleOverflowAction,
             onAiAction = ::handleAiAction,
             onRewrite = { startAiEdit(it) },
+            translateChoices = {
+                val f = wholeField()
+                val text = if (f == null) "" else if (f.selStart == f.selEnd) f.text else f.text.substring(f.selStart, f.selEnd)
+                val locales = com.menny.android.anysoftkeyboard.AnyApplication.getKeyboardFactory(this).enabledAddOns.map { it.keyboardLocale.orEmpty() }
+                MirzaTranslateTargets.choices(text, locales)
+            },
+            onTranslate = { startAiEdit(MirzaRewrite.ENGLISH, target = it.code) },
             ownToneOffered = { toneProfile() != null },
             onOverflowOpen = ::offerDigitConversion,
             onSymbol = { s -> s.codePointAt(0).let { onKey(it, null, 0, intArrayOf(it), true) } },
@@ -3177,7 +3184,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * dictation for the English review): true when the review holds it; false when the review cannot show, and the
      * caller writes the Persian as a normal dictation (V4 review 1: a dictation is never lost).
      */
-    private fun startAiEdit(style: MirzaRewrite? = null, transcript: String? = null): Boolean {
+    private fun startAiEdit(style: MirzaRewrite? = null, transcript: String? = null, target: String? = null): Boolean {
         val bar = topBar ?: return false
         // The server switched the «میرزا» row's edits off (RemoteFlags): nothing is sent, and the row says so.
         if (!RemoteFlags.on(RemoteFlags.REWRITE)) {
@@ -3247,6 +3254,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                         onCall = { call -> register { call.cancel() } },
                         style = style?.wire,
                         toneProfile = ownTone,
+                        targetLanguage = target,
                     ).first
                 } catch (e: app.getmirza.qalam.ApiException) {
                     if (style == MirzaRewrite.OWN && e.code == 422) notOnServer.set(true)

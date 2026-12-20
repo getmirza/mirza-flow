@@ -123,6 +123,8 @@ class MirzaRewriteTest {
     private fun ask(action: String, server: String) {
         answer = server
         kb.tap(bar, action)
+        // «ترجمه» opens the languages first; the Persian text offers English as its first choice.
+        if (action == englishAction) kb.tap(bar, tr("انگلیسی", "English"))
         kb.waitFor("the proposal") { shadowOf(android.os.Looper.getMainLooper()).idle(); use in names }
     }
 
@@ -151,7 +153,8 @@ class MirzaRewriteTest {
     fun `V4-2 English is a proposal beside the Persian - nothing changes until «بگذار», then «برگردان» gives the Persian back`() {
         openRow(persian)
         ask(englishAction, english)
-        assertEquals("style english sent", "english", sent.last().getString("style"))
+        assertEquals("the translation style sent", "translate", sent.last().getString("style"))
+        assertEquals("into English", "en", sent.last().getString("target_language"))
         assertEquals("the whole field sent", persian, sent.last().getString("text"))
         assertEquals("nothing replaced without a tap", persian, field.value)
         val shown = pageTexts()
@@ -289,7 +292,7 @@ class MirzaRewriteTest {
         answer = english
         dictate(persian)
         kb.waitFor("the voice proposal") { use in names }
-        assertEquals("english", sent.single().getString("style"))
+        assertEquals("english", sent.single().getString("style")) // the voice review keeps the plain English style
         assertEquals(persian, sent.single().getString("text"))
         assertEquals("متن", field.value)
         assertTrue("both texts show: ${pageTexts()}", pageTexts().containsAll(listOf(persian, english)))

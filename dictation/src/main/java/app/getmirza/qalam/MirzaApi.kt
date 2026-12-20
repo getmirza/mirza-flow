@@ -103,12 +103,16 @@ class MirzaApi(private val prefs: Prefs) {
         onCall: (okhttp3.Call) -> Unit = {},
         style: String? = null,
         toneProfile: String? = null,
+        targetLanguage: String? = null,
     ): Pair<String, String> {
+        // A translation into a chosen language is its own style on the server; the answer echoes it.
+        val sentStyle = if (targetLanguage != null) "translate" else style
         val body = JSONObject().apply {
             put("text", text)
             put("mode", mode)
             if (transcribeTaskUid != null) put("transcribe_task_uid", transcribeTaskUid)
-            if (style != null) put("style", style)
+            if (targetLanguage != null) put("target_language", targetLanguage)
+            if (sentStyle != null) put("style", sentStyle)
             if (toneProfile != null) put("tone_profile", toneProfile)
         }
         val deadline = Deadline(timeoutMs)
@@ -126,7 +130,7 @@ class MirzaApi(private val prefs: Prefs) {
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
             val out = JSONObject(raw)
             val result = out.getString("text")
-            if (style != null && (out.optString("style") != style || out.optString("raw_text") != text || result.isBlank())) {
+            if (sentStyle != null && (out.optString("style") != sentStyle || out.optString("raw_text") != text || result.isBlank())) {
                 throw ApiException(502, tr("بازنویسی انجام نشد", "Rewrite failed"))
             }
             return result to out.getString("uid")
