@@ -405,8 +405,8 @@ class OnboardingScreen(
     /** «قبلاً با کدام کیبورد تایپ می‌کردید؟» (owner, 15 Dec 2026; see [OnboardingFlow.afterFrom]). */
     private fun from() {
         val page = KeyboardSettingsExtras.previousKeyboard ?: return show(OnboardingFlow.afterFrom())
-        body.addView(title(tr("قبلاً با کدام کیبورد تایپ می‌کردید؟", "Which keyboard did you type with before?")), LinearLayout.LayoutParams(MATCH, WRAP))
-        body.addView(line(tr("میرزا را شبیه همان می‌چینیم تا دستتان جا بیفتد. بعداً در تنظیمات عوض می‌شود.", "Mirza lays out its keys like it, so your hands feel at home. You can change it later in Settings.")),
+        body.addView(title(tr("با کدام چیدمان کیبورد راحت‌ترید؟", "Which keyboard layout do you find easiest?")), LinearLayout.LayoutParams(MATCH, WRAP))
+        body.addView(line(tr("کیبورد را شبیه آن می‌چینیم تا مطابق همان عادت تایپ کنید. (بعداً هم می‌توانید در تنظیمات اپ این انتخاب را تغییر دهید)", "We lay out the keyboard like it, so you type the way you are used to. (You can change this later in the app settings.)")),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
         body.addView(activity.card { addView(page.choices(activity)) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
         body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))

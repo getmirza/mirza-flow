@@ -134,7 +134,7 @@ object MirzaPreviousKeyboard : PreviousKeyboardPage {
             list.forEachIndexed { i, origin ->
                 addView(RadioButton(activity).apply {
                     id = View.generateViewId()
-                    text = if (origin == previous) "${tr(origin.fa, origin.en)}\n${tr("کیبورد قبلی همین گوشی", "This phone's keyboard before Mirza")}" else tr(origin.fa, origin.en)
+                    text = if (origin == previous) "${tr(origin.fa, origin.en)} ${tr("(تنظیمات فعلی)", "(current setting)")}" else tr(origin.fa, origin.en)
                     setTextColor(MirzaTokens.textPrimary)
                     textSize = 16f
                     minHeight = activity.dp(48)
@@ -152,10 +152,10 @@ object MirzaPreviousKeyboard : PreviousKeyboardPage {
         if (!shownKeys) return group
         return LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+            addView(group, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(Shrunk(activity, keys!!).apply {
                 contentDescription = tr("نمای کیبورد با این انتخاب", "The keyboard with this choice")
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = activity.dp(12) })
-            addView(group, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(16) })
         }
     }
 
