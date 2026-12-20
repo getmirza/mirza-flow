@@ -43,15 +43,15 @@ class MirzaAiRow(
 
         /** The text kinds of «نویسنده»: the server's `write_kind` values. */
         val WRITER_KINDS = listOf(
-            MirzaTranslateTargets.Target("message", "پیام", "Message"),
-            MirzaTranslateTargets.Target("email", "ایمیل", "Email"),
-            MirzaTranslateTargets.Target("post", "پست", "Post"),
-            MirzaTranslateTargets.Target("reply", "پاسخ", "Reply"),
-            MirzaTranslateTargets.Target("quote", "مستند", "Quote"),
+            MirzaTranslateTargets.Target("message", "پیام", "Message", "chat"),
+            MirzaTranslateTargets.Target("email", "ایمیل", "Email", "mail"),
+            MirzaTranslateTargets.Target("post", "پست", "Post", "post"),
+            MirzaTranslateTargets.Target("reply", "پاسخ", "Reply", "reply"),
+            MirzaTranslateTargets.Target("quote", "مستند", "Quote", "quote"),
         )
 
         /** The icon names a document may use; each has a drawable in the top bar. */
-        val ICONS = setOf("text", "emoji", "minus", "refresh", "pencil", "globe", "chat", "user", "check")
+        val ICONS = setOf("text", "emoji", "minus", "refresh", "pencil", "globe", "chat", "user", "check", "mail", "post", "reply", "quote")
 
         private val WIRE = Regex("[a-z][a-z_]{0,23}")
         private val LANG = Regex("[a-z]{2,3}")
@@ -115,7 +115,7 @@ class MirzaAiRow(
                         o.getJSONArray("options").objects().map {
                             val code = it.getString("code")
                             require(code in WRITE_CODES)
-                            MirzaTranslateTargets.Target(code, label(it, "fa"), label(it, "en"))
+                            MirzaTranslateTargets.Target(code, label(it, "fa"), label(it, "en"), it.optString("icon", "globe").also { ic -> require(ic in ICONS) })
                         }.also { require(it.size in 1..MirzaTranslateTargets.MAX && it.map { t -> t.code }.toSet().size == it.size) },
                     )
                     "style" -> style(o).let { Chip(Kind.STYLE, label(o, "fa"), label(o, "en"), it.icon, it) }

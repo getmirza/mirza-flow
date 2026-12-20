@@ -34,26 +34,31 @@
    "options": [
     {
      "code": "message",
+     "icon": "chat",
      "fa": "پیام",
      "en": "Message"
     },
     {
      "code": "email",
+     "icon": "mail",
      "fa": "ایمیل",
      "en": "Email"
     },
     {
      "code": "post",
+     "icon": "post",
      "fa": "پست",
      "en": "Post"
     },
     {
      "code": "reply",
+     "icon": "reply",
      "fa": "پاسخ",
      "en": "Reply"
     },
     {
      "code": "quote",
+     "icon": "quote",
      "fa": "مستند",
      "en": "Quote"
     }

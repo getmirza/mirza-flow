@@ -725,6 +725,7 @@ class MirzaTopBar(
             langTargets[i] = t
             aiLangs[i].text = t?.let { MirzaTranslateTargets.label(it) }.orEmpty()
             aiLangs[i].contentDescription = aiLangs[i].text
+            setEntryIcon(aiLangs[i], iconRes(t?.icon ?: "globe"), false, palette.icon)
         }
         langOpen = true
         syncAi()
@@ -961,6 +962,10 @@ class MirzaTopBar(
         "user" -> DictR.drawable.sol_user
         "chat" -> DictR.drawable.sol_chat
         "check" -> DictR.drawable.sol_check
+        "mail" -> DictR.drawable.sol_mail
+        "post" -> DictR.drawable.sol_post
+        "reply" -> DictR.drawable.sol_reply
+        "quote" -> DictR.drawable.sol_quote
         else -> DictR.drawable.sol_pencil
     }
 

@@ -6,7 +6,7 @@ import app.getmirza.qalam.tr
  * of the keyboards they have on, then a few common ones. [code] is the server's `target_language`.
  */
 object MirzaTranslateTargets {
-    data class Target(val code: String, val fa: String, val en: String)
+    data class Target(val code: String, val fa: String, val en: String, val icon: String = "globe")
 
     private val BUILT_IN = listOf(
         Target("en", "انگلیسی", "English"),
