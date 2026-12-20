@@ -421,6 +421,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 MirzaTranslateTargets.choices(text, locales)
             },
             onTranslate = { startAiEdit(MirzaRewrite.ENGLISH, target = it.code) },
+            onWrite = { startAiEdit(MirzaRewrite.WRITE, writeKind = it.code) },
             ownToneOffered = { toneProfile() != null },
             onOverflowOpen = ::offerDigitConversion,
             onSymbol = { s -> s.codePointAt(0).let { onKey(it, null, 0, intArrayOf(it), true) } },
@@ -3184,7 +3185,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * dictation for the English review): true when the review holds it; false when the review cannot show, and the
      * caller writes the Persian as a normal dictation (V4 review 1: a dictation is never lost).
      */
-    private fun startAiEdit(style: MirzaRewrite? = null, transcript: String? = null, target: String? = null): Boolean {
+    private fun startAiEdit(style: MirzaRewrite? = null, transcript: String? = null, target: String? = null, writeKind: String? = null): Boolean {
         val bar = topBar ?: return false
         // The server switched the «میرزا» row's edits off (RemoteFlags): nothing is sent, and the row says so.
         if (!RemoteFlags.on(RemoteFlags.REWRITE)) {
@@ -3255,6 +3256,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                         style = style?.wire,
                         toneProfile = ownTone,
                         targetLanguage = target,
+                        writeKind = writeKind,
                         tidy = style == null,
                     ).first
                 } catch (e: app.getmirza.qalam.ApiException) {

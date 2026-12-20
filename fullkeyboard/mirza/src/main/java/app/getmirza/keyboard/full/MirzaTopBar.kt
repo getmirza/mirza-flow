@@ -86,6 +86,8 @@ class MirzaTopBar(
     private val translateChoices: () -> List<MirzaTranslateTargets.Target> = { emptyList() },
     /** A language was chosen under «ترجمه». */
     private val onTranslate: (MirzaTranslateTargets.Target) -> Unit = {},
+    /** «نویسنده»: the kind of text the person picked (a [MirzaAiRow.Kind.WRITER] option). */
+    private val onWrite: (MirzaTranslateTargets.Target) -> Unit = {},
     /** «مثل خودم» is offered now (K3): «لحن‌یاد» is on and this app has enough of the person's typing. */
     private val ownToneOffered: () -> Boolean = { false },
 ) {
@@ -144,6 +146,8 @@ class MirzaTopBar(
     private val aiLangs = mutableListOf<TextView>()
     private val langTargets = arrayOfNulls<MirzaTranslateTargets.Target>(MirzaTranslateTargets.MAX)
     private var langOpen = false
+    /** What a tap on a language chip does: translate into it, or write a text of that kind. */
+    private var optionPick: (MirzaTranslateTargets.Target) -> Unit = {}
     /** The proposal the row offers now (V4); null: none. */
     private var comparing = false
     private var hasRewrite = false
@@ -692,6 +696,7 @@ class MirzaTopBar(
             aiRewrites += when (c.kind) {
                 MirzaAiRow.Kind.TONE -> rewriteChip(label, icon) { toneOpen = true; syncAi() }
                 MirzaAiRow.Kind.TRANSLATE -> rewriteChip(label, icon) { openLanguages() }
+                MirzaAiRow.Kind.WRITER -> rewriteChip(label, icon) { openOptions(c.options, onWrite) }
                 MirzaAiRow.Kind.STYLE -> rewriteChip(label, icon) { onRewrite(c.rewrite!!) }
             }
         }
@@ -699,7 +704,7 @@ class MirzaTopBar(
             aiLangs += rewriteChip("", iconRes("globe")) {
                 val t = langTargets[i] ?: return@rewriteChip
                 langOpen = false
-                onTranslate(t)
+                optionPick(t)
             }
         }
         for (t in row.tones) aiTones += rewriteChip(t.label, iconRes(t.icon)) { toneOpen = false; onRewrite(t) }
@@ -709,6 +714,12 @@ class MirzaTopBar(
     private fun openLanguages() {
         val list = translateChoices()
         if (list.isEmpty()) { onRewrite(MirzaRewrite.ENGLISH); return }
+        openOptions(list, onTranslate)
+    }
+
+    /** The second level under a chip: [list] (at most [MirzaTranslateTargets.MAX]) in place of the actions; a tap calls [pick]. */
+    private fun openOptions(list: List<MirzaTranslateTargets.Target>, pick: (MirzaTranslateTargets.Target) -> Unit) {
+        optionPick = pick
         for (i in aiLangs.indices) {
             val t = list.getOrNull(i)
             langTargets[i] = t

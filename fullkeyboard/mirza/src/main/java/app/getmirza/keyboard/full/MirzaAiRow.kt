@@ -21,10 +21,18 @@ class MirzaAiRow(
     /** The languages «ترجمه» may offer, in the order it falls back to them; null = the built-in ones. */
     val languages: List<MirzaTranslateTargets.Target>?,
 ) {
-    enum class Kind { TONE, TRANSLATE, STYLE }
+    enum class Kind { TONE, TRANSLATE, STYLE, WRITER }
 
     /** One chip of the row: [rewrite] is its style (only for [Kind.STYLE]). */
-    class Chip(val kind: Kind, val fa: String, val en: String, val icon: String, val rewrite: MirzaRewrite?)
+    class Chip(
+        val kind: Kind,
+        val fa: String,
+        val en: String,
+        val icon: String,
+        val rewrite: MirzaRewrite?,
+        /** The kinds a [Kind.WRITER] chip offers (code, labels); the server's `write_kind` values. */
+        val options: List<MirzaTranslateTargets.Target> = emptyList(),
+    )
 
     companion object {
         const val ASSET = "ai_row.json"
@@ -33,12 +41,21 @@ class MirzaAiRow(
         const val MAX_LABEL = 20
         const val MAX_LANGUAGES = 30
 
+        /** The text kinds of «نویسنده»: the server's `write_kind` values. */
+        val WRITER_KINDS = listOf(
+            MirzaTranslateTargets.Target("message", "پیام", "Message"),
+            MirzaTranslateTargets.Target("email", "ایمیل", "Email"),
+            MirzaTranslateTargets.Target("post", "پست", "Post"),
+            MirzaTranslateTargets.Target("reply", "پاسخ", "Reply"),
+        )
+
         /** The icon names a document may use; each has a drawable in the top bar. */
         val ICONS = setOf("text", "emoji", "minus", "refresh", "pencil", "globe", "chat", "user", "check")
 
         private val WIRE = Regex("[a-z][a-z_]{0,23}")
         private val LANG = Regex("[a-z]{2,3}")
         /** Styles the row never sends as a plain style: the server's own, and the ones the app sends by itself. */
+        private val WRITE_CODES = setOf("message", "email", "post", "reply")
         private val RESERVED = setOf("own", "tidy", "translate", "english")
 
         val DEFAULT = MirzaAiRow(
@@ -48,6 +65,7 @@ class MirzaAiRow(
                 Chip(Kind.TONE, "لحن", "Tone", "chat", null),
                 Chip(Kind.TRANSLATE, MirzaRewrite.ENGLISH.fa, MirzaRewrite.ENGLISH.en, "globe", MirzaRewrite.ENGLISH),
                 Chip(Kind.STYLE, MirzaRewrite.PROOFREAD.fa, MirzaRewrite.PROOFREAD.en, "check", MirzaRewrite.PROOFREAD),
+                Chip(Kind.WRITER, MirzaRewrite.WRITE.fa, MirzaRewrite.WRITE.en, "text", MirzaRewrite.WRITE, WRITER_KINDS),
             ),
             tones = listOf(MirzaRewrite.FORMAL, MirzaRewrite.FRIENDLY, MirzaRewrite.SHORTER, MirzaRewrite.REGISTER),
             own = MirzaRewrite.OWN,
@@ -91,11 +109,19 @@ class MirzaAiRow(
                 when (o.getString("kind")) {
                     "tone" -> Chip(Kind.TONE, label(o, "fa"), label(o, "en"), icon(o), null)
                     "translate" -> Chip(Kind.TRANSLATE, label(o, "fa"), label(o, "en"), icon(o), MirzaRewrite.ENGLISH)
+                    "writer" -> Chip(
+                        Kind.WRITER, label(o, "fa"), label(o, "en"), icon(o), MirzaRewrite.WRITE,
+                        o.getJSONArray("options").objects().map {
+                            val code = it.getString("code")
+                            require(code in WRITE_CODES)
+                            MirzaTranslateTargets.Target(code, label(it, "fa"), label(it, "en"))
+                        }.also { require(it.size in 1..MirzaTranslateTargets.MAX && it.map { t -> t.code }.toSet().size == it.size) },
+                    )
                     "style" -> style(o).let { Chip(Kind.STYLE, label(o, "fa"), label(o, "en"), it.icon, it) }
                     else -> error("chip kind")
                 }
             }
-            require(chips.size in 1..MAX_CHIPS && chips.count { it.kind == Kind.TONE } <= 1 && chips.count { it.kind == Kind.TRANSLATE } <= 1)
+            require(chips.size in 1..MAX_CHIPS && chips.count { it.kind == Kind.TONE } <= 1 && chips.count { it.kind == Kind.TRANSLATE } <= 1 && chips.count { it.kind == Kind.WRITER } <= 1)
             require(chips.mapNotNull { it.rewrite?.id }.let { it.size == it.toSet().size })
             val tones = doc.getJSONArray("tones").objects().map(::style)
             require(tones.size <= MAX_TONES && tones.map { it.id }.let { it.size == it.toSet().size })
@@ -119,7 +145,7 @@ class MirzaAiRow(
     /** Two rows with the same signature look and act the same. */
     internal fun signature(): String = buildString {
         append(tidyFa).append('|').append(tidyEn)
-        for (c in chips) append('|').append(c.kind).append(c.fa).append(c.en).append(c.icon).append(c.rewrite?.wire)
+        for (c in chips) append('|').append(c.kind).append(c.fa).append(c.en).append(c.icon).append(c.rewrite?.wire).append(c.options.joinToString { it.code + it.fa + it.en })
         for (t in tones) append('|').append(t.id).append(t.wire).append(t.fa).append(t.en).append(t.icon).append(t.wordRestore)
         append('|').append(own?.fa).append(own?.en).append(own?.icon).append('|').append(languages?.joinToString { it.code + it.fa + it.en })
     }

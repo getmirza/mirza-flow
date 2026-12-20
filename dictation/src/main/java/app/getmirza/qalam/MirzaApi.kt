@@ -106,14 +106,17 @@ class MirzaApi(private val prefs: Prefs) {
         targetLanguage: String? = null,
         /** «مرتب کن» of written text: the server uses its layout prompt, not the dictation clean-up. */
         tidy: Boolean = false,
+        /** «نویسنده»: the kind of text to write (`write_kind`); the style is then `write`. */
+        writeKind: String? = null,
     ): Pair<String, String> {
         // A translation into a chosen language is its own style on the server; the answer echoes it.
-        val sentStyle = if (targetLanguage != null) "translate" else style
+        val sentStyle = if (targetLanguage != null) "translate" else if (writeKind != null) "write" else style
         val body = JSONObject().apply {
             put("text", text)
             put("mode", mode)
             if (transcribeTaskUid != null) put("transcribe_task_uid", transcribeTaskUid)
             if (targetLanguage != null) put("target_language", targetLanguage)
+            if (writeKind != null) put("write_kind", writeKind)
             if (sentStyle != null) put("style", sentStyle)
             if (tidy && sentStyle == null) put("tidy", true)
             if (toneProfile != null) put("tone_profile", toneProfile)

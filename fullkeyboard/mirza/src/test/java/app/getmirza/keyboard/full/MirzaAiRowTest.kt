@@ -27,15 +27,13 @@ class MirzaAiRowTest {
     }
 
     @Test
-    fun `a pack with a new label, a new style and a shorter tone list is read`() {
+    fun `a pack with a new label and a new style is read`() {
         val row = MirzaAiRow.parse(
-            doc { it.replace("\"ویراستاری\"", "\"ویرایش\"") }.replace(
-                "\"chips\": [",
-                "\"chips\": [{\"kind\":\"style\",\"id\":\"explain\",\"wire\":\"explain\",\"fa\":\"توضیح\",\"en\":\"Explain\",\"icon\":\"chat\"},",
-            ),
+            builtIn.replace("\"ویراستاری\"", "\"ویرایش\"").replace("\"id\": \"proofread\"", "\"id\": \"explain\"").replace("\"wire\": \"proofread\"", "\"wire\": \"explain\""),
         )!!
-        assertEquals("ویرایش", row.chips.last().fa)
-        assertEquals("explain", row.chips.first().rewrite?.wire)
+        val style = row.chips.single { it.kind == MirzaAiRow.Kind.STYLE }
+        assertEquals("ویرایش", style.fa)
+        assertEquals("explain", style.rewrite?.wire)
         assertEquals(4, row.chips.size)
     }
 
@@ -63,5 +61,14 @@ class MirzaAiRowTest {
     fun `the languages of a document replace the built-in ones`() {
         val row = MirzaAiRow.parse(doc { it.replace("\"own\":", "\"languages\": [{\"code\":\"ja\",\"fa\":\"ژاپنی\",\"en\":\"Japanese\"},{\"code\":\"en\",\"fa\":\"انگلیسی\",\"en\":\"English\"}],\n \"own\":") })!!
         assertEquals(listOf("ja", "en"), row.languages?.map { it.code })
+    }
+
+    @Test
+    fun `the writer chip offers the server's text kinds and refuses any other`() {
+        val row = MirzaAiRow.parse(builtIn)!!
+        val writer = row.chips.single { it.kind == MirzaAiRow.Kind.WRITER }
+        assertEquals(listOf("message", "email", "post", "reply"), writer.options.map { it.code })
+        assertEquals("write", writer.rewrite?.wire)
+        assertNull(MirzaAiRow.parse(builtIn.replace("\"email\"", "\"novel\"")))
     }
 }

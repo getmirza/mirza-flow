@@ -36,6 +36,8 @@ class MirzaRewrite(
         val REGISTER = MirzaRewrite("register", "register", "محاوره ↔ نوشتاری", "Casual ↔ Formal", true, "refresh")
         val ENGLISH = MirzaRewrite("english", "english", "ترجمه", "Translate", false, "globe")
         val PROOFREAD = MirzaRewrite("proofread", "proofread", "ویراستاری", "Proofread", true, "check")
+        /** «نویسنده» (owner, 20 Dec 2026): the person's idea becomes a whole text of one kind; sent as style `write` with a `write_kind`. */
+        val WRITE = MirzaRewrite("write", "write", "نویسنده", "Writer", false, "text")
         /** «لحن‌یاد» (K3, spec ص۹): in the person's own tone in this app; sent with a `tone_profile` ([MirzaTone]). */
         val OWN = MirzaRewrite("own", "own", "مثل خودم", "Like me", true, "user")
         /**

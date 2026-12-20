@@ -25,6 +25,34 @@
    "en": "Proofread",
    "icon": "check",
    "restore": true
+  },
+  {
+   "kind": "writer",
+   "fa": "نویسنده",
+   "en": "Writer",
+   "icon": "text",
+   "options": [
+    {
+     "code": "message",
+     "fa": "پیام",
+     "en": "Message"
+    },
+    {
+     "code": "email",
+     "fa": "ایمیل",
+     "en": "Email"
+    },
+    {
+     "code": "post",
+     "fa": "پست",
+     "en": "Post"
+    },
+    {
+     "code": "reply",
+     "fa": "پاسخ",
+     "en": "Reply"
+    }
+   ]
   }
  ],
  "tones": [
