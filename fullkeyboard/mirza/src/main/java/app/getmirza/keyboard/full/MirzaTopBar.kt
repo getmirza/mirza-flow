@@ -701,7 +701,7 @@ class MirzaTopBar(
         aiServerButton.show((actions || !hasRewrite && comparing) && aiServerAction != ServerActionState.Button.NONE)
         aiRestore.show(actions && restoreOffered)
         aiStatus.text = statusText
-        aiStatus.show(!toneOpen && !langOpen && !quiet && (!comparing || !hasRewrite))
+        aiStatus.show(!toneOpen && !langOpen && !quiet && (!comparing || !hasRewrite || ideaShown))
         // «مرتب کن» keeps one width, so it stays in its place with a message or without (card 114: it jumped). «برگردان»
         // has the old fixed width beside a message; without one it takes its text's width and a share of the rest.
         val share = toneOpen || langOpen || quiet
