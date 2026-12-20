@@ -67,7 +67,7 @@ class MirzaAiRowTest {
     fun `the writer chip offers the server's text kinds and refuses any other`() {
         val row = MirzaAiRow.parse(builtIn)!!
         val writer = row.chips.single { it.kind == MirzaAiRow.Kind.WRITER }
-        assertEquals(listOf("message", "email", "post", "reply"), writer.options.map { it.code })
+        assertEquals(listOf("message", "email", "post", "reply", "quote"), writer.options.map { it.code })
         assertEquals("write", writer.rewrite?.wire)
         assertNull(MirzaAiRow.parse(builtIn.replace("\"email\"", "\"novel\"")))
     }

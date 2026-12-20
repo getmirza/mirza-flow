@@ -47,6 +47,7 @@ class MirzaAiRow(
             MirzaTranslateTargets.Target("email", "ایمیل", "Email"),
             MirzaTranslateTargets.Target("post", "پست", "Post"),
             MirzaTranslateTargets.Target("reply", "پاسخ", "Reply"),
+            MirzaTranslateTargets.Target("quote", "مستند", "Quote"),
         )
 
         /** The icon names a document may use; each has a drawable in the top bar. */
@@ -55,7 +56,7 @@ class MirzaAiRow(
         private val WIRE = Regex("[a-z][a-z_]{0,23}")
         private val LANG = Regex("[a-z]{2,3}")
         /** Styles the row never sends as a plain style: the server's own, and the ones the app sends by itself. */
-        private val WRITE_CODES = setOf("message", "email", "post", "reply")
+        private val WRITE_CODES = setOf("message", "email", "post", "reply", "quote")
         private val RESERVED = setOf("own", "tidy", "translate", "english")
 
         val DEFAULT = MirzaAiRow(

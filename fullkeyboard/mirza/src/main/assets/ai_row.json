@@ -51,6 +51,11 @@
      "code": "reply",
      "fa": "پاسخ",
      "en": "Reply"
+    },
+    {
+     "code": "quote",
+     "fa": "مستند",
+     "en": "Quote"
     }
    ]
   }
