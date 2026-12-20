@@ -32,6 +32,8 @@ object MirzaClipHistory {
     const val MAX_PINNED = 30
     const val MAX_ITEM_CHARS = 5_000
     const val MAX_TOTAL_CHARS = 60_000
+    /** Copied pictures and files, all together (review of 1.2.6: 60 items of up to 25 MB could fill the phone). */
+    const val MAX_TOTAL_BYTES = 200L * 1024 * 1024
 
     /**
      * Adds [raw] as the newest item. The text is kept exactly as copied (spaces, line breaks: C5); the same text with
@@ -92,12 +94,14 @@ object MirzaClipHistory {
     fun prune(items: List<ClipItem>, now: Long): List<ClipItem> {
         val alive = items.filter { it.pinned || now - it.copiedAt < EXPIRY_MS }
         var chars = alive.filter { it.pinned }.sumOf { it.text.length }
+        var bytes = alive.filter { it.pinned }.sumOf { it.size }
         var unpinned = 0
         return alive.filter { item ->
             if (item.pinned) return@filter true
-            if (unpinned >= MAX_ITEMS || chars + item.text.length > MAX_TOTAL_CHARS) return@filter false
+            if (unpinned >= MAX_ITEMS || chars + item.text.length > MAX_TOTAL_CHARS || bytes + item.size > MAX_TOTAL_BYTES) return@filter false
             unpinned++
             chars += item.text.length
+            bytes += item.size
             true
         }
     }
@@ -105,8 +109,10 @@ object MirzaClipHistory {
     /** A pin is allowed while fewer than [MAX_PINNED] are pinned and the pinned texts stay within [MAX_TOTAL_CHARS]. */
     fun canPin(items: List<ClipItem>, id: Long? = null): Boolean {
         val pinned = items.filter { it.pinned }
-        val extra = items.firstOrNull { it.id == id && !it.pinned }?.text?.length ?: 0
-        return pinned.size < MAX_PINNED && pinned.sumOf { it.text.length } + extra <= MAX_TOTAL_CHARS
+        val target = items.firstOrNull { it.id == id && !it.pinned }
+        val extra = target?.text?.length ?: 0
+        return pinned.size < MAX_PINNED && pinned.sumOf { it.text.length } + extra <= MAX_TOTAL_CHARS &&
+            pinned.sumOf { it.size } + (target?.size ?: 0) <= MAX_TOTAL_BYTES
     }
 
     /**

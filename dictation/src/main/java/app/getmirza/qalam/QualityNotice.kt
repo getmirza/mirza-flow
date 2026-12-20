@@ -12,7 +12,6 @@ object QualityNotice {
     fun showOnce(activity: Activity, onClose: () -> Unit): Boolean {
         val prefs = Prefs(activity.applicationContext)
         if (QualityHub.telemetry == null || prefs.qualityNoticeShown || !prefs.onboardingCompleted) return false
-        prefs.qualityNoticeShown = true
         val dialog = MirzaDialog.show(
             activity,
             tr("موافقت شما", "Your agreement"),
@@ -24,9 +23,14 @@ object QualityNotice {
                 DialogButton(tr("نه", "No")) {
                     QualityHub.setConsent(activity, false)
                     QualityHub.setDetailConsent(activity, false)
+                    prefs.qualityNoticeShown = true
                 },
-                DialogButton(tr("بله، موافقم", "Yes, I agree"), DialogButton.Style.PRIMARY) {},
+                DialogButton(tr("بله، موافقم", "Yes, I agree"), DialogButton.Style.PRIMARY) {
+                    QualityHub.setConsent(activity, true)
+                    QualityHub.setDetailConsent(activity, true) // also marks the question as answered
+                },
             ),
+            cancelable = false, // back or a tap outside is not an answer (review of 1.2.6)
         )
         dialog.setOnDismissListener { activity.window.decorView.post { onClose() } }
         return true

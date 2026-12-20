@@ -358,7 +358,7 @@ class MediaStoreShotSource(private val context: Context) : ShotSource {
             putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, "($where) AND ${MediaStore.Images.Media._ID} > ?")
             putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, whereArgs + afterId.toString())
             putStringArray(android.content.ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(MediaStore.Images.Media._ID))
-            putInt(android.content.ContentResolver.QUERY_ARG_SORT_DIRECTION, android.content.ContentResolver.QUERY_SORT_DIRECTION_ASCENDING)
+            putInt(android.content.ContentResolver.QUERY_ARG_SORT_DIRECTION, android.content.ContentResolver.QUERY_SORT_DIRECTION_DESCENDING) // the newest ones, if more than [limit] came
             putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, limit)
         }
         val columns = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED, path, MediaStore.Images.Media.BUCKET_DISPLAY_NAME)

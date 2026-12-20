@@ -49,10 +49,7 @@ object QualityHub {
         val api by lazy { MirzaApi(Prefs(app)) }
         // Before the first unlock the switch cannot be read: consent stays off, so nothing is counted or sent.
         DirectBoot.whenUnlocked(app) {
-            // An «-alpha» test build turns the detailed trace on once, over a «no» stored by an earlier test build (owner, 19 Dec 2026:
-            // «still not on by default»); a later choice in the privacy page stays. A release never does this.
-            if (Prefs.detailDefault) Prefs(app).let { if (!it.detailAlphaApplied) { it.qualityDetail = true; it.detailAlphaApplied = true } }
-            Prefs(app).let { consentOn = it.qualityStats; detailOn = it.qualityDetail }
+            refresh(app)
             tagSentry()
         }
         val keeper = TraceIdKeeper(object : TraceIdStorage {
@@ -86,7 +83,23 @@ object QualityHub {
         telemetry?.signedOut()
     }
 
+    /** The detailed trace may be recorded and sent now (see [refresh]). */
+    val detailActive: Boolean get() = detailOn
+
     fun detailConsentOn(context: Context): Boolean = Prefs(context.applicationContext).qualityDetail
+
+    /**
+     * The in-memory switches from the saved ones. The detailed trace needs all three: its own choice, the stats choice
+     * (a person who turned the quality stats off never gets it) and the notice or first-run question answered, so an
+     * update never starts sending it before the person was asked (review of 1.2.6, 20 Dec 2026).
+     */
+    fun refresh(context: Context) {
+        val p = Prefs(context.applicationContext)
+        consentOn = p.qualityStats
+        detailOn = p.qualityDetail && p.qualityStats && p.qualityNoticeShown
+        if (!detailOn) { /* nothing to send: the trace stays empty until the person agrees */ }
+        tagSentry()
+    }
 
     /**
      * The detail box in the privacy text. Ticked: from now on the detailed trace may be recorded and sent. Unticked:
@@ -96,7 +109,8 @@ object QualityHub {
     fun setDetailConsent(context: Context, on: Boolean) {
         val prefs = Prefs(context.applicationContext)
         prefs.qualityDetail = on
-        detailOn = on
+        if (on) prefs.qualityNoticeShown = true // an explicit choice is the answer to the question
+        detailOn = on && prefs.qualityStats
         if (!on) {
             prefs.qualityTraceId = null
             prefs.qualityTraceIdAt = 0L

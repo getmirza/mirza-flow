@@ -342,7 +342,7 @@ class MirzaClipboard(
     private fun keepCopiedFiles() {
         val clip = runCatching { manager?.primaryClip }.getOrNull() ?: return
         val uris = (0 until clip.itemCount).mapNotNull { i ->
-            clip.getItemAt(i).takeIf { it.text == null }?.uri?.takeIf { it.scheme == "content" || it.scheme == "file" }
+            clip.getItemAt(i).takeIf { it.text == null }?.uri?.takeIf { it.scheme == "content" } // not file://: a path into this app's own folders must not become a tile (review of 1.2.6)
         }.distinct().take(MAX_COPIED_FILES)
         if (uris.isEmpty()) return
         val description = clip.description

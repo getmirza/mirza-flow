@@ -258,6 +258,7 @@ class OnboardingScreen(
         // Typing-quality data, in small type under the terms, no card of its own (owner, 19 Dec 2026): the terms are required to sign in; these two are optional and on.
         if (QualityHub.telemetry != null) {
             prefs.qualityNoticeShown = true // told here: no later notice
+            QualityHub.refresh(activity)
             fun smallRow(title: String, on: Boolean, change: (Boolean) -> Unit) = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
