@@ -173,6 +173,9 @@ public abstract class AnyKeyboard extends Keyboard {
     }
   }
 
+  /** Set by the Mirza app while the Samsung layout template is chosen; read when a keyboard is built. */
+  public static volatile boolean sMirzaDropApostrophe = false;
+
   private void initKeysMembers(Context askContext, KeyboardDimens keyboardDimens) {
     List<Integer> foundLanguageKeyIndices = new ArrayList<>();
 
@@ -200,6 +203,13 @@ public abstract class AnyKeyboard extends Keyboard {
               ((AnyKey) key).mFunctionalKey = true;
               break;
           }
+        }
+
+        // Mirza (owner, 20 Dec 2026): the Samsung template has no apostrophe key beside the space bar.
+        if (sMirzaDropApostrophe
+            && key instanceof AnyKey
+            && ((AnyKey) key).getKeyTags().contains("mirza_apo")) {
+          foundLanguageKeyIndices.add(keyIndex);
         }
 
         // detecting LTR languages

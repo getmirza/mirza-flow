@@ -28,6 +28,7 @@
         <Key ask:isFunctional="true" android:keyWidth="37%p" android:codes="@integer/key_code_space"/>
 
         <Key ask:isFunctional="true" android:keyWidth="9%p" android:codes="39" ask:shiftedCodes="34"
+             ask:tags="mirza_apo" ask:showInLayout="if_applicable"
              android:popupCharacters="&quot;“„”‘’«»"/>
 
         <Key ask:isFunctional="true" android:keyWidth="9%p" android:codes="46" ask:shiftedCodes="44"
@@ -122,6 +123,7 @@
         <Key ask:isFunctional="true" android:keyWidth="37%p" android:codes="@integer/key_code_space"/>
 
         <Key ask:isFunctional="true" android:keyWidth="9%p" android:codes="39" ask:shiftedCodes="34"
+             ask:tags="mirza_apo" ask:showInLayout="if_applicable"
              android:popupCharacters="&quot;“„”‘’«»"/>
 
         <Key ask:isFunctional="true" android:keyWidth="9%p" android:codes="46" ask:shiftedCodes="44"

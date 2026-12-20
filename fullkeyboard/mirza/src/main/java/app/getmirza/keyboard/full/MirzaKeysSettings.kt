@@ -197,8 +197,9 @@ object MirzaKeyboardProfile {
      * Samsung template, off for any other template and for «سفارشی».
      */
     fun refreshSoftIcons(context: Context) {
-        com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaSoftIcons =
-            currentTemplate(context) == Template.SAMSUNG
+        val samsung = currentTemplate(context) == Template.SAMSUNG
+        com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaSoftIcons = samsung
+        com.anysoftkeyboard.keyboards.AnyKeyboard.sMirzaDropApostrophe = samsung
     }
 
     internal fun setForTests(context: Context, preset: Preset?) {

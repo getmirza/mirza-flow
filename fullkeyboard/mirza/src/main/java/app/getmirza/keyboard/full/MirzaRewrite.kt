@@ -23,7 +23,7 @@ enum class MirzaRewrite(
     SHORTER("shorter", "کوتاه‌تر", "Shorter", true),
     REGISTER("register", "محاوره ↔ نوشتاری", "Casual ↔ Formal", true),
     ENGLISH("english", "ترجمه", "Translate", false),
-    BULLETS("bullets", "فهرست", "Bullets", true),
+    PROOFREAD("proofread", "ویراستاری", "Proofread", true),
     /** «لحن‌یاد» (K3, spec ص۹): in the person's own tone in this app; sent with a `tone_profile` ([MirzaTone]). */
     OWN("own", "مثل خودم", "Like me", true),
     /**

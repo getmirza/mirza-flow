@@ -297,7 +297,7 @@ class MirzaTopBar(
         }
         aiRewrites += rewriteChip(tr("لحن", "Tone"), DictR.drawable.sol_chat) { toneOpen = true; syncAi() }
         aiRewrites += rewriteChip(MirzaRewrite.ENGLISH.label, rewriteIcon(MirzaRewrite.ENGLISH)) { onRewrite(MirzaRewrite.ENGLISH) }
-        aiRewrites += rewriteChip(MirzaRewrite.BULLETS.label, rewriteIcon(MirzaRewrite.BULLETS)) { onRewrite(MirzaRewrite.BULLETS) }
+        aiRewrites += rewriteChip(MirzaRewrite.PROOFREAD.label, rewriteIcon(MirzaRewrite.PROOFREAD)) { onRewrite(MirzaRewrite.PROOFREAD) }
         for (t in MirzaRewrite.TONES) aiTones += rewriteChip(t.label, rewriteIcon(t)) { toneOpen = false; onRewrite(t) }
         aiOwnTone = rewriteChip(MirzaRewrite.OWN.label, rewriteIcon(MirzaRewrite.OWN)) { toneOpen = false; onRewrite(MirzaRewrite.OWN) }
         aiAccept = makeAiEntry(tr("بگذار", "Use it"), DictR.drawable.sol_check) { onAiAction(AiAction.ACCEPT) }.apply {
@@ -889,7 +889,7 @@ class MirzaTopBar(
     private fun rewriteIcon(style: MirzaRewrite): Int = when (style) {
         MirzaRewrite.TIDY -> DictR.drawable.sol_pencil
         MirzaRewrite.ENGLISH -> DictR.drawable.sol_globe
-        MirzaRewrite.BULLETS -> KbR.drawable.mirza_ai_bullets
+        MirzaRewrite.PROOFREAD -> DictR.drawable.sol_pencil
         MirzaRewrite.FORMAL -> DictR.drawable.sol_text
         MirzaRewrite.FRIENDLY -> KbR.drawable.sol_emoji
         MirzaRewrite.SHORTER -> DictR.drawable.sol_minus
