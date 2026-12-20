@@ -31,7 +31,7 @@ object MirzaPreviousKeyboard : PreviousKeyboardPage {
         SAMSUNG("کیبورد سامسونگ", "Samsung Keyboard", MirzaKeyboardProfile.Template.SAMSUNG),
         GBOARD("جی‌برد (کیبورد گوگل)", "Gboard", MirzaKeyboardProfile.Template.GOOGLE),
         // SwiftKey switches language by sliding the space bar and hides ث and پ behind a hold, like Samsung's.
-        SWIFTKEY("سوئیفت‌کی", "SwiftKey", MirzaKeyboardProfile.Template.SAMSUNG),
+        SWIFTKEY("سوئیفت‌کی (کیبورد مایکروسافت)", "SwiftKey (Microsoft keyboard)", MirzaKeyboardProfile.Template.SAMSUNG),
         IPHONE("آیفون", "iPhone", MirzaKeyboardProfile.Template.APPLE),
         // Another keyboard: the keys stay as they are.
         OTHER("کیبورد دیگری", "Another keyboard", null),
@@ -92,7 +92,19 @@ object MirzaPreviousKeyboard : PreviousKeyboardPage {
     fun pick(context: Context, origin: Origin) {
         shown = origin
         origin.template?.let { MirzaKeyboardProfile.applyTemplate(context, it) }
+        // Owner, 20 Dec 2026: the iPhone's and SwiftKey's letter keys have no number row; the others keep the digits they had.
+        val noRow = origin == Origin.IPHONE || origin == Origin.SWIFTKEY
+        if (noRow && MirzaLetterDigits.choice != MirzaLetterDigits.Choice.NO_ROW) {
+            rowBefore = MirzaLetterDigits.choice
+            MirzaLetterDigits.set(context, MirzaLetterDigits.Choice.NO_ROW)
+        } else if (!noRow) {
+            rowBefore?.let { MirzaLetterDigits.set(context, it) }
+            rowBefore = null
+        }
     }
+
+    /** The digits choice before a keyboard without a number row was picked here; put back when another one is picked. */
+    private var rowBefore: MirzaLetterDigits.Choice? = null
 
     /**
      * The keys as they are now, drawn by the keyboard's own view (owner, 16 Dec 2026: «وقتی گزینه‌ها را می‌بیند و انتخاب
