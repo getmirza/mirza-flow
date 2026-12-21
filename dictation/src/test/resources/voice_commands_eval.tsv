@@ -167,3 +167,10 @@ command	NEW_LINE	خط جديد.
 command	NEW_LINE	برو خطِ بعد
 command	UNDO	برگردونش.
 command	UNDO	برگردان.
+
+command	NEW_LINE	پاراگراف بعد
+command	NEW_LINE	پاراگراف بعدی
+command	NEW_LINE	برو پاراگراف بعدی.
+command	NEW_LINE	پاراگراف جدید
+normal	-	پاراگراف بعدی را بخوان
+normal	-	پاراگراف بعد؟
