@@ -871,7 +871,7 @@ class VoicePanel(
             return
         }
         val turn = voiceTurn
-        controller.cancelProcessing()
+        if (!controller.cancelProcessing()) return // a tap just after a silence end: the stop the person meant
         if (turn != null) {
             main.postDelayed({ if (!controller.cancelPending && controller.state == DictationState.Idle) turn.cancel() }, DictationController.UNDO_MS + 100)
         }
@@ -2421,6 +2421,7 @@ class VoicePanel(
                 MotionEvent.ACTION_DOWN -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     downAt = e.eventTime
+                    controller.fingerHeld = true // a held button is never ended by silence (card 141)
                     wasListening = controller.state.let { it is DictationState.Recording || it is DictationState.Connecting || it is DictationState.AsyncRecording }
                     when {
                         // Inside the second after a cancel the button takes the cancel back (owner, 21 Nov).
@@ -2433,11 +2434,12 @@ class VoicePanel(
                     }
                 }
                 MotionEvent.ACTION_UP -> {
+                    controller.fingerHeld = false
                     val held = e.eventTime - downAt >= HOLD_MS
                     val listening = controller.state.let { it is DictationState.Recording || it is DictationState.Connecting || it is DictationState.AsyncRecording }
                     if (listening && (wasListening || held)) controller.release()
                 }
-                MotionEvent.ACTION_CANCEL -> if (!wasListening) controller.release()
+                MotionEvent.ACTION_CANCEL -> { controller.fingerHeld = false; if (!wasListening) controller.release() }
             }
             return true
         }

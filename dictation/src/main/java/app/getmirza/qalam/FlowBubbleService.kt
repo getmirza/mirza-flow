@@ -446,12 +446,13 @@ class FlowBubbleService : Service() {
                     downY = e.rawY
                     startX = posX
                     startY = posY
+                    controller.fingerHeld = true // a held button is never ended by silence (card 141)
                     driver.down(e.eventTime)
                 }
                 MotionEvent.ACTION_MOVE -> driver.move(e.rawX - downX, e.rawY - downY)
-                MotionEvent.ACTION_UP -> driver.up(e.eventTime)
+                MotionEvent.ACTION_UP -> { controller.fingerHeld = false; driver.up(e.eventTime) }
                 // Cancel keeps the speech: it ends a hold like a release and never counts as a tap.
-                MotionEvent.ACTION_CANCEL -> driver.cancel(e.eventTime)
+                MotionEvent.ACTION_CANCEL -> { controller.fingerHeld = false; driver.cancel(e.eventTime) }
             }
             return true
         }

@@ -59,15 +59,17 @@ class FieldDictation(
                 MotionEvent.ACTION_DOWN -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     downAt = System.currentTimeMillis()
+                    controller.fingerHeld = true // a held button is never ended by silence (card 141)
                     wasListening = controller.state.let { it is DictationState.Recording || it is DictationState.Connecting || it is DictationState.AsyncRecording }
                     if (!wasListening) start()
                 }
                 MotionEvent.ACTION_UP -> {
+                    controller.fingerHeld = false
                     val held = System.currentTimeMillis() - downAt >= HOLD_MS
                     if (wasListening || held) controller.release()
                     v.performClick()
                 }
-                MotionEvent.ACTION_CANCEL -> controller.release()
+                MotionEvent.ACTION_CANCEL -> { controller.fingerHeld = false; controller.release() }
             }
             return true
         }

@@ -265,6 +265,16 @@ class DictationController(
     private var micBroke = false
 
     /**
+     * The button is held down (hold to talk): the person says by the hold that they are still speaking, so silence
+     * never ends the recording ([endBySilence]). Set by the button's touch handler.
+     */
+    @Volatile var fingerHeld = false
+    /** When the live text last changed in this recording; 0: not yet. */
+    private var textAtMs = 0L
+    /** When silence ended the last recording; 0: it did not. */
+    private var silenceEndAtMs = 0L
+
+    /**
      * The voice command [text] is, when the recording ended by the person's own stop with a working microphone
      * (review 3, finding 4); else null.
      */
@@ -489,6 +499,11 @@ class DictationController(
         stalls = 0
         stoppedByPerson = false
         micBroke = false
+        // A new recording soon after silence ended the last one: the end may have come too early (a friction signal).
+        val sinceSilenceEnd = ports.nowMs() - silenceEndAtMs
+        if (silenceEndAtMs != 0L && sinceSilenceEnd < RESTART_WATCH_MS) ports.timing(mapOf("restart_after_silence_end_ms" to sinceSilenceEnd))
+        silenceEndAtMs = 0L
+        textAtMs = 0L
         attemptProtected = protectedNow()
         synchronized(audioLock) {
             asyncAudioBuffer.clear()
@@ -520,6 +535,8 @@ class DictationController(
         // in newSession.pendingAudio and flushed in a burst upon connect.
         // Audio frames also go to asyncAudioBuffer for fallback.
         val micToken = ++micGeneration
+        val ear = if (RemoteFlags.on(RemoteFlags.DICTATION_END_ON_SILENCE)) EndOfSpeech() else null
+        val silencePosted = java.util.concurrent.atomic.AtomicBoolean(false)
         val micStarted = ports.startMic({ buf, len ->
             val copy = buf.copyOf(len)
             synchronized(audioLock) {
@@ -528,18 +545,43 @@ class DictationController(
                 runCatching { spool?.append(copy, len) }.onFailure { spool = null }
                 if (!inAsyncMode) session?.sendAudio(copy, len)
             }
+            // The speaker has finished (card 141): asked on the main thread, once at a time; a refusal is asked again.
+            if (ear != null && ear.feed(copy, len) && !fingerHeld && silencePosted.compareAndSet(false, true)) {
+                ports.post { if (micToken == micGeneration && !endBySilence(ear)) silencePosted.set(false) }
+            }
         }, { error -> ports.post { if (micToken == micGeneration) micFailed(error) } })
         if (!micStarted) fail(tr("میکروفون در دسترس نیست", "The microphone isn't available"), code = "mic_unavailable")
     }
 
     fun release() {
         if (phase is DictationState.Connecting || phase is DictationState.Recording || phase is DictationState.AsyncRecording) stoppedByPerson = true
+        stopListening()
+    }
+
+    private fun stopListening() {
         when (phase) {
             DictationState.Connecting -> stopBeforeLink()
             is DictationState.Recording -> if (!hasOpenedSession) stopBeforeLink() else finish()
             is DictationState.AsyncRecording -> finishAsync()
             else -> Unit
         }
+    }
+
+    /**
+     * The speaker has finished ([EndOfSpeech], card 141; owner, 21 Dec 2026): the recording ends as at [release], but
+     * not as the person's own stop, so what was said is never run as a voice command. False: not now (the button is
+     * held, or words were still coming [TEXT_QUIET_MS] ago, so the sound may be speech too quiet for the energy rule);
+     * the microphone asks again.
+     */
+    private fun endBySilence(ear: EndOfSpeech): Boolean {
+        if (phase !is DictationState.Connecting && phase !is DictationState.Recording && phase !is DictationState.AsyncRecording) return true
+        val now = ports.nowMs()
+        if (fingerHeld || (textAtMs != 0L && now - textAtMs < TEXT_QUIET_MS)) return false
+        silenceEndAtMs = now
+        // Durations only, never the sound or the words.
+        ports.timing(mapOf("ended_by" to "silence", "end_silence_ms" to ear.silenceMs, "recorded_s" to recordedBytes / BYTES_PER_SECOND))
+        stopListening()
+        return true
     }
 
     /**
@@ -661,11 +703,13 @@ class DictationController(
     /**
      * The user stops the wait after letting go (owner, 2026-11-20): nothing is written. Ignored while listening, so a
      * stray tap never loses a recording. For [UNDO_MS] it can be undone ([undoCancel]); after that the text heard is
-     * kept, or the audio when the text had not come yet ([keepCancelled]).
+     * kept, or the audio when the text had not come yet ([keepCancelled]). True when the cancel was taken.
      */
-    fun cancelProcessing() {
-        if (cancelPending || early != null) return
-        if (phase !is DictationState.Finishing && phase != DictationState.Cleaning) return
+    fun cancelProcessing(): Boolean {
+        if (cancelPending || early != null) return false
+        if (phase !is DictationState.Finishing && phase != DictationState.Cleaning) return false
+        // A tap just after silence ended the recording was the stop the person meant, not a cancel (card 141).
+        if (silenceEndAtMs != 0L && ports.nowMs() - silenceEndAtMs < SILENCE_END_TAP_MS) return false
         cancelPending = true
         heldText = null
         heldCommand = null
@@ -673,6 +717,7 @@ class DictationController(
         val op = operationId
         onState(phase) // the UI shows "cancelled; tap to undo"
         ports.postDelayed(UNDO_MS) { if (cancelPending && op == operationId) confirmCancel() }
+        return true
     }
 
     /**
@@ -1140,7 +1185,9 @@ class DictationController(
     private fun handleMessage(message: ServerMessage) {
         when (message) {
             is ServerMessage.Partial, is ServerMessage.Final -> {
+                val before = transcript.liveText
                 transcript.apply(message)
+                if (transcript.liveText != before) textAtMs = ports.nowMs()
                 when (val s = phase) {
                     is DictationState.Recording -> set(s.copy(live = transcript.liveText))
                     is DictationState.Finishing -> { set(s.copy(live = transcript.liveText)); growEarly() }
@@ -1319,6 +1366,12 @@ class DictationController(
         /** The wait limit after letting go: [ANSWER_DEADLINE_MS] plus half the recorded length. */
         /** How long a cancel of the wait can be taken back (owner, 21 Nov). */
         const val UNDO_MS = 1_000L
+        /** A tap this soon after silence ended the recording is not a cancel ([cancelProcessing]). */
+        const val SILENCE_END_TAP_MS = 1_000L
+        /** Silence does not end a recording whose live text changed less than this ago ([endBySilence]). */
+        const val TEXT_QUIET_MS = 1_000L
+        /** A new recording within this of a silence end is counted (`restart_after_silence_end_ms`). */
+        const val RESTART_WATCH_MS = 10_000L
 
         fun answerDeadlineMs(recordedBytes: Long): Long = ANSWER_DEADLINE_MS + recordedBytes * 1000 / BYTES_PER_SECOND / 2
         /** How often the deadline is checked. */
