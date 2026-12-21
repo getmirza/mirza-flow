@@ -1793,6 +1793,14 @@ class VoicePanel(
     private fun englishOffered() = reviewEnglishTranscript != null && !keepsNothing()
 
     /** The on-phone model has more than one spoken language to choose from. */
+    /** Owner, 21 Dec 2026: which language people dictate in, online or on the phone's model, to decide on more models. No text. */
+    private fun logSpokenLanguage() {
+        if (keepsNothing()) return
+        val offline = prefs.useOfflineModel
+        val lang = if (offline) OfflineModels.language(this) else if (englishOn) "en" else "fa"
+        Monitoring.event("voice_lang", mapOf("lang" to lang, "mode" to if (offline) "offline" else "online"))
+    }
+
     private fun spokenLanguages() = prefs.useOfflineModel && OfflineModels.languages.size > 1
 
     /**
@@ -2467,6 +2475,7 @@ class VoicePanel(
         markRecordStart()
         endVoiceTurn() // a turn still open from before is not cancelled: it ended with no insert and no cancel
         voiceTurn = QualityHub.telemetry?.voiceTurn()?.also { it.start() }
+        logSpokenLanguage()
         controller.press()
         // The engine is picked as the recording starts, after its first drawing: the no-internet line and the line under
         // the microphone are due now, never the last dictation's (review).
