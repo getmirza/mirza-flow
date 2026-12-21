@@ -15,6 +15,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import app.getmirza.dictation.R as DictR
+import app.getmirza.keyboard.R as KbR
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.tr
 
@@ -255,7 +256,7 @@ class MirzaClipboardPanel(
                     tag = "select-pin"
                     contentDescription = tr("برداشتن سنجاق", "Unpin")
                 }, LinearLayout.LayoutParams.WRAP_CONTENT)
-                else add(button(DictR.drawable.sol_mark, tr("سنجاق", "Pin"), "select-pin") { pin(picked, true) })
+                else add(button(KbR.drawable.mirza_pushpin, tr("سنجاق", "Pin"), "select-pin") { pin(picked, true) })
                 if (saved.isNotEmpty()) {
                     add(button(DictR.drawable.sol_trash, tr("پاک کردن", "Delete"), "select-delete") {
                         clipboard.forgetSystemClip(saved.map { it.text })
@@ -468,7 +469,7 @@ class MirzaClipboardPanel(
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT),
         )
         marks.addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
-        if (item.pinned) marks.addView(icon(DictR.drawable.sol_mark, palette.accent, 14).apply { tag = "pin" }, LinearLayout.LayoutParams(context.dp(14), context.dp(14)))
+        if (item.pinned) marks.addView(icon(KbR.drawable.mirza_pushpin, palette.accent, 14).apply { tag = "pin" }, LinearLayout.LayoutParams(context.dp(14), context.dp(14)))
         tile.addView(marks, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(18)))
         return tile
     }
@@ -546,7 +547,7 @@ class MirzaClipboardPanel(
             )
             marks.addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
             if (item.pinned) marks.addView(
-                icon(DictR.drawable.sol_mark, palette.accent, 14).apply { tag = "pin" },
+                icon(KbR.drawable.mirza_pushpin, palette.accent, 14).apply { tag = "pin" },
                 LinearLayout.LayoutParams(context.dp(14), context.dp(14)),
             )
             tile.addView(marks, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(18)))

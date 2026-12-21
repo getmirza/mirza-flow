@@ -61,6 +61,13 @@ object MirzaParentheses {
         if (end > 0) {
             val last = before[end - 1]
             if (Character.isDigit(last) || last in SMILEY_EYES) return false
+            // A line that so far holds only brackets (no letter, digit or space; «(( » stays as typed): the key opens again, however many
+            // are open already (owner, 21 Dec 2026: the same key twice must give two openings, «))» and not «()»).
+            run {
+                var from = end
+                while (from > 0 && before[from - 1] != '\n' && before[from - 1] != '\r' && before[from - 1] != '\u0085' && before[from - 1] != '\u2029') from--
+                if (end - from < LOOK_BEHIND && end > from && (from until end).all { isBracket(before[it].code) }) return true
+            }
             // A list marker: a lone short word at the start of a line («الف)», «ب)», «a)»).
             var start = end
             while (start > 0 && before[start - 1] != '\n' && before[start - 1] != '\r' && before[start - 1] != '\u0085' && before[start - 1] != '\u2029') start--

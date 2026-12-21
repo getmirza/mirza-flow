@@ -10,6 +10,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.getmirza.dictation.R as DictR
+import app.getmirza.keyboard.R as KbR
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.tr
 
@@ -231,7 +232,7 @@ object MirzaShotCard {
         }
         corner.addView(disc(DictR.drawable.sol_pencil, Color.WHITE, tr("ویرایش", "Edit"), "edit", ShotAction.CROP), LinearLayout.LayoutParams(context.dp(DISC_DP), context.dp(DISC_DP)))
         corner.addView(
-            disc(DictR.drawable.sol_mark, if (pinned) palette.accent else Color.WHITE, if (pinned) tr("برداشتن سنجاق", "Unpin") else tr("سنجاق", "Pin"), "mark", ShotAction.PIN),
+            disc(KbR.drawable.mirza_pushpin, if (pinned) palette.accent else Color.WHITE, if (pinned) tr("برداشتن سنجاق", "Unpin") else tr("سنجاق", "Pin"), "mark", ShotAction.PIN),
             LinearLayout.LayoutParams(context.dp(DISC_DP), context.dp(DISC_DP)).apply { marginStart = context.dp(6) },
         )
         if (buttons) addView(corner, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))

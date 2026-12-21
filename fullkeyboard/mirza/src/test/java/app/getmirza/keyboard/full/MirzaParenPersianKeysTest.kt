@@ -88,6 +88,18 @@ class MirzaParenPersianKeysTest {
     }
 
     @Test
+    fun `persian closing label twice on a line with no letter yet opens twice`() {
+        // Owner, 21 Dec 2026 (Telegram, test on his phone): the same key twice at the start of a line gave «()», the
+        // second press closed the first. Both presses open, and a third too.
+        letters("fa"); symbol(')'); symbol(')')
+        assertText("((")
+        symbol(')')
+        assertText("(((")
+        kb.type("سلام")
+        assertText("(((سلام")
+    }
+
+    @Test
     fun `persian opening label after a word never performs deleted case 14b`() {
         // Rewritten 12 Dec 2026 (glyph rule): the key «(» after a Persian letter stores U+0029, drawn «(»; no case 14b.
         kb.field.appReplace("سلام (مهدی"); kb.idle(); letters("fa"); symbol('(')
