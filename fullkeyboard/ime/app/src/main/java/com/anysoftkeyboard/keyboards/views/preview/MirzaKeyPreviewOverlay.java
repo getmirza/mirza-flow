@@ -25,8 +25,11 @@ import java.util.Map;
  * own look is drawn (ASK's "extend" bubble or a bubble above the key).
  */
 public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
-  /** After the finger lifts the bubble stays this long: not at all. */
-  public static final long HIDE_DELAY_MS = 0;
+  /**
+   * After the finger lifts the bubble stays this long (owner, 21 Dec 2026: with no delay at all the bubble flickers
+   * on a quick tap; 10 ms keeps it for one more frame).
+   */
+  public static final long HIDE_DELAY_MS = 10;
 
   /** The shadow under a bubble whose style asks for one. */
   private static final int SHADOW_COLOR = 0x40000000;
@@ -54,6 +57,7 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
 
   private static final class Preview {
     CharSequence label;
+    boolean leaving;
     Drawable icon;
     int textBottom;
     final Rect bounds = new Rect();
@@ -98,6 +102,7 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
       mShown.put(key, preview);
       com.anysoftkeyboard.mirza.MirzaDiag.preview(true, mShown.size());
     }
+    preview.leaving = false;
     preview.label = label;
     preview.icon = icon;
     preview.style = style;
@@ -266,8 +271,23 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
 
   @Override
   public void hidePreviewForKey(Keyboard.Key key) {
-    final Preview gone = mShown.remove(key);
+    final Preview gone = mShown.get(key);
     if (gone == null) return;
+    if (HIDE_DELAY_MS <= 0 || mCanvasView == null) {
+      removeNow(key, gone);
+      return;
+    }
+    gone.leaving = true;
+    mCanvasView.postDelayed(
+        () -> {
+          // A new press on the same key in the meantime keeps the bubble.
+          if (gone.leaving && mShown.get(key) == gone) removeNow(key, gone);
+        },
+        HIDE_DELAY_MS);
+  }
+
+  private void removeNow(Keyboard.Key key, Preview gone) {
+    mShown.remove(key);
     recycle(gone);
     com.anysoftkeyboard.mirza.MirzaDiag.preview(false, mShown.size());
     if (mCanvasView != null) mCanvasView.invalidate();
@@ -275,6 +295,7 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
 
   private void recycle(Preview preview) {
     preview.label = null;
+    preview.leaving = false;
     preview.icon = null;
     preview.style = null;
     mSpare.add(preview);

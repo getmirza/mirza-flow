@@ -61,9 +61,10 @@ class MirzaPreviewSpeedTest {
         assertEquals("and the letter", listOf("س"), letters)
         val box = overlay.boundsInKeyboard(key)!!
         assertTrue("the box ends above its key: $box, key top ${key.y}", box.bottom < key.y)
-        // Owner, 21 Dec 2026: the box goes the moment the finger lifts. No time passes here, no looper runs.
+        // Owner, 21 Dec 2026: the box goes 10 ms after the finger lifts (HIDE_DELAY_MS), no fade.
         overlay.hidePreviewForKey(key)
-        assertEquals("the box is gone at once", 0, overlay.shownCount())
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(MirzaKeyPreviewOverlay.HIDE_DELAY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("the box is gone after the hold", 0, overlay.shownCount())
         decor.draw(canvas)
         assertEquals("and is not painted again", 1, boxes)
         overlay.destroy()

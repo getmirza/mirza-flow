@@ -33,7 +33,7 @@ object MirzaKeyPreviewStyles {
         edgeMarginDp = 2f // estimate
         shadowDp = 2f // estimate: none can be seen on the dark picture
         borderDp = 0f
-        backgroundDark = 0xFF464549.toInt() // measured
+        backgroundDark = 0xFF4A4D51.toInt() // owner, 21 Dec: a step lighter than Mirza's key (#3C4043), not the Gboard grey (was #464549)
         borderDark = 0
         textDark = 0xFFE8EAED.toInt() // measured (#E8E7EB)
         backgroundLight = 0xFFFFFFFF.toInt() // estimate
@@ -53,7 +53,7 @@ object MirzaKeyPreviewStyles {
         edgeMarginDp = 2f // estimate
         shadowDp = 0f // measured: no shadow on the dark picture
         borderDp = 0.5f // used by the light theme only
-        backgroundDark = 0xFF2D2C2E.toInt() // measured
+        backgroundDark = 0xFF484C50.toInt() // owner, 21 Dec: too far from Mirza's key (#3C4043) at #2D2C2E; now a step lighter than the key
         borderDark = 0
         textDark = 0xFFFFFFFF.toInt() // measured (#FCFBFD)
         backgroundLight = 0xFFFCFCFC.toInt() // estimate
@@ -73,7 +73,7 @@ object MirzaKeyPreviewStyles {
         edgeMarginDp = 2f
         shadowDp = 3f
         borderDp = 0.5f // used by the light theme only
-        backgroundDark = 0xFF6B6B6B.toInt()
+        backgroundDark = 0xFF5F6368.toInt() // the colour of Mirza's pressed key
         borderDark = 0
         textDark = 0xFFFFFFFF.toInt()
         backgroundLight = 0xFFFFFFFF.toInt()

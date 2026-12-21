@@ -144,8 +144,8 @@ class MirzaPreviewStylesTest {
     }
 
     @Test
-    fun `no delay and no fade when the finger lifts`() {
-        assertEquals(0L, MirzaKeyPreviewOverlay.HIDE_DELAY_MS)
+    fun `a 10 ms hold and no fade when the finger lifts`() {
+        assertEquals(10L, MirzaKeyPreviewOverlay.HIDE_DELAY_MS)
         val r = context.resources
         assertEquals("the engine's dismiss delay", 0, r.getInteger(com.menny.android.anysoftkeyboard.R.integer.preview_dismiss_delay))
         assertEquals("the engine's fade-out", 0, r.getInteger(com.menny.android.anysoftkeyboard.R.integer.preview_out_animation_duration))
@@ -200,7 +200,9 @@ class MirzaPreviewStylesTest {
             assertEquals("$t: the letter at the box's middle", box.exactCenterX(), textX, 0.5f)
 
             overlay.hidePreviewForKey(key)
-            assertEquals("$t: gone with the finger, before any time passes", 0, overlay.shownCount())
+            assertEquals("$t: still there at the moment of the lift (10 ms hold)", 1, overlay.shownCount())
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(MirzaKeyPreviewOverlay.HIDE_DELAY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertEquals("$t: gone after the 10 ms hold", 0, overlay.shownCount())
             overlay.destroy()
         }
     }
