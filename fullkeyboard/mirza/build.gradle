@@ -33,8 +33,8 @@ android {
         applicationId 'app.getmirza.keyboard'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 229
-        versionName '1.2.7-alpha22'
+        versionCode 230
+        versionName '1.2.7-alpha23'
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
         buildConfigField 'String', 'SENTRY_DSN', "\"${flowProp('sentryDsn')}\""
         buildConfigField 'String', 'USAGE_URL', "\"${flowProp('usageUrl')}\""

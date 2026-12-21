@@ -717,7 +717,7 @@ class MirzaTopBar(
         aiReject.show(comparing)
         aiServerButton.show((actions || !hasRewrite && comparing) && aiServerAction != ServerActionState.Button.NONE)
         aiRestore.show(actions && restoreOffered)
-        aiStatus.text = if (emptyHint) tr("برای بقیه، اول متنی بنویس", "Write some text first for the rest") else statusText
+        aiStatus.text = if (emptyHint) tr("برای کارهای دیگر، یک متن اولیه بنویسید", "For other actions, write some starting text") else statusText
         aiStatus.show(!toneOpen && !langOpen && (!quiet || emptyHint) && (!comparing || !hasRewrite || ideaShown))
         // «مرتب کن» keeps one width, so it stays in its place with a message or without (card 114: it jumped). «برگردان»
         // has the old fixed width beside a message; without one it takes its text's width and a share of the rest.

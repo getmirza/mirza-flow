@@ -18,7 +18,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(application = Application::class, sdk = [34], qualifiers = "w360dp-h640dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MirzaAiEmptyFieldTest {
-    private val line = "برای بقیه، اول متنی بنویس"
+    private val line = "برای کارهای دیگر، یک متن اولیه بنویسید"
 
     private fun textViews(group: ViewGroup): List<TextView> = (0 until group.childCount).flatMap {
         when (val child = group.getChildAt(it)) {
