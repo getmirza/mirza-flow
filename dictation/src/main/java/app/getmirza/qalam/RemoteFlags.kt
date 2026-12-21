@@ -20,6 +20,8 @@ object RemoteFlags {
     val CLIPBOARD_SYNC = Switch("clipboard_sync", true)
     /** The stickers panel and its downloaded packs. */
     val STICKERS = Switch("stickers", true)
+    /** A recording ends by itself once the speaker has finished ([EndOfSpeech], card 141); off, only the person ends it. */
+    val DICTATION_END_ON_SILENCE = Switch("dictation_end_on_silence", true)
     /** Swipe typing: off, a swipe types the key under the finger as a tap does. */
     val SWIPE = Switch("swipe", true)
     /** The warning before the online minutes run out, in minutes left ([GiftStatus]). */
@@ -35,7 +37,7 @@ object RemoteFlags {
 
     val ALL: List<Flag> = listOf(
         DICTATION_ONLINE, REWRITE, CLIPBOARD_SYNC, STICKERS, SWIPE, LOW_MINUTES, PLAN_LOW_DAYS,
-        AI_TONE, AI_TRANSLATE, AI_PROOFREAD, AI_WRITER,
+        AI_TONE, AI_TRANSLATE, AI_PROOFREAD, AI_WRITER, DICTATION_END_ON_SILENCE,
     )
 
     /** The texts the server may word: the keys of the [tr] calls that take one. Another key is ignored. */
