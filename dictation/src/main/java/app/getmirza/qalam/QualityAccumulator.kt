@@ -15,8 +15,10 @@ class QualityAccumulator(
     private val clock: QualityClock,
     private val keyboard: String,
     private val appVersion: String,
+    private val recordTrace: Boolean = true,
     private val newId: () -> String = { UUID.randomUUID().toString() },
 ) {
+    internal var actions: QualityActions? = null
     private class Swipe(val at: Long, var keys: Int)
 
     private val swipeSupported = keyboard == QualityConfig.KEYBOARD_FULL
@@ -40,30 +42,69 @@ class QualityAccumulator(
     private var traceStartMs = -1L
     private var traceEndMs = -1L
 
+    private var swipeStart: Long? = null
+    private var retrySwipe: Long? = null
+    private var retryVoice: Long? = null
+    private var deletes = 0
+    private var correction = false
+
+    fun autoApplied() { begin(); actions?.edit("auto_apply", "auto"); add("auto_applied"); correction = true }
+    fun autoReversed() {
+        if (!correction) return
+        begin()
+        actions?.edit("auto_undo", "manual")
+        add("auto_reversed")
+        correction = false
+        deleteRun = false
+        quickDeleteMs = -1L
+        origin = null
+    }
+    fun suggestions(shown: Boolean) { begin(); add(if (shown) "suggest_shown" else "suggest_missing") }
+    fun voiceInterrupted() { retryVoice = clock.nowMs(); retrySwipe = null; swipeStart = null }
+    fun voiceStarted() {
+        actions?.use("voice", inserted = false)
+        if (recent(retryVoice)) { begin(); add("voice_retry") }
+        resetAttempts()
+    }
+
+    private fun recent(at: Long?) = at != null && clock.nowMs() - at in 0..QualityConfig.IMMEDIATE_FIX_MS
+    private fun resetAttempts() { retryVoice = null; retrySwipe = null; swipeStart = null }
+
     fun typed(text: String) {
         val clusters = clusters(text)
         if (clusters == 0L) return
         val now = begin()
         manualKey(now)
-        if (deleteRun && now - lastDeleteMs <= QualityConfig.REWRITE_MS) add("rewrites")
+        if (deleteRun && now - lastDeleteMs <= QualityConfig.REWRITE_MS) {
+            add("rewrites")
+            actions?.edit("rewrite", "manual")
+        }
+        actions?.use("manual")
         // A letter, one backspace and a letter again, each quickly: a slip of the finger (mistouch), not a change of mind.
         if (clusters == 1L && quickDeleteMs >= 0 && now - quickDeleteMs <= QUICK_FIX_MS) add("quick_fixes")
         quickDeleteMs = -1L
         quickLetterMs = if (clusters == 1L && text.none { it.isWhitespace() }) now else -1L
         deleteRun = false
+        if (recent(retryVoice)) add("voice_manual")
+        else if (recent(retrySwipe) || recent(swipeStart)) add("swipe_manual")
+        resetAttempts()
         add("typed_chars", clusters)
         setOrigin(if (clusters == 1L) (if (text.all { it.isWhitespace() }) "space" else "letter") else "other", now)
         if (clusters == 1L) record(if (text.all { it.isWhitespace() }) "S" else "L", now) else record("T", now, clusters)
     }
 
-    fun deleted(count: Int) {
+    fun deleted(count: Int, word: Boolean = false) {
         if (count <= 0) return
         val now = begin()
         manualKey(now)
+        actions?.delete(word)
         // The first delete of a run is given the cause: what was done last, if that was a moment ago.
         if (!deleteRun || originMs > lastDeleteMs) add("del_after_" + (origin?.takeIf { now - originMs <= ORIGIN_MS } ?: "other"))
         quickDeleteMs = if (count == 1 && quickLetterMs >= 0 && now - quickLetterMs <= QUICK_FIX_MS) now else -1L
         quickLetterMs = -1L
+        deletes = if (deleteRun && now - lastDeleteMs <= 650) deletes + 1 else 1
+        if (deletes == 3) add("delete_bursts")
+        if (!deleteRun && origin == "voice" && now - originMs <= ORIGIN_MS) voiceInterrupted()
         deleteRun = true
         lastDeleteMs = now
         add("deleted_chars", count.toLong())
@@ -71,13 +112,18 @@ class QualityAccumulator(
     }
 
     fun keyEvent() {
+        actions?.key()
         val now = begin()
         manualKey(now)
         record("K", now)
     }
 
     fun swipeAttempt() {
+        actions?.use("swipe", inserted = false)
         begin()
+        if (recent(swipeStart) || recent(retrySwipe)) add("swipe_retry")
+        resetAttempts()
+        swipeStart = clock.nowMs()
         add("swipe_attempts")
     }
 
@@ -87,6 +133,9 @@ class QualityAccumulator(
         // its window, so it counts as accepted (a fluent swiper gets full coverage). The newer one is still open.
         if (swipe != null) add("swipe_accepted")
         swipe = Swipe(now, 0)
+        actions?.committed("swipe")
+        swipeStart?.let { if (recent(it)) { add("swipe_ms", now - it); add("swipe_timed") } }
+        resetAttempts()
         add("swipe_inserted")
         add("swipe_chars", chars.coerceAtLeast(0).toLong())
         setOrigin("swipe", now)
@@ -97,6 +146,7 @@ class QualityAccumulator(
     fun swipePickedOther() {
         begin()
         if (swipe != null) {
+            actions?.edit("swipe_fix", "suggest")
             add("swipe_corrected")
             swipe = null
         }
@@ -106,24 +156,29 @@ class QualityAccumulator(
     fun swipeDeletedFirstBackspace() {
         begin()
         if (swipe != null) {
+            retrySwipe = clock.nowMs()
             add("swipe_deleted")
             swipe = null
         }
     }
 
     fun pasted(text: String) {
+        resetAttempts()
         val clusters = clusters(text)
         if (clusters == 0L) return
         val now = begin()
+        actions?.use("paste")
         add("paste_chars", clusters)
         setOrigin("paste", now)
         record("X", now, clusters)
     }
 
     fun voiceInserted(text: String) {
+        resetAttempts()
         val clusters = clusters(text)
         if (clusters == 0L) return
         val now = begin()
+        actions?.use("voice")
         add("voice_chars", clusters)
         setOrigin("voice", now)
         record("V", now, clusters)
@@ -131,7 +186,10 @@ class QualityAccumulator(
 
     /** A word from the suggestion strip went in ([chars] clusters). Counts and a trace event only, never the word. */
     fun suggestionPicked(chars: Int) {
+        resetAttempts()
         val now = begin()
+        actions?.edit("suggest_pick", "suggest")
+        actions?.use("suggest")
         add("suggest_picked")
         setOrigin("suggest", now)
         record("P", now, chars.coerceAtLeast(1).toLong())
@@ -139,6 +197,8 @@ class QualityAccumulator(
 
     /** The caret was moved by the person: a delete run does not continue across it. */
     fun caretMoved() {
+        actions?.moved()
+        resetAttempts()
         val now = begin()
         deleteRun = false
         origin = null
@@ -159,6 +219,7 @@ class QualityAccumulator(
 
     /** Discards everything counted in this period (a sensitive field, or consent withdrawn). */
     fun sensitive() {
+        actions?.startField()
         reset()
         clearTrace()
     }
@@ -185,17 +246,19 @@ class QualityAccumulator(
     }
 
     /** The summary of this period, or null when nothing was counted. Starts the next period. */
-    fun flush(): QualitySummary? {
+    fun flush(partial: Boolean = false): QualitySummary? {
         val now = clock.nowMs()
         settleSwipe(now)
-        if (swipe != null) {
+        if (!partial && swipe != null) {
             add("swipe_unknown")
             swipe = null
         }
         val windowMs = if (startMs >= 0 && lastMs >= startMs) lastMs - startMs else 0L
-        val summary = if (counts.values.any { it > 0 }) {
+        val summary = if (counts.values.any { it > 0 } || actions?.snapshot()?.isNotEmpty() == true) {
             QualitySummary(
                 kind = "typing",
+                actions = actions?.snapshot().orEmpty(),
+                workMs = actions?.work ?: 0L,
                 id = newId(),
                 keyboard = keyboard,
                 appVersion = appVersion,
@@ -209,7 +272,11 @@ class QualityAccumulator(
         } else {
             null
         }
-        reset()
+        actions?.clearWindow()
+        if (partial) {
+            counts.clear()
+            startMs = now
+        } else reset()
         return summary
     }
 
@@ -257,7 +324,7 @@ class QualityAccumulator(
      * (T, W, X, V, D). Nothing else is kept: no letter, no text, no position.
      */
     private fun record(code: String, now: Long, size: Long = 0) {
-        if (trace.size >= QualityConfig.TRACE_MAX_EVENTS) return
+        if (!recordTrace || trace.size >= QualityConfig.TRACE_MAX_EVENTS) return
         val gap = if (lastTraceMs < 0) 0 else gapDigit((now - lastTraceMs).coerceAtLeast(0))
         if (traceStartMs < 0) traceStartMs = now
         traceEndMs = now
@@ -273,6 +340,9 @@ class QualityAccumulator(
     }
 
     private fun reset() {
+        resetAttempts()
+        correction = false
+        deletes = 0
         counts.clear()
         startMs = -1L
         lastMs = -1L
@@ -302,7 +372,7 @@ class QualityAccumulator(
     companion object {
         private const val SIZED = "TWXVDP"
         private const val QUICK_FIX_MS = 1_500L
-        private const val ORIGIN_MS = 10_000L
+        internal const val ORIGIN_MS = 10_000L
 
         /** Gap since the previous event: 0 under 150 ms, 1 under 400 ms, 2 under 1 s, 3 under 2 s, 4 under 5 s, 5 more. */
         fun gapDigit(ms: Long): Int = when {

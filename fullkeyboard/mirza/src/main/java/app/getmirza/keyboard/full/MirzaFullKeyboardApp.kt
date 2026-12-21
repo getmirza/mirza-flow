@@ -29,7 +29,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         MirzaPrivacy.loadUsage(this)
         MirzaPrivacy.installUsageGate()
         // Keyboard quality counters (keyboard/QUALITY_TELEMETRY.md): off unless the build flag and the person's switch are on.
-        QualityHub.install(this, "full", app.getmirza.keyboard.BuildConfig.QUALITY_TELEMETRY, app.getmirza.keyboard.BuildConfig.VERSION_NAME, settings = MirzaTraceSettings::snapshot)
+        QualityHub.install(this, "full", app.getmirza.keyboard.BuildConfig.QUALITY_TELEMETRY, app.getmirza.keyboard.BuildConfig.VERSION_NAME)
         MirzaWordReports.start(this)
         app.getmirza.keyboard.KeyboardActivity.afterHome = { a -> if (!app.getmirza.qalam.QualityNotice.showOnce(a) { MirzaContactsAccess.offerOnce(a) }) MirzaContactsAccess.offerOnce(a) } // contact names: asked once, after the first run (owner, 19 Dec 2026)
         MirzaToneStore.load(this) // «لحن‌یاد» (spec ص۹): off until the person turns it on

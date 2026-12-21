@@ -58,6 +58,8 @@ class VoiceTurn(
         finish()
     }
 
+    fun failed() = end("failed")
+
     fun cancel() = end("cancel")
 
     fun endUnknown() = end("end_unknown")

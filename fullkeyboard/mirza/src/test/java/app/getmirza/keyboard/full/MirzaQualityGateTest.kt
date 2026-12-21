@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.getmirza.qalam.Prefs
 import app.getmirza.qalam.QualityHub
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,7 +26,7 @@ class MirzaQualityGateTest {
         assertFalse(QualityHub.detailActive)
         p.qualityNoticeShown = true
         QualityHub.refresh(context)
-        assertTrue(QualityHub.detailActive)
+        assertFalse(QualityHub.detailActive)
     }
 
     @Test
@@ -41,16 +40,15 @@ class MirzaQualityGateTest {
     }
 
     @Test
-    fun `an explicit yes is the answer`() {
+    fun `legacy consent cannot turn on key collection`() {
         Prefs.detailDefault = true
         val p = Prefs(context)
         p.qualityNoticeShown = false
         QualityHub.setConsent(context, true)
-        QualityHub.setDetailConsent(context, true)
-        assertTrue(QualityHub.detailActive)
-        assertTrue(p.qualityNoticeShown)
+        p.qualityDetail = true
+        QualityHub.refresh(context)
+        assertFalse(QualityHub.detailActive)
         QualityHub.setConsent(context, false)
-        QualityHub.setDetailConsent(context, false)
         assertFalse(QualityHub.detailActive)
     }
 }

@@ -50,7 +50,7 @@ open class VoiceKeyboardService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         voice.onStartInputView(restarting)
-        QualityHub.telemetry?.inputStarted(voice.keepsNothing() || !QualityFieldGate.countsAllowed(info?.inputType))
+        QualityHub.telemetry?.inputStarted(voice.keepsNothing() || !QualityFieldGate.safeText(info?.inputType, info?.hintText), lang = "unknown")
     }
     override fun onFinishInputView(finishingInput: Boolean) {
         voice.onFinishInputView()
@@ -2573,6 +2573,7 @@ class VoicePanel(
     }
 
     private fun render(state: DictationState) {
+        if (state is DictationState.Failed) voiceTurn?.failed()
         showLiveInField(state)
         val heldWait = controller.awaitingBetterText && (state is DictationState.Finishing || state == DictationState.Cleaning)
         keyboardRoot?.keepScreenOn = keyboardKeepsScreenAwake(state)
@@ -2730,7 +2731,7 @@ class VoicePanel(
         val n = DeleteHold.wordLength(before)
         if (n > 0) {
             // A whole word counts its grapheme clusters (a Persian letter with ZWNJ, an emoji: one each), not UTF-16 units.
-            QualityHub.telemetry?.deleted(QualityAccumulator.clusterCount(before.takeLast(n)))
+            QualityHub.telemetry?.deleted(QualityAccumulator.clusterCount(before.takeLast(n)), word = true)
             ic.deleteSurroundingText(n, 0)
         }
     }

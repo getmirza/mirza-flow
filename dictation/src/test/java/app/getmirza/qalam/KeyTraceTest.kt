@@ -433,8 +433,8 @@ class KeyTraceTest {
         assertFalse("the hamza form of «ه» is not used", fa.contains("هٔ") || fa.contains("ـهٔ"))
         assertTrue(fa.contains("اختیاری"))
         assertTrue(fa.contains("کلید"))
-        assertTrue(fa.contains("پاک"))
-        assertTrue(fa.contains("رمز") && fa.contains("جست‌وجو"))
-        assertTrue(TraceConsentText.BODY_EN.contains("optional") && TraceConsentText.BODY_EN.contains("Unticking"))
+        assertTrue(fa.contains("متن"))
+        assertTrue(fa.contains("صدا") && fa.contains("تصادفی"))
+        assertTrue(TraceConsentText.BODY_EN.contains("Optional") && TraceConsentText.BODY_EN.contains("exclude text"))
     }
 }

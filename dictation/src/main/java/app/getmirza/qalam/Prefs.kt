@@ -40,10 +40,10 @@ class Prefs(private val context: Context) {
         set(value) = prefs.edit().putString(KEY_CLIENT_ID, value).apply()
 
     /** The voice screen has said once what «فارسی بگو، انگلیسی بنویس» does (owner, 27 Nov). */
-    /** Keyboard quality statistics, counts and timings only (keyboard/QUALITY_TELEMETRY.md): on by default since 1.2.5 (owner, 19 Dec 2026); the person can turn them off in the privacy page. */
+    /** Keyboard quality statistics, counts and timings only (keyboard/QUALITY_TELEMETRY.md): opt in; the person can turn them off in the privacy page. */
     var qualityStats: Boolean
-        get() = prefs.getBoolean("mirza_quality_stats", true)
-        set(value) = prefs.edit().putBoolean("mirza_quality_stats", value).apply()
+        get() = prefs.getBoolean("mirza_quality_stats_v3_actions", false)
+        set(value) = prefs.edit().putBoolean("mirza_quality_stats_v3_actions", value).apply()
 
     /**
      * The detailed keyboard trace (docs/KEYBOARD_TRACE_V2_2026-12.md): key identity, where the finger landed and the
@@ -53,10 +53,10 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("mirza_quality_detail", detailDefault)
         set(value) = prefs.edit().putBoolean("mirza_quality_detail", value).apply()
 
-    /** The person has been told (first-run card or the one-time notice) that the two quality switches are on. */
+    /** The person was shown the aggregate-only v3 choice. Legacy defaults never grant consent. */
     var qualityNoticeShown: Boolean
-        get() = prefs.getBoolean("mirza_quality_notice_shown", false)
-        set(value) = prefs.edit().putBoolean("mirza_quality_notice_shown", value).apply()
+        get() = prefs.getBoolean("mirza_quality_notice_v3_actions", false)
+        set(value) = prefs.edit().putBoolean("mirza_quality_notice_v3_actions", value).apply()
 
     /** The one-time «on» of an alpha test build was applied (see QualityHub.install). */
     var detailAlphaApplied: Boolean
