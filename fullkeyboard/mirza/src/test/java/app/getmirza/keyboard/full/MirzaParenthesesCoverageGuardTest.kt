@@ -27,6 +27,7 @@ class MirzaParenthesesCoverageGuardTest {
         "ime/app/src/main/res/xml/ext_kbd_top_row_numbers_simple.xml" to "number row variant: same keys as above",
         "addons/languages/persian/pack/src/main/res/xml/persian_qwerty.xml" to "Persian letters (Samsung layout): popup roads of the digits 9 and 0",
         "mirza/src/main/res/xml/persian_qwerty_full.xml" to "Persian letters (Google layout, 32 letters): popup roads of the digits 9 and 0",
+        "mirza/src/main/res/xml/persian_qwerty_apple.xml" to "Persian letters (Apple layout, 32 letters): its number row is the Google layout's row above, text for text (MirzaTemplateRowsTest); the matrix itself runs on the Google file",
         // every bottom-row style is switched on in turn by the inventory test
         "ime/app/src/main/res/xml/ext_kbd_bottom_row_aosp.xml" to "bottom row style, inventory loops over every style",
         "ime/app/src/main/res/xml/ext_kbd_bottom_row_minimal.xml" to "bottom row style, inventory loops over every style",

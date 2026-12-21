@@ -171,6 +171,8 @@ object MirzaKeyboardProfile {
     /**
      * Layout templates (owner, 13 Dec 2026, card «چیدمان از روی کیبورد قبلی»): one tap sets the three layout settings
      * below like a known keyboard. Apple: all letters, the language key and boxed keys, as on the iPhone's Persian keys.
+     * Owner, 21 Dec 2026: while the three settings are the Apple template the letters are also in the iPhone's order
+     * ([MirzaPersianLayout.resource]); the Google template and «سفارشی» with all letters keep Gboard's order.
      * Changing any one of the three afterwards makes the picker show «سفارشی»; each setting keeps its own saved value.
      */
     enum class Template(val spaceSlide: Boolean, val fullPersian: Boolean, val borders: Boolean) {
@@ -243,6 +245,7 @@ object MirzaSpaceLanguage {
         on = value
         AnyKeyboardViewBase.sMirzaShowSpaceLanguageArrows = value
         syncHideLanguageKey(context, value)
+        com.anysoftkeyboard.keyboards.KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId = MirzaPersianLayout.resource()
     }
 
     fun set(context: Context, on: Boolean) {
@@ -250,6 +253,7 @@ object MirzaSpaceLanguage {
         this.on = on
         AnyKeyboardViewBase.sMirzaShowSpaceLanguageArrows = on
         syncHideLanguageKey(context, on)
+        MirzaPersianLayout.refreshResource(context)
         MirzaKeyboardProfile.refreshSoftIcons(context)
     }
 }
@@ -258,6 +262,7 @@ object MirzaSpaceLanguage {
  * Persian letter layout (owner, 6 Dec 2026):
  * - Samsung preset (full = false): 5 rarer letters (غ ذ ژ ظ ض) on Shift / long-press (10 wide keys per row).
  * - Google preset (full = true): all 32 Persian letters visible on the main screen with no Shift key.
+ * - Apple template: all 32 letters in the iPhone's order ([resource]).
  */
 object MirzaPersianLayout {
     private const val PREF = "mirza_persian_full_layout"
@@ -272,23 +277,42 @@ object MirzaPersianLayout {
         return MirzaKeyboardProfile.resolve(context) == MirzaKeyboardProfile.Preset.GOOGLE
     }
 
-    fun load(context: Context) {
-        val value = isFull(context)
-        full = value
-        com.anysoftkeyboard.keyboards.KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId =
-            if (value) app.getmirza.keyboard.R.xml.persian_qwerty_full else 0
+    /**
+     * The layout file the engine loads in place of the Shift layout, or 0 for the Shift layout (owner, 21 Dec 2026):
+     * the iPhone's rows while the three layout settings are the Apple template, Gboard's rows for any other choice
+     * with all letters. Reads the three settings as last loaded or set.
+     */
+    fun resource(): Int = when {
+        !full -> 0
+        MirzaSpaceLanguage.on == MirzaKeyboardProfile.Template.APPLE.spaceSlide &&
+            MirzaKeyBorders.on == MirzaKeyboardProfile.Template.APPLE.borders -> app.getmirza.keyboard.R.xml.persian_qwerty_apple
+        else -> app.getmirza.keyboard.R.xml.persian_qwerty_full
     }
 
-    fun set(context: Context, full: Boolean) {
-        DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF, full).apply()
-        this.full = full
-        com.anysoftkeyboard.keyboards.KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId =
-            if (full) app.getmirza.keyboard.R.xml.persian_qwerty_full else 0
+    fun load(context: Context) {
+        full = isFull(context)
+        com.anysoftkeyboard.keyboards.KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId = resource()
+    }
+
+    /**
+     * Points the engine at [resource] after one of the three layout settings changed; when the file is another one,
+     * the made keyboards are dropped so the letters change at once.
+     */
+    fun refreshResource(context: Context) {
+        val resource = resource()
+        if (resource == com.anysoftkeyboard.keyboards.KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId) return
+        com.anysoftkeyboard.keyboards.KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId = resource
         // Trigger keyboard cache rebuild so the Persian layout updates immediately.
         AnyApplication.getTopRowFactory(context).setAddOnEnabled(
             MirzaNumberRow.topRowFor(MirzaNumberRow.isOn(context)),
             true,
         )
+    }
+
+    fun set(context: Context, full: Boolean) {
+        DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF, full).apply()
+        this.full = full
+        refreshResource(context)
         MirzaKeyboardProfile.refreshSoftIcons(context)
     }
 }
@@ -315,12 +339,14 @@ object MirzaKeyBorders {
         val value = isOn(context)
         on = value
         com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaShowKeyBorders = value
+        com.anysoftkeyboard.keyboards.KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId = MirzaPersianLayout.resource()
     }
 
     fun set(context: Context, on: Boolean) {
         DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF, on).apply()
         this.on = on
         com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaShowKeyBorders = on
+        MirzaPersianLayout.refreshResource(context)
         MirzaKeyboardProfile.refreshSoftIcons(context)
     }
 }

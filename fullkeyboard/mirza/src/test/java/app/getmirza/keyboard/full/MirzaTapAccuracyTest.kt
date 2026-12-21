@@ -68,8 +68,11 @@ class MirzaTapAccuracyTest {
         val bad = ArrayList<String>()
         for (key in letterKeys()) {
             val shown = key.label?.toString().orEmpty()
-            val cx = Keyboard.Key.getCenterX(key).toFloat()
-            val cy = Keyboard.Key.getCenterY(key).toFloat()
+            // The view reads a touch as its x and y minus its own padding (3 px at the left here), and a key's place is
+            // counted without it. Without the padding, «left» landed on the key's first pixel and «right» 8 px inside,
+            // not 38% of the key's size from its centre on each side (seen 21 Dec 2026 on the 11-column Google rows).
+            val cx = Keyboard.Key.getCenterX(key).toFloat() + view().paddingLeft
+            val cy = Keyboard.Key.getCenterY(key).toFloat() + view().paddingTop
             val dx = key.width * 0.38f
             val dy = key.height * 0.38f
             for ((name, p) in listOf("centre" to (cx to cy), "right" to (cx + dx to cy), "left" to (cx - dx to cy), "top" to (cx to cy - dy), "bottom" to (cx to cy + dy))) {

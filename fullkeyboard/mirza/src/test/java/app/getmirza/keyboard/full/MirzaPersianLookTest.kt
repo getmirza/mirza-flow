@@ -36,11 +36,12 @@ class MirzaPersianLookTest {
 
     @Test
     fun theFullLayoutsThirdRowHasZeBesideReAndZheBesideTa() {
-        // Owner, 21 Dec 2026: the Google-style layout reads, right to left, و پ د ذ ر ز ژ ط ظ. The XML lists left to right.
+        // Owner, 21 Dec 2026: the Google-style layout reads, right to left, چ و پ د ذ ر ز ژ ط ظ («چ» came down from row 1,
+        // as on Gboard). The XML lists left to right.
         val full = File("src/main/res/xml/persian_qwerty_full.xml").readText()
         val third = Regex("<Row[^>]*>([\\s\\S]*?)</Row>").findAll(full).map { it.value }.toList()[3]
         val letters = Regex("keyLabel=\"([^\"]+)\"").findAll(third).map { it.groupValues[1] }.toList()
-        assertEquals(listOf("ظ", "ط", "ژ", "ز", "ر", "ذ", "د", "پ", "و"), letters)
+        assertEquals(listOf("ظ", "ط", "ژ", "ز", "ر", "ذ", "د", "پ", "و", "چ"), letters)
     }
 
     @Test

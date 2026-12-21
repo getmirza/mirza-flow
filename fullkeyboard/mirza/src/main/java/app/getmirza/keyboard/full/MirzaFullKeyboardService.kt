@@ -623,7 +623,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         return root
     }
 
-    private var appliedPersianFull = MirzaPersianLayout.full
+    private var appliedPersianLayout = com.anysoftkeyboard.keyboards.KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId
     private var appliedSpaceLanguage = MirzaSpaceLanguage.on
 
     override fun onStartInputView(attribute: EditorInfo, restarting: Boolean) {
@@ -644,8 +644,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             setInputView(onCreateInputView())
         }
         // Owner, 6 Dec: flush keyboard cache whenever Persian layout or language-key mode changed in settings.
-        if (appliedPersianFull != MirzaPersianLayout.full || appliedSpaceLanguage != MirzaSpaceLanguage.on) {
-            appliedPersianFull = MirzaPersianLayout.full
+        // 21 Dec: the layout file, not only «all letters»: the Apple template has its own rows.
+        val persianLayout = com.anysoftkeyboard.keyboards.KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId
+        if (appliedPersianLayout != persianLayout || appliedSpaceLanguage != MirzaSpaceLanguage.on) {
+            appliedPersianLayout = persianLayout
             appliedSpaceLanguage = MirzaSpaceLanguage.on
             onAddOnsCriticalChange()
         }
