@@ -321,6 +321,28 @@ about now stay as typed with the fix in the bar, instead of being turned into an
 `build/typing-bench/changed-correct-words.tsv`: mostly test-set spellings («ماشیینها», «بیماریی») and half-space
 forms («میده» → «می‌ده»).
 
+## English next-word model (21 Dec 2026)
+
+The same counting as the Persian tables above, on English text: the real English layout, dictionary and suggestion
+engine type each line; a word in the strip's first three is picked (taps so far + 1), otherwise it is typed and ended by
+a space. One engine answer gives both columns: the strip as it is today (the English tables), and the same strip with
+the model's words merged in as the keyboard does (`MirzaNextWordLm.merge`). A word is found whatever its capitals.
+Run: `scripts/typing_bench_lm_en.sh <model folder> <text folder> 300` (`EnglishModelBenchTest`); 300 lines per set,
+seed 7, from the test part of the model's own text sets.
+
+| set | words | next word in the 3: tables / +model | keystrokes saved: tables / +model | gain |
+| --- | ---: | ---: | ---: | ---: |
+| tatoeba (short sentences) | 2136 | 2.6% / 45.8% | 26.5% / 57.6% | +31.1 |
+| soda (dialogue) | 2648 | 6.5% / 59.5% | 28.5% / 64.8% | +36.3 |
+| fineweb (web text) | 4719 | 2.8% / 31.4% | 27.3% / 50.8% | +23.6 |
+| all | 9503 | 3.8% / 42.1% | 27.4% / 55.9% | +28.4 |
+
+Model time per key on the build machine (JVM, one thread): p50 10.4 ms, p95 20.1 ms, max 48.3 ms.
+
+Limits: the lines are the training run's test files (`test_*.txt`; that they share no line with the training text was
+not checked here) and come from the same three sources as the training text, so a person's own messages may gain less; the model had no time limit here, while the phone drops an answer that comes after the next key and the
+speed gate (p95 20 ms) may switch the model off on a slow phone; phone speed and memory were not measured.
+
 ## Earlier baseline (25 Nov 2026, work package D1, pull request #66)
 
 ```

@@ -185,14 +185,15 @@ class MirzaPackStore(
         if (v == null) remove("${k.id}.$what") else setProperty("${k.id}.$what", v)
     }
     private fun Properties.refused(k: MirzaPackKind): List<String> = ref(k, REFUSED)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
-    /** The speed gate stopped the language model for this install: neither of its kinds is used or promoted any more. */
-    private fun Properties.stopped(k: MirzaPackKind): Boolean = k.isLanguageModel && getProperty("${MirzaPackKind.LANGUAGE_MODEL.id}.$SLOW") == "1"
+    /** The speed gate stopped a language's model for this install: neither of its kinds is used or promoted any more. */
+    private fun Properties.stopped(k: MirzaPackKind): Boolean = k.modelLanguage?.let { getProperty("${it.model.id}.$SLOW") == "1" } == true
 
     private fun version(ref: String?) = ref?.substringBefore(':')?.toIntOrNull() ?: 0
 
     /** The language model's two halves are both in use and of the same version: only such a pair is ever read. */
     private fun pairComplete(p: Properties, k: MirzaPackKind): Boolean {
-        val other = if (k == MirzaPackKind.LANGUAGE_MODEL) MirzaPackKind.LANGUAGE_MODEL_PIECES else MirzaPackKind.LANGUAGE_MODEL
+        val language = k.modelLanguage ?: return true
+        val other = if (k == language.model) language.pieces else language.model
         return version(p.ref(k, ACTIVE)) == version(p.ref(other, ACTIVE))
     }
     private fun file(k: MirzaPackKind, ref: String) = File(File(root, k.id), "${ref.replace(':', '-')}.pack")
@@ -244,9 +245,11 @@ class MirzaPackStore(
                 if (version(active) <= k.builtin) {
                     // An app update that ships a newer built-in copy wins over an older pack.
                     listOfNotNull(active, p.ref(k, CONFIRMED)).distinct().forEach { delete += drop(p, k, it, refuse = false) }
-                } else if (k.isLanguageModel && !pairComplete(p, k)) {
+                } else if (k.isLanguageModel && (!pairComplete(p, k) || k.modelLanguage?.onDemand == true)) {
                     // Half of the model's pair (the other half missing, or of another version): it waits for its
-                    // partner unused, so no start counts against it (it is neither rolled back nor refused).
+                    // partner unused, so no start counts against it (it is neither rolled back nor refused). The
+                    // same for a model that is read only when its keys come up (English): a start that never reads
+                    // it is no failed start, and its loader counts its own starts (MirzaNextWordLm, MAX_TRIES).
                     p.put(k, ATTEMPTS, null)
                 } else if (active != p.ref(k, CONFIRMED)) {
                     val attempts = p.ref(k, ATTEMPTS)?.toIntOrNull() ?: 0
@@ -342,11 +345,11 @@ class MirzaPackStore(
      * The first model pair, downloaded while this process runs without a model: read from now on, not only at the
      * next start (owner, 15 Dec 2026: the model downloaded in the first run must work on the try screen). Only when no
      * model pack is in use, so nothing a reader holds changes. It counts as this start's first trial of the pair, as
-     * [startUp] would: confirmed once the model loaded and a keyboard came up. True when the pair is in use now.
+     * [startUp] would: confirmed once the model loaded and a keyboard came up. True when [language]'s pair is in use now.
      */
-    fun activateFirstModel(): Boolean = run {
+    fun activateFirstModel(language: MirzaLmLanguage = MirzaLmLanguage.PERSIAN): Boolean = run {
         val b = boot()
-        val kinds = MirzaPackKind.entries.filter { it.isLanguageModel }
+        val kinds = listOf(language.model, language.pieces)
         if (kinds.any { it in b.active }) return@run false
         var moved = emptyMap<MirzaPackKind, String>()
         val saved = change { p ->
@@ -450,6 +453,35 @@ class MirzaPackStore(
     }
 
     fun used(what: String): Boolean = run { state()?.getProperty(USED + what) == "1" }
+
+    /**
+     * The person took [language]'s model off the phone (the models page): its files and its mark leave, nothing is
+     * refused, and the readers go back to what they did without it at once. Asked for again, it is downloaded and
+     * read again in this same process ([activateFirstModel]).
+     */
+    fun removeModel(language: MirzaLmLanguage): Boolean = run {
+        val kinds = listOf(language.model, language.pieces)
+        val saved = change { p ->
+            p.remove(USED + language.useMark)
+            kinds.flatMap { k -> listOfNotNull(p.ref(k, PENDING), p.ref(k, ACTIVE), p.ref(k, CONFIRMED)).distinct().map { drop(p, k, it, refuse = false) } }
+        }
+        if (saved) {
+            switchOff(kinds)
+            boot?.let { boot = Boot(it.active - kinds.toSet(), it.trial - kinds.toSet()) }
+            off.removeAll(kinds.toSet())
+            unconfirmed.keys.removeAll(kinds.toSet())
+            loaded.removeAll(kinds.toSet())
+        }
+        saved
+    }
+
+    /** The site's manifests named a pack of [k] at the last look in which all of them answered ([markListed]). */
+    fun listed(k: MirzaPackKind): Boolean = run { state()?.ref(k, LISTED) == "1" }
+
+    /** Of the next-word models' kinds, the ones the manifests name now ([listed]); the other kinds keep no such mark. */
+    fun markListed(kinds: Set<MirzaPackKind>) = run {
+        change { p -> MirzaPackKind.entries.filter { it.isLanguageModel }.forEach { p.put(it, LISTED, if (it in kinds) "1" else null) }; emptyList() }
+    }
 
     /**
      * The site took packs back: every pack newer than the newest version the manifests name for its kind ([listed];
@@ -685,6 +717,7 @@ class MirzaPackStore(
         private const val STATE_TMP = "state.tmp"
         private const val SLOW = "slow"
         private const val USED = "used."
+        private const val LISTED = "listed"
         /** Drop reasons that refuse the pack for good (not downloaded again): its reader failed, the speed gate, no answers. */
         private val REFUSING_REASONS = setOf("unreadable", "slow", "unanswered")
         /** Memory drops of one language-model file that refuse it (its phone is too short for it every time). */
@@ -733,6 +766,7 @@ class MirzaPackSync(
         val stickers = stickerEntries.groupBy { it.id }.mapValues { (_, list) -> list.maxBy { it.version } }
         if (manifests.size == config.manifests.size) {
             store.revoke(newest.mapValues { it.value.version })
+            store.markListed(newest.keys)
             stickerRoot?.let { MirzaStickerPacks.keepOnly(it, stickers.mapValues { (_, e) -> e.version }) }
         }
         if (!download || !store.settings.switch("packs")) return 0
@@ -753,7 +787,7 @@ class MirzaPackSync(
             }
         }
         for (e in newest.values) {
-            if (e.kind.isLanguageModel && (!store.used("persian") || store.slowStopped(MirzaPackKind.LANGUAGE_MODEL))) continue
+            if (e.kind.modelLanguage?.let { !store.used(it.useMark) || store.slowStopped(it.model) } == true) continue
             when (MirzaPackPolicy.decide(e, running, store.have(e.kind), store.refused(e.kind), config.debugOrigin)) {
                 MirzaPackPolicy.Decision.DOWNLOAD -> {
                     // One byte more than listed: a longer answer is refused, a shorter one is tried again later.
@@ -960,7 +994,7 @@ object MirzaPacks {
     internal fun switchedOff(kinds: Set<MirzaPackKind>) {
         val context = app ?: return
         kinds.forEach { tables[it]?.invoke(context) }
-        if (kinds.any { it.isLanguageModel }) MirzaNextWordLm.unload()
+        kinds.mapNotNull { it.modelLanguage }.distinct().forEach { MirzaNextWordLm.of(it).unload() }
     }
 
     /** The language model's two files in use in this process, or null (no pack, or one of them unreadable). */
@@ -969,33 +1003,34 @@ object MirzaPacks {
     /** The language model's two refs in use in this process: no file is read or hashed. Null: no model pack in use. */
     class ModelRefs(val modelRef: String, val piecesRef: String)
 
-    fun modelInUse(): ModelRefs? {
+    fun modelInUse(language: MirzaLmLanguage = MirzaLmLanguage.PERSIAN): ModelRefs? {
         val s = store ?: return null
-        val mRef = runCatching { s.inUse(MirzaPackKind.LANGUAGE_MODEL) }.getOrNull() ?: return null
-        val pRef = runCatching { s.inUse(MirzaPackKind.LANGUAGE_MODEL_PIECES) }.getOrNull() ?: return null
+        val mRef = runCatching { s.inUse(language.model) }.getOrNull() ?: return null
+        val pRef = runCatching { s.inUse(language.pieces) }.getOrNull() ?: return null
         // A model is read only with the pieces it was made with: halves of two versions keep the built-in pair.
         if (mRef.substringBefore(':') != pRef.substringBefore(':')) return null
         return ModelRefs(mRef, pRef)
     }
 
     /** The model pack [refs] read from its files. A file that changed on the phone is dropped (the next start: no model). */
-    fun modelFiles(refs: ModelRefs): ModelFiles? {
+    fun modelFiles(refs: ModelRefs, language: MirzaLmLanguage = MirzaLmLanguage.PERSIAN): ModelFiles? {
         val s = store ?: return null
-        val model = s.map(MirzaPackKind.LANGUAGE_MODEL, refs.modelRef)
-        val pieces = s.read(MirzaPackKind.LANGUAGE_MODEL_PIECES, refs.piecesRef)
-        if (model == null) runCatching { s.drop(MirzaPackKind.LANGUAGE_MODEL, refs.modelRef, "damaged") }
-        if (pieces == null) runCatching { s.drop(MirzaPackKind.LANGUAGE_MODEL_PIECES, refs.piecesRef, "damaged") }
+        val model = s.map(language.model, refs.modelRef)
+        val pieces = s.read(language.pieces, refs.piecesRef)
+        if (model == null) runCatching { s.drop(language.model, refs.modelRef, "damaged") }
+        if (pieces == null) runCatching { s.drop(language.pieces, refs.piecesRef, "damaged") }
         if (model == null || pieces == null) return null
         return ModelFiles(refs.modelRef, model, refs.piecesRef, String(pieces, Charsets.UTF_8))
     }
 
     /** The model's files loaded in this process (the way back is confirmed once an input view shows). */
-    fun modelLoaded(ref: String, piecesRef: String) = store?.let { s ->
-        runCatching { s.loaded(MirzaPackKind.LANGUAGE_MODEL, ref); s.loaded(MirzaPackKind.LANGUAGE_MODEL_PIECES, piecesRef) }
+    fun modelLoaded(ref: String, piecesRef: String, language: MirzaLmLanguage = MirzaLmLanguage.PERSIAN) = store?.let { s ->
+        runCatching { s.loaded(language.model, ref); s.loaded(language.pieces, piecesRef) }
     }
 
     /** The model failed in this process: [reason] `unreadable` (refused for good) or `slow` (refused for this install). */
-    fun modelFailed(ref: String, reason: String) = store?.let { s -> runCatching { s.drop(MirzaPackKind.LANGUAGE_MODEL, ref, reason) } }
+    fun modelFailed(ref: String, reason: String, language: MirzaLmLanguage = MirzaLmLanguage.PERSIAN) =
+        store?.let { s -> runCatching { s.drop(language.model, ref, reason) } }
 
     /** [block] on the packs thread, never waited for; nothing when the packs are not attached yet. */
     fun post(block: () -> Unit) { store?.post(block) }
@@ -1013,8 +1048,9 @@ object MirzaPacks {
             config, s, http, BuildConfig.VERSION_CODE, ::report, MirzaStickerPacks.root(application),
             onNeedsApp = { MirzaUpdates.instance?.maybeCheck() },
             onProgress = { kind, pct ->
-                if (kind == MirzaPackKind.LANGUAGE_MODEL && modelDownloadPercent != pct) {
-                    modelDownloadPercent = pct
+                val language = kind.modelLanguage?.takeIf { kind == it.model }
+                if (language != null && percents[language] != pct) {
+                    if (pct == null) percents.remove(language) else percents[language] = pct
                     onModelChanged?.invoke()
                 }
             },
@@ -1075,12 +1111,17 @@ object MirzaPacks {
         if (kill) return s.fetchKill() != null
         if (packs) {
             val ok = try { s.syncPacks() >= 0 } finally {
-                modelDownloading = false
-                modelDownloadPercent = null
+                asked.clear()
+                percents.clear()
             }
             // A first model downloaded now is read now (the first run's models page), not at the next start.
             val context = app
-            if (context != null && store?.activateFirstModel() == true) MirzaNextWordLm.reload(context)
+            for (language in MirzaLmLanguage.entries) {
+                if (context != null && store?.activateFirstModel(language) == true) {
+                    MirzaNextWordLm.of(language).reload(context)
+                    onModelInstalled?.invoke(language)
+                }
+            }
             onModelChanged?.invoke()
             return ok
         }
@@ -1088,30 +1129,71 @@ object MirzaPacks {
         return s.fetchSettings() != null
     }
 
+    /** The languages whose next-word model download the person asked for runs now, and each one's percent (0..100) once known. */
+    private val asked: MutableSet<MirzaLmLanguage> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val percents = java.util.concurrent.ConcurrentHashMap<MirzaLmLanguage, Int>()
+
     /** The next-word model download the person asked for runs now; read by the models page. */
-    @Volatile var modelDownloading = false
-        private set
+    val modelDownloading: Boolean get() = modelDownloading(MirzaLmLanguage.PERSIAN)
+    fun modelDownloading(language: MirzaLmLanguage): Boolean = language in asked
 
     /** Percent (0..100) of the running next-word model download, or null while unknown / not started. */
-    @Volatile var modelDownloadPercent: Int? = null
-        private set
+    val modelDownloadPercent: Int? get() = modelDownloadPercent(MirzaLmLanguage.PERSIAN)
+    fun modelDownloadPercent(language: MirzaLmLanguage): Int? = percents[language]
 
     /** The models page on the screen, told when a download moves on or ends; any thread. */
     @Volatile var onModelChanged: (() -> Unit)? = null
 
-    /** The next-word model is in use in this process. Not on the main thread. */
-    fun modelReady(): Boolean = modelInUse() != null
+    /** The open keyboard, told when a first model was downloaded and is read from now on; the packs worker's thread. */
+    @Volatile var onModelInstalled: ((MirzaLmLanguage) -> Unit)? = null
+
+    /** The next-word model of [language] is in use in this process. Not on the main thread. */
+    fun modelReady(language: MirzaLmLanguage = MirzaLmLanguage.PERSIAN): Boolean = modelInUse(language) != null
+
+    /**
+     * A pack manifest of the site named [language]'s model at the last look (kept on the phone): only then do the
+     * models page and the first run offer it, so a model the site does not have yet is never a row that cannot be
+     * downloaded. Not on the main thread.
+     */
+    fun modelListed(language: MirzaLmLanguage): Boolean = store?.let { it.listed(language.model) && !it.slowStopped(language.model) } == true
+
+    /** The person asked for [language]'s model ([downloadModelNow], [downloadModelOnWifi]) and did not take it off since. */
+    fun modelWanted(language: MirzaLmLanguage): Boolean = store?.used(language.useMark) == true
+
+    /** The person took [language]'s model off the phone (the models page). Not on the main thread. */
+    fun removeModel(language: MirzaLmLanguage): Boolean {
+        asked -= language
+        percents.remove(language)
+        val removed = store?.removeModel(language) == true
+        onModelChanged?.invoke()
+        return removed
+    }
+
+    /**
+     * The person asked for [language]'s model but not over the phone's paid line: it is marked as wanted, and the
+     * background look downloads it on Wi-Fi, as it does every pack file ([enqueue], spec ر۱).
+     */
+    fun downloadModelOnWifi(context: Context, language: MirzaLmLanguage) {
+        val s = store ?: attach(context.applicationContext)
+        s.post { s.markUsed(language.useMark) }
+        val request = OneTimeWorkRequestBuilder<MirzaPackWorker>()
+            .setInputData(workDataOf(MirzaPackWorker.PACKS to true))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(PACKS_WORK, ExistingWorkPolicy.KEEP, request)
+    }
 
     /**
      * The person asked for the next-word model (the first run's models page, or the reminder): it downloads now, on
      * any network, without waiting for Persian typing or Wi-Fi as the background look does (owner, 15 Dec 2026).
      */
-    fun downloadModelNow(context: Context) {
+    fun downloadModelNow(context: Context, language: MirzaLmLanguage = MirzaLmLanguage.PERSIAN) {
         val s = store ?: attach(context.applicationContext)
-        modelDownloading = true
-        modelDownloadPercent = null
+        asked += language
+        percents.remove(language)
         onModelChanged?.invoke()
-        s.post { s.markUsed("persian") }
+        s.post { s.markUsed(language.useMark) }
         val request = OneTimeWorkRequestBuilder<MirzaPackWorker>()
             .setInputData(workDataOf(MirzaPackWorker.PACKS to true))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -1145,7 +1227,7 @@ object MirzaPacks {
     fun valid(kind: MirzaPackKind, bytes: ByteArray): Boolean {
         if (!kind.readable || bytes.size > kind.maxBytes) return false
         // An ONNX model is binary: its protobuf starts with ir_version (field 1). The engine checks the rest at load.
-        if (kind == MirzaPackKind.LANGUAGE_MODEL) return bytes.size >= 16 && bytes[0] == 0x08.toByte()
+        if (kind.modelLanguage?.model == kind) return bytes.size >= 16 && bytes[0] == 0x08.toByte()
         val text = runCatching {
             Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(bytes)).toString()
@@ -1157,7 +1239,7 @@ object MirzaPacks {
                 MirzaPackKind.HALF_SPACE -> MirzaHalfSpace.parse(text).isNotEmpty()
                 MirzaPackKind.NEXT_WORDS -> MirzaNextWords.Compact.parse(text).rows > 0
                 MirzaPackKind.IRANIAN_TEXTS -> MirzaIranianTexts.parse(text) != null
-                MirzaPackKind.LANGUAGE_MODEL_PIECES -> MirzaLmPieces.parse(text).size > 0
+                MirzaPackKind.LANGUAGE_MODEL_PIECES, MirzaPackKind.LANGUAGE_MODEL_EN_PIECES -> MirzaLmPieces.parse(text).size > 0
                 MirzaPackKind.AI_ROW -> MirzaAiRow.parse(text) != null
                 else -> false
             }

@@ -122,6 +122,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private val occasionBar by lazy { MirzaOccasionBar(this) { openIranianTexts(occasion = true) } }
     /** In-keyboard store rating strip (Cafe Bazaar / Myket builds only; site builds never show it). */
     private val ratingBar by lazy { MirzaRatingBar(this) }
+    private val englishOffer by lazy { MirzaEnglishOfferBar(this, ::sayNotice) }
     private var iranianPanel: MirzaIranianTextsPanel? = null
     private var editPanel: MirzaEditPanel? = null
     /** Ctrl and Alt of the code page (spec پ۱۶): armed by a tap, used by the next key. */
@@ -280,6 +281,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             if (!keepsNothing()) MirzaRatingStore.recordDeleted(this)
         }
         voicePanel.ratingOffer = { buildVoiceRatingOffer() }
+        MirzaPacks.onModelInstalled = { language ->
+            if (language == MirzaLmLanguage.ENGLISH) mainHandler.post { if (isInputViewShown) sayNotice(MirzaEnglishOffer.READY()) }
+        }
         voicePanel.typedWords = { typedWords(applicationContext) }
         voicePanel.typedWordsVersion = { UserWords.version.get() }
         // B3: before the first unlock after a restart the app's own storage is closed; Android throws on opening it.
@@ -307,7 +311,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         digitAsk++ // a read on its way labels nothing
         occasionBar.onClose()
         ratingBar.onClose()
+        englishOffer.onClose()
         if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
+        MirzaPacks.onModelInstalled = null
         endEditorSession()
         clipPanel?.detach()
         clip?.stop()
@@ -321,6 +327,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var cursorModeOverlay: MirzaCursorModeOverlay? = null
     private var currentLanguage = "fa"
     private var persianUseNoted = false
+    /** The English keys are up: where the English next-word model may be asked ([lmLanguage]). */
+    private var englishActive = false
+    private var englishStarted = false
 
     /**
      * Persian and English use Vazirmatn (SIL OFL 1.1, licenses/Vazirmatn-OFL.txt); Arabic uses Noto Sans Arabic, a typeface
@@ -346,6 +355,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         MirzaTypoFix.persianActive = language == "fa"
         // The next-word model is downloaded only once the keyboard was used in Persian (MirzaPacks.noteUse).
         if (language == "fa" && !persianUseNoted) { persianUseNoted = true; MirzaPacks.noteUse("persian") }
+        // The English model is downloaded only once the person asked for it ([MirzaEnglishOffer], the models page;
+        // owner, 21 Dec 2026); it is loaded when the English keys first come up.
+        englishActive = language == "en"
+        if (englishActive && !englishStarted) {
+            englishStarted = true
+            MirzaNextWordLm.english.start(this)
+        }
         MirzaTouchBias.shared.language = language
         if (language == "fa") MirzaTypoFix.setKeys(MirzaTypoFixKeys.of(keyboard))
         if (language != currentLanguage) {
@@ -491,6 +507,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         updateBar.attach(bar, resolvePalette())
         occasionBar.attach(bar, resolvePalette())
         ratingBar.attach(bar, resolvePalette())
+        englishOffer.attach(bar, resolvePalette())
         val iranian = MirzaIranianTextsPanel(this, resolvePalette(), onPick = ::writeIranianText, onKeys = ::closePages)
         iranianPanel = iranian
         val edit = MirzaEditPanel(this, resolvePalette(), onAction = ::handleEditAction, onKeys = ::closePages)
@@ -678,6 +695,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         updateBar.onOpen(passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
         occasionBar.onOpen(blocked = keepsNothing(), restarting = restarting)
         ratingBar.onOpen(blocked = ratingBlocked(), fieldEmpty = isFieldEmpty(), visible = modeController.mode == KeyboardMode.KEYS && !voiceRewriteReview, restarting = restarting)
+        englishOffer.onOpen(blocked = englishOfferBlocked(), visible = modeController.mode == KeyboardMode.KEYS && !voiceRewriteReview, restarting = restarting)
         topBar?.setIranianTextsAvailable(!keepsNothing())
         MirzaPacks.onKeyboardOpen()
         if (!restarting) remindModels()
@@ -744,6 +762,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             MirzaRatingStore.recordTypingSessionEnd(this, c.suggestionKeys + c.swipeKeys)
         }
         MirzaTypingDaily.flush(this)
+        MirzaEnglishOffer.flush(this)
         MirzaNextWordLm.savePersonal(this) // card 133dcxZR: the personal layer, on the model's thread
         toneFlush() // K3: the same for «لحن‌یاد»
         digitHandler.removeCallbacks(digitRefresh)
@@ -755,6 +774,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         updateBar.onClose()
         occasionBar.onClose()
         ratingBar.onClose()
+        englishOffer.onClose()
         modeController.onFinishInputView()
         voicePanel.onFinishInputView()
         quality?.inputEnded()
@@ -894,9 +914,12 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             keyAfterPick(delete = primaryCode == KeyCodes.DELETE)
             if (primaryCode > 0 && Character.isLetter(primaryCode)) typedLetter()
         }
+        // The English model's offer: counts only, on this phone only ([MirzaEnglishOffer]).
+        if (!keepsNothing()) MirzaEnglishOffer.key(primaryCode)
         updateBar.onTyping()
         occasionBar.onTyping()
         ratingBar.onTyping()
+        englishOffer.onTyping()
         if (primaryCode == KeyCodes.DELETE && !keepsNothing()) MirzaRatingStore.recordDeleted(this)
         lmAsk++ // a model answer on its way was for the text before this key
         spaceSlide.forget()
@@ -1663,6 +1686,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (written) {
             occasionBar.onTyping()
             ratingBar.onTyping()
+            englishOffer.onTyping()
         }
         // The first word of an empty field (owner, 27 Nov): the engine fills the strip inside the call above, before
         // the app reports the cursor past the word, so the bar still took the field for empty and kept its buttons.
@@ -1676,6 +1700,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             lastWord.swiped(word, charBefore, inputSession, snapshot(word.length + 1))
             if (!keepsNothing()) {
                 MirzaStats.swiped(word) // م۹
+                MirzaEnglishOffer.swiped(word)
                 if (countsTyping()) typingDaily().swiped(word.length - 1)
             }
             if (toneLearns()) tone.word(word, space = false) // K3
@@ -1736,6 +1761,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (handlingKey || ic == null) return lastWord.clear()
         if (!keepsNothing()) {
             MirzaStats.suggestionPicked(typed, suggestion, withAutoSpaceEnabled) // م۹
+            MirzaEnglishOffer.wordEnded()
             if (countsTyping()) typingDaily().picked(index, fromModel = fromModel,
                 savedKeys = (suggestion.length - typed.length).coerceAtLeast(0) + if (withAutoSpaceEnabled) 1 else 0, pairs = pairs, personal = fromPersonal)
         }
@@ -2365,45 +2391,54 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     /**
-     * Asks the model for the strip just shown: Persian keys, an ordinary text field with suggestions on, not private.
+     * Asks the model for the strip just shown: Persian or English keys (each its own model, [lmLanguage]), an ordinary
+     * text field with suggestions on, not private.
      * The words before the cursor are read and the model runs on [MirzaNextWordLm.worker]; the answer is shown when
      * the strip and the typed word are still the same. Space writes what it wrote before: [MirzaNextWordLm.merge].
      */
     private fun askLm(ask: Int, suggestions: List<CharSequence>, highlighted: Int) {
-        val (gen, lm) = MirzaNextWordLm.ready() ?: return
-        // The person's last word with the words before it, as read when it was written: taught now (never in private).
+        // The person's last word with the words before it, as read when it was written: taught now (never in private),
+        // to the Persian model's layer, whatever keys are up now.
         layerWord?.let { (before, word) ->
+            val (_, persian) = MirzaNextWordLm.ready() ?: return@let
             layerWord = null
-            if (!privateInSession && !privacyFence) MirzaNextWordLm.worker.execute { runCatching { lm.wrote(before, word) } }
+            if (!privateInSession && !privacyFence) MirzaNextWordLm.worker.execute { runCatching { persian.wrote(before, word) } }
         }
+        val language = lmLanguage() ?: return
+        val model = MirzaNextWordLm.of(language)
+        val (gen, lm) = model.ready() ?: return
         val typed = currentComposedWord.typedWord.toString()
         if (typed.isEmpty() && !lmNextWords) return // a cleared strip, a hint: not a place for next words
-        if (!lmAllowedHere()) return
+        if (!lmAllowedHere(language)) return
         if (ownWordRestarting != null || currentComposedWord.cursorPosition() != typed.length) return
-        val prefix = MirzaNextWordLm.prefix(typed) ?: return
+        val prefix = language.prefix(typed) ?: return
         val ic = currentInputConnection ?: return
         val asked = MirzaNextWordLm.LOOK_BEHIND + typed.length
         // After a private stretch in this field the model gets no words before (as [privacyBoundary] cuts the engine's).
         val cut = privateInSession
+        // The shift key is on (a sentence starts): the English model's lower-case word gets its capital.
+        val capital = mShiftKeyState.isActive
         MirzaNextWordLm.worker.execute {
-            if (ask != lmAsk || !MirzaNextWordLm.isCurrent(gen)) return@execute
+            if (ask != lmAsk || !model.isCurrent(gen)) return@execute
             val before = runCatching { ic.getTextBeforeCursor(asked, 0) }.getOrNull()
-            val context = before?.let { MirzaNextWordLm.context(it, typed, cut = it.length >= asked) }?.let { if (cut) emptyList() else it }
+            val context = before?.let { language.context(it, typed, cut = it.length >= asked) }?.let { if (cut) emptyList() else it }
             // More keys came while this waited: only the last strip is answered; a model switched off since is not asked.
-            if (ask != lmAsk || !MirzaNextWordLm.isCurrent(gen) || context == null) return@execute
+            if (ask != lmAsk || !model.isCurrent(gen) || context == null) return@execute
             val fixer = MirzaTypoFix.fixer
             val started = System.nanoTime()
             // A word offered for «می‌» keeps the half-space the person typed; an offensive word is never offered (D1).
-            fun offered(word: String) = word != typed && ('\u200c' !in typed || word.startsWith(typed)) && fixer?.isOffensive(word) != true
+            fun offered(word: String) =
+                word != typed && ('\u200c' !in typed || word.startsWith(typed)) && fixer?.isOffensive(word) != true && !language.offensive(word)
             val own = runCatching { lm.words(context, prefix) }
                 .onFailure { android.util.Log.w("MirzaNextWordLm", "no answer: ${it.javaClass.simpleName}") }.getOrDefault(emptyList())
-                .filter(::offered)
-            val fromLayer = MirzaNextWordLm.personalWords // this answer's, on this thread
+                .map { language.shown(it, typed, capital) }.filter(::offered)
+            // This answer's, on this thread (the layer is the Persian model's).
+            val fromLayer = if (language == MirzaLmLanguage.PERSIAN) MirzaNextWordLm.personalWords else emptySet()
             // The tables' completions of the word ranked with the model's own words; past the key's time limit
             // (MAX_P95_MS from the start of this answer) the model's own words alone, as before.
-            val toRank = MirzaNextWordLm.toRank(suggestions, highlighted, typed, own)
+            val toRank = MirzaNextWordLm.toRank(suggestions, highlighted, typed, own, language)
             val scores = if (toRank.size == own.size) null else runCatching {
-                lm.score(context, toRank.map { MirzaNextWordLm.clean(it) }, started + (MirzaNextWordLm.MAX_P95_MS * 1e6).toLong())
+                lm.score(context, toRank.map { language.clean(it) }, started + (MirzaNextWordLm.MAX_P95_MS * 1e6).toLong())
             }.getOrNull()
             if (toRank.size != own.size) {
                 // full_typing_daily (card 31JOTgnz): a completion question the model did not answer by its deadline.
@@ -2413,17 +2448,26 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             val words = MirzaNextWordLm.ranked(toRank, scores, own.size).filter(::offered)
             if (words.isEmpty()) return@execute
             mainHandler.post {
-                if (ask == lmAsk && currentComposedWord.typedWord.toString() == typed && MirzaNextWordLm.isCurrent(gen)) showSuggestions(suggestions, highlighted, words, fromLayer)
+                if (ask == lmAsk && currentComposedWord.typedWord.toString() == typed && model.isCurrent(gen)) showSuggestions(suggestions, highlighted, words, fromLayer)
             }
         }
     }
 
+    /** The language whose next-word model the keys now up may ask; null: a language without one. */
+    private fun lmLanguage(): MirzaLmLanguage? = when {
+        MirzaTypoFix.persianActive -> MirzaLmLanguage.PERSIAN
+        englishActive -> MirzaLmLanguage.ENGLISH
+        else -> null
+    }
+
     /**
-     * Where the next-word model may read the words before the cursor: Persian keys, an ordinary text field (not a
-     * password, code, card, e-mail…) with suggestions on, and not private mode (by the person or by the field).
+     * Where the next-word model of [language] may read the words before the cursor: that language's keys, an ordinary
+     * text field (not a password, code, card, e-mail…) with suggestions on, and not private mode (by the person or by
+     * the field). The swipe's ranking, the touch areas and the personal layer ask for Persian only: the English model
+     * gives the strip's words alone (its use in swipe is not measured yet).
      */
-    private fun lmAllowedHere(): Boolean =
-        MirzaTypoFix.persianActive && isPredictionOn() && !privacyFence && !keepsNothing() && fieldDigits.field.kind == FieldKind.TEXT
+    private fun lmAllowedHere(language: MirzaLmLanguage = MirzaLmLanguage.PERSIAN): Boolean =
+        lmLanguage() == language && isPredictionOn() && !privacyFence && !keepsNothing() && fieldDigits.field.kind == FieldKind.TEXT
 
     /**
      * The swipe's candidates ranked again with the next-word model and the words before the cursor ([MirzaSwipeLm]).
@@ -2886,6 +2930,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         com.anysoftkeyboard.mirza.MirzaDiag.voice(isVoice)
         askShell?.visibility = if (isVoice) View.INVISIBLE else View.VISIBLE
         ratingBar.onModeVisible(modeController.mode == KeyboardMode.KEYS && !voiceRewriteReview)
+        englishOffer.onModeVisible(modeController.mode == KeyboardMode.KEYS && !voiceRewriteReview)
         syncTopBarVisibility()
     }
 
@@ -3545,6 +3590,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             topBar?.setIranianTextsAvailable(!keepsNothing())
             occasionBar.onPrivacyChanged(keepsNothing())
             ratingBar.onPrivacyChanged(ratingBlocked())
+            englishOffer.onPrivacyChanged(englishOfferBlocked())
             if (keepsNothing() && iranianPanel?.isShowing == true) closePages()
             if (clipSearch?.isOpen == true) closePages()
         }
@@ -3678,6 +3724,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     private val hideModelsNotice = Runnable { topBar?.showNotice(null) }
+
+    /** One line in the top bar for a few seconds (the English model's offer: started, ready). */
+    private fun sayNotice(text: String) {
+        topBar?.showNotice(text)
+        mainHandler.removeCallbacks(hideModelsNotice)
+        mainHandler.postDelayed(hideModelsNotice, MirzaEnglishOffer.NOTICE_MS)
+    }
+
+    /** The English model is never offered in private mode, a sensitive field, or a field that is not plain text (a password, a code, a terminal). */
+    private fun englishOfferBlocked(): Boolean = keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT || codeOn || codeOffered
 
     /** The skipped next-word model, now and then ([MirzaModelsReminder]); the check waits on the packs thread, not here. */
     private fun remindModels() {

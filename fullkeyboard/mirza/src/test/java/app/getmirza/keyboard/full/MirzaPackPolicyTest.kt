@@ -58,7 +58,7 @@ class MirzaPackPolicyTest {
     @Test
     fun `every pack kind of the spec has an id, and the wired tables ship a built-in copy`() {
         assertEquals(
-            listOf("dictionary", "half_space", "next_words", "letters", "emoji", "stickers", "themes", "voice_commands", "iranian_texts", "language_model", "language_model_pieces", "ai_row"),
+            listOf("dictionary", "half_space", "next_words", "letters", "emoji", "stickers", "themes", "voice_commands", "iranian_texts", "language_model", "language_model_pieces", "language_model_en", "language_model_en_pieces", "ai_row"),
             MirzaPackKind.entries.map { it.id },
         )
         for (k in listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS, MirzaPackKind.AI_ROW)) assertTrue(k.asset.isNotEmpty() && k.builtin >= 1)
@@ -118,7 +118,7 @@ class MirzaPackPolicyTest {
     @Test
     fun `only the kinds with a reader today take packs, each up to its own size`() {
         val readable = MirzaPackKind.entries.filter { it.readable }
-        assertEquals(listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS, MirzaPackKind.LANGUAGE_MODEL, MirzaPackKind.LANGUAGE_MODEL_PIECES, MirzaPackKind.AI_ROW), readable)
+        assertEquals(listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS, MirzaPackKind.LANGUAGE_MODEL, MirzaPackKind.LANGUAGE_MODEL_PIECES, MirzaPackKind.LANGUAGE_MODEL_EN, MirzaPackKind.LANGUAGE_MODEL_EN_PIECES, MirzaPackKind.AI_ROW), readable)
         for (k in MirzaPackKind.entries - readable) {
             val e = MirzaPackEntry(k, 2, "https://getmirza.ir/app/keyboard-full/packs/${k.id}-2.tsv", 1000, sha)
             assertEquals(k.id, Decision.NO_READER, MirzaPackPolicy.decide(e, 19, 1, emptyList(), null))
@@ -129,8 +129,11 @@ class MirzaPackPolicyTest {
         // files (about 15 MB + 2 MB, MIRZA_FORK.md) take the total past the 64 MB of the word tables alone.
         val tables = readable.filterNot { it.isLanguageModel }.sumOf { it.maxBytes } * MirzaPackPolicy.FILES_PER_KIND
         assertTrue("$tables", tables <= 64L shl 20)
-        val model = readable.filter { it.isLanguageModel }.sumOf { it.maxBytes } * MirzaPackPolicy.FILES_PER_KIND
-        assertTrue("$model", model <= 64L shl 20)
+        // Each language's model is a pair of its own (the English one since 21 Dec 2026), under the same bound.
+        for ((language, kinds) in readable.filter { it.isLanguageModel }.groupBy { it.modelLanguage }) {
+            val model = kinds.sumOf { it.maxBytes } * MirzaPackPolicy.FILES_PER_KIND
+            assertTrue("$language: $model", model <= 64L shl 20)
+        }
     }
 
     @Test

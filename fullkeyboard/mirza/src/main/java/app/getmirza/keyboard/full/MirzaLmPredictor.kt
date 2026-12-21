@@ -25,7 +25,9 @@ class MirzaLmPredictor(private val pieces: MirzaLmPieces, private val env: OrtEn
     private val start = BooleanArray(n) { pieces.pieces[it].startsWith(MirzaLmPieces.WORD_START) }
     /** The pieces that end the word before them: a word start, or the start of a new run. */
     private val ends = (0 until n).filter { start[it] || it == MirzaLmPieces.START }.toIntArray()
-    private val valid = BooleanArray(n) { i -> text[i].isNotEmpty() && text[i].codePoints().allMatch { Character.isLetter(it) || it == ZW.code } }
+    private val valid = BooleanArray(n) { i ->
+        text[i].isNotEmpty() && text[i].codePoints().allMatch { Character.isLetter(it) || it == ZW.code || pieces.wordMarks.indexOf(it.toChar()) >= 0 }
+    }
     /** A piece's letters as typed: the half-space is not a letter of the prefix. */
     private val key = Array(n) { text[it].replace(ZW_STRING, "") }
     private val masks = HashMap<Pair<String, Boolean>, IntArray>()

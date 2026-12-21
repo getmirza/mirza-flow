@@ -129,6 +129,21 @@ object MirzaLicences {
         "Its word pieces were also learned from FarhanFarsi/subkade-persian-subtitles. All are on https://huggingface.co/datasets/ " +
         "except Leipzig. Run on the phone by ONNX Runtime (https://github.com/microsoft/onnxruntime), MIT License."
 
+    /**
+     * The English next-word model e1 (owner, 21 Dec 2026): a pack of its own that the phone downloads, never in the
+     * APK. Its training mix, from the run's own record (prep.py; ENGLISH_NEXTWORD_LM_PLAN_2026-12.md in the hub).
+     */
+    val NEXTWORD_LM_EN = "English next-word model (downloaded as the packs language_model_en and language_model_en_pieces): " +
+        "a small language model trained by Mirza. It holds learned weights and word pieces, not the texts. It learned from: " +
+        "HuggingFaceFW/fineweb, sample 10BT (Open Data Commons Attribution License, ODC-By v1.0, https://opendatacommons.org/licenses/by/1-0/); " +
+        "allenai/soda (Creative Commons Attribution 4.0, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/); " +
+        "Tatoeba English sentences, https://tatoeba.org (Creative Commons Attribution 2.0 France, CC BY 2.0 FR, " +
+        "https://creativecommons.org/licenses/by/2.0/fr/); " +
+        "OpenAssistant/oasst1 (Apache License 2.0); " +
+        "HuggingFaceTB/everyday-conversations-llama3.1-2k (Apache License 2.0). " +
+        "All but Tatoeba are on https://huggingface.co/datasets/. Run on the phone by ONNX Runtime " +
+        "(https://github.com/microsoft/onnxruntime), MIT License."
+
     /** The model's engine is a binary the app ships: its MIT licence needs the copyright and permission notice in full. */
     val ONNX_RUNTIME = "ONNX Runtime (https://github.com/microsoft/onnxruntime), runs the next-word model. MIT License. " +
         "Copyright (c) Microsoft Corporation. " +
@@ -288,6 +303,7 @@ object MirzaLicences {
     val notices: List<Notice> get() = listOf(
         Notice(tr("فهرست واژه‌های فارسی", "Persian word lists"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), LEIPZIG),
         Notice(tr("مدل پیشنهاد واژه‌ی بعدی", "Next-word model"), tr("ساخته‌ی میرزا از داده‌های باز؛ نام هر داده و مجوزش", "Made by Mirza from open data; each set and its licence"), NEXTWORD_LM),
+        Notice(tr("مدل پیشنهاد واژه‌ی بعدی انگلیسی", "English next-word model"), tr("ساخته‌ی میرزا از داده‌های باز؛ نام هر داده و مجوزش", "Made by Mirza from open data; each set and its licence"), NEXTWORD_LM_EN),
         Notice(tr("اجراکننده‌ی مدل", "Model runtime"), tr("ONNX Runtime از مایکروسافت، مجوز MIT", "ONNX Runtime by Microsoft, MIT"), ONNX_RUNTIME),
         Notice(tr("گفتار به نوشتار بدون اینترنت", "Offline speech to text"), tr("مدل شنوا ریزه ۱٫۵ و موتور tinyasr، مجوز GPL-3.0؛ با نشانی کد منبع", "Shenava Rizeh 1.5 and tinyasr, GPL-3.0; with where the source is"), RIZEH_ASR),
         Notice(tr("فهرست واژه‌های انگلیسی", "English word list"), tr("AnySoftKeyboard، MASC و ویکی‌پدیا", "AnySoftKeyboard, MASC and Wikipedia"), ENGLISH),

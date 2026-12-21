@@ -106,6 +106,31 @@ tables; a file that cannot be read keeps the tables too. The model runs on the p
 cursor, sends nothing and learns nothing; it adds words to the strip and never changes what space writes.
 `-PlmTest=true` still makes the owner's side-by-side test package (`.lmtest`), now with the same assets.
 
+### English next-word model (21 Dec 2026, owner: «برای انگلیسی هم می‌خوایمش»)
+
+A second model of the same shape (e1: 8.8M parameters, 16,000 pieces, int8, 13 MB) gives next words and completions on
+the English keys (`MirzaLmLanguage.ENGLISH`, `MirzaNextWordLm.english`). It is in no build and not in git: the phone
+downloads the packs `language_model_en` and `language_model_en_pieces` only after the person asked for them: from the
+offer in the top bar (`MirzaEnglishOffer`, below) or from «مدل‌های میرزا», whose English row shows once a manifest of
+the site names the pack (tap to download; tap an installed model to remove it). It is loaded when the English keys first
+come up, has its own speed gate and counters, and is asked only in an ordinary text field with suggestions on and not
+in private mode, as the Persian model is. It gives the strip's words only: the swipe's ranking, the touch areas and the
+personal layer stay Persian (not measured for English yet). Trained by Mirza on lower-case text from
+HuggingFaceFW/fineweb (ODC-By 1.0), allenai/soda (CC BY 4.0), Tatoeba English (CC BY 2.0 FR), OpenAssistant/oasst1
+(Apache 2.0) and HuggingFaceTB/everyday-conversations-llama3.1-2k (Apache 2.0): the NEXTWORD_LM_EN notice in
+`MirzaLicences`. The training run writes a plain graph; `scripts/nextword_lm_cached.py` turns its checkpoint into the
+graph the keyboard runs (pieces after a cache), the pieces file and the tests' reference answers. Measured against the
+English tables with the keyboard's own counting: `scripts/typing_bench_lm_en.sh` (keyboard/TYPING_BENCH.md).
+
+The offer (`MirzaEnglishOffer`, `MirzaEnglishOfferBar`): a chip in the top bar, «کلمه‌ی بعدی انگلیسی را هم حدس بزنم؟ ۱۳
+مگابایت» with «دانلود» and «فعلاً نه», for a person whose typing of the last 7 days is at least 30% English letters and
+200 English words. The measure is counts per day kept on the phone only (letters, English letters, English words; no
+text, nothing sent, nothing counted in private mode or a sensitive field). It shows at a keyboard open, leaves at the
+first key, at most once in 14 days and 3 times in all, and never after a download or a second «فعلاً نه»; never in
+private mode or a field that is not plain text. On a metered line «دانلود» asks once more («دانلود» / «با وای‌فای»);
+«با وای‌فای» leaves the files to the background look, which downloads pack files on Wi-Fi only. One line in the bar
+says the model is ready once it was downloaded and read (no restart).
+
 Kept: the keyboard engine (`ime/`, `api/`), the build setup, and three language packs.
 Removed: every other language pack, the themes and quick-text add-on packs, store assets and the Bazel build.
 
