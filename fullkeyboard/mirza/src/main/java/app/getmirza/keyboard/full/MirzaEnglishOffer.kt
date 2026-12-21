@@ -17,8 +17,9 @@ import app.getmirza.qalam.dp
 import app.getmirza.qalam.tr
 
 /**
- * The English next-word model is offered to a person who types a lot of English (owner, 21 Dec 2026): a chip in the
- * keyboard's top bar ([MirzaEnglishOfferBar]) with «دانلود» and «فعلاً نه».
+ * The English models are offered to a person who types a lot of English (owner, 21 Dec 2026): a chip in the
+ * keyboard's top bar ([MirzaEnglishOfferBar]) with «دانلود» and «فعلاً نه». One chip offers both the next-word model
+ * and the offline speech model ([MirzaEnglishVoice]), or the one of them that is not on the phone ([Parts]).
  *
  * The measure is counts only, kept on this phone and sent nowhere: for each of the last [DAYS] days, the letters
  * typed, the English ones among them, and the English words ended. No text is kept. Nothing is counted in private
@@ -46,18 +47,42 @@ object MirzaEnglishOffer {
     private const val KEY_NOT_NOW = "not_now"
     private const val KEY_DONE = "done"
 
-    val TEXT = { digits(tr("کلمه‌ی بعدی انگلیسی را هم حدس بزنم؟ ${MirzaModelsPage.MODEL_EN_MB} مگابایت",
-        "Guess your next English word too? ${MirzaModelsPage.MODEL_EN_MB} MB")) }
+    /** What one chip offers: the next-word model, the speech model (its megabytes to download), or both. */
+    data class Parts(val words: Boolean = true, val voiceMb: Int? = null) {
+        val both get() = words && voiceMb != null
+        /** The size the chip says: all of it. */
+        val mb get() = (if (words) MirzaModelsPage.MODEL_EN_MB else 0) + (voiceMb ?: 0)
+    }
+
+    fun TEXT(parts: Parts = Parts()) = digits(when {
+        parts.both -> tr("کلمه‌ی بعدی و دیکته‌ی انگلیسی را هم دانلود کنم؟ ${parts.mb} مگابایت", "Download English next words and dictation too? ${parts.mb} MB")
+        parts.words -> tr("کلمه‌ی بعدی انگلیسی را هم حدس بزنم؟ ${parts.mb} مگابایت", "Guess your next English word too? ${parts.mb} MB")
+        else -> tr("دیکته‌ی انگلیسی بدون اینترنت را هم دانلود کنم؟ ${parts.mb} مگابایت", "Download English dictation without internet too? ${parts.mb} MB")
+    })
     val DOWNLOAD = { tr("دانلود", "Download") }
     val NOT_NOW = { tr("فعلاً نه", "Not now") }
     /** The second step, only on a line that costs money: nothing is downloaded there without this answer. */
-    val METERED_TEXT = { digits(tr("وای‌فای وصل نیست. ${MirzaModelsPage.MODEL_EN_MB} مگابایت با اینترنت همراه دانلود شود؟",
-        "No Wi-Fi. Download ${MirzaModelsPage.MODEL_EN_MB} MB on mobile data?")) }
+    fun METERED_TEXT(parts: Parts = Parts()) = digits(tr("وای‌فای وصل نیست. ${parts.mb} مگابایت با اینترنت همراه دانلود شود؟",
+        "No Wi-Fi. Download ${parts.mb} MB on mobile data?"))
     val ON_WIFI = { tr("با وای‌فای", "On Wi-Fi") }
-    val STARTED = { tr("مدل انگلیسی دانلود می‌شود.", "The English model is downloading.") }
-    val WAITS_WIFI = { tr("مدل انگلیسی با وای‌فای دانلود می‌شود.", "The English model downloads on Wi-Fi.") }
-    val READY = { tr("مدل انگلیسی آماده شد؛ کلمه‌ی بعدی انگلیسی پیشنهاد می‌شود.", "The English model is ready; your next English word is suggested.") }
+    fun STARTED(parts: Parts = Parts()) = when {
+        parts.both -> tr("مدل‌های انگلیسی دانلود می‌شوند.", "The English models are downloading.")
+        parts.words -> tr("مدل انگلیسی دانلود می‌شود.", "The English model is downloading.")
+        else -> tr("مدل صوتی انگلیسی دانلود می‌شود.", "The English voice model is downloading.")
+    }
+    fun WAITS_WIFI(parts: Parts = Parts()) = when {
+        parts.both -> tr("مدل‌های انگلیسی با وای‌فای دانلود می‌شوند.", "The English models download on Wi-Fi.")
+        parts.words -> tr("مدل انگلیسی با وای‌فای دانلود می‌شود.", "The English model downloads on Wi-Fi.")
+        else -> tr("مدل صوتی انگلیسی با وای‌فای دانلود می‌شود.", "The English voice model downloads on Wi-Fi.")
+    }
+    /** Said when a model's download ends; with the other one on the phone too, both are named. */
+    fun READY(words: Boolean = true, voice: Boolean = false) = when {
+        words && voice -> tr("مدل‌های انگلیسی آماده شدند.", "The English models are ready.")
+        voice -> tr("مدل صوتی انگلیسی آماده شد.", "The English voice model is ready.")
+        else -> tr("مدل انگلیسی آماده شد؛ کلمه‌ی بعدی انگلیسی پیشنهاد می‌شود.", "The English model is ready; your next English word is suggested.")
+    }
     val REMOVED = { tr("مدل انگلیسی حذف شد.", "The English model was removed.") }
+    val VOICE_REMOVED = { tr("مدل صوتی انگلیسی حذف شد.", "The English voice model was removed.") }
 
     private fun digits(s: String) = Dates.persianDigits(s)
 
@@ -87,7 +112,15 @@ object MirzaEnglishOffer {
      * mode, or a field that is not plain text (a password, a code, a terminal).
      */
     fun due(now: Long, typesEnglish: Boolean, asked: Asked, listed: Boolean, installed: Boolean, downloading: Boolean, blocked: Boolean): Boolean =
-        typesEnglish && listed && !installed && !downloading && !blocked && allowed(now, asked)
+        parts(now, typesEnglish, asked, words = listed && !installed && !downloading, voiceMb = null, blocked = blocked) != null
+
+    /**
+     * Pure: what a keyboard open now offers, or null for no chip. [words]: the next-word model can be offered (the
+     * site has it, it is not on the phone and not on its way); [voiceMb]: the same for the speech model, with its
+     * size. One missing model is offered alone; the limits and the blocked fields are the same for both.
+     */
+    fun parts(now: Long, typesEnglish: Boolean, asked: Asked, words: Boolean, voiceMb: Int?, blocked: Boolean): Parts? =
+        if (typesEnglish && (words || voiceMb != null) && !blocked && allowed(now, asked)) Parts(words, voiceMb) else null
 
     // The counts of the typing since the last flush: the main thread only, and nothing on the disk on a key.
     private var letters = 0
@@ -178,6 +211,12 @@ object MirzaEnglishOffer {
         if (wifiOnly) MirzaPacks.downloadModelOnWifi(context, MirzaLmLanguage.ENGLISH) else MirzaPacks.downloadModelNow(context, MirzaLmLanguage.ENGLISH)
     }
 
+    /** The speech model's megabytes when it can be offered, else null ([MirzaEnglishVoice.missingMb]). A test puts its own here. */
+    @Volatile internal var voiceMb: (Context) -> Int? = MirzaEnglishVoice::missingMb
+
+    /** The speech model is asked for, as [download] asks for the next-word model. A test puts its own here. */
+    @Volatile internal var downloadVoice: (Context, Boolean) -> Unit = { context, wifiOnly -> MirzaEnglishVoice.download(context, wifiOnly, "english_offer") }
+
     private fun prefs(context: Context): SharedPreferences? =
         if (DirectBoot.locked(context)) null else context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -204,6 +243,8 @@ class MirzaEnglishOfferBar(private val context: Context, private val notice: (St
     private var opened = 0
     /** The chip asks about the paid line now ([MirzaEnglishOffer.METERED_TEXT]). */
     private var meteredStep = false
+    /** What the chip in sight offers. */
+    private var parts = MirzaEnglishOffer.Parts()
     var showing = false
         private set
 
@@ -268,11 +309,11 @@ class MirzaEnglishOfferBar(private val context: Context, private val notice: (St
         MirzaPacks.post {
             val listed = MirzaPacks.modelListed(MirzaLmLanguage.ENGLISH) && !MirzaPacks.modelWanted(MirzaLmLanguage.ENGLISH)
             val installed = MirzaPacks.modelReady(MirzaLmLanguage.ENGLISH)
+            val voiceMb = runCatching { MirzaEnglishOffer.voiceMb(context) }.getOrNull()
             main.post {
                 if (turn != opened || !open || typing || !this.visible) return@post
-                val due = MirzaEnglishOffer.due(now, true, MirzaEnglishOffer.asked(context), listed, installed,
-                    MirzaPacks.modelDownloading(MirzaLmLanguage.ENGLISH), this.blocked)
-                if (!due) return@post
+                val words = listed && !installed && !MirzaPacks.modelDownloading(MirzaLmLanguage.ENGLISH)
+                parts = MirzaEnglishOffer.parts(now, true, MirzaEnglishOffer.asked(context), words, voiceMb, this.blocked) ?: return@post
                 meteredStep = false
                 bind()
                 // Another chip or the tools hold the bar now: no look is counted, and the next open asks again.
@@ -311,7 +352,7 @@ class MirzaEnglishOfferBar(private val context: Context, private val notice: (St
     }
 
     private fun bind() {
-        label?.text = if (meteredStep) MirzaEnglishOffer.METERED_TEXT() else MirzaEnglishOffer.TEXT()
+        label?.text = if (meteredStep) MirzaEnglishOffer.METERED_TEXT(parts) else MirzaEnglishOffer.TEXT(parts)
         label?.contentDescription = label?.text
         yes?.text = MirzaEnglishOffer.DOWNLOAD()
         no?.text = if (meteredStep) MirzaEnglishOffer.ON_WIFI() else MirzaEnglishOffer.NOT_NOW()
@@ -328,8 +369,14 @@ class MirzaEnglishOfferBar(private val context: Context, private val notice: (St
         }
         MirzaEnglishOffer.markDone(context)
         hide()
-        MirzaEnglishOffer.download(context, false)
-        notice(MirzaEnglishOffer.STARTED())
+        ask(wifiOnly = false)
+        notice(MirzaEnglishOffer.STARTED(parts))
+    }
+
+    /** One answer asks for every model the chip offered. */
+    private fun ask(wifiOnly: Boolean) {
+        if (parts.words) MirzaEnglishOffer.download(context, wifiOnly)
+        if (parts.voiceMb != null) MirzaEnglishOffer.downloadVoice(context, wifiOnly)
     }
 
     private fun decline() {
@@ -338,8 +385,8 @@ class MirzaEnglishOfferBar(private val context: Context, private val notice: (St
         if (meteredStep) {
             // «با وای‌فای»: the person wants the model, only not on this line.
             MirzaEnglishOffer.markDone(context)
-            MirzaEnglishOffer.download(context, true)
-            notice(MirzaEnglishOffer.WAITS_WIFI())
+            ask(wifiOnly = true)
+            notice(MirzaEnglishOffer.WAITS_WIFI(parts))
         } else {
             MirzaEnglishOffer.markNotNow(context)
         }

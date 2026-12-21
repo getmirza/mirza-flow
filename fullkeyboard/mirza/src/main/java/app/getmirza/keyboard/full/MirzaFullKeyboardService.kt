@@ -283,8 +283,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         voicePanel.ratingOffer = { buildVoiceRatingOffer() }
         MirzaPacks.onModelInstalled = { language ->
-            if (language == MirzaLmLanguage.ENGLISH) mainHandler.post { if (isInputViewShown) sayNotice(MirzaEnglishOffer.READY()) }
+            if (language == MirzaLmLanguage.ENGLISH) mainHandler.post {
+                if (isInputViewShown) sayNotice(MirzaEnglishOffer.READY(voice = runCatching { MirzaEnglishVoice.ready(this) }.getOrDefault(false)))
+            }
         }
+        app.getmirza.qalam.ModelDownloads.listen(englishVoiceChanged)
         voicePanel.typedWords = { typedWords(applicationContext) }
         voicePanel.typedWordsVersion = { UserWords.version.get() }
         // B3: before the first unlock after a restart the app's own storage is closed; Android throws on opening it.
@@ -315,6 +318,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         englishOffer.onClose()
         if (MirzaClipVariants.digitHook === pasteDigits) MirzaClipVariants.digitHook = null
         MirzaPacks.onModelInstalled = null
+        app.getmirza.qalam.ModelDownloads.unlisten(englishVoiceChanged)
         endEditorSession()
         clipPanel?.detach()
         clip?.stop()
@@ -697,6 +701,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         occasionBar.onOpen(blocked = keepsNothing(), restarting = restarting)
         ratingBar.onOpen(blocked = ratingBlocked(), fieldEmpty = isFieldEmpty(), visible = modeController.mode == KeyboardMode.KEYS && !voiceRewriteReview, restarting = restarting)
         englishOffer.onOpen(blocked = englishOfferBlocked(), visible = modeController.mode == KeyboardMode.KEYS && !voiceRewriteReview, restarting = restarting)
+        if (!restarting) runCatching { MirzaEnglishVoice.resume(this) } // a download the person asked for goes on
         topBar?.setIranianTextsAvailable(!keepsNothing())
         MirzaPacks.onKeyboardOpen()
         if (!restarting) remindModels()
@@ -3748,6 +3753,18 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         topBar?.showNotice(text)
         mainHandler.removeCallbacks(hideModelsNotice)
         mainHandler.postDelayed(hideModelsNotice, MirzaEnglishOffer.NOTICE_MS)
+    }
+
+    /**
+     * The English speech model the person asked for ([MirzaEnglishVoice]): it starts once the one download slot is free,
+     * and its end is said in the bar, with the next-word model named too when that is on the phone.
+     */
+    private val englishVoiceChanged = app.getmirza.qalam.ModelDownloads.Listener { finished ->
+        runCatching { MirzaEnglishVoice.resume(this) }
+        if (finished != null && finished.language == "en" && isInputViewShown) MirzaPacks.post {
+            val words = MirzaPacks.modelReady(MirzaLmLanguage.ENGLISH)
+            mainHandler.post { if (isInputViewShown) sayNotice(MirzaEnglishOffer.READY(words = words, voice = true)) }
+        }
     }
 
     /** The English model is never offered in private mode, a sensitive field, or a field that is not plain text (a password, a code, a terminal). */

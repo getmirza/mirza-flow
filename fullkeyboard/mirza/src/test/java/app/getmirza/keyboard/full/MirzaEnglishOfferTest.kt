@@ -46,6 +46,11 @@ class MirzaEnglishOfferTest {
     private var metered = false
     private val oldMetered = MirzaEnglishOffer.metered
     private val oldDownload = MirzaEnglishOffer.download
+    /** The speech model's megabytes when this phone can be offered it; null: it is on the phone, or not for this phone. */
+    private var voiceMb: Int? = null
+    private val voiceDownloads = ArrayList<Boolean>()
+    private val oldVoiceMb = MirzaEnglishOffer.voiceMb
+    private val oldDownloadVoice = MirzaEnglishOffer.downloadVoice
     private val fakeModel = ByteArray(64) { if (it == 0) 0x08.toByte() else it.toByte() }
     private val fakePieces = "▁hello\t-1\n▁don't\t-2\n".toByteArray(Charsets.UTF_8)
     private val fakeEngine = object : MirzaNextWordLm.Engine {
@@ -67,6 +72,8 @@ class MirzaEnglishOfferTest {
         context.getSharedPreferences(en.prefs, Context.MODE_PRIVATE).edit().clear().commit()
         MirzaEnglishOffer.metered = { metered }
         MirzaEnglishOffer.download = { _, wifiOnly -> downloads += wifiOnly }
+        MirzaEnglishOffer.voiceMb = { voiceMb }
+        MirzaEnglishOffer.downloadVoice = { _, wifiOnly -> voiceDownloads += wifiOnly }
         MirzaNextWordLm.engine = { _, _ -> fakeEngine }
         MirzaNextWordLm.gateDelayMs = 0
         MirzaNextWordLm.gate = { MirzaNextWordLm.Speed(20, 5.0, 5.0, 5.0, 6.0) }
@@ -81,6 +88,8 @@ class MirzaEnglishOfferTest {
         site.close()
         MirzaEnglishOffer.metered = oldMetered
         MirzaEnglishOffer.download = oldDownload
+        MirzaEnglishOffer.voiceMb = oldVoiceMb
+        MirzaEnglishOffer.downloadVoice = oldDownloadVoice
         MirzaNextWordLm.engine = oldEngine
         MirzaNextWordLm.gate = oldGate
         MirzaNextWordLm.gateDelayMs = oldGateDelay
@@ -170,6 +179,46 @@ class MirzaEnglishOfferTest {
         assertEquals("کلمه‌ی بعدی انگلیسی را هم حدس بزنم؟ ۱۳ مگابایت", MirzaEnglishOffer.TEXT())
         assertEquals(listOf("دانلود", "فعلاً نه"), listOf(MirzaEnglishOffer.DOWNLOAD(), MirzaEnglishOffer.NOT_NOW()))
         assertTrue(MirzaEnglishOffer.METERED_TEXT(), "۱۳ مگابایت" in MirzaEnglishOffer.METERED_TEXT())
+        for (text in all) {
+            assertFalse(text, 'ٔ' in text || 'ۀ' in text)
+            assertFalse("no Latin letter in a Persian line: $text", text.any { it in 'a'..'z' || it in 'A'..'Z' })
+        }
+    }
+
+    // ---- Both English models in one chip (owner, 21 Dec 2026) --------------------------------------------------
+
+    @Test
+    fun `one chip offers both models, or the one that is missing, under the same limits`() {
+        val asked = MirzaEnglishOffer.Asked()
+        fun parts(words: Boolean, voice: Int?, typesEnglish: Boolean = true, blocked: Boolean = false, a: MirzaEnglishOffer.Asked = asked) =
+            MirzaEnglishOffer.parts(now, typesEnglish, a, words, voice, blocked)
+        assertEquals(MirzaEnglishOffer.Parts(words = true, voiceMb = 55), parts(true, 55))
+        assertEquals("the next-word model is on the phone", MirzaEnglishOffer.Parts(words = false, voiceMb = 55), parts(false, 55))
+        assertEquals("the speech model is on the phone", MirzaEnglishOffer.Parts(words = true, voiceMb = null), parts(true, null))
+        assertNull("both on the phone", parts(false, null))
+        assertNull(parts(true, 55, typesEnglish = false))
+        assertNull(parts(true, 55, blocked = true))
+        assertNull("after a download", parts(true, 55, a = asked.copy(done = true)))
+        assertNull("after the second «فعلاً نه»", parts(true, 55, a = asked.copy(notNow = 2)))
+        assertNull("three looks", parts(true, 55, a = asked.copy(shown = 3)))
+        assertNull("fourteen days", parts(true, 55, a = asked.copy(shown = 1, lastShown = now - 14 * day + 1)))
+        // The size said is all of it.
+        assertEquals(listOf(68, 13, 55), listOf(parts(true, 55)!!.mb, parts(true, null)!!.mb, parts(false, 55)!!.mb))
+    }
+
+    @Test
+    fun `the words of the chip for both models say the whole size and name both`() {
+        val both = MirzaEnglishOffer.Parts(words = true, voiceMb = 55)
+        val voice = MirzaEnglishOffer.Parts(words = false, voiceMb = 46)
+        assertEquals("کلمه‌ی بعدی و دیکته‌ی انگلیسی را هم دانلود کنم؟ ۶۸ مگابایت", MirzaEnglishOffer.TEXT(both))
+        assertEquals("دیکته‌ی انگلیسی بدون اینترنت را هم دانلود کنم؟ ۴۶ مگابایت", MirzaEnglishOffer.TEXT(voice))
+        assertEquals("وای‌فای وصل نیست. ۶۸ مگابایت با اینترنت همراه دانلود شود؟", MirzaEnglishOffer.METERED_TEXT(both))
+        assertEquals("مدل‌های انگلیسی دانلود می‌شوند.", MirzaEnglishOffer.STARTED(both))
+        assertEquals("مدل‌های انگلیسی با وای‌فای دانلود می‌شوند.", MirzaEnglishOffer.WAITS_WIFI(both))
+        assertEquals("مدل‌های انگلیسی آماده شدند.", MirzaEnglishOffer.READY(words = true, voice = true))
+        assertEquals("مدل صوتی انگلیسی آماده شد.", MirzaEnglishOffer.READY(words = false, voice = true))
+        val all = listOf(both, voice).flatMap { listOf(MirzaEnglishOffer.TEXT(it), MirzaEnglishOffer.METERED_TEXT(it), MirzaEnglishOffer.STARTED(it), MirzaEnglishOffer.WAITS_WIFI(it)) } +
+            listOf(MirzaEnglishOffer.READY(true, true), MirzaEnglishOffer.READY(false, true), MirzaEnglishOffer.VOICE_REMOVED())
         for (text in all) {
             assertFalse(text, 'ٔ' in text || 'ۀ' in text)
             assertFalse("no Latin letter in a Persian line: $text", text.any { it in 'a'..'z' || it in 'A'..'Z' })
@@ -390,6 +439,61 @@ class MirzaEnglishOfferTest {
         open()
         tap("دانلود"); tap("دانلود")
         assertEquals(listOf(false), downloads)
+    }
+
+    @Test
+    fun `with both models missing one chip says the whole size, and one download starts both`() {
+        typedEnglish()
+        voiceMb = 55
+        keyboard()
+        open()
+        val both = MirzaEnglishOffer.Parts(words = true, voiceMb = 55)
+        assertEquals(listOf("کلمه‌ی بعدی و دیکته‌ی انگلیسی را هم دانلود کنم؟ ۶۸ مگابایت", "دانلود", "فعلاً نه"), texts())
+        tap("دانلود")
+        assertEquals("the next-word model, now", listOf(false), downloads)
+        assertEquals("the speech model, now", listOf(false), voiceDownloads)
+        assertNull(row())
+        assertTrue(kb.views(kb.topBar.view).any { (it as? TextView)?.text?.toString() == MirzaEnglishOffer.STARTED(both) && kb.shown(it, kb.topBar.view) })
+        assertTrue(MirzaEnglishOffer.asked(context).done)
+        later(99)
+        open()
+        assertNull("never again after a download", row())
+    }
+
+    @Test
+    fun `on mobile data the chip asks once for both with the whole size, and «با وای‌فای» leaves both to Wi-Fi`() {
+        typedEnglish()
+        voiceMb = 55
+        metered = true
+        keyboard()
+        open()
+        tap("دانلود")
+        assertTrue("nothing yet", downloads.isEmpty() && voiceDownloads.isEmpty())
+        assertEquals(listOf("وای‌فای وصل نیست. ۶۸ مگابایت با اینترنت همراه دانلود شود؟", "دانلود", "با وای‌فای"), texts())
+        tap("با وای‌فای")
+        assertEquals(listOf(listOf(true), listOf(true)), listOf(downloads, voiceDownloads))
+        val both = MirzaEnglishOffer.Parts(words = true, voiceMb = 55)
+        assertTrue(kb.views(kb.topBar.view).any { (it as? TextView)?.text?.toString() == MirzaEnglishOffer.WAITS_WIFI(both) && kb.shown(it, kb.topBar.view) })
+        // The other answer: yes, on this line; one more tap, not one for each model.
+        MirzaEnglishOffer.clearForTests(context)
+        typedEnglish()
+        downloads.clear(); voiceDownloads.clear()
+        open()
+        tap("دانلود"); tap("دانلود")
+        assertEquals(listOf(listOf(false), listOf(false)), listOf(downloads, voiceDownloads))
+    }
+
+    @Test
+    fun `with one model on the phone or not on the site, only the other is offered`() {
+        typedEnglish()
+        voiceMb = 46
+        keyboard(listed = false) // no next-word pack to offer: only the speech model
+        open()
+        assertEquals(listOf("دیکته‌ی انگلیسی بدون اینترنت را هم دانلود کنم؟ ۴۶ مگابایت", "دانلود", "فعلاً نه"), texts())
+        tap("دانلود")
+        assertEquals(listOf(false), voiceDownloads)
+        assertTrue("the next-word model is not asked for", downloads.isEmpty())
+        // The other way round (the speech model on the phone) is the chip of the tests above: the next-word model alone.
     }
 
     // ---- After the download, and after the model is taken off --------------------------------------------------
