@@ -33,8 +33,8 @@ android {
         applicationId 'app.getmirza.keyboard'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 231
-        versionName '1.2.7-alpha24'
+        versionCode 232
+        versionName '1.2.7-alpha25'
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
         buildConfigField 'String', 'SENTRY_DSN', "\"${flowProp('sentryDsn')}\""
         buildConfigField 'String', 'USAGE_URL', "\"${flowProp('usageUrl')}\""
@@ -60,7 +60,9 @@ android {
         }
         // Words for analysis (spec ا۶, WordReporter): unset until the server exists and the owner approves the policy
         // text and the disclosure (plan C2b human gate). Empty = nothing is kept or sent.
-        buildConfigField 'String', 'WORD_REPORT_URL', '""'
+        // Owner, 21 Dec 2026: on in beta test builds only (still behind «موافقم»); the store builds keep it empty.
+        buildConfigField 'String', 'WORD_REPORT_URL',
+            providers.gradleProperty('updateChannel').getOrElse('stable') == 'beta' ? '"https://getmirza.ir/api/ai/v1/dictation/words"' : '""'
         manifestPlaceholders['telegramLoginHost'] = telegramLoginHost ?: 'unset.invalid'
     }
 
