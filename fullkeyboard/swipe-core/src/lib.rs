@@ -645,9 +645,13 @@ pub fn distance_aligned(user: &[i16], word: &[i16], max_distance: f64, skip: f64
         for j in 1..=m {
             let d = dist(ux(i), uy(i), wx(j - 1), wy(j - 1));
             let mut best = INF;
-            // an extra user corner stays on the same word corner
+            // an extra user corner stays on the same word corner. On the way to the next word corner it costs only
+            // how far it is from that stretch of the word's path: a hand never draws a long stroke straight, and a
+            // wobble in its middle is far from both ends (owner's «سلام» along the middle row, 21 Dec 2026). The
+            // point where the finger lifts is no wobble: it keeps the distance to the corner.
             if prev[j] < INF {
-                best = prev[j] + d;
+                let on_the_way = if j < m && i + 1 < n { d.min(segment_distance(ux(i), uy(i), wx(j - 1), wy(j - 1), wx(j), wy(j))) } else { d };
+                best = prev[j] + on_the_way;
             }
             let diag = j >= 2 && prev[j - 1] < INF;
             let skipped = j >= 3 && prev[j - 2] < INF;
@@ -678,6 +682,14 @@ pub fn distance_aligned(user: &[i16], word: &[i16], max_distance: f64, skip: f64
         }
     }
     if best > max_distance { f64::MAX } else { best }
+}
+
+/// Distance from (px, py) to the segment (ax, ay)-(bx, by).
+fn segment_distance(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    let (vx, vy) = (bx - ax, by - ay);
+    let len2 = vx * vx + vy * vy;
+    let t = if len2 == 0.0 { 0.0 } else { (((px - ax) * vx + (py - ay) * vy) / len2).clamp(0.0, 1.0) };
+    dist(px, py, ax + t * vx, ay + t * vy)
 }
 
 /// `SHAPE_POINTS` points spaced evenly along the polyline; `None` for a path of no length.
@@ -746,6 +758,19 @@ mod tests {
             d.add_point(x, 50);
         }
         assert!(d.candidates().is_empty());
+    }
+
+    /// Owner's report, 21 Dec 2026: a hand's wobble on a long straight stroke became corners, each paid the distance to
+    /// a far end of the word's path, and «سلام» along the middle row lost to words that turn there.
+    #[test]
+    fn a_wobble_on_a_straight_stroke_costs_its_distance_from_the_stroke() {
+        let word = [50, 50, 950, 50];
+        let wobbly = [50, 50, 300, 57, 500, 44, 700, 56, 950, 50];
+        let d = distance_aligned(&wobbly, &word, MINIMUM_DISTANCE_FILTER, 60.0);
+        assert!(d < 25.0, "three wobbles of 6 or 7 px cost {d}");
+        // The point where the finger lifts is not a wobble: stopping half way still costs the way left.
+        let short = [50, 50, 500, 50];
+        assert!(distance_aligned(&short, &word, MINIMUM_DISTANCE_FILTER, 60.0) >= 450.0);
     }
 
     #[test]
