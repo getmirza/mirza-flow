@@ -2152,7 +2152,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun getRevertCursorPosition(): Int = revertEnd
 
     override fun isAutoCorrect(): Boolean =
-        !codeOn && super.isAutoCorrect() && restoredWords.mayCorrect(currentComposedWord.typedWord) && mixedScriptMayCorrect()
+        !codeOn && super.isAutoCorrect() && restoredWords.mayCorrect(currentComposedWord.typedWord) && mixedScriptMayCorrect() &&
+            !MirzaCodeLikeWord.skipsCorrection(if (inSeparator) separatorCode else 0, if (beforeWord.ready) beforeWord.text else null)
 
     /**
      * Spec پ۷ (A5): the text before the word being typed, read once per word. F2 (spec س۳): read off the main thread,
@@ -2165,6 +2166,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** Inside the engine's separator (space, punctuation, a digit: any non-letter): the word's decision is made here. */
     private var inSeparator = false
 
+    /** The key that ends the word while [inSeparator]; 0 otherwise. */
+    private var separatorCode = 0
+
     override fun handleSeparator(primaryCode: Int) {
         // The key's identity: what its label shows. [primaryCode] is what is written (swapped on right-to-left keys).
         val opening = MirzaParentheses.isOpening(if (bracketKey != 0) bracketKey else primaryCode)
@@ -2173,7 +2177,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // at the right of the words it encloses, which is the Persian shape.
         val rtl = currentAlphabetKeyboard?.isLeftToRightLanguage == false
         inSeparator = true
-        try { super.handleSeparator(primaryCode) } finally { inSeparator = false }
+        separatorCode = primaryCode
+        try { super.handleSeparator(primaryCode) } finally { inSeparator = false; separatorCode = 0 }
         parenOpenedChar = primaryCode.toChar()
         parenOpened = rtl && opening && MirzaParentheses.isBracket(primaryCode) && fieldDigits.field.kind == FieldKind.TEXT && isPredictionOn() && !appAskedNoSuggestions
         parenOpenedAt = -1
