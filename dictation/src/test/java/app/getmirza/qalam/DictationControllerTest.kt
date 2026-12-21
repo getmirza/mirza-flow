@@ -241,6 +241,61 @@ class DictationControllerTest {
     }
 
     @Test
+    fun `the timing names the route the link came in by`() {
+        ports.ingress = "uln"
+        ports.clockMs = 1_000
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("سلام"))
+        ports.clockMs = 5_000
+        controller.release()
+        ports.clockMs = 5_400
+        speak(ServerMessage.Finished("tr7"))
+        ports.cleanupDone!!(Result.success("سلام."))
+
+        assertEquals("uln", ports.timings.single()["route"])
+    }
+
+    @Test
+    fun `a dictation without cleanup still reports its wait and route`() {
+        cleanupOn = false
+        ports.ingress = "mobin"
+        ports.clockMs = 1_000
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("سلام"))
+        ports.clockMs = 5_000
+        controller.release()
+        ports.clockMs = 5_300
+        speak(ServerMessage.Finished("tr8"))
+
+        val t = ports.timings.single { "release_to_text_ms" in it }
+        assertEquals("tr8", t["task_uid"])
+        assertEquals(300L, t["release_to_text_ms"])
+        assertEquals("mobin", t["route"])
+    }
+
+    @Test
+    fun `a link without the route header is reported as unknown, the phone's engine as phone`() {
+        cleanupOn = false
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("سلام"))
+        controller.release()
+        speak(ServerMessage.Finished("tr9"))
+        assertEquals("unknown", ports.timings.single { "release_to_text_ms" in it }["route"])
+
+        ports.timings.clear()
+        ports.onDevice = true
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("سلام"))
+        controller.release()
+        speak(ServerMessage.Finished(null))
+        assertEquals("phone", ports.timings.single { "release_to_text_ms" in it }["route"])
+    }
+
+    @Test
     fun `cleanup failure still inserts raw text`() {
         controller.press()
         ports.listener!!.onOpen()
@@ -1902,6 +1957,9 @@ internal class FakePorts : DictationPorts {
         }
     }
 
+    /** The route name the server's answer carries on the next opened links (`X-Mirza-Ingress`). */
+    var ingress: String? = null
+
     override fun openSession(listener: RealtimeListener, attemptId: String): RealtimeSession {
         openCount++
         sessionAttempts.add(attemptId)
@@ -1919,7 +1977,7 @@ internal class FakePorts : DictationPorts {
             override fun end() { s.ended = true }
             override fun cancel() { s.cancelled = true }
             override fun queuedBytes(): Long = s.unsent
-        }
+        }.also { it.ingress = ingress }
     }
 
     override fun startMic(onFrame: (ByteArray, Int) -> Unit, onError: (Throwable) -> Unit): Boolean {

@@ -708,6 +708,7 @@ class MirzaApi(private val prefs: Prefs) {
         object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 connectGuarded(listener) {
+                    session.ingress = ingressName(response.header(INGRESS_HEADER))
                     session.ready(webSocket, realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode, purpose, terms(), cleanup = cleanup, linkId = linkId))
                     listener.onOpen()
                 }
@@ -785,8 +786,18 @@ class ConnectionWarmer(private val executor: java.util.concurrent.Executor, priv
     }
 }
 
+/** The response header that names the server entry the link came in by (uln, mobin); see [ingressName]. */
+const val INGRESS_HEADER = "X-Mirza-Ingress"
+
+/** A safe short route name from [INGRESS_HEADER]: lower-case letters, digits, '.', '-'; null when missing or odd. */
+fun ingressName(raw: String?): String? =
+    raw?.trim()?.lowercase()?.takeIf { it.matches(Regex("[a-z0-9.-]{1,32}")) }
+
 open class RealtimeSession {
     @Volatile private var socket: WebSocket? = null
+
+    /** The server entry this link came in by ([INGRESS_HEADER]), set when it opens; null before, or when not said. */
+    @Volatile var ingress: String? = null
     @Volatile private var cancelled = false
 
     /**

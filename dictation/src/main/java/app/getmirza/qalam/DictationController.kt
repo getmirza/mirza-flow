@@ -500,6 +500,7 @@ class DictationController(
         recordedBytes = 0
         audioDone = false
         releasedAtMs = 0L
+        route = null
         plainText = null
         liveSessions.clear()
 
@@ -949,6 +950,7 @@ class DictationController(
 
     private fun handleOpen() {
         hasOpenedSession = true
+        route = session?.let { if (it.onDevice) "phone" else it.ingress ?: "unknown" }
         everOpened = true
         if (releasedWhileConnecting) finish()
     }
@@ -957,6 +959,9 @@ class DictationController(
 
     /** When the user let go of the button ([DictationPorts.nowMs]); 0 while still recording. */
     private var releasedAtMs = 0L
+
+    /** The way the open link reached the server ("uln", "mobin", "unknown") or "phone"; for [DictationPorts.timing]. */
+    private var route: String? = null
 
     /** The words being rewritten, inserted as they are if the rewrite is too late. */
     private var plainText: String? = null
@@ -1204,6 +1209,17 @@ class DictationController(
             return
         }
         if (!cleanupEnabled()) {
+            val now = ports.nowMs()
+            ports.timing(
+                mapOf(
+                    "task_uid" to taskUid,
+                    "release_to_text_ms" to (now - releasedAtMs).takeIf { releasedAtMs > 0 },
+                    "text_length" to raw.length,
+                    "route" to route,
+                    "server_progress" to progressSeen,
+                    "link_stalls" to stalls,
+                ),
+            )
             deliver(raw, liveOrigin())
             set(DictationState.Idle)
             return
@@ -1233,6 +1249,7 @@ class DictationController(
                         "text_length" to raw.length,
                         "server_progress" to progressSeen,
                         "link_stalls" to stalls,
+                        "route" to route,
                     ),
                 )
                 prepared.fold(
