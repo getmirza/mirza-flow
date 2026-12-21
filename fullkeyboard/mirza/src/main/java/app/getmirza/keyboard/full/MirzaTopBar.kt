@@ -708,7 +708,7 @@ class MirzaTopBar(
         val chips = MirzaAiRow.current.chips
         aiRewrites.forEachIndexed { i, v ->
             val writer = chips.getOrNull(i)?.kind == MirzaAiRow.Kind.WRITER
-            v.show(actions && quiet && rewritesOffered && (!fieldEmpty || writer))
+            v.show(actions && quiet && rewritesOffered && (!fieldEmpty || writer) && chipAllowed(chips.getOrNull(i)?.kind))
         }
         aiTones.forEach { it.show(toneOpen && !comparing) }
         aiOwnTone?.show(toneOpen && !comparing && ownToneOffered())
@@ -732,6 +732,15 @@ class MirzaTopBar(
      * The chips between «مرتب کن» and «بگذار» as [MirzaAiRow.current] describes them: the actions, the languages, the
      * tones and «مثل خودم». Made once, and again when a new document of the row is read.
      */
+    /** The server may switch one option off without a new version ([app.getmirza.qalam.RemoteFlags]). */
+    private fun chipAllowed(kind: MirzaAiRow.Kind?): Boolean = when (kind) {
+        MirzaAiRow.Kind.TONE -> app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.AI_TONE)
+        MirzaAiRow.Kind.TRANSLATE -> app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.AI_TRANSLATE)
+        MirzaAiRow.Kind.STYLE -> app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.AI_PROOFREAD)
+        MirzaAiRow.Kind.WRITER -> app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.AI_WRITER)
+        null -> true
+    }
+
     private fun buildAiChips() {
         val row = MirzaAiRow.current
         (aiRewrites + aiLangs + aiTones + listOfNotNull(aiOwnTone)).forEach { aiRow.removeView(it) }

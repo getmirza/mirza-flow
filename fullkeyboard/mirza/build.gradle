@@ -33,8 +33,8 @@ android {
         applicationId 'app.getmirza.keyboard'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 235
-        versionName '1.2.7-alpha28'
+        versionCode 236
+        versionName '1.2.7'
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
         buildConfigField 'String', 'SENTRY_DSN', "\"${flowProp('sentryDsn')}\""
         buildConfigField 'String', 'USAGE_URL', "\"${flowProp('usageUrl')}\""
@@ -50,7 +50,7 @@ android {
         buildConfigField 'String', 'TELEGRAM_LOGIN_HOST', "\"${telegramLoginHost}\""
         buildConfigField 'boolean', 'ENGLISH', 'false'
         // Keyboard quality counters (keyboard/QUALITY_TELEMETRY.md): off unless built with -PqualityTelemetry=true.
-        buildConfigField 'boolean', 'QUALITY_TELEMETRY', providers.gradleProperty('qualityTelemetry').getOrElse('false').toBoolean().toString()
+        buildConfigField 'boolean', 'QUALITY_TELEMETRY', providers.gradleProperty('qualityTelemetry').getOrElse('true').toBoolean().toString()
         if (store == 'myket') {
             // Myket's public app key, from ~/.gradle/gradle.properties or -P; never in the source.
             buildConfigField 'String', 'MYKET_RSA_KEY', "\"${providers.gradleProperty('myketRsaKey').getOrElse('')}\""

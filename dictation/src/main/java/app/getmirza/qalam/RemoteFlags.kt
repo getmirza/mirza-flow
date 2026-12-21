@@ -27,7 +27,16 @@ object RemoteFlags {
     /** A plan warns in its last days ([GiftStatus]). */
     val PLAN_LOW_DAYS = Number("plan_low_days", 3, 1, 30)
 
-    val ALL: List<Flag> = listOf(DICTATION_ONLINE, REWRITE, CLIPBOARD_SYNC, STICKERS, SWIPE, LOW_MINUTES, PLAN_LOW_DAYS)
+    /** The «میرزا» row's single options, each on its own (owner, 21 Dec 2026): «لحن»، «ترجمه»، «ویراستاری»، «نویسنده». */
+    val AI_TONE = Switch("ai_tone", true)
+    val AI_TRANSLATE = Switch("ai_translate", true)
+    val AI_PROOFREAD = Switch("ai_proofread", true)
+    val AI_WRITER = Switch("ai_writer", true)
+
+    val ALL: List<Flag> = listOf(
+        DICTATION_ONLINE, REWRITE, CLIPBOARD_SYNC, STICKERS, SWIPE, LOW_MINUTES, PLAN_LOW_DAYS,
+        AI_TONE, AI_TRANSLATE, AI_PROOFREAD, AI_WRITER,
+    )
 
     /** The texts the server may word: the keys of the [tr] calls that take one. Another key is ignored. */
     val TEXTS = setOf("no_credit", "signed_out", "suggest_download", "dictation_off", "rewrite_off", "server_error")

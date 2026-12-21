@@ -1158,6 +1158,7 @@ object MirzaPacks {
                 MirzaPackKind.NEXT_WORDS -> MirzaNextWords.Compact.parse(text).rows > 0
                 MirzaPackKind.IRANIAN_TEXTS -> MirzaIranianTexts.parse(text) != null
                 MirzaPackKind.LANGUAGE_MODEL_PIECES -> MirzaLmPieces.parse(text).size > 0
+                MirzaPackKind.AI_ROW -> MirzaAiRow.parse(text) != null
                 else -> false
             }
         }.getOrDefault(false)
