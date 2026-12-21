@@ -187,7 +187,7 @@ class WordReporterTest {
         runBackground()
         assertTrue(sent.isEmpty())
         assertEquals(0, r.pending)
-        assertEquals("the build's own address is unset", "", app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL)
+        assertEquals("every build has the address (owner rule, 21 Dec 2026)", "https://getmirza.ir/api/ai/v1/dictation/words", app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL)
     }
 
     @Test
