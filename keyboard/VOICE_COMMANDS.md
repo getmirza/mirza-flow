@@ -31,6 +31,10 @@ punctuation marks and one undo command: five in all (the plan allows at most ten
 | New line | «خط بعد»، «خط جدید»، «برو خط بعد» | starts a new line | same |
 | Undo | «برگردون»، «برگردان» | takes back the last command, in the same input session, while nothing else changed the field since | — |
 
+A mark command after a word that already ends with one «.» or «،» writes its mark in place of that one («میام.» +
+«علامت سؤال» is «میام؟»): the recogniser ends a dictation with such a mark by itself. Not after «؟», «!», three dots or a
+Latin letter («etc.»); the undo brings the old mark back (Trello «نقطه و ویرگول زائد دیکته», 21 Dec 2026).
+
 Not in this WP: «رسمی‌ترش کن» needs the server's tone action (WP V4); it will join the list then.
 
 ### Rules

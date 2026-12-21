@@ -37,6 +37,32 @@ class DictationControllerTest {
         assertEquals(listOf("سلام دنیا."), ports.committed)
     }
 
+    // Trello «نقطه و ویرگول زائد دیکته» (21 Dec 2026): marks the recogniser stacks at a pause are not written, and are not
+    // sent to the cleanup either; a single mark stays.
+    @Test
+    fun `stacked marks of the recogniser reach neither the cleanup nor the field`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("سلام،"), ServerMessage.Final("، فردا میام."))
+        controller.release()
+        speak(ServerMessage.Final(" . بعد حرف می‌زنیم."), ServerMessage.Finished("task-8"))
+        assertEquals("سلام، فردا میام. بعد حرف می‌زنیم.", ports.cleanupArgs?.first)
+        ports.cleanupDone!!(Result.success("سلام، فردا میام.. بعد حرف می‌زنیم."))
+        assertEquals("the count of marks taken out of the raw text, for the events", 2, ports.timings.single()["marks_removed"])
+        assertEquals(listOf("سلام، فردا میام. بعد حرف می‌زنیم."), ports.committed)
+    }
+
+    @Test
+    fun `stacked marks are not written with the cleanup off either`() {
+        cleanupOn = false
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("سلام. "))
+        controller.release()
+        speak(ServerMessage.Final(". خوبی؟"), ServerMessage.Finished(null))
+        assertEquals(listOf("سلام. خوبی؟"), ports.committed)
+    }
+
     // Owner, 4 Dec: no internet (the link never opens) and the offline model is on the phone: the same recording goes on
     // the phone's engine, with the audio said so far replayed into it. Nothing shows as failed.
 

@@ -953,7 +953,8 @@ class DictationController(
         if (releasedWhileConnecting) finish()
     }
 
-    private fun cleanText(text: String) = cleanTranscript(text)
+    /** The recogniser's and the cleanup's text as it is written: no engine tags, no stacked marks ([DictationMarks]). */
+    private fun cleanText(text: String) = DictationMarks.tidy(cleanTranscript(text)).text
 
     /** When the user let go of the button ([DictationPorts.nowMs]); 0 while still recording. */
     private var releasedAtMs = 0L
@@ -1233,6 +1234,7 @@ class DictationController(
                         "text_length" to raw.length,
                         "server_progress" to progressSeen,
                         "link_stalls" to stalls,
+                        "marks_removed" to DictationMarks.tidy(cleanTranscript(transcript.liveText.trim())).removed,
                     ),
                 )
                 prepared.fold(
