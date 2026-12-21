@@ -33,7 +33,8 @@ import java.util.concurrent.Executors
 /**
  * «مدل‌های میرزا» (owner, 15 Dec 2026): «مدل‌ها را برای فارسی و انگلیسی در زمان انبوردینگ دانلود کنه؛ اگه اسکیپ کرد
  * فقط با دیکشنری بتونه کار کنه و هر از چندی یادآوری کنیم». Two rows: the next-word model of the keys (swipe and word
- * suggestions; Persian, and since 21 Dec 2026 an English one on a row of its own) and «صدای من», the voice print offline dictation keeps
+ * suggestions; Persian, and since 21 Dec 2026 an English one on a row of its own), the offline speech model (and since
+ * 21 Dec 2026 the English one on a row of its own, [MirzaEnglishVoice]) and «صدای من», the voice print offline dictation keeps
  * to the owner's voice ([OwnVoiceRow]: its model download and the recording with a text to read). The same rows are
  * the first run's page and the reminder's ([MirzaModelsActivity]).
  */
@@ -101,8 +102,12 @@ object MirzaModelsPage : ModelsPage {
         val mine = OwnVoiceStore.isEnrolled(activity) && OwnVoiceStore.isModelReady(activity)
         val voiceQueued = !voice && OfflineFallbackDownloads.isQueued(activity)
         val voiceOnline = voiceQueued && OfflineEngine.isOnline(activity)
-        val counted = listOfNotNull(lm, en.takeIf { enShown }, voice.takeIf { voiceSupported }, mine)
-        val busy = lmDownloading || enDownloading || (voiceSupported && voiceOnline && !OfflineFallbackDownloads.isWifiOnly(activity)) || OwnVoiceStore.hasPending(activity)
+        // The English speech model (owner, 21 Dec 2026: «مدل صوتی انگلیسی را هم بده»): a row of its own ([MirzaEnglishVoice]).
+        val enVoiceShown = MirzaEnglishVoice.offered(activity)
+        val enVoice = enVoiceShown && MirzaEnglishVoice.ready(activity)
+        val enVoiceRunning = if (enVoiceShown && !enVoice) MirzaEnglishVoice.running(activity) else null
+        val counted = listOfNotNull(lm, en.takeIf { enShown }, voice.takeIf { voiceSupported }, enVoice.takeIf { enVoiceShown }, mine)
+        val busy = lmDownloading || enDownloading || enVoiceRunning != null || (voiceSupported && voiceOnline && !OfflineFallbackDownloads.isWifiOnly(activity)) || OwnVoiceStore.hasPending(activity)
         addView(activity.text(MirzaModelsStatus.head(counted.count { it }, counted.size, busy), MirzaTokens.Type.body1, MirzaTokens.textPrimary))
 
         addView(navRow(activity, null, tr("مدل زبانی فارسی", "Persian language model"), MirzaModelsStatus.state(lm, lmDownloading,
@@ -158,6 +163,26 @@ object MirzaModelsPage : ModelsPage {
             }
         }
 
+        if (enVoiceShown) {
+            val percent = enVoiceRunning?.fraction?.let { (it * 100f).toInt().coerceIn(0, 100) }
+            val state = MirzaModelsStatus.englishVoice(enVoice, enVoiceRunning != null, percent, MirzaEnglishVoice.error(activity),
+                MirzaEnglishVoice.wanted(activity), MirzaEnglishVoice.waitsForWifi(activity), if (enVoice) 0 else MirzaEnglishVoice.mb(activity))
+            addView(navRow(activity, null, tr("مدل صوتی انگلیسی", "English voice model"), state) {
+                if (enVoice) {
+                    askRemoveEnglishVoice(activity, redraw)
+                } else if (enVoiceRunning == null) {
+                    // A tap downloads now, on this line; behind another download it waits for its turn.
+                    MirzaEnglishVoice.download(activity, wifiOnly = false, surface = "models_page"); answer(activity, "download_english_voice"); redraw()
+                }
+            })
+            if (enVoiceRunning != null) {
+                addView(downloadBar(activity, percent), LinearLayout.LayoutParams(MATCH, activity.dp(6)).apply { bottomMargin = activity.dp(4) })
+            }
+            addView(activity.text(if (enVoice) tr("برای دیکته‌ی انگلیسی بدون اینترنت. برای حذف بزنید.", "For English dictation without internet. Tap to remove.")
+                else tr("برای دیکته‌ی انگلیسی بدون اینترنت.", "For English dictation without internet."),
+                MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+        }
+
         val row = OwnVoiceRow(activity, redraw).also { ownVoice = it }
         addView(row.view(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
@@ -185,6 +210,33 @@ object MirzaModelsPage : ModelsPage {
             Monitoring.event("models_page_answer", mapOf("answer" to "remove_english"))
             main.post {
                 android.widget.Toast.makeText(app, MirzaEnglishOffer.REMOVED(), android.widget.Toast.LENGTH_SHORT).show()
+                redraw()
+            }
+        }
+    }
+
+    /** The English speech model leaves the phone only after a yes. */
+    private fun askRemoveEnglishVoice(activity: Activity, redraw: () -> Unit) {
+        MirzaDialog.show(
+            activity,
+            tr("مدل صوتی انگلیسی حذف شود؟", "Remove the English voice model?"),
+            tr("دیکته‌ی انگلیسی بدون اینترنت دیگر کار نمی‌کند. هر وقت بخواهید می‌توانید دوباره دانلودش کنید.",
+                "English dictation without internet stops working. You can download it again whenever you like."),
+            listOf(
+                DialogButton(tr("انصراف", "Cancel")) {},
+                DialogButton(tr("حذف", "Remove"), DialogButton.Style.PRIMARY) { removeEnglishVoice(activity, redraw) },
+            ),
+        )
+    }
+
+    /** Off the main thread: files are deleted. Then the row says «نصب نشده» again. */
+    internal fun removeEnglishVoice(context: Context, redraw: () -> Unit) {
+        val app = context.applicationContext
+        check.execute {
+            runCatching { MirzaEnglishVoice.remove(app) }
+            Monitoring.event("models_page_answer", mapOf("answer" to "remove_english_voice"))
+            main.post {
+                android.widget.Toast.makeText(app, MirzaEnglishOffer.VOICE_REMOVED(), android.widget.Toast.LENGTH_SHORT).show()
                 redraw()
             }
         }
@@ -301,6 +353,18 @@ object MirzaModelsStatus {
         downloading -> tr("در حال دانلود…", "Downloading…")
         else -> "✗ $missing"
     })
+
+    /**
+     * The English speech model's row. A failed download says why; one the person asked for says what it waits for
+     * ([wifiOnly]: Wi-Fi, else its turn behind another download); otherwise the megabytes [mb] to download.
+     */
+    fun englishVoice(ok: Boolean, downloading: Boolean, percent: Int?, error: String?, wanted: Boolean, wifiOnly: Boolean, mb: Int): String = when {
+        ok || downloading -> state(ok, downloading, "", percent)
+        error != null -> state(false, false, error)
+        wanted && wifiOnly -> tr("منتظر وای‌فای؛ برای دانلود الان بزنید", "Waits for Wi-Fi; tap to download now")
+        wanted -> tr("در صف دانلود…", "Queued…")
+        else -> state(false, false, tr("نصب نشده، $mb مگابایت", "Not installed, $mb MB"))
+    }
 }
 
 /**
