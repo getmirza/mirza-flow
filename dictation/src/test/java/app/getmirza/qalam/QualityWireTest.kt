@@ -33,9 +33,10 @@ class QualityWireTest {
                     }
                 }
                 codes.last() == 204
-            }, worker = Executor { it.run() }, aggregateOnly = true)
+            }, worker = Executor { it.run() }, aggregateOnly = true, model = "Pixel 8", network = { "wifi" })
         q.inputStarted(false, lang = "fa")
         q.voiceTurn().apply { start(); failed() }
+        clock.now = 500
         q.typed("test")
         q.autoApplied()
         q.autoReversed()

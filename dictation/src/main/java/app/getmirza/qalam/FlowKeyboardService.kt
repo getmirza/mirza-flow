@@ -2731,7 +2731,7 @@ class VoicePanel(
         val n = DeleteHold.wordLength(before)
         if (n > 0) {
             // A whole word counts its grapheme clusters (a Persian letter with ZWNJ, an emoji: one each), not UTF-16 units.
-            QualityHub.telemetry?.deleted(QualityAccumulator.clusterCount(before.takeLast(n)))
+            QualityHub.telemetry?.deleted(QualityAccumulator.clusterCount(before.takeLast(n)), word = true)
             ic.deleteSurroundingText(n, 0)
         }
     }

@@ -5,7 +5,7 @@ import java.util.concurrent.Executor
 
 /**
  * What the keyboards call. Every count and every send needs all of: [flagEnabled] (build flag, default off in the
- * keyboards), [consent] (the separate `mirza_quality_stats_v3` switch) and [signedIn]. A period in a sensitive field is
+ * keyboards), [consent] (the separate `mirza_quality_stats_v3_actions` switch) and [signedIn]. A period in a sensitive field is
  * never counted ([inputStarted] with true, or [fieldTurnedSensitive] mid-period, which discards the period).
  * Hooks are one-liners; a hook with a gate off does nothing.
  *
@@ -30,16 +30,18 @@ class QualityTelemetry(
     private val detailConsent: () -> Boolean = { false },
     private val traceId: () -> String? = { null },
     envProvider: () -> TraceEnv? = { null },
-    worker: Executor = qualityWorker(),
+    private val worker: Executor = qualityWorker(),
     private val aggregateOnly: Boolean = false,
     private val device: String = "unknown",
     private val os: Int = 0,
+    private val model: String = "unknown",
+    private val network: () -> String = { "unknown" },
 ) {
     private fun enabled(): Boolean = flagEnabled() && consent() && signedIn()
     private fun detailOn(): Boolean = !aggregateOnly && flagEnabled() && detailConsent() && signedIn()
 
     private val outbox = QualityOutbox(store, { enabled() || detailOn() }, send, clock, worker)
-    private val acc = QualityAccumulator(clock, keyboard, appVersion, !aggregateOnly, newId)
+    private val acc = QualityAccumulator(clock, keyboard, appVersion, !aggregateOnly, newId).apply { if (aggregateOnly) actions = QualityActions(clock) }
     private val trace = KeyTraceAccumulator(clock, keyboard, appVersion, newId, traceId, envProvider)
     private var blocked = aggregateOnly
     private var session: QualitySession? = null
@@ -86,9 +88,15 @@ class QualityTelemetry(
     fun inputStarted(sensitive: Boolean, detailField: String? = null, lang: String = "other", hostPackage: String? = null, structured: Boolean = false) {
         endPeriod()
         blocked = sensitive
+        acc.actions?.startField()
         session = if (aggregateOnly && !sensitive) QualitySession(newId(),
             when (lang) { "en", "fa", "unknown" -> lang; else -> "other" },
-            if (structured) "structured" else "prose", device, os) else null
+            if (structured) "structured" else "prose", device, os, model) else null
+        session?.let { field ->
+            if (enabled()) worker.execute {
+                if (enabled()) field.network = runCatching(network).getOrDefault("unknown")
+            }
+        }
         this.detailField = if (aggregateOnly || sensitive) null else detailField
         this.detailField?.let { trace.context(lang, it, HostApps.classify(hostPackage)) }
     }
@@ -142,7 +150,7 @@ class QualityTelemetry(
     }
 
     fun typed(text: String) { act { typed(text) }; det { typed(text) } }
-    fun deleted(count: Int) { act { deleted(count) }; det { deleted(count) } }
+    fun deleted(count: Int, word: Boolean = false) { act { deleted(count, word) }; det { deleted(count) } }
     fun keyEvent() = act { keyEvent() }
     fun caretMoved() { act { caretMoved() }; det { caretMoved() } }
     fun autoApplied() = act { autoApplied() }
@@ -192,6 +200,7 @@ class QualityTelemetry(
         lastMs?.let { if (now - it > QualityConfig.IDLE_FLUSH_MS) endPeriod() }
         lastMs = now
         acc.block()
+        if (acc.actions?.ready() == true) acc.flush(partial = true)?.let(::queue)
         // A trace that reached its size goes out at once; the next one starts empty.
         if (acc.traceFull()) acc.takeTrace()?.let { queue(it) }
     }

@@ -17,6 +17,8 @@ data class QualitySummary(
     val turn: String? = null,
     val stages: List<String> = emptyList(),
     val changePctBucket: String? = null,
+    val actions: List<QualityAction> = emptyList(),
+    val workMs: Long = 0,
     val events: List<String> = emptyList(),
     // The detailed trace (kind "keytrace", schema 2); empty for every other kind.
     val anon: String? = null,
@@ -31,9 +33,18 @@ data class QualitySummary(
 )
 
 /** Schema v1 wire format. The allow-list below is the only set of keys the serialiser ever writes. */
-data class QualitySession(val id: String, val language: String, val context: String, val device: String, val os: Int)
+data class QualitySession(val id: String, val language: String, val context: String, val device: String, val os: Int,
+    val model: String = "unknown", @Volatile var network: String = "unknown")
 
 object QualityJson {
+    private val MODEL = Regex("[A-Za-z0-9 ._+-]{1,40}")
+    private val PRIVATE_MODEL = Regex("[0-9]{7}|[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+")
+    fun cleanModel(value: String) = value.trim().takeIf {
+        MODEL.matches(it) && it.any(Char::isLetter) && !PRIVATE_MODEL.containsMatchIn(it)
+    } ?: "unknown"
+    private val MODES = setOf("manual", "swipe", "suggest", "voice", "auto", "paste", "other")
+    private val EDITS = setOf("delete", "delete_word", "rewrite", "auto_apply", "auto_undo", "swipe_fix", "suggest_pick", "switch")
+
     val PRODUCT_COUNTS = listOf("suggest_shown", "suggest_missing", "auto_applied", "auto_reversed",
         "swipe_retry", "swipe_manual", "voice_manual", "voice_retry", "delete_bursts", "swipe_ms",
         "swipe_timed", "send_failures", "dropped")
@@ -112,6 +123,8 @@ object QualityJson {
             o.put("context", session.context)
             o.put("device", session.device)
             o.put("os_major", session.os)
+            o.put("model", cleanModel(session.model))
+            o.put("network_type", session.network.takeIf { it in setOf("wifi", "cellular", "other") } ?: "unknown")
         }
         o.put("id", s.id)
         o.put("platform", "android")
@@ -121,6 +134,17 @@ object QualityJson {
         when (s.kind) {
             "typing" -> {
                 o.put("kind", "typing")
+                if (session != null) {
+                    if (s.actions.size > 128 || s.workMs !in 0..MAX_MS) return null
+                    val events = JSONArray()
+                    for (a in s.actions) {
+                        if (a.kind !in EDITS || a.source !in MODES || a.target !in MODES || a.atMs !in 0..MAX_MS) return null
+                        events.put(JSONObject().put("kind", a.kind).put("source", a.source)
+                            .put("target", a.target).put("at_ms", a.atMs))
+                    }
+                    o.put("actions", events)
+                    o.put("work_ms", s.workMs)
+                }
                 s.counts.forEach { (k, v) -> if (k in TYPING_COUNTS && (session != null || k !in PRODUCT_COUNTS) && (k !in TYPING_CAUSE_COUNTS || v > 0)) o.put(k, v.coerceAtLeast(0)) }
                 s.flags.forEach { (k, v) -> if (k in TYPING_FLAGS) o.put(k, v) }
             }

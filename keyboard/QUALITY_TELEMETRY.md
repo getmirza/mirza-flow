@@ -4,9 +4,9 @@ Scope: the two Mirza keyboards only (`keyboard/` voice keyboard, `fullkeyboard/`
 ## Aggregate schema 3 (development branch)
 
 This section supersedes the older contracts below for Android builds from this branch.
-QualityHub installs aggregate-only telemetry. Legacy detail consent, key labels, offsets, key sequences,
+QualityHub installs content-free summaries with ordered edit and input-mode actions. Legacy detail consent, key labels, offsets, key sequences,
 host package names and saved v1/v2 batches cannot enter the new sender. Both fresh installs and upgrades
-require the separate opt-in `mirza_quality_stats_v3`, sign-in and the build switch. The privacy page also
+require the separate opt-in `mirza_quality_stats_v3_actions`, sign-in and the build switch. The privacy page also
 offers a separate, five-minute, local-only counter view. It starts empty, never enters the queue, and
 expires against monotonic time. The old detailed sender is disabled.
 
@@ -16,6 +16,20 @@ the integer OS release. Sensitive, unknown and non-text fields and known challen
 excluded. Context structured means code mode, ASCII or suppressed suggestions in an otherwise
 allowed text input. A challenge indistinguishable from normal prose may remain unclassified.
 
+- Each action carries an allowlisted kind, source, target and relative time rounded
+  to 100 ms since field entry. Item UUID and position distinguish equal timestamps.
+  At 126 actions, a partial flush preserves pending corrections and the field clock.
+  There is no ordinary character history. A delete counts one press or held step,
+  including an undo-triggering press. delete_word indicates a whole-word operation.
+  Most host apps cannot confirm actual text removal. Undo is separate evidence
+  of an engine reversal and ends the pending delete run. Only the first delete
+  inherits a committed source within 10 seconds. Failed attempts can change input
+  mode but cannot establish inserted text. Switches follow observed input methods.
+- work_ms sums gaps of at most 2 s between interactions across input methods,
+  excluding idle gaps. It does not measure focus or total voice recording duration.
+  model comes only from Build.MODEL. network_type is sampled asynchronously at
+  eligible field entry with the shared wifi/cellular/other taxonomy or unknown.
+  Never send carrier, IP, SSID, advertising ID, device name or device identifier.
 - suggest_shown / suggest_missing count nonempty / empty eligible strip updates, including model refreshes.
   They measure offers, not unique words or verified visual impressions.
 - auto_applied counts keyboard-originated commits that differ from the typed word. auto_reversed requires

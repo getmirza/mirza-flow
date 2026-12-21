@@ -1498,7 +1498,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (deleted) {
             if (swiped) rejectSwipedWord(gone)
             if (swiped) quality?.swipeDeletedFirstBackspace()
-            quality?.deleted(clustersDeleted(gone, length))
+            quality?.deleted(clustersDeleted(gone, length), word = true)
         }
         // The app refused: the key is not lost, it does an ordinary backspace (B2).
         return deleted
@@ -1525,7 +1525,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             ic.endBatchEdit()
         }
         if (deleted && toneLearns()) tone.deleteWord() // K3
-        if (deleted) quality?.deleted(clustersDeleted(gone, length))
+        if (deleted) quality?.deleted(clustersDeleted(gone, length), word = true)
         // The hold must not get slower than its letters were in a field that cannot do word steps.
         if (!deleted) heldDelete.wordFailed()
         return deleted

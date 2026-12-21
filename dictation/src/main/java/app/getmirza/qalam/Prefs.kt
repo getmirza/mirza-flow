@@ -42,8 +42,8 @@ class Prefs(private val context: Context) {
     /** The voice screen has said once what «فارسی بگو، انگلیسی بنویس» does (owner, 27 Nov). */
     /** Keyboard quality statistics, counts and timings only (keyboard/QUALITY_TELEMETRY.md): opt in; the person can turn them off in the privacy page. */
     var qualityStats: Boolean
-        get() = prefs.getBoolean("mirza_quality_stats_v3", false)
-        set(value) = prefs.edit().putBoolean("mirza_quality_stats_v3", value).apply()
+        get() = prefs.getBoolean("mirza_quality_stats_v3_actions", false)
+        set(value) = prefs.edit().putBoolean("mirza_quality_stats_v3_actions", value).apply()
 
     /**
      * The detailed keyboard trace (docs/KEYBOARD_TRACE_V2_2026-12.md): key identity, where the finger landed and the
@@ -55,8 +55,8 @@ class Prefs(private val context: Context) {
 
     /** The person was shown the aggregate-only v3 choice. Legacy defaults never grant consent. */
     var qualityNoticeShown: Boolean
-        get() = prefs.getBoolean("mirza_quality_notice_v3", false)
-        set(value) = prefs.edit().putBoolean("mirza_quality_notice_v3", value).apply()
+        get() = prefs.getBoolean("mirza_quality_notice_v3_actions", false)
+        set(value) = prefs.edit().putBoolean("mirza_quality_notice_v3_actions", value).apply()
 
     /** The one-time «on» of an alpha test build was applied (see QualityHub.install). */
     var detailAlphaApplied: Boolean

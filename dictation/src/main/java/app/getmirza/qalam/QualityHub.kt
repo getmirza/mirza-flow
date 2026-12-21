@@ -6,7 +6,7 @@ import java.io.File
 /**
  * The keyboards' quality telemetry (keyboard/QUALITY_TELEMETRY.md), one per keyboard app. A keyboard app calls [install]
  * in its Application class; the Qalam app never does, so [telemetry] stays null there and every hook is a no-op.
- * [consent] is the person's `mirza_quality_stats_v3` switch, read once and kept in memory (hooks run on every key).
+ * [consent] is the person's `mirza_quality_stats_v3_actions` switch, read once and kept in memory (hooks run on every key).
  */
 object QualityHub {
     /** Null in the Qalam app and in any build that did not [install]; tests set it directly. */
@@ -41,6 +41,17 @@ object QualityHub {
         }
         telemetry = QualityTelemetry(
             aggregateOnly = true,
+            model = android.os.Build.MODEL.orEmpty(),
+            network = {
+                val manager = app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                val caps = manager.getNetworkCapabilities(manager.activeNetwork)
+                when {
+                    caps == null -> "unknown"
+                    caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                    caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+                    else -> "other"
+                }
+            },
             os = android.os.Build.VERSION.RELEASE.substringBefore('.').toIntOrNull()?.takeIf { it in 1..50 } ?: 0,
             device = if (app.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone",
             flagEnabled = { true },
