@@ -33,7 +33,7 @@ import java.util.concurrent.Executors
 /**
  * «مدل‌های میرزا» (owner, 15 Dec 2026): «مدل‌ها را برای فارسی و انگلیسی در زمان انبوردینگ دانلود کنه؛ اگه اسکیپ کرد
  * فقط با دیکشنری بتونه کار کنه و هر از چندی یادآوری کنیم». Two rows: the next-word model of the keys (swipe and word
- * suggestions; Persian only, there is no English model yet) and «صدای من», the voice print offline dictation keeps
+ * suggestions; Persian, and since 21 Dec 2026 an English one on a row of its own) and «صدای من», the voice print offline dictation keeps
  * to the owner's voice ([OwnVoiceRow]: its model download and the recording with a text to read). The same rows are
  * the first run's page and the reminder's ([MirzaModelsActivity]).
  */
@@ -41,11 +41,18 @@ object MirzaModelsPage : ModelsPage {
     private const val PREF_ANSWERED = "mirza_models_answered"
     /** The model pack's size, said before the download (beta manifest, 15 Dec 2026: 13 049 137 bytes). */
     private const val MODEL_MB = 13
+    /** The English model pack's size (model e1 as the keyboard runs it, 21 Dec 2026: 13 039 175 bytes). */
+    const val MODEL_EN_MB = 13
 
     private val main = Handler(Looper.getMainLooper())
     private val check = Executors.newSingleThreadExecutor { r -> Thread(r, "mirza-models-page").apply { isDaemon = true } }
     /** Read off the main thread ([MirzaPacks.modelReady] waits on the packs thread); null until the first read. */
     @Volatile private var ready: Boolean? = null
+    /** The English model: in use, and offered (in use, or the site's manifest names it: [MirzaPacks.modelListed]). Read as [ready] is. */
+    @Volatile private var readyEn = false
+    @Volatile private var offeredEn = false
+    /** The person asked for the English model and it is not on the phone yet (it waits for Wi-Fi, or downloads). */
+    @Volatile private var wantedEn = false
     private var ownVoice: OwnVoiceRow? = null
 
     private fun prefs(context: Context) = DirectBootAwareSharedPreferences.create(context)
@@ -61,7 +68,7 @@ object MirzaModelsPage : ModelsPage {
         orientation = LinearLayout.VERTICAL
         activeRedraw = { if (!activity.isDestroyed) redraw() }
         MirzaPacks.onModelChanged = {
-            if (!MirzaPacks.modelDownloading) {
+            if (!MirzaPacks.modelDownloading && !MirzaPacks.modelDownloading(MirzaLmLanguage.ENGLISH)) {
                 main.post { if (!activity.isDestroyed) refreshReady(activity, forceRedraw = true) { activeRedraw?.invoke() } }
             } else {
                 scheduleRedraw()
@@ -82,6 +89,11 @@ object MirzaModelsPage : ModelsPage {
         val lm = ready == true
         val lmDownloading = !lm && MirzaPacks.modelDownloading
         val lmPercent = MirzaPacks.modelDownloadPercent
+        // The English next-word model (owner, 21 Dec 2026): a row of its own, once the site has the pack.
+        val en = readyEn
+        val enDownloading = !en && MirzaPacks.modelDownloading(MirzaLmLanguage.ENGLISH)
+        val enShown = offeredEn || enDownloading
+        val enPercent = MirzaPacks.modelDownloadPercent(MirzaLmLanguage.ENGLISH)
         val voiceSupported = OfflineSetup.isSupported()
         val voice = OfflineSetup.isReady(activity)
         // «صدای من» is the speaker recognition: one row, its model and the recording together (owner, 15 Dec 2026:
@@ -89,8 +101,8 @@ object MirzaModelsPage : ModelsPage {
         val mine = OwnVoiceStore.isEnrolled(activity) && OwnVoiceStore.isModelReady(activity)
         val voiceQueued = !voice && OfflineFallbackDownloads.isQueued(activity)
         val voiceOnline = voiceQueued && OfflineEngine.isOnline(activity)
-        val counted = listOfNotNull(lm, voice.takeIf { voiceSupported }, mine)
-        val busy = lmDownloading || (voiceSupported && voiceOnline && !OfflineFallbackDownloads.isWifiOnly(activity)) || OwnVoiceStore.hasPending(activity)
+        val counted = listOfNotNull(lm, en.takeIf { enShown }, voice.takeIf { voiceSupported }, mine)
+        val busy = lmDownloading || enDownloading || (voiceSupported && voiceOnline && !OfflineFallbackDownloads.isWifiOnly(activity)) || OwnVoiceStore.hasPending(activity)
         addView(activity.text(MirzaModelsStatus.head(counted.count { it }, counted.size, busy), MirzaTokens.Type.body1, MirzaTokens.textPrimary))
 
         addView(navRow(activity, null, tr("مدل زبانی فارسی", "Persian language model"), MirzaModelsStatus.state(lm, lmDownloading,
@@ -102,6 +114,24 @@ object MirzaModelsPage : ModelsPage {
         }
         addView(activity.text(tr("کلمه‌ی بعدی را حدس می‌زند و در سوایپ، کلمه‌ی درست را انتخاب می‌کند؛ مثلاً «سلام» به‌جای «سالم».",
             "Guesses the next word and picks the right word in a swipe."), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+
+        if (enShown) {
+            val enState = if (!en && !enDownloading && wantedEn) tr("منتظر وای‌فای؛ برای دانلود الان بزنید", "Waits for Wi-Fi; tap to download now")
+                else MirzaModelsStatus.state(en, enDownloading, tr("نصب نشده، $MODEL_EN_MB مگابایت", "Not installed, $MODEL_EN_MB MB"), enPercent)
+            addView(navRow(activity, null, tr("مدل زبانی انگلیسی", "English language model"), enState) {
+                if (en) {
+                    askRemoveEnglish(activity, redraw)
+                } else if (!MirzaPacks.modelDownloading(MirzaLmLanguage.ENGLISH)) {
+                    MirzaPacks.downloadModelNow(activity, MirzaLmLanguage.ENGLISH); MirzaEnglishOffer.markDone(activity); answer(activity, "download_english"); redraw()
+                }
+            })
+            if (enDownloading) {
+                addView(downloadBar(activity, enPercent), LinearLayout.LayoutParams(MATCH, activity.dp(6)).apply { bottomMargin = activity.dp(4) })
+            }
+            addView(activity.text(if (en) tr("هنگام تایپ انگلیسی، کلمه‌ی بعدی را حدس می‌زند. برای حذف بزنید.", "Guesses the next word while you type in English. Tap to remove.")
+                else tr("هنگام تایپ انگلیسی، کلمه‌ی بعدی را حدس می‌زند.", "Guesses the next word while you type in English."),
+                MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+        }
 
         if (voiceSupported) {
             // Owner, 15 Dec 2026 («رفتار دانلود عجیبه، انگار هنگ می‌کنه»): three downloads at once on a slow phone line
@@ -130,6 +160,34 @@ object MirzaModelsPage : ModelsPage {
 
         val row = OwnVoiceRow(activity, redraw).also { ownVoice = it }
         addView(row.view(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    }
+
+    /** The English model leaves the phone only after a yes; the keys then suggest English words as they did without it. */
+    private fun askRemoveEnglish(activity: Activity, redraw: () -> Unit) {
+        MirzaDialog.show(
+            activity,
+            tr("مدل انگلیسی حذف شود؟", "Remove the English model?"),
+            tr("پیشنهاد کلمه‌ی انگلیسی مثل قبل می‌شود. هر وقت بخواهید می‌توانید دوباره دانلودش کنید.",
+                "English word suggestions go back to how they were. You can download it again whenever you like."),
+            listOf(
+                DialogButton(tr("انصراف", "Cancel")) {},
+                DialogButton(tr("حذف", "Remove"), DialogButton.Style.PRIMARY) { removeEnglish(activity, redraw) },
+            ),
+        )
+    }
+
+    /** Off the main thread: the packs' state is written. Then the row says «نصب نشده» again. */
+    internal fun removeEnglish(context: Context, redraw: () -> Unit) {
+        val app = context.applicationContext
+        check.execute {
+            runCatching { MirzaPacks.removeModel(MirzaLmLanguage.ENGLISH) }
+            readEnglish()
+            Monitoring.event("models_page_answer", mapOf("answer" to "remove_english"))
+            main.post {
+                android.widget.Toast.makeText(app, MirzaEnglishOffer.REMOVED(), android.widget.Toast.LENGTH_SHORT).show()
+                redraw()
+            }
+        }
     }
 
     private fun downloadBar(activity: Activity, percent: Int?) =
@@ -166,8 +224,9 @@ object MirzaModelsPage : ModelsPage {
      */
     fun allReady(context: Context): Boolean {
         val lm = runCatching { MirzaPacks.modelReady() }.getOrDefault(false).also { ready = it }
+        readEnglish()
         val voice = !OfflineSetup.isSupported() || OfflineSetup.isReady(context)
-        return lm && voice && OwnVoiceStore.isEnrolled(context) && OwnVoiceStore.isModelReady(context)
+        return lm && (readyEn || !offeredEn) && voice && OwnVoiceStore.isEnrolled(context) && OwnVoiceStore.isModelReady(context)
     }
 
     /** [allReady] on the page's thread, answered on the main thread. */
@@ -182,14 +241,24 @@ object MirzaModelsPage : ModelsPage {
     private fun refreshReady(context: Context, forceRedraw: Boolean = false, redraw: () -> Unit) {
         check.execute {
             val now = runCatching { MirzaPacks.modelReady() }.getOrDefault(false)
-            val changed = now != ready
+            val english = Triple(readyEn, offeredEn, wantedEn)
+            readEnglish()
+            val changed = now != ready || english != Triple(readyEn, offeredEn, wantedEn)
             ready = now
             if (changed || forceRedraw) main.post(redraw)
         }
     }
 
+    /** The English model's state from the packs: off the main thread only. */
+    private fun readEnglish() {
+        readyEn = runCatching { MirzaPacks.modelReady(MirzaLmLanguage.ENGLISH) }.getOrDefault(false)
+        offeredEn = readyEn || runCatching { MirzaPacks.modelListed(MirzaLmLanguage.ENGLISH) }.getOrDefault(false)
+        wantedEn = !readyEn && runCatching { MirzaPacks.modelWanted(MirzaLmLanguage.ENGLISH) }.getOrDefault(false)
+    }
+
     override fun download(activity: Activity, done: (() -> Unit)?) {
         if (ready != true) MirzaPacks.downloadModelNow(activity)
+        if (offeredEn && !readyEn) { MirzaPacks.downloadModelNow(activity, MirzaLmLanguage.ENGLISH); MirzaEnglishOffer.markDone(activity) }
         startVoiceModel(activity)
         answer(activity, "download")
         if (done == null) return

@@ -42,14 +42,21 @@ enum class MirzaPackKind(
     LANGUAGE_MODEL("language_model", "", 0, 15L shl 20),
     // Its pieces (SentencePiece vocabulary, a tab and a score a line): 16,000 lines, 337 KB today.
     LANGUAGE_MODEL_PIECES("language_model_pieces", "", 0, 2L shl 20, 100_000, 100_000),
+    // The English next-word model and its pieces (owner, 21 Dec 2026; [MirzaLmLanguage.ENGLISH]): 13 MB and 281 KB,
+    // a pack of their own, never built in, downloaded after the keyboard was used in English or from the models page.
+    LANGUAGE_MODEL_EN("language_model_en", "", 0, 15L shl 20),
+    LANGUAGE_MODEL_EN_PIECES("language_model_en_pieces", "", 0, 2L shl 20, 100_000, 100_000),
     // The «میرزا» row (labels, chips, tones, translate languages): one small JSON document ([MirzaAiRow], owner, 20 Dec 2026).
     AI_ROW("ai_row", MirzaAiRow.ASSET, 1, 64L shl 10);
 
     /** A reader takes this kind's packs today. */
     val readable get() = maxBytes > 0
 
-    /** The next-word model's two files: downloaded and dropped together (MirzaNextWordLm). */
-    val isLanguageModel get() = this == LANGUAGE_MODEL || this == LANGUAGE_MODEL_PIECES
+    /** The language whose next-word model this kind is a file of; null: another kind. */
+    val modelLanguage get() = MirzaLmLanguage.entries.firstOrNull { this == it.model || this == it.pieces }
+
+    /** A next-word model's two files: downloaded and dropped together (MirzaNextWordLm). */
+    val isLanguageModel get() = modelLanguage != null
 
     companion object {
         fun of(id: String): MirzaPackKind? = entries.firstOrNull { it.id == id }
@@ -235,7 +242,7 @@ object MirzaPackPolicy {
                     if (next.isEmpty() || next.size > MAX_NEXT || !next.all(::word)) return false
                     words += 1 + next.size
                 }
-                MirzaPackKind.LANGUAGE_MODEL_PIECES -> {
+                MirzaPackKind.LANGUAGE_MODEL_PIECES, MirzaPackKind.LANGUAGE_MODEL_EN_PIECES -> {
                     if (parts[1].trim().toFloatOrNull() == null) return false
                     words++
                 }

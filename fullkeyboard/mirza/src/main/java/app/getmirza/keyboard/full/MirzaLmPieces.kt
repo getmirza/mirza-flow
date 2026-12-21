@@ -6,7 +6,12 @@ package app.getmirza.keyboard.full
  * SentencePiece encoder the model was trained with (normalization "identity"; checked on 300 texts by
  * MirzaLmPiecesTest). «▁» marks the start of a word; piece 0 is "unknown", piece 1 the start of a run of words.
  */
-class MirzaLmPieces(val pieces: List<String>, private val scores: FloatArray) {
+class MirzaLmPieces(
+    val pieces: List<String>,
+    private val scores: FloatArray,
+    /** Marks that are letters of a word in these pieces, beside the letters themselves ([MirzaLmLanguage.wordMarks]). */
+    val wordMarks: String = "",
+) {
     private val ids = HashMap<String, Int>(pieces.size * 2).also { for ((i, p) in pieces.withIndex()) it.putIfAbsent(p, i) }
 
     val size get() = pieces.size
@@ -50,7 +55,7 @@ class MirzaLmPieces(val pieces: List<String>, private val scores: FloatArray) {
         const val START = 1
         const val WORD_START = '▁'
 
-        fun parse(tsv: String): MirzaLmPieces {
+        fun parse(tsv: String, wordMarks: String = ""): MirzaLmPieces {
             val pieces = ArrayList<String>()
             val scores = ArrayList<Float>()
             for (line in tsv.lineSequence()) {
@@ -59,7 +64,7 @@ class MirzaLmPieces(val pieces: List<String>, private val scores: FloatArray) {
                 pieces += line.substring(0, tab)
                 scores += line.substring(tab + 1).toFloat()
             }
-            return MirzaLmPieces(pieces, scores.toFloatArray())
+            return MirzaLmPieces(pieces, scores.toFloatArray(), wordMarks)
         }
     }
 }
