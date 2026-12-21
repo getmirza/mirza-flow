@@ -1757,6 +1757,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Space or punctuation wrote another word than the one typed: an auto-correction.
         if (handlingKey) lastWord.corrected(typedWord.toString(), written.toString(), fromKeys = words?.typingFromKeys == true && !privacyFence)
         if (handlingKey && !unchanged) quality?.apply { suggestionAccepted(); textChangedElsewhere() } // an auto-correction took a suggestion
+        if (handlingKey && !unchanged) logAutoCorrect("autocorrect_applied", throttled = true)
         if (handlingKey && !unchanged) reportWord(WordReporter.Kind.AUTO_CORRECT, typedWord.toString(), written.toString(), written.toString())
         // A word typed from the keys and ended by space or punctuation: read now with the words before it; the personal
         // layer learns it at the next question. The half-space key ends the engine's word inside a Persian word
@@ -1780,6 +1781,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val restoring = length > 0
         if (restoring) revertedAtMs = SystemClock.elapsedRealtime()
         if (restoring) quality?.apply { suggestionRejected(); textChangedElsewhere() } // the person undid an auto-correction
+        if (restoring) logAutoCorrect("autocorrect_undone", throttled = false)
         val typed = lastWord.typed
         val written = lastWord.text
         val typedFromKeys = lastWord.typedFromKeys
@@ -3582,6 +3584,23 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** The one way words leave the keyboard (spec ا۶): [WordReporter] decides; constant time on the typing path. */
     private val words: WordReporter? get() = MirzaWordReports.reporter
+
+    private var autoCorrectLoggedAt = 0L
+
+    /**
+     * Owner, 21 Dec 2026: find where an auto-correction goes wrong (a captcha turned into a word). The app and the field
+     * kind only, never a word: the words go through [reportWord] and its consent. «applied» at most once in 10 s.
+     */
+    private fun logAutoCorrect(event: String, throttled: Boolean) {
+        if (!countsTyping()) return
+        val now = SystemClock.elapsedRealtime()
+        if (throttled && autoCorrectLoggedAt != 0L && now - autoCorrectLoggedAt < 10_000L) return
+        if (throttled) autoCorrectLoggedAt = now
+        app.getmirza.qalam.Monitoring.event(
+            event,
+            mapOf("package" to (fieldDigits.field.packageName ?: ""), "field" to fieldDigits.field.kind.name),
+        )
+    }
 
     private fun reportWord(kind: WordReporter.Kind, typed: String, suggested: String, chosen: String) {
         // An IBAN field is TEXT for the digits (V5): the one sensitive rule decides here too.
