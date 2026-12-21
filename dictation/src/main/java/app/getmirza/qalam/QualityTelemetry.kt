@@ -5,7 +5,7 @@ import java.util.concurrent.Executor
 
 /**
  * What the keyboards call. Every count and every send needs all of: [flagEnabled] (build flag, default off in the
- * keyboards), [consent] (the separate `mirza_quality_stats` switch) and [signedIn]. A period in a sensitive field is
+ * keyboards), [consent] (the separate `mirza_quality_stats_v3` switch) and [signedIn]. A period in a sensitive field is
  * never counted ([inputStarted] with true, or [fieldTurnedSensitive] mid-period, which discards the period).
  * Hooks are one-liners; a hook with a gate off does nothing.
  *
@@ -31,19 +31,46 @@ class QualityTelemetry(
     private val traceId: () -> String? = { null },
     envProvider: () -> TraceEnv? = { null },
     worker: Executor = qualityWorker(),
+    private val aggregateOnly: Boolean = false,
+    private val device: String = "unknown",
+    private val os: Int = 0,
 ) {
     private fun enabled(): Boolean = flagEnabled() && consent() && signedIn()
-    private fun detailOn(): Boolean = flagEnabled() && detailConsent() && signedIn()
+    private fun detailOn(): Boolean = !aggregateOnly && flagEnabled() && detailConsent() && signedIn()
 
     private val outbox = QualityOutbox(store, { enabled() || detailOn() }, send, clock, worker)
-    private val acc = QualityAccumulator(clock, keyboard, appVersion, newId)
+    private val acc = QualityAccumulator(clock, keyboard, appVersion, !aggregateOnly, newId)
     private val trace = KeyTraceAccumulator(clock, keyboard, appVersion, newId, traceId, envProvider)
-    private var blocked = false
+    private var blocked = aggregateOnly
+    private var session: QualitySession? = null
+    private var debugUntil = 0L
+    private val debug = QualityAccumulator(clock, keyboard, appVersion, false, newId)
+    private val debugCounts = mutableMapOf<String, Long>()
+    fun debugEnabled() = clock.nowMs() < debugUntil
+    fun setDebug(on: Boolean) {
+        debug.sensitive()
+        debugCounts.clear()
+        debugUntil = if (on) clock.nowMs() + 300_000 else 0
+    }
+    fun debugReport(): String {
+        if (!debugEnabled()) { setDebug(false); return "" }
+        saveDebug()
+        return debugCounts.entries.joinToString("\n") { "${it.key}: ${it.value}" }
+    }
+    private fun saveDebug() {
+        if (debugUntil == 0L) return
+        if (!debugEnabled()) return setDebug(false)
+        debug.flush()?.counts?.forEach { (key, count) ->
+            if (count > 0) debugCounts[key] = (debugCounts[key] ?: 0) + count
+        }
+        debug.sensitive()
+    }
     private var lastMs: Long? = null
     private var detailField: String? = null
     private var detailLastMs: Long? = null
 
     init {
+        if (aggregateOnly) outbox.drop { !it.contains("\"schema\":3") }
         // Flag off: the saved queue is deleted at once. Consent or the detail box off: that part of it is.
         if (!flagEnabled()) outbox.clear() else {
             if (!consent()) outbox.drop { !isKeytrace(it) }
@@ -56,21 +83,27 @@ class QualityTelemetry(
      * field class from [TraceFieldGate.fieldClass], null when the detailed trace may not record here; [lang] is the
      * letters page's language.
      */
-    fun inputStarted(sensitive: Boolean, detailField: String? = null, lang: String = "other", hostPackage: String? = null) {
+    fun inputStarted(sensitive: Boolean, detailField: String? = null, lang: String = "other", hostPackage: String? = null, structured: Boolean = false) {
         endPeriod()
         blocked = sensitive
-        this.detailField = if (sensitive) null else detailField
+        session = if (aggregateOnly && !sensitive) QualitySession(newId(),
+            when (lang) { "en", "fa", "unknown" -> lang; else -> "other" },
+            if (structured) "structured" else "prose", device, os) else null
+        this.detailField = if (aggregateOnly || sensitive) null else detailField
         this.detailField?.let { trace.context(lang, it, HostApps.classify(hostPackage)) }
     }
 
     /** Keyboard closed or field changed: summarise and send what waits. */
     fun inputEnded() {
         endPeriod()
+        if (aggregateOnly) { blocked = true; session = null }
         outbox.flush()
     }
 
     /** The field turned sensitive mid-period: the period is discarded, not sent. */
     fun fieldTurnedSensitive() {
+        session = null
+        setDebug(false)
         acc.sensitive()
         trace.discard()
         blocked = true
@@ -81,6 +114,8 @@ class QualityTelemetry(
 
     /** Signed out: memory and the saved queue are dropped; nothing more is sent until a new period is counted. */
     fun signedOut() {
+        session = null
+        setDebug(false)
         acc.sensitive()
         trace.discard()
         lastMs = null
@@ -91,6 +126,8 @@ class QualityTelemetry(
     /** Call when the consent switch is turned off: memory and outbox are cleared and nothing more is sent. */
     fun setConsent(on: Boolean) {
         if (on) return
+        session = null
+        setDebug(false)
         acc.sensitive()
         lastMs = null
         if (detailConsent()) outbox.drop { !isKeytrace(it) } else outbox.clear()
@@ -108,6 +145,9 @@ class QualityTelemetry(
     fun deleted(count: Int) { act { deleted(count) }; det { deleted(count) } }
     fun keyEvent() = act { keyEvent() }
     fun caretMoved() { act { caretMoved() }; det { caretMoved() } }
+    fun autoApplied() = act { autoApplied() }
+    fun autoReversed() = act { autoReversed() }
+    fun suggestions(shown: Boolean) = act { suggestions(shown) }
     fun swipeAttempt() = act { swipeAttempt() }
     fun swipeInserted(chars: Int) { act { swipeInserted(chars) }; det { textChangedElsewhere() } }
     fun swipePickedOther() = act { swipePickedOther() }
@@ -131,17 +171,23 @@ class QualityTelemetry(
     fun mirzaEditorWordRewrite(before: String, after: String) = act { mirzaEditorWordRewrite(before, after) }
 
     /** One dictation turn. Its summary is kept only if the gates hold when the turn ends. */
-    fun voiceTurn(): VoiceTurn = VoiceTurn(clock, keyboard, appVersion, newId, onStage = { uiAction(it) }) { s ->
-        if (!blocked && enabled()) {
-            QualityJson.serialise(s)?.let {
-                outbox.add(it)
+    fun voiceTurn(): VoiceTurn {
+        val started = session
+        val allowed = !blocked && enabled()
+        if (aggregateOnly && allowed) act { voiceStarted() }
+        return VoiceTurn(clock, keyboard, appVersion, newId, onStage = { uiAction(it) }) { s ->
+            if (allowed && !blocked && enabled() && (!aggregateOnly || started != null && started === session)) {
+                if (s.stages.last() in setOf("failed", "cancel")) act { voiceInterrupted() }
+                queue(s)
                 outbox.flush()
             }
         }
     }
 
     private fun act(block: QualityAccumulator.() -> Unit) {
-        if (blocked || !enabled()) return
+        if (blocked) return
+        if (debugUntil != 0L) { if (debugEnabled()) debug.block() else setDebug(false) }
+        if (!enabled()) return
         val now = clock.nowMs()
         lastMs?.let { if (now - it > QualityConfig.IDLE_FLUSH_MS) endPeriod() }
         lastMs = now
@@ -167,6 +213,7 @@ class QualityTelemetry(
     }
 
     private fun endPeriod() {
+        saveDebug()
         val s = acc.flush()
         val behaviour = acc.takeTrace()
         lastMs = null
@@ -180,6 +227,9 @@ class QualityTelemetry(
     private fun isKeytrace(item: String) = item.contains("\"kind\":\"keytrace\"")
 
     private fun queue(s: QualitySummary) {
-        if (enabled()) QualityJson.serialise(s)?.let { outbox.add(it) }
+        if (!enabled()) return
+        if (aggregateOnly && (session == null || s.kind == "trace")) return
+        val item = if (aggregateOnly && s.kind == "typing") s.copy(counts = s.counts + outbox.health()) else s
+        QualityJson.serialise(item, session)?.let { outbox.add(it) }
     }
 }

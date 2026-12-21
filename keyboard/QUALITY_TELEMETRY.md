@@ -1,6 +1,39 @@
 # Keyboard quality telemetry (typing, swipe, dictation)
 
 Scope: the two Mirza keyboards only (`keyboard/` voice keyboard, `fullkeyboard/` full keyboard). The Qalam app (`app/`) is out of scope and must not change behaviour.
+## Aggregate schema 3 (development branch)
+
+This section supersedes the older contracts below for Android builds from this branch.
+QualityHub installs aggregate-only telemetry. Legacy detail consent, key labels, offsets, key sequences,
+host package names and saved v1/v2 batches cannot enter the new sender. Both fresh installs and upgrades
+require the separate opt-in `mirza_quality_stats_v3`, sign-in and the build switch. The privacy page also
+offers a separate, five-minute, local-only counter view. It starts empty, never enters the queue, and
+expires against monotonic time. The old detailed sender is disabled.
+
+A fresh random session_id ties typing summaries and voice turns within one input view. language is
+the starting layout (unknown on the voice keyboard), device is a screen-size class, os_major is
+the integer OS release. Sensitive, unknown and non-text fields and known challenge hints are
+excluded. Context structured means code mode, ASCII or suppressed suggestions in an otherwise
+allowed text input. A challenge indistinguishable from normal prose may remain unclassified.
+
+- suggest_shown / suggest_missing count nonempty / empty eligible strip updates, including model refreshes.
+  They measure offers, not unique words or verified visual impressions.
+- auto_applied counts keyboard-originated commits that differ from the typed word. auto_reversed requires
+  a checked engine revert of a correction in the same window and counts at most once per correction.
+- swipe_ms / swipe_timed measures successful attempt-to-insertion elapsed time up to five seconds,
+  including gesture time. swipe_retry and swipe_manual are five-second proxies after an unresolved
+  attempt or a deleted swipe. voice_retry and voice_manual use a failed/cancelled turn or immediate
+  delete after voice. The voice funnel also records failed. These proxies do not establish intent.
+- delete_bursts counts runs reaching three deletes with gaps up to 650 ms. send_failures counts retryable
+  batch failures and dropped counts capacity evictions since the previous typing report, in process.
+  No recovery means no client-side delivery evidence.
+
+From fullkeyboard run `./gradlew :mirza:compileDebugKotlin :dictation:testDebugUnitTest --tests '*Quality*' --tests '*KeyTrace*'`.
+Set QUALITY_FIXTURE_DIR to an existing directory to export synthetic v3 batches from QualityIntelligenceTest.
+Deploy the compatible receiver before any client rollout. Disable the build flag to stop and purge collection.
+
+## Historical v1 and v2 contract
+
 Status: in production from 1.2.5 (19 Dec 2026): counts and timings only, on by default for signed-in people, with an off switch in «حریم خصوصی». The detailed trace (key identity, typed phrases) stays off until its own consent.
 
 ## Gates (all must hold, checked before every count and before every send)

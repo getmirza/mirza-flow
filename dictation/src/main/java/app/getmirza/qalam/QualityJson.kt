@@ -31,7 +31,13 @@ data class QualitySummary(
 )
 
 /** Schema v1 wire format. The allow-list below is the only set of keys the serialiser ever writes. */
+data class QualitySession(val id: String, val language: String, val context: String, val device: String, val os: Int)
+
 object QualityJson {
+    val PRODUCT_COUNTS = listOf("suggest_shown", "suggest_missing", "auto_applied", "auto_reversed",
+        "swipe_retry", "swipe_manual", "voice_manual", "voice_retry", "delete_bursts", "swipe_ms",
+        "swipe_timed", "send_failures", "dropped")
+
     const val SCHEMA = 1
 
     /** The detailed trace is schema 2 (key identity, touch offsets, correction episodes); the rest stays 1. */
@@ -50,10 +56,10 @@ object QualityJson {
         "typed_chars", "deleted_chars", "active_ms", "long_pauses", "swipe_chars", "paste_chars", "voice_chars",
         "rewrites", "rewrites_same_word", "swipe_attempts", "swipe_inserted", "swipe_accepted", "swipe_corrected",
         "swipe_deleted", "swipe_unknown",
-    ) + TYPING_CAUSE_COUNTS
+    ) + TYPING_CAUSE_COUNTS + PRODUCT_COUNTS
     val TYPING_FLAGS = listOf("swipe_supported", "rewrites_same_word_known")
     val VOICE_STAGES = listOf(
-        "start", "result", "edit_enter", "back_to_typing", "insert", "insert_edited", "cancel", "end_unknown",
+        "start", "result", "edit_enter", "back_to_typing", "insert", "insert_edited", "cancel", "end_unknown", "failed",
     )
     val CHANGE_BUCKETS = listOf("0", "1-10", "11-30", "31-60", "61-100")
     private val VOICE_COUNTS = listOf("result_ms")
@@ -88,13 +94,25 @@ object QualityJson {
     private val MS_COUNTS = setOf("active_ms", "result_ms", "slow_max_ms")
 
     /** The item as JSON, or null when any value is not in its allowed form (fail closed: the item is not sent). */
-    fun serialise(s: QualitySummary): String? {
+    fun serialise(s: QualitySummary, session: QualitySession? = null): String? {
         if (!UUID_RE.matches(s.id) || !VERSION_RE.matches(s.appVersion)) return null
         // Out of the schema's bounds: the summary is not sent (fail closed), never clipped into a lie.
         if (s.windowMs !in 0..MAX_MS || s.counts.any { (k, v) -> v !in 0..(if (k in MS_COUNTS) MAX_MS else MAX_COUNT) }) return null
         if (s.keyboard != QualityConfig.KEYBOARD_FULL && s.keyboard != QualityConfig.KEYBOARD_VOICE) return null
         val o = JSONObject()
         o.put("schema", if (s.kind == "keytrace") SCHEMA_KEYTRACE else SCHEMA)
+        if (session != null) {
+            if (s.kind !in setOf("typing", "voice") || !UUID_RE.matches(session.id)) return null
+            if (session.language !in setOf("fa", "en", "other", "unknown") ||
+                session.context !in setOf("prose", "structured", "unknown") ||
+                session.device !in setOf("phone", "tablet", "unknown") || session.os !in 0..50) return null
+            o.put("schema", 3)
+            o.put("session_id", session.id)
+            o.put("language", session.language)
+            o.put("context", session.context)
+            o.put("device", session.device)
+            o.put("os_major", session.os)
+        }
         o.put("id", s.id)
         o.put("platform", "android")
         o.put("keyboard", s.keyboard)
@@ -103,7 +121,7 @@ object QualityJson {
         when (s.kind) {
             "typing" -> {
                 o.put("kind", "typing")
-                s.counts.forEach { (k, v) -> if (k in TYPING_COUNTS && (k !in TYPING_CAUSE_COUNTS || v > 0)) o.put(k, v.coerceAtLeast(0)) }
+                s.counts.forEach { (k, v) -> if (k in TYPING_COUNTS && (session != null || k !in PRODUCT_COUNTS) && (k !in TYPING_CAUSE_COUNTS || v > 0)) o.put(k, v.coerceAtLeast(0)) }
                 s.flags.forEach { (k, v) -> if (k in TYPING_FLAGS) o.put(k, v) }
             }
             "voice" -> {

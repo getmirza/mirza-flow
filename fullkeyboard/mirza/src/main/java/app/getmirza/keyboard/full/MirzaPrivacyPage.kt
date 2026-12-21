@@ -75,11 +75,19 @@ object MirzaPrivacyPage {
         }
         // Keyboard quality counts (keyboard/QUALITY_TELEMETRY.md): shown only in a build with the flag on, on by default (owner, 19 Dec 2026).
         if (app.getmirza.keyboard.BuildConfig.QUALITY_TELEMETRY) {
-            // One switch for both the counts and the detailed trace (owner, 19 Dec 2026); the full text of what is sent is under it.
-            addView(ToggleRow(activity, QUALITY, tr("آمار استفاده و خطاها و ردیابی تایپ، بی‌نام؛ متن کامل آنچه فرستاده می‌شود زیر همین کلید است. خاموش کنید تا داده‌ی فرستاده‌نشده پاک شود.", "Usage counts, errors and the typing trace, anonymous; the full text of what is sent is under this switch. Turn it off to delete unsent data.")).apply {
-                isChecked = QualityHub.consentOn(activity) && QualityHub.detailConsentOn(activity)
-                onChange = { QualityHub.setConsent(activity, it); QualityHub.setDetailConsent(activity, it) }
+            addView(ToggleRow(activity, QUALITY, tr("خاموش کردن، آمار ارسال‌نشده را پاک می‌کند.", "Turning this off clears unsent statistics.")).apply {
+                isChecked = QualityHub.consentOn(activity)
+                onChange = { QualityHub.setConsent(activity, it) }
             })
+            addView(ToggleRow(activity, tr("عیب‌یابی محلی پنج دقیقه‌ای", "Five-minute local diagnostics"),
+                tr("فقط شمارنده‌های مجاز آمار کیفیت در حافظه می‌ماند. برای دیدن نتیجه دوباره این صفحه را باز کنید.",
+                    "Shows enabled quality counters in memory only. Reopen this page to see them.")).apply {
+                isChecked = QualityHub.telemetry?.debugEnabled() == true
+                onChange = { QualityHub.telemetry?.setDebug(it) }
+            })
+            QualityHub.telemetry?.debugReport()?.takeIf { it.isNotBlank() }?.let {
+                addView(activity.text(it, MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            }
             addView(activity.text(tr(TraceConsentText.BODY_FA, TraceConsentText.BODY_EN), MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(4) })
         }
         if (MirzaWordReports.shown) {
