@@ -197,11 +197,13 @@ object MirzaKeyboardProfile {
     /**
      * Soft, Samsung-like shift and half-space icons (owner, 19 Dec 2026): on while the three layout settings match the
      * Samsung template, off for any other template and for «سفارشی».
+     * The touched-letter box follows the template too (owner, 21 Dec 2026): [MirzaKeyPreviewStyles].
      */
     fun refreshSoftIcons(context: Context) {
         val samsung = currentTemplate(context) == Template.SAMSUNG
         com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaSoftIcons = samsung
         com.anysoftkeyboard.keyboards.AnyKeyboard.sMirzaDropApostrophe = samsung
+        MirzaKeyPreviewStyles.refresh(context)
     }
 
     internal fun setForTests(context: Context, preset: Preset?) {
@@ -349,6 +351,41 @@ object MirzaKeyBorders {
         MirzaPersianLayout.refreshResource(context)
         MirzaKeyboardProfile.refreshSoftIcons(context)
     }
+}
+
+/**
+ * «چیدمان نمادها» (owner, 21 Dec 2026, card «چیدمان صفحه‌ی نمادها»): where the symbols sit on the two symbols pages.
+ * «میرزا» is the pages as they were before this setting, and the default, so nothing changes for a person who never
+ * opens it. The rows of the other choices are in the engine's table ([com.anysoftkeyboard.keyboards.MirzaSymbolsPresets]),
+ * read from pictures of Samsung Keyboard and Gboard. It is a setting of its own: no template sets it and it sets nothing else.
+ */
+object MirzaSymbolsLayout {
+    enum class Choice(val engine: Int, val fa: String, val en: String) {
+        MIRZA(com.anysoftkeyboard.keyboards.MirzaSymbolsPresets.MIRZA, "میرزا", "Mirza"),
+        SAMSUNG(com.anysoftkeyboard.keyboards.MirzaSymbolsPresets.SAMSUNG, "سامسونگ", "Samsung"),
+        GOOGLE(com.anysoftkeyboard.keyboards.MirzaSymbolsPresets.GOOGLE, "گوگل", "Google"),
+    }
+
+    private const val PREF = "mirza_symbols_layout"
+    const val EVENT = "keyboard_symbols_layout"
+
+    fun get(context: Context): Choice {
+        val saved = DirectBootAwareSharedPreferences.create(context).getString(PREF, null)
+        return Choice.entries.firstOrNull { it.name == saved } ?: Choice.MIRZA
+    }
+
+    fun load(context: Context) {
+        com.anysoftkeyboard.keyboards.KeyboardSwitcher.sMirzaSymbolsPreset = get(context).engine
+    }
+
+    /** The symbols pages are built again with [choice] the next time one is shown. */
+    fun set(context: Context, choice: Choice) {
+        DirectBootAwareSharedPreferences.create(context).edit().putString(PREF, choice.name).apply()
+        com.anysoftkeyboard.keyboards.KeyboardSwitcher.sMirzaSymbolsPreset = choice.engine
+    }
+
+    /** A fixed word only: which of the three choices. */
+    fun props(choice: Choice): Map<String, Any?> = mapOf("layout" to choice.name.lowercase(Locale.ROOT))
 }
 
 /**
@@ -553,6 +590,20 @@ object MirzaKeysSettings {
         addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             layoutRows(activity, this)
+        })
+        // Owner, 21 Dec 2026: the symbols pages' layout is a choice of its own, not part of a template.
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, activity.dp(8), 0, activity.dp(8))
+            addView(activity.text(tr("چیدمان نمادها", "Symbols layout"), MirzaTokens.Type.body1))
+            addView(activity.text(tr("جای نمادها در صفحه‌ی علائم، مثل کیبوردی که به آن عادت داری", "Where the symbols sit on the symbols pages, like the keyboard you are used to"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            val choices = MirzaSymbolsLayout.Choice.entries
+            addView(segmented(activity, choices.map { tr(it.fa, it.en) }, choices.indexOf(MirzaSymbolsLayout.get(activity))) { i ->
+                if (choices[i] != MirzaSymbolsLayout.get(activity)) {
+                    MirzaSymbolsLayout.set(activity, choices[i])
+                    Monitoring.event(MirzaSymbolsLayout.EVENT, MirzaSymbolsLayout.props(choices[i]))
+                }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(8) })
         })
         val preview = prefs.getBoolean(AskR.string.settings_key_key_press_shows_preview_popup, AskR.bool.settings_default_key_press_shows_preview_popup)
         addView(toggle(activity, tr("نمایش حرف بالای کلید", "Show letter above key"), tr("هنگام زدن هر کلید، حرفش بزرگ بالای آن دیده می‌شود", "A pressed key shows its letter above it"), preview.get()) { preview.set(it) })

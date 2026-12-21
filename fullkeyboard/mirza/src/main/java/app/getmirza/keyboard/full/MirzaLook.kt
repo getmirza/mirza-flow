@@ -37,6 +37,7 @@ object MirzaHighContrast {
     fun set(context: Context, on: Boolean) {
         DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF, on).apply()
         MirzaLook.apply(context)
+        MirzaKeyPreviewStyles.refresh(context)
     }
 }
 

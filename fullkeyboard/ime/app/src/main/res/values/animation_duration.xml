@@ -4,9 +4,10 @@
 
     <integer name="popupAnimTime">70</integer>
 
-    <integer name="preview_dismiss_delay">70</integer>
+    <!-- Mirza (owner, 21 Dec 2026): the touched-letter box goes the moment the finger lifts: no delay, no fade. -->
+    <integer name="preview_dismiss_delay">0</integer>
     <integer name="preview_in_animation_duration">40</integer>
-    <integer name="preview_out_animation_duration">25</integer>
+    <integer name="preview_out_animation_duration">0</integer>
 
     <integer name="close_suggestions_text_visible_time">2000</integer>
     <integer name="extendingAnimTime">110</integer>

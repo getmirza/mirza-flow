@@ -49,6 +49,7 @@ class MirzaFullKeyboardApp : AnyApplication() {
         MirzaPersianLayout.load(this)
         MirzaKeyBorders.load(this)
         MirzaKeyboardProfile.refreshSoftIcons(this)
+        MirzaSymbolsLayout.load(this)
         MirzaDeleteSpeed.load(this)
         // Content packs (U2). The half-space, typo and next-word tables are read when the keyboard service starts
         // (MirzaPacks.installTables), not here: a start for background work reads no pack (keyboard/UPDATES.md).

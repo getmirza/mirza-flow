@@ -142,6 +142,8 @@ Next: run the gate once while no other Gradle build runs on `uln` (load under ab
 
 The preview had its own transparent surface. The trace showed two surfaces synchronizing through the same RenderThread. The canvas that paints the bubble now draws in the IME decor. Opening directly in keys also defers building the hidden voice panel; an empty frame keeps its place. No after trace was taken.
 
+Since 21 Dec 2026 the bubble is a shape painted by the overlay itself (a round box, or the iPhone-like balloon), one look per layout template from the table `MirzaKeyPreviewStyles`; the theme's drawable is no longer used. It is removed in the same call that reports the release (no 70 ms wait, no fade), and a released bubble's object is kept for the next press, so a press allocates nothing new. Not measured on a phone yet.
+
 ## Release procedure
 
 On `uln`, run from the candidate commit in the full keyboard Gradle project.

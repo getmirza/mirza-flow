@@ -304,7 +304,9 @@ public class KeyboardSwitcher {
     final String language = persian ? "فارسی" : mirzaLettersName();
     // Mirza (owner, 29 Nov, spec ع۶): with Persian digits on the letters the symbols page shows English ones first.
     final boolean swapDigits = persian && sMirzaSymbolsLatinDigits;
-    final String pages = language + (swapDigits ? "/latin" : "");
+    // Mirza (owner, 21 Dec 2026): «چیدمان نمادها»; a page is built again when the preset changes.
+    final int preset = sMirzaSymbolsPreset;
+    final String pages = language + (swapDigits ? "/latin" : "") + "/" + preset;
     if (!pages.equals(mMirzaSymbolsLanguage)) {
       mMirzaSymbolsLanguage = pages;
       mSymbolsKeyboardsArray[SYMBOLS_KEYBOARD_REGULAR_INDEX] = null;
@@ -346,6 +348,10 @@ public class KeyboardSwitcher {
       mLastSelectedSymbolsKeyboard = keyboardIndex;
       keyboard.loadKeyboard(
           (mInputView != null) ? mInputView.getThemedKeyboardDimens() : mKeyboardDimens);
+      if (keyboardIndex != MIRZA_CODE_INDEX) {
+        MirzaSymbolsPresets.apply(
+            keyboard, preset, persian, keyboardIndex == SYMBOLS_KEYBOARD_ALT_INDEX);
+      }
       if (swapDigits && keyboardIndex != MIRZA_CODE_INDEX) mirzaSwapDigits(keyboard);
       mKeyboardSwitchedListener.onSymbolsKeyboardSet(keyboard);
     } else if (keyboard == null || keyboard.getKeyboardMode() != mKeyboardRowMode) {
@@ -482,6 +488,9 @@ public class KeyboardSwitcher {
    * symbols pages swap theirs (English digits on page 1, Persian on page 2). Set by MirzaLetterDigits.
    */
   public static volatile boolean sMirzaSymbolsLatinDigits = true;
+
+  /** Mirza: «چیدمان نمادها», one of {@link MirzaSymbolsPresets}; set by Mirza's settings. */
+  public static volatile int sMirzaSymbolsPreset = MirzaSymbolsPresets.MIRZA;
 
   /** The language the language key goes to next, for its «فا | EN» line (owner, 29 Nov, spec ن۲۰). */
   @Nullable public static volatile String sMirzaNextLettersLocale;
