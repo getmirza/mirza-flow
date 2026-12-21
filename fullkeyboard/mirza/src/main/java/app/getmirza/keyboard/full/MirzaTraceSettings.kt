@@ -19,6 +19,7 @@ object MirzaTraceSettings {
         runCatching { out["key_font"] = MirzaKeyFont.percent(context) }
         runCatching { out["number_row"] = MirzaNumberRow.isOn(context) }
         runCatching { out["borders"] = MirzaKeyBorders.isOn(context) }
+        runCatching { out["preview_shape"] = MirzaPreviewShape.get(context).name }
         runCatching { out["offline_model"] = app.getmirza.qalam.Prefs(context).useOfflineModel }
         runCatching {
             val prefs = AnyApplication.prefs(context)

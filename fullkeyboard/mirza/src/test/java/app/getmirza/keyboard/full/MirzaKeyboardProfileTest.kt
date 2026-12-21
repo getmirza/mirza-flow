@@ -9,6 +9,7 @@ import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import com.anysoftkeyboard.api.KeyCodes
 import com.anysoftkeyboard.keyboards.KeyboardAddOnAndBuilder
 import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
+import com.anysoftkeyboard.keyboards.views.preview.MirzaKeyPreviewOverlay
 import com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -50,6 +51,7 @@ class MirzaKeyboardProfileTest {
         MirzaSpaceLanguage.load(context)
         MirzaPersianLayout.load(context)
         MirzaKeyBorders.load(context)
+        MirzaPreviewShape.load(context)
     }
 
     private fun clearProfilePrefs() {
@@ -58,6 +60,7 @@ class MirzaKeyboardProfileTest {
             .remove("mirza_space_language")
             .remove("mirza_persian_full_layout")
             .remove("mirza_key_borders")
+            .remove("mirza_preview_shape")
             .apply()
     }
 
@@ -224,5 +227,64 @@ class MirzaKeyboardProfileTest {
         assertTrue("custom: Shift kept after reopening", KeyCodes.SHIFT in codes)
         assertTrue("custom: language key kept after reopening", KeyCodes.MODE_ALPHABET in codes)
         assertEquals(null, MirzaKeyboardProfile.currentTemplate(context))
+    }
+
+    @Test
+    fun `each template sets its own key press preview shape`() {
+        MirzaKeyboardProfile.applyTemplate(context, MirzaKeyboardProfile.Template.SAMSUNG)
+        assertEquals("Samsung: a square above the key", MirzaPreviewShape.Shape.SQUARE, MirzaPreviewShape.get(context))
+        assertEquals(MirzaKeyPreviewOverlay.SHAPE_SQUARE, MirzaKeyPreviewOverlay.sMirzaShape)
+        MirzaKeyboardProfile.applyTemplate(context, MirzaKeyboardProfile.Template.GOOGLE)
+        assertEquals("Google: a round bubble above the key", MirzaPreviewShape.Shape.ROUND, MirzaPreviewShape.get(context))
+        assertEquals(MirzaKeyPreviewOverlay.SHAPE_ROUND, MirzaKeyPreviewOverlay.sMirzaShape)
+        MirzaKeyboardProfile.applyTemplate(context, MirzaKeyboardProfile.Template.APPLE)
+        assertEquals("Apple: stretched over the key", MirzaPreviewShape.Shape.EXTEND, MirzaPreviewShape.get(context))
+        assertEquals(MirzaKeyboardProfile.Template.APPLE, MirzaKeyboardProfile.currentTemplate(context))
+    }
+
+    @Test
+    fun `changing only the preview shape makes the template custom and keeps the soft icons`() {
+        MirzaKeyboardProfile.applyTemplate(context, MirzaKeyboardProfile.Template.SAMSUNG)
+        MirzaPreviewShape.set(context, MirzaPreviewShape.Shape.ROUND)
+        assertEquals("«سفارشی»", null, MirzaKeyboardProfile.currentTemplate(context))
+        MirzaKeyboardProfile.refreshSoftIcons(context)
+        assertTrue("the Samsung icons follow the three layout settings only", AnyKeyboardViewBase.sMirzaSoftIcons)
+        MirzaPreviewShape.set(context, MirzaPreviewShape.Shape.SQUARE)
+        assertEquals(MirzaKeyboardProfile.Template.SAMSUNG, MirzaKeyboardProfile.currentTemplate(context))
+    }
+
+    @Test
+    fun `with no saved shape the template picker stays as before the update`() {
+        // Someone who picked Apple before this setting existed: three settings saved, no shape.
+        MirzaKeyboardProfile.setForTests(context, MirzaKeyboardProfile.Preset.SAMSUNG)
+        MirzaSpaceLanguage.set(context, false)
+        MirzaPersianLayout.set(context, true)
+        MirzaKeyBorders.set(context, true)
+        assertEquals(MirzaKeyboardProfile.Template.APPLE, MirzaKeyboardProfile.currentTemplate(context))
+        assertEquals(MirzaPreviewShape.Shape.EXTEND, MirzaPreviewShape.get(context))
+
+        clearProfilePrefs()
+        MirzaKeyboardProfile.setForTests(context, MirzaKeyboardProfile.Preset.GOOGLE)
+        assertEquals("first install, Google phone", MirzaPreviewShape.Shape.ROUND, MirzaPreviewShape.get(context))
+        assertEquals(MirzaKeyboardProfile.Template.GOOGLE, MirzaKeyboardProfile.currentTemplate(context))
+
+        // Saved at start-up: changing another setting later does not move the bubble.
+        clearProfilePrefs()
+        MirzaKeyboardProfile.setForTests(context, MirzaKeyboardProfile.Preset.SAMSUNG)
+        MirzaSpaceLanguage.set(context, false)
+        MirzaPersianLayout.set(context, true)
+        MirzaKeyBorders.set(context, true)
+        MirzaPreviewShape.load(context)
+        MirzaKeyBorders.set(context, false) // the three now match Google
+        assertEquals(MirzaPreviewShape.Shape.EXTEND, MirzaPreviewShape.get(context))
+        assertEquals(MirzaKeyPreviewOverlay.SHAPE_EXTEND, MirzaKeyPreviewOverlay.sMirzaShape)
+        assertEquals("«سفارشی»", null, MirzaKeyboardProfile.currentTemplate(context))
+
+        // A custom layout with no saved shape keeps the old look.
+        clearProfilePrefs()
+        MirzaKeyboardProfile.setForTests(context, MirzaKeyboardProfile.Preset.SAMSUNG)
+        MirzaPersianLayout.set(context, true) // Samsung's other two with all letters: no template
+        assertEquals(null, MirzaKeyboardProfile.currentTemplate(context))
+        assertEquals(MirzaPreviewShape.Shape.EXTEND, MirzaPreviewShape.get(context))
     }
 }

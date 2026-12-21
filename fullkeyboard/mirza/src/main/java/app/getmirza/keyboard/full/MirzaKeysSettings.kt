@@ -173,23 +173,34 @@ object MirzaKeyboardProfile {
      * below like a known keyboard. Apple: all letters, the language key and boxed keys, as on the iPhone's Persian keys.
      * Changing any one of the three afterwards makes the picker show «سفارشی»; each setting keeps its own saved value.
      */
-    enum class Template(val spaceSlide: Boolean, val fullPersian: Boolean, val borders: Boolean) {
-        SAMSUNG(spaceSlide = true, fullPersian = false, borders = true),
-        GOOGLE(spaceSlide = false, fullPersian = true, borders = false),
-        APPLE(spaceSlide = false, fullPersian = true, borders = true),
+    enum class Template(
+        val spaceSlide: Boolean,
+        val fullPersian: Boolean,
+        val borders: Boolean,
+        val previewShape: MirzaPreviewShape.Shape,
+    ) {
+        SAMSUNG(spaceSlide = true, fullPersian = false, borders = true, previewShape = MirzaPreviewShape.Shape.SQUARE),
+        GOOGLE(spaceSlide = false, fullPersian = true, borders = false, previewShape = MirzaPreviewShape.Shape.ROUND),
+        // Apple: the iPhone's bubble grows out of the key, the closest is «روی کلید» (hypothesis until measured).
+        APPLE(spaceSlide = false, fullPersian = true, borders = true, previewShape = MirzaPreviewShape.Shape.EXTEND),
     }
 
-    /** The template the three settings match now, or null for «سفارشی». */
-    fun currentTemplate(context: Context): Template? = Template.entries.firstOrNull {
+    /** The template the three layout settings match, ignoring the preview shape (its default comes from this). */
+    internal fun layoutTemplate(context: Context): Template? = Template.entries.firstOrNull {
         it.spaceSlide == MirzaSpaceLanguage.isOn(context) &&
             it.fullPersian == MirzaPersianLayout.isFull(context) &&
             it.borders == MirzaKeyBorders.isOn(context)
     }
 
+    /** The template the four settings match now, or null for «سفارشی». */
+    fun currentTemplate(context: Context): Template? =
+        layoutTemplate(context)?.takeIf { it.previewShape == MirzaPreviewShape.get(context) }
+
     fun applyTemplate(context: Context, template: Template) {
         MirzaSpaceLanguage.set(context, template.spaceSlide)
         MirzaPersianLayout.set(context, template.fullPersian)
         MirzaKeyBorders.set(context, template.borders)
+        MirzaPreviewShape.set(context, template.previewShape)
     }
 
     /**
@@ -197,7 +208,7 @@ object MirzaKeyboardProfile {
      * Samsung template, off for any other template and for «سفارشی».
      */
     fun refreshSoftIcons(context: Context) {
-        val samsung = currentTemplate(context) == Template.SAMSUNG
+        val samsung = layoutTemplate(context) == Template.SAMSUNG
         com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaSoftIcons = samsung
         com.anysoftkeyboard.keyboards.AnyKeyboard.sMirzaDropApostrophe = samsung
     }
@@ -322,6 +333,43 @@ object MirzaKeyBorders {
         this.on = on
         com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaShowKeyBorders = on
         MirzaKeyboardProfile.refreshSoftIcons(context)
+    }
+}
+
+/**
+ * «شکل حرف هنگام لمس» (owner, 21 Dec 2026, card «شکل جعبه‌ی حرف هنگام لمس»): the box that shows the touched letter.
+ * Samsung: a box above the key; Google: a round bubble above the key; «روی کلید»: the key stretched upwards (the look
+ * before this setting). Only the look changes; typing is not touched. On the first start with this setting, the shape
+ * follows the template the other three settings match (so the picker does not turn «سفارشی» after the update) and is
+ * saved; a custom layout keeps «روی کلید».
+ */
+object MirzaPreviewShape {
+    enum class Shape(val overlay: Int) {
+        EXTEND(com.anysoftkeyboard.keyboards.views.preview.MirzaKeyPreviewOverlay.SHAPE_EXTEND),
+        SQUARE(com.anysoftkeyboard.keyboards.views.preview.MirzaKeyPreviewOverlay.SHAPE_SQUARE),
+        ROUND(com.anysoftkeyboard.keyboards.views.preview.MirzaKeyPreviewOverlay.SHAPE_ROUND),
+    }
+
+    private const val PREF = "mirza_preview_shape"
+
+    fun get(context: Context): Shape {
+        val saved = DirectBootAwareSharedPreferences.create(context).getString(PREF, null)
+        Shape.entries.firstOrNull { it.name == saved }?.let { return it }
+        // A custom layout keeps the look it had before this setting.
+        return MirzaKeyboardProfile.layoutTemplate(context)?.previewShape ?: Shape.EXTEND
+    }
+
+    /** Saves the first resolved shape, so a later change of another setting does not move the bubble. */
+    fun load(context: Context) {
+        val sp = DirectBootAwareSharedPreferences.create(context)
+        val shape = get(context)
+        if (!sp.contains(PREF)) sp.edit().putString(PREF, shape.name).apply()
+        com.anysoftkeyboard.keyboards.views.preview.MirzaKeyPreviewOverlay.sMirzaShape = shape.overlay
+    }
+
+    fun set(context: Context, shape: Shape) {
+        DirectBootAwareSharedPreferences.create(context).edit().putString(PREF, shape.name).apply()
+        com.anysoftkeyboard.keyboards.views.preview.MirzaKeyPreviewOverlay.sMirzaShape = shape.overlay
     }
 }
 
@@ -770,6 +818,17 @@ object MirzaKeysSettings {
         box.addView(toggle(activity, tr("کادر دور حروف", "Key borders"), tr("نمایش کادر دور هر حرف", "Show borders around letter keys"), MirzaKeyBorders.isOn(activity)) {
             MirzaKeyBorders.set(activity, it)
             refill()
+        })
+        box.addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, activity.dp(8), 0, activity.dp(8))
+            addView(activity.text(tr("شکل حرف هنگام لمس", "Key press preview"), MirzaTokens.Type.body1))
+            addView(activity.text(tr("جعبه‌ای که حرف لمس‌شده را نشان می‌دهد", "The box that shows the touched letter"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            val shapes = MirzaPreviewShape.Shape.entries
+            addView(segmented(activity, listOf(tr("روی کلید", "On the key"), tr("مربع بالا", "Square above"), tr("گرد بالا", "Round above")), shapes.indexOf(MirzaPreviewShape.get(activity))) { i ->
+                MirzaPreviewShape.set(activity, shapes[i])
+                refill()
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(8) })
         })
     }
 
