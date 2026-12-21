@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import app.getmirza.dictation.R as DictR
+import app.getmirza.qalam.AppLog
 import app.getmirza.qalam.DirectBoot
 import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.MirzaApi
@@ -2430,8 +2431,19 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * The model runs on its worker; the swipe waits at most [MirzaSwipeLm.BUDGET_MS] for it, else keeps the decoder's order.
      */
     override fun rankGestureCandidates(candidates: MutableList<String>, weights: List<Double>) {
-        if (candidates.size < 2 || weights.size < candidates.size || !lmAllowedHere()) return
-        val (gen, lm) = MirzaNextWordLm.ready() ?: return
+        // Test builds only (update channel beta), owner's own phone, 21 Dec 2026 (the swipe of «سلام» writes «سیم»): the decoder's
+        // candidates with their weights, the model's scores and the final order go to the diagnostic log file, never the
+        // finger's path and never the text around. Not in password, code, card or private fields.
+        val diag = swipeDiag && !privacyFence && !keepsNothing() && fieldDigits.field.kind == FieldKind.TEXT
+        fun fmt(w: List<String>, x: List<Double>?) = w.take(8).withIndex().joinToString(" ") { (i, c) -> if (x != null && i < x.size) "$c:%.1f".format(java.util.Locale.US, x[i]) else c }
+        if (diag) AppLog.d("MirzaSwipe", "decoder native=${com.anysoftkeyboard.gesturetyping.GestureTypingDetector.sMirzaNative} n=${candidates.size} top=" + fmt(candidates, weights))
+        if (candidates.size < 2 || weights.size < candidates.size || !lmAllowedHere()) {
+            if (diag) AppLog.d("MirzaSwipe", "lm=off reason=" + when {
+                candidates.size < 2 -> "one-candidate"; weights.size < candidates.size -> "no-weights"
+                !MirzaTypoFix.persianActive -> "not-persian"; !isPredictionOn() -> "prediction-off"; else -> "field" })
+            return
+        }
+        val (gen, lm) = MirzaNextWordLm.ready() ?: run { if (diag) AppLog.d("MirzaSwipe", "lm=off reason=model-not-ready"); return }
         val ic = currentInputConnection ?: return
         val words = candidates.take(MirzaSwipeLm.TOP).map { MirzaNextWordLm.clean(it) }
         val deadline = System.nanoTime() + MirzaSwipeLm.BUDGET_MS * 1_000_000L
@@ -2451,11 +2463,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val late = System.nanoTime() >= deadline
         if ((scores != null || late) && countsTyping()) typingDaily().lmAsked(swipe = true, late = late)
         val ranked = MirzaSwipeLm.rerank(candidates, weights, scores)
+        if (diag) AppLog.d("MirzaSwipe", "lm scores=" + (scores?.take(8)?.joinToString(" ") { "%.2f".format(java.util.Locale.US, it) } ?: "none") + " late=$late final=" + ranked.take(8).joinToString(" "))
         if (ranked !== candidates) {
             candidates.clear()
             candidates.addAll(ranked)
         }
     }
+
+    private val swipeDiag = app.getmirza.keyboard.BuildConfig.UPDATE_CHANNEL == "beta"
 
     /** Words on the strip that only the next-word model gave (full_typing_daily's source of a pick). */
     private var modelOnly: Set<String> = emptySet()
