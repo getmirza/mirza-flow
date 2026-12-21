@@ -770,6 +770,11 @@ class MainActivity : Activity() {
         if (hasFocus) onboarding?.refresh()
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) onboarding?.stopped()
+    }
+
     override fun onResume() {
         super.onResume()
         if (Appearance.changed(this, appliedDark)) { recreate(); return }
