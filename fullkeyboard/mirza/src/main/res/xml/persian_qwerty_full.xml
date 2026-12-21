@@ -54,12 +54,12 @@
         <Key android:codes="1711" android:keyLabel="گ" android:keyWidth="9.1%p" android:keyEdgeFlags="right"/>
     </Row>
 
-    <!-- Row 3 (9 letters + backspace, NO Shift key; right to left: پاک‌کن و پ د ذ ر ژ ز ط ظ) -->
+    <!-- Row 3 (9 letters + backspace, NO Shift key; right to left: پاک‌کن و پ د ذ ر ز ژ ط ظ) -->
     <Row android:keyWidth="9.5%p">
         <Key android:codes="1592" android:keyLabel="ظ" android:keyEdgeFlags="left"/>
         <Key android:codes="1591" android:keyLabel="ط"/>
-        <Key android:codes="1586" android:keyLabel="ز"/>
         <Key android:codes="1688" android:keyLabel="ژ"/>
+        <Key android:codes="1586" android:keyLabel="ز"/>
         <Key android:codes="1585" android:keyLabel="ر" android:popupCharacters="&#65020;"/>
         <Key android:codes="1584" android:keyLabel="ذ"/>
         <Key android:codes="1583" android:keyLabel="د"/>
