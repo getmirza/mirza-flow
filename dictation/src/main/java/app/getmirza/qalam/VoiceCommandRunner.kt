@@ -103,9 +103,15 @@ class VoiceCommandRunner(
             if (word.isEmpty()) return@change null
             // A mark never starts a line (review 4, E); a new line after a line break is an empty line, as asked.
             if (command != VoiceCommand.NEW_LINE && (word.last() == '\n' || word.last() == '\r')) return@change null
-            val kept = word.takeLast(if (word.length >= 2 && Character.isSurrogatePair(word[word.length - 2], word.last())) 2 else 1)
+            // A «.» or «،» right after a word may be the recogniser's own, put at the end of the last dictation by itself:
+            // the mark asked for takes its place («میام.» + «علامت سوال» is «میام؟», not «میام.؟»; Trello «نقطه و ویرگول
+            // زائد دیکته», 21 Dec 2026). Not after a Latin letter: there the dot may be a short form's («etc.»).
+            val stale = if (command != VoiceCommand.NEW_LINE && word.length >= 2 && word.last() in ".،," &&
+                word[word.length - 2].let { it.isLetterOrDigit() && it !in 'A'..'Z' && it !in 'a'..'z' }) 1 else 0
+            val base = word.dropLast(stale)
+            val kept = base.takeLast(if (base.length >= 2 && Character.isSurrogatePair(base[base.length - 2], base.last())) 2 else 1)
             val latin = word.lastOrNull { it.isLetter() }?.let { it in 'A'..'Z' || it in 'a'..'z' } == true
-            removed = before.takeLast(kept.length + spaces)
+            removed = before.takeLast(kept.length + stale + spaces)
             inserted = kept + when (command) {
                 VoiceCommand.PERIOD -> ". "
                 VoiceCommand.COMMA -> if (latin) ", " else "، "
