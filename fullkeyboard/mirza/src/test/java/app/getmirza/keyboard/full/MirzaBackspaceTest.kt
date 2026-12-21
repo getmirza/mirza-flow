@@ -742,6 +742,17 @@ class MirzaBackspaceTest {
         assertTrue("offered the rejected word again: «${field.value}»", !field.value.contains("سلام"))
     }
 
+    @Test
+    fun `a deleted swiped word is held back for one swipe only and then comes back`() {
+        swipeReady(listOf("سلام", "سلان", "کتاب"))
+        swipe("سلام")
+        backspace()
+        swipe("سلام", mustWrite = false)
+        assertTrue("held back once, got «${field.value}»", !field.value.contains("سلام"))
+        swipe("سلام", mustWrite = false)
+        assertTrue("the word did not come back, got «${field.value}»", field.value.contains("سلام"))
+    }
+
     /** X3: the one rule for private mode, on its own. */
     @Test
     fun `X3 private mode is the switch OR the field's requirement`() {
