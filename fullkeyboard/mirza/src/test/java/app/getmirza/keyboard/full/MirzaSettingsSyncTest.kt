@@ -129,6 +129,20 @@ class MirzaSettingsSyncTest {
     private val here = mapOf<String, Any>("key_borders" to true, "height" to 100, "languages" to listOf("fa", "en"))
     private val there = """{"settings":{"key_borders":false,"height":115,"languages":["fa"],"from_a_newer_app":"x"},"version":5}"""
 
+    @Test fun `one change here does not undo what another phone saved`() {
+        val server = FakeServer()
+        val local = FakeLocal(mapOf("key_borders" to true, "height" to 100))
+        val s = sync(server, local)
+        s.maybeSync() // first save: this phone and the account are in step
+        server.answer = """{"settings":{"key_borders":true,"height":130},"version":10}""" // the other phone
+        now += 7 * 60 * 60 * 1000L
+        local.settings = local.settings + ("key_borders" to false)
+        s.changed(); runScheduled()
+        val saved = server.puts.last().getJSONObject("settings")
+        assertEquals(false, saved.getBoolean("key_borders"))
+        assertEquals(130, saved.getInt("height"))
+    }
+
     @Test fun `signed out, nothing is read, sent or offered`() {
         signedIn = false
         val server = FakeServer(there)
@@ -180,7 +194,7 @@ class MirzaSettingsSyncTest {
         runScheduled()
         val sent = server.puts.single().getJSONObject("settings")
         assertEquals(85, sent.getInt("height"))
-        assertEquals(true, sent.getBoolean("key_borders"))
+        assertEquals("an unchanged value here does not replace the account's", false, sent.getBoolean("key_borders"))
         assertEquals("x", sent.getString("from_a_newer_app"))
         assertEquals(mapOf("n" to 3, "first" to false), events.single { it.first == MirzaSettingsSync.SAVED }.second)
     }

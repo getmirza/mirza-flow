@@ -203,7 +203,10 @@ class MirzaSettingsSync(
             if (!copy.known) throw Unsupported()
             // The first time this install meets an account that already keeps settings: neither side is written.
             if (base == null && !dirty && copy.settings != null) return inStep(snapshot)
-            val merged = copy.settings.orEmpty() + snapshot
+            // Only what was changed here goes up: another phone's newer values are not undone by this one's old ones.
+            // The whole set goes only when there is nothing to compare with, or the account keeps nothing yet.
+            val mine = if (base == null || copy.settings == null) snapshot else snapshot.filter { (key, value) -> base[key] != value }
+            val merged = copy.settings.orEmpty() + mine
             if (merged != copy.settings) {
                 val answer = MirzaAccountSettings.parse(server.put(MirzaAccountSettings.body(merged)))
                 if (answer?.settings == null) throw Unsupported()
