@@ -8,7 +8,7 @@ import java.util.concurrent.Executor
  * the person's choice. Never the field's text, never a sentence.
  *
  * Refused, before anything is kept: no server address (this build: [app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL] is empty), no
- * «موافقم» or the switch off ([consented]), private mode, every field that is not ordinary text (password,
+ * «مخالفم» or the switch off ([consented]), private mode, every field that is not ordinary text (password,
  * one-time code, card and IBAN, phone, number, address, e-mail), and a word that did not come from the keys (a paste,
  * clipboard content, a word the cursor was put on: [notFromKeys]). A "word" with a digit, a space, a sign or more
  * than [MAX_WORD] letters is refused too, so a card number or an IBAN typed in a chat never goes.

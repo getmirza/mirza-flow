@@ -50,7 +50,7 @@ object MirzaPrivacy {
         Line("«مثل خودم»", Where.SERVER, MirzaTone.SENT_NOTE),
         Line("گزارش استفاده", Where.SERVER, "فقط شمار و زمان، مثل «چند بار مرتب کن زده شد»؛ هرگز متن شما. می‌توانید خاموشش کنید."),
         Line("گزارش خطا", Where.SERVER, "وقتی برنامه از کار بیفتد، بدون متن شما؛ ایمیل و شماره در آن پوشانده می‌شود."),
-        if (wordReports) Line("واژه‌ها برای بهتر شدن کیبورد", Where.SERVER, "فقط با «موافقم» شما: واژه‌ی تایپ‌شده، پیشنهاد کیبورد و انتخاب شما؛ نه متن کامل.") else null,
+        if (wordReports) Line("واژه‌ها برای بهتر شدن کیبورد", Where.SERVER, "واژه‌ی تایپ‌شده، پیشنهاد کیبورد و انتخاب شما؛ نه متن کامل. روشن است و همین‌جا خاموش می‌شود.") else null,
     )
 
     /** The same words as keyboard/PRIVACY_WORDS_DRAFT.md. */

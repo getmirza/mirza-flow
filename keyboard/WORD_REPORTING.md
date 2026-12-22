@@ -6,7 +6,7 @@ needs (1) this server, built and reviewed in the server repo by its owning sessi
 policy text (`keyboard/PRIVACY_WORDS_DRAFT.md`) and of the first-run screen (plan C2b human gate).
 
 Owner decisions: spec principle 5 and row ا۶ (3 Azar 1405: "words go to the server for analysis and evaluation");
-decision 14 (closed 3 Azar: correction events only, never full text; only after «موافقم» on first run). Using the data
+decision 14 (closed 3 Azar: correction events only, never full text; only after «موافقم» on first run; replaced by the owner, 22 Dec 2026: on by default, «مخالفم» or the switch turns it off). Using the data
 to train a model is a separate owner decision and is NOT allowed by this contract.
 
 ## What the app sends
@@ -35,7 +35,7 @@ Plan rule 12: no other code may.
 
 The app never sends (each has a test in `WordReporterTest` or `MirzaTrustTest`): text of a password, one-time-code,
 card, IBAN («شبا»), phone, number, address or e-mail field; anything in private mode (the person's switch, a password
-or one-time-code field, an incognito tab); a pasted word or a word the cursor was put on; anything before «موافقم» or
+or one-time-code field, an incognito tab); a pasted word or a word the cursor was put on; anything after «مخالفم» or
 with the switch off; whole sentences or the field's text.
 
 `POST {WORD_REPORT_URL}/delete`, body `{"report_id": "…"}`: delete every event stored under that id. The app sends it

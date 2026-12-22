@@ -272,9 +272,11 @@ class MirzaTrustTest {
     fun `C2b the word switch and the delete request in settings`() {
         val page = privacyPage()
         val switch = kb.views(page).filterIsInstance<ToggleRow>().first { it.contentDescription == MirzaPrivacyPage.WORDS }
-        assertFalse("off until «موافقم»", MirzaWordReports.isOn(context))
+        assertTrue("on by default (owner, 22 Dec 2026)", MirzaWordReports.isOn(context))
         switch.performClick()
-        // C2 review 1, finding 5: the switch opens the disclosure; only its «موافقم» turns reports on.
+        assertFalse("switched off at once", MirzaWordReports.isOn(context))
+        switch.performClick()
+        // The switch opens the disclosure; its «باشه» turns reports on again.
         assertFalse("the switch alone does not turn reports on", MirzaWordReports.isOn(context))
         assertFalse(switch.isChecked)
         assertEquals(MirzaWordsConsentActivity::class.java.name, shadowOf(page.context as Activity).nextStartedActivity?.component?.className)
@@ -287,14 +289,9 @@ class MirzaTrustTest {
     }
 
     @Test
-    fun `C2b the settings card asks once after a few days, «موافقم» turns reports on and «نه» leaves them off`() {
-        // Owner, 1 Dec (flow screen 11): no longer a full page right after the first run; a short card on top of
-        // Settings after three days of use. Its «بیشتر بخوانید» still opens the whole disclosure.
+    fun `C2b the settings card says it from the first run, «باشه» keeps reports on and «مخالفم» turns them off`() {
         val home = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val prefs = app.getmirza.qalam.Prefs(context)
-        prefs.firstOpenAtMs = System.currentTimeMillis()
-        assertNull("not in the first days", MirzaWordReports.consentCard(home) {})
-        prefs.firstOpenAtMs = System.currentTimeMillis() - 4 * 24 * 60 * 60 * 1000L
+        assertTrue("on before any answer", MirzaWordReports.isOn(context))
         var answered = false
         val card = MirzaWordReports.consentCard(home) { answered = true }!!
         val texts = kb.views(card).filterIsInstance<TextView>().map { it.text.toString() }
