@@ -235,7 +235,9 @@ class MirzaVoiceFrameTest {
         assertTrue("voice is much lower than the keys: $voice of $keys", voice <= keys * 7 / 10)
         fun row(state: String) {
             now()
-            val names = listOf(moreTools, tr("شروع دیکته", "Start dictation"), space, delete, enter, keyboard)
+            // The microphone is «شروع دیکته» or, with a dictation under way, «پایان دیکته».
+            val mic = kb.buttons(kb.voiceView).map(kb::name).first { it == tr("شروع دیکته", "Start dictation") || it == tr("پایان دیکته", "Stop dictation") }
+            val names = listOf(moreTools, mic, space, delete, enter, keyboard)
             val tops = names.map { name ->
                 val at = span(voiceButton(name))
                 assertTrue("turned, $state: «$name» at $at is inside 0..$voice", at.first >= 0 && at.last <= kb.voiceView.height && at.last > at.first)
