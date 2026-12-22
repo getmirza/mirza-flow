@@ -153,6 +153,58 @@ class DictationStableTextTest {
         say(ServerMessage.Partial("یک دو سه چهار پنج"))
         assertEquals("یک دو سه چهار پنج", now)
         assertFalse("never cut back: $shown", shown.any { it == "یک" || it == "یک دو" || it == "یک دو سه" })
+        assertFalse("never emptied, on any surface: $shown", "" in shown.dropWhile { it.isEmpty() })
+        assertFalse("the bubble's rule: words were heard", controller.heardNothing())
+    }
+
+    // Review of 19214b52: the second stall gives the recording to the phone's engine; the words stay there too.
+    @Test
+    fun `the phone's engine after two stalls does not empty the words either`() {
+        ports.phoneAvailable = true
+        start()
+        say(ServerMessage.Progress(100), ServerMessage.Final("یک دو سه چهار "))
+        ports.frameSink!!(ByteArray(160_000) { 1 }, 160_000) // five seconds the server did not hear
+        ports.clockMs += DictationController.STALL_MS + 1_000
+        ports.runDelayed() // the first stall: a new link
+        assertEquals(2, ports.openCount)
+        ports.listener!!.onOpen()
+        ports.clockMs += DictationController.STALL_MS + 1_000
+        ports.runDelayed() // the second: the phone's engine
+        assertEquals(1, ports.phoneOpened)
+        assertEquals("یک دو سه چهار ", now)
+        assertFalse("never emptied: $shown", "" in shown.dropWhile { it.isEmpty() })
+        ports.phoneListener!!.onMessage(ServerMessage.Partial("یک دو سه چهار پنج"))
+        assertEquals("یک دو سه چهار پنج", now)
+    }
+
+    // Review of 19214b52: a new link that sends no words must not empty the words, or Enter finds nothing to write.
+    @Test
+    fun `a new link that stays quiet past the time keeps the words - Enter still writes them`() {
+        start()
+        ports.frameSink!!(ByteArray(640) { 1 }, 640)
+        say(ServerMessage.Final("یک دو سه چهار "))
+        ports.listener!!.onFailure(RuntimeException("Connection reset"))
+        ports.listener!!.onOpen()
+        ports.clockMs += LiveTextStabiliser.CATCH_UP_MS + LiveTextStabiliser.SETTLE_MS + 1
+        say(ServerMessage.Progress(20))
+        assertEquals("یک دو سه چهار ", now)
+        assertTrue(controller.acceptNow())
+        assertEquals(listOf("یک دو سه چهار"), ports.committed)
+    }
+
+    @Test
+    fun `a new link whose text still grows keeps the words past the time`() {
+        start()
+        ports.frameSink!!(ByteArray(640) { 1 }, 640)
+        say(ServerMessage.Final("یک دو سه چهار "))
+        ports.listener!!.onFailure(RuntimeException("Connection reset"))
+        ports.listener!!.onOpen()
+        say(ServerMessage.Partial("یک"))
+        ports.clockMs += LiveTextStabiliser.CATCH_UP_MS - 1
+        say(ServerMessage.Partial("یک دو"))
+        ports.clockMs += LiveTextStabiliser.CATCH_UP_MS - 1
+        say(ServerMessage.Partial("یک دو سه"))
+        assertEquals("یک دو سه چهار ", now)
     }
 
     @Test
@@ -162,10 +214,13 @@ class DictationStableTextTest {
         say(ServerMessage.Final("یک دو سه چهار "))
         ports.listener!!.onFailure(RuntimeException("Connection reset"))
         ports.listener!!.onOpen()
-        say(ServerMessage.Partial("یک"))
+        say(ServerMessage.Partial("یک دو"))
         ports.clockMs += LiveTextStabiliser.CATCH_UP_MS + 1
         say(ServerMessage.Partial("یک دو"))
-        assertEquals("یک دو", now)
+        assertEquals("its text did not grow in all that time", "یک دو", now)
+        controller.release()
+        say(ServerMessage.Finished(null))
+        assertEquals("counted as words taken out", listOf(mapOf<String, Any?>("live_shrinks_held" to 1, "live_shrinks_shown" to 1)), counts)
     }
 
     // ---- The end of the dictation: nothing lost, nothing twice, the recogniser's end wins -------------------------

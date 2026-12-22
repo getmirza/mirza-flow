@@ -61,7 +61,7 @@ class LiveTextStabiliserTest {
 
         s.restarted(5_000)
         assertEquals("a b", partial("a", at = 5_100))
-        assertEquals("the time is over", "a", partial("a", at = 5_001 + LiveTextStabiliser.CATCH_UP_MS))
+        assertEquals("the time is over", "a", partial("a", at = 5_101 + LiveTextStabiliser.CATCH_UP_MS))
         assertEquals("one hold for each link, and the one between", 3, s.held)
     }
 
@@ -70,5 +70,31 @@ class LiveTextStabiliserTest {
         s.restarted(0)
         assertEquals("a", partial("a"))
         assertEquals(0, s.held)
+    }
+
+    // Review of 19214b52: a new link that has sent no words yet has nothing to show, however long it is quiet.
+    @Test
+    fun `a new link that has sent no words never empties the words shown`() {
+        final("a b")
+        s.restarted(0)
+        assertFalse(s.tick(LiveTextStabiliser.CATCH_UP_MS + LiveTextStabiliser.SETTLE_MS + 1))
+        assertEquals("a b", s.shown)
+        assertEquals(0, s.applied)
+    }
+
+    // Review of 19214b52: the time alone never cuts the words while the new link's text still grows.
+    @Test
+    fun `a new link whose text still grows keeps the words past the time, and a text that stops growing shorter is counted`() {
+        val cap = LiveTextStabiliser.CATCH_UP_MS
+        final("a b c d e ")
+        s.restarted(0)
+        assertEquals("a b c d e ", partial("a", at = 100))
+        assertEquals("a b c d e ", partial("a b", at = cap - 1))
+        assertEquals("grew a moment ago", "a b c d e ", partial("a b c", at = cap + 5_000))
+        assertFalse(s.tick(cap + 6_000))
+        assertEquals("a changed word is no growth", "a b c d e ", partial("a b x", at = cap + 7_000))
+        assertEquals("no growth for the whole time: the new link's text", "a b x", partial("a b x", at = 2 * cap + 5_001))
+        assertEquals(1, s.held)
+        assertEquals(1, s.applied)
     }
 }

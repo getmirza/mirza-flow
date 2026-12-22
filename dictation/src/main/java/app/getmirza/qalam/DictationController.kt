@@ -313,7 +313,8 @@ class DictationController(
         if (whole != null || heldCommand != null) discardSpool()
     }
 
-    private fun deliver(text: String, origin: TextOrigin) {
+    /** [keepAudio]: [text] may be part of the recording only, so its audio is not given up here. */
+    private fun deliver(text: String, origin: TextOrigin, keepAudio: Boolean = false) {
         val e = early
         // Cancelled, but the undo window is still open: hold the text instead of writing it.
         when {
@@ -327,7 +328,7 @@ class DictationController(
             toRecentOnly -> ports.heard(text)
             else -> ports.commit(text, origin)
         }
-        discardSpool()
+        if (!keepAudio) discardSpool()
         val waited = if (releasedAtMs > 0) ports.nowMs() - releasedAtMs else 0L
         if (waited >= SLOW_ANSWER_MS) {
             report("dictation_slow", "text ${waited} ms after letting go via ${if (finishedViaAsync) "whole audio" else "live link"}; recorded ${recordedBytes / BYTES_PER_SECOND} s")
@@ -879,7 +880,7 @@ class DictationController(
             session = phone
             asyncAudioBuffer.forEach { phone.sendAudio(it, it.size) }
         }
-        if (afterStall && phase is DictationState.Recording) set(DictationState.Recording("")) // the server's text is gone
+        if (afterStall && phase is DictationState.Recording) set(DictationState.Recording(stable.shown)) // the server's words stay until the phone's catch up
         if (released) {
             releasedWhileConnecting = false // as an attempt that began on the phone ([stopBeforeLink])
             finish()
@@ -996,7 +997,7 @@ class DictationController(
             }
         }
         if (left) return fail(onPhoneFailed(), code = "on_phone_failed")
-        if (phase is DictationState.Recording) set(DictationState.Recording(""))
+        if (phase is DictationState.Recording) set(DictationState.Recording(stable.shown))
     }
 
     /** True once this dictation was tried again without hints ([retryWithoutHints]). */
@@ -1102,13 +1103,13 @@ class DictationController(
     private fun hasText() = transcript.liveText.isNotBlank()
 
     /** The dictation in progress has no text yet (the bubble reads a slow second tap as a double tap then). */
-    fun heardNothing(): Boolean = !hasText()
+    fun heardNothing(): Boolean = !hasText() && stable.shown.isBlank() // a new link starts over, but its words were heard
 
     /** Leaves the live link (whatever it still sends is ignored) and sends the recorded audio as one file. */
     private fun sendWholeAudio(why: String) {
         if (staysOnPhone()) {
             // No silent change from the phone to the server: the attempt ends with the text it has, or says it failed.
-            if (!hasText()) return fail(onPhoneFailed(), code = "on_phone_failed")
+            if (!hasText() && stable.shown.isBlank()) return fail(onPhoneFailed(), code = "on_phone_failed")
             session?.cancel()
             return onFinished(null, completed = false)
         }
@@ -1227,7 +1228,13 @@ class DictationController(
                 if (!message.noCredit && raw.isEmpty() && ports.hintsSent() && !hintsRetried && retryWithoutHints()) return
                 if (raw.isNotEmpty()) {
                     ports.stopMic()
-                    deliver(raw, liveOrigin())
+                    // After a new link the words shown may be the lost link's, part of the recording only: its audio
+                    // stays for a later try, as at [cancel].
+                    val partOnly = retryCount > 0 || stalls > 0
+                    val onPhone = partOnly && synchronized(audioLock) { spool != null }
+                    if (partOnly) keepSpool()
+                    deliver(raw, liveOrigin(), keepAudio = partOnly)
+                    if (partOnly) handOnKeptAudio(onPhone)
                     set(DictationState.Idle)
                 } else if (message.noCredit) {
                     fail(DictationState.NO_CREDIT_TEXT, noCredit = true)

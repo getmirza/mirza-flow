@@ -1020,7 +1020,8 @@ class DictationControllerTest {
         ports.listener!!.onFailure(RuntimeException("net"))
 
         assertEquals(listOf<Byte>(1, 2), ports.session.audio.toByteArray().toList())
-        assertEquals(DictationState.Recording(""), controller.state)
+        // Owner, 22 Dec 2026: the words shown stay while the new link hears the recording again; only its text starts over.
+        assertEquals(DictationState.Recording("سلام"), controller.state)
         ports.listener!!.onOpen()
         speak(ServerMessage.Final("سلام دنیا"))
         controller.release()

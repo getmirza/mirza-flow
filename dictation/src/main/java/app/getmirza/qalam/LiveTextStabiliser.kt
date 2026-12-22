@@ -34,6 +34,8 @@ internal class LiveTextStabiliser {
     private var answer = 0L
     private var lastWasFinal = false
     private var catchUpUntilMs = 0L
+    /** The longest text the new link has sent ([restarted]): while it still grows, its time starts again. */
+    private var catchUpBest = 0
 
     /** The counts were sent: they start again. */
     fun counted() {
@@ -62,6 +64,11 @@ internal class LiveTextStabiliser {
             hold(nowMs)
             return shown
         }
+        if (catchUpUntilMs != 0L && text.trimEnd().length > catchUpBest) {
+            // The new link is still on its way through the recording: the time alone never cuts the words.
+            catchUpBest = text.trimEnd().length
+            catchUpUntilMs = nowMs + CATCH_UP_MS
+        }
         if (answer == pendingAnswer || !partial || nowMs < catchUpUntilMs) return shown
         applied++
         return show(text)
@@ -70,9 +77,10 @@ internal class LiveTextStabiliser {
     /**
      * The link is alive and sent no other words ([ServerMessage.Progress]; the server sends no message for an answer of
      * the recogniser with no words in it): shorter text held back for [SETTLE_MS] stands. True when [shown] changed.
+     * Never an empty text: a new link that has sent no words yet has nothing to show.
      */
     fun tick(nowMs: Long): Boolean {
-        if (!pending || nowMs < catchUpUntilMs || nowMs - pendingAtMs < SETTLE_MS) return false
+        if (!pending || latest.isBlank() || nowMs < catchUpUntilMs || nowMs - pendingAtMs < SETTLE_MS) return false
         applied++
         show(latest)
         return true
@@ -80,11 +88,12 @@ internal class LiveTextStabiliser {
 
     /**
      * A new link takes the recording and hears it again from its start: the words shown stay until its text is as long,
-     * or [CATCH_UP_MS] have passed.
+     * or has not grown for [CATCH_UP_MS]. Its shorter text shown then counts in [applied].
      */
     fun restarted(nowMs: Long) {
         lastWasFinal = false
         latest = ""
+        catchUpBest = 0
         if (shown.isBlank()) return
         if (!pending) hold(nowMs)
         catchUpUntilMs = nowMs + CATCH_UP_MS
@@ -108,7 +117,7 @@ internal class LiveTextStabiliser {
         /** A link that stays alive this long with shorter text held back has confirmed it ([tick]). */
         const val SETTLE_MS = 800L
 
-        /** How long the words of a lost link stay while the new one hears the recording again ([restarted]). */
+        /** How long the words of a lost link stay after the new one's text last grew ([restarted]). */
         const val CATCH_UP_MS = 8_000L
 
         /**
