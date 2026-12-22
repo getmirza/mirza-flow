@@ -40,9 +40,9 @@ class Prefs(private val context: Context) {
         set(value) = prefs.edit().putString(KEY_CLIENT_ID, value).apply()
 
     /** The voice screen has said once what «فارسی بگو، انگلیسی بنویس» does (owner, 27 Nov). */
-    /** Keyboard quality statistics, counts and timings only (keyboard/QUALITY_TELEMETRY.md): opt in; the person can turn them off in the privacy page. */
+    /** Keyboard quality statistics, counts and timings only (keyboard/QUALITY_TELEMETRY.md): on by default (owner, 19 and 22 Dec 2026); the person can turn them off in the privacy page. */
     var qualityStats: Boolean
-        get() = prefs.getBoolean("mirza_quality_stats_v3_actions", false)
+        get() = prefs.getBoolean("mirza_quality_stats_v3_actions", true)
         set(value) = prefs.edit().putBoolean("mirza_quality_stats_v3_actions", value).apply()
 
     /**
