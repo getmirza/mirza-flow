@@ -49,15 +49,20 @@ object MirzaParentheses {
     fun mirrorsOnBareLine(code: Int): Boolean = isBracket(code) && code != '<'.code && code != '>'.code
 
     /**
-     * The line before the cursor ([before]) holds nothing or only brackets. False when the start of the line is
-     * farther back than [LOOK_BEHIND] (not known).
+     * The line before the cursor ([before]) holds nothing or only brackets, or starts with a bracket and holds only
+     * brackets and digits, so that the second bracket of «(۱)» still differs from the first. A number before any
+     * bracket is not bare («۱)», a list marker). False when the start of the line is farther back than [LOOK_BEHIND]
+     * (not known).
      */
     fun bareLine(before: CharSequence): Boolean {
         var from = before.length
+        var digits = false
         while (from > 0 && Character.getDirectionality(before[from - 1]) != Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR) {
-            if (!isBracket(before[from - 1].code)) return false
+            val c = before[from - 1]
+            if (c.isDigit()) digits = true else if (!isBracket(c.code)) return false
             from--
         }
+        if (digits && !isBracket(before[from].code)) return false
         return from > 0 || before.length < LOOK_BEHIND
     }
 

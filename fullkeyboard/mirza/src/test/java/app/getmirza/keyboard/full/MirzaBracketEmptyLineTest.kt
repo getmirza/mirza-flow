@@ -202,4 +202,12 @@ class MirzaBracketEmptyLineTest {
         kb.field.appReplace(""); kb.idle(); letters("fa"); symbol('('); symbol(')')
         assertText("()")
     }
+
+    /** A number between the two brackets is not a letter: the two keys of the pair still differ. */
+    @Test fun `bracket, number, bracket on an empty line writes the two brackets of the pair`() {
+        field(); symbol('('); kb.type("۱"); symbol(')')
+        assertText(")۱(")
+        field(); symbol(')'); kb.type("۱"); symbol('(')
+        assertText("(۱)")
+    }
 }
