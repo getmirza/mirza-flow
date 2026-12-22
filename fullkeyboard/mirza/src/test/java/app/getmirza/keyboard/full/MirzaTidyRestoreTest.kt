@@ -424,9 +424,9 @@ class MirzaTidyRestoreTest {
         tidy(raw, cleaned)
         val reads = field.extractedReads
         cursorAt(14) // inside «فردا»
-        // Two selection reports (one whole-field read each, R1) and the engine's own cursor read; the end check of
-        // every restart added a fourth before the fix.
-        assertTrue("reads: ${field.extractedReads - reads}", field.extractedReads - reads <= 3)
+        // Two selection reports (one whole-field read each, R1), the engine's own cursor read and, while the AI row is
+        // open, its empty-field check (20 Dec); the end check of every restart added one more before the fix.
+        assertTrue("reads: ${field.extractedReads - reads}", field.extractedReads - reads <= 4)
     }
 
     @Test

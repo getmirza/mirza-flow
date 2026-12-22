@@ -315,8 +315,9 @@ class MirzaFullKeyboardRegressionTest {
         for (name in listOf("SYSTEM_ALERT_WINDOW", "FlowAccessibilityService", "FlowBubbleService")) {
             assertTrue("noFloating removes $name", Regex(Regex.escape(name) + "\"\\s+tools:node=\"remove\"").containsMatchIn(noFloating))
         }
-        assertTrue("contacts permission removed",
-            File("src/full/AndroidManifest.xml").readText().contains("READ_CONTACTS\" tools:node=\"remove\""))
+        // Owner, 20 Dec: store builds offer contact names (opt-in); the site build still drops the permission.
+        assertTrue("contacts permission removed from the site build",
+            File("src/selfUpdate/AndroidManifest.xml").readText().contains("READ_CONTACTS\" tools:node=\"remove\""))
     }
 
     /** Owner, 24 Nov: the keyboard's own settings choose which languages are on. The last one cannot be switched off. */

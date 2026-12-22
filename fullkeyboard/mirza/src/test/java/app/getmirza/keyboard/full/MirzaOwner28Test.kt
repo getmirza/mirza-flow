@@ -75,6 +75,8 @@ class MirzaOwner28Test {
 
     private fun names() = kb.buttons(kb.voiceView).map(kb::name)
 
+    private val tools get() = tr("تنظیمات", "Settings")
+
     @Test
     fun `1 the voice screen's keyboard key is on the keys' microphone, top right`() {
         kb.start() // the first open is voice
@@ -98,9 +100,9 @@ class MirzaOwner28Test {
         val voice = middle(button(kb.voiceView, voiceDots))
         assertTrue("voice «⋯» at the left edge: $voice", voice.first < 411 / 8)
         kb.tap(kb.voiceView, voiceDots)
-        assertTrue("it opens the tools: ${names()}", space in names())
+        assertTrue("it opens the tools: ${names()}", tools in names())
         kb.tap(kb.voiceView, voiceDots)
-        assertFalse("and closes them: ${names()}", space in names())
+        assertFalse("and closes them: ${names()}", tools in names())
 
         kb.tap(kb.voiceView, keyboard)
         layout()
@@ -135,19 +137,18 @@ class MirzaOwner28Test {
     }
 
     @Test
-    fun `3 coming back to the voice screen, the tools, space and enter are closed`() {
+    fun `3 coming back to the voice screen, the tools are closed`() {
         kb.start()
         kb.tap(kb.voiceView, voiceDots)
-        assertTrue(space in names())
+        assertTrue(tools in names())
         // From the keys.
         kb.tap(kb.voiceView, keyboard)
         kb.tap(kb.topBar.view, voiceMode)
-        assertFalse("no space after coming from the keys: ${names()}", space in names())
-        assertFalse("no enter: ${names()}", enter in names())
+        assertFalse("tools closed after coming from the keys: ${names()}", tools in names())
         // The keyboard closes and opens again (another field, or the same one tapped again).
         kb.tap(kb.voiceView, voiceDots)
-        assertTrue(space in names())
+        assertTrue(tools in names())
         kb.closeAndOpen()
-        assertFalse("no space when the keyboard opens again: ${names()}", space in names())
+        assertFalse("no space when the keyboard opens again: ${names()}", tools in names())
     }
 }

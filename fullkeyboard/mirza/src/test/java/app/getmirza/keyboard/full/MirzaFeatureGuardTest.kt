@@ -353,8 +353,10 @@ class MirzaFeatureGuardTest {
         MirzaEmoji::class.java.getDeclaredField("groups").apply { isAccessible = true }.set(MirzaEmoji, shipped)
         kb.tap(kb.topBar.view, tr("ایموجی", "Emoji"))
         val page = kb.emojiPanel
-        kb.tap(page.view, "ایرانی")
         val grid = kb.views(page.view).filterIsInstance<GridView>().single()
+        // The emoji load on their own thread and then open the first tab; a tap before that would be undone.
+        kb.waitFor("emoji loaded") { grid.adapter.count > 0 }
+        kb.tap(page.view, "ایرانی")
         kb.waitFor("iranian listed") { grid.adapter.count == iranian.size }
         assertEquals(iranian.first(), grid.adapter.getItem(0))
         grid.performItemClick(grid, 0, 0)
@@ -387,7 +389,6 @@ class MirzaFeatureGuardTest {
         val status = { kb.views(bar).filterIsInstance<TextView>().map { it.text.toString() } }
         assertTrue("signed out: ${status()}", ServerActionState.messageOf(ServerActionState.Outcome.SIGNED_OUT) in status())
         assertTrue("«ورود» offered", kb.buttons(bar).any { kb.name(it) == ServerActionState.Button.SIGN_IN.label })
-        kb.tap(bar, tr("مرتب کن", "Tidy"))
         assertEquals("سلام ", kb.field.value)
         kb.tap(bar, tr("بستن", "Close"))
         assertEquals("closed: the five buttons", 5, kb.buttons(bar).size)
@@ -511,7 +512,6 @@ class MirzaFeatureGuardTest {
         assertTrue(kb.field.value.endsWith("متن کپی‌شده"))
         kb.tap(kb.topBar.view, tr("کلیپ‌بورد", "Clipboard"))
         kb.tap(kb.topBar.view, tr("هوش مصنوعی میرزا", "Mirza AI"))
-        kb.tap(kb.topBar.view, tr("مرتب کن", "Tidy"))
         kb.tap(kb.topBar.view, tr("حالت صوتی", "Voice mode"))
         kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
         kb.press(KeyCodes.MODE_ALPHABET)

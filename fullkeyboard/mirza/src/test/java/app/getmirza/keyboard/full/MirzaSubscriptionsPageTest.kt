@@ -244,8 +244,9 @@ class MirzaSubscriptionsPageTest {
         val page = Robolectric.buildActivity(SubscriptionsActivity::class.java).setup().get()
         val t = texts(page.window.decorView)
         assertTrue(t.toString(), t.contains("دیکته‌ی آنلاین، ماهانه"))
-        assertEquals(t.toString(), 1, t.count { it == "خرید" })
-        assertFalse(t.toString(), t.any { it.contains("سکه") })
+        // The plans and «اعتبار دلخواه» (20 Dec), one buy button each; only the latter names a price in coins.
+        assertEquals(t.toString(), 2, t.count { it == "خرید" })
+        assertEquals(t.toString(), 1, t.count { it.contains("سکه") })
         assertFalse(t.toString(), t.any { it.contains("اشتراک فعالی ندارید") })
         assertFalse(t.toString(), t.any { it.startsWith("•") })
         assertEquals(t.toString(), 1, t.count { it == "دیکته‌ی آنلاین، ماهانه" })
