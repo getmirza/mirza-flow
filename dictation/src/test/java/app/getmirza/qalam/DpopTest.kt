@@ -278,22 +278,23 @@ class DpopTest {
     }
 
     @Test
-    fun `a sign-out during a sign-in waits for it - the new session is never left bound to a deleted key`() {
+    fun `a sign-out during a sign-in does not wait and keeps the key the new session is bound to`() {
         val values = mutableMapOf<String, Any?>()
         val keys = Keys()
         lateinit var auth: AuthManager
         lateinit var signOut: Thread
         val server = Server { _, _ ->
             // The proof is at the server; the sign-out comes before the answer is saved.
-            signOut = Thread { auth.signOut() }.apply { start(); join(300) }
+            signOut = Thread { auth.signOut() }.apply { start(); join(2_000) }
+            assertFalse("a sign-out never waits for the network", signOut.isAlive)
             ok(refresh = "refresh-new")
         }
         auth = auth(values, server, keys)
 
         auth.exchangeCode("code-1", "verifier-1")
         signOut.join(5_000)
-        assertFalse("the sign-out came last, so it is a sign-out", auth.isSignedIn)
-        assertEquals(1, keys.deleted)
+        assertTrue("the sign-in under way is kept", auth.isSignedIn)
+        assertEquals(0, keys.deleted)
     }
 
     @Test

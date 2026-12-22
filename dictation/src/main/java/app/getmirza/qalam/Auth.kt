@@ -145,11 +145,12 @@ class AuthManager(
 
     fun signOut() {
         QualityHub.signedOut()
-        // The proof key goes with the session ([Dpop]): the next sign-in is bound to a new one. Under [SESSION], so
-        // a sign-in whose proof is already at the server is saved first and then signed out, key and all.
+        // The proof key goes with the session ([Dpop]): the next sign-in is bound to a new one. Not while a sign-in's
+        // proof is at the server: that session is about to be bound to this key. [SESSION] is never held over the
+        // network, so signing out (on the main thread) never waits for a request.
         synchronized(SESSION) {
             prefs.clearSession()
-            dpop.forget()
+            if (exchanging == 0) dpop.forget()
         }
         prefs.userDisplayName = ""
         prefs.userId = ""
@@ -199,17 +200,17 @@ class AuthManager(
             .add("code_verifier", verifier)
             .build()
 
-        // From the proof to the saved tokens in one piece: a sign-out in between would delete the key the server has
-        // just bound the new session to. A renewal holds [TokenRefresher]'s lock and may then take this one (a refused
-        // token signs out); nothing here takes that lock, so the two cannot wait for each other.
-        synchronized(SESSION) {
+        synchronized(SESSION) { exchanging++ }
+        try {
             val res = postToken(form, "authorization_code")
             if (res.code !in 200..299) {
                 throw ApiException(res.code, tr("ورود انجام نشد؛ دوباره امتحان کنید.", "Sign-in failed; try again."))
             }
             val tokens = parseOAuthTokens(res.raw) ?: throw ApiException(502, tr("پاسخ ورود معتبر نبود", "The sign-in response wasn't valid"))
-            save(tokens, CLIENT_ID)
+            synchronized(SESSION) { save(tokens, CLIENT_ID) }
             return tokens
+        } finally {
+            synchronized(SESSION) { exchanging-- }
         }
     }
 
@@ -307,8 +308,10 @@ class AuthManager(
         private val RENEWALS = java.util.concurrent.Executors.newCachedThreadPool { r ->
             Thread(r, "mirza-token-renewal").apply { isDaemon = true }
         }
-        /** One for the app: a sign-in's code exchange and a sign-out never overlap (see [exchangeCode]). */
+        /** One for the app: guards [exchanging] against a sign-out; held only for moments, never over the network. */
         private val SESSION = Any()
+        /** Code exchanges under way: their proof key must outlive a sign-out. */
+        private var exchanging = 0
         /** This app's name at the sign-in server: used for a new sign-in and saved with the session. */
         val CLIENT_ID: String get() = AppIdentity.clientId
         /** The name every session had before the keyboard app got its own; a session with no saved name renews with it. */
