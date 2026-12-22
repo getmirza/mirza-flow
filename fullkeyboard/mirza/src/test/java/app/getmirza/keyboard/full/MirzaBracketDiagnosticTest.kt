@@ -99,7 +99,7 @@ class MirzaBracketDiagnosticTest {
         assertEquals("(سلام  )", kb.field.value)
         // an empty pair
         kb.field.appReplace(""); kb.idle()
-        kb.press('('.code); kb.space(); kb.press(')'.code)
+        kb.press(')'.code); kb.space(); kb.press(')'.code) // owner, 22 Dec 2026: at a line's start the key «)» opens, the key «(» does not
         assertEquals("( )", kb.field.value)
         // code mode: every separator stays where it is typed
         kb.open(EditorInfo().apply { packageName = "com.example.chat"; inputType = EditorInfo.TYPE_CLASS_TEXT })
