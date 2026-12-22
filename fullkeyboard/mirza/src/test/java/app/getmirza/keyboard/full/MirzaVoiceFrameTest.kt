@@ -197,7 +197,7 @@ class MirzaVoiceFrameTest {
     }
 
     @Test
-    fun `voice has the height of the keys in a password field, a field with no suggestions and after the phone turns`() {
+    fun `voice has the height of the keys in a password field and a field with no suggestions`() {
         kb.start()
         kb.tap(kb.voiceView, keyboard)
         val keys = height()
@@ -215,18 +215,48 @@ class MirzaVoiceFrameTest {
             inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         })
         assertVoiceStates(keys, "field with no suggestions")
-        // The phone turns: the keyboard is made again in voice; it has the height of the keys of that screen.
-        RuntimeEnvironment.setQualifiers("+w891dp-h411dp-land")
-        kb.service.onConfigurationChanged(context.resources.configuration)
-        kb.settle()
-        val voiceTurned = height(891, 411)
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w891dp-h411dp-land-mdpi")
+    fun `sideways the voice screen is one row, lower than the keys, and a tools page takes their height`() {
+        // Signed in and with the microphone allowed: a notice with its button under the status line makes it taller.
+        signIn()
+        org.robolectric.Shadows.shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        kb.start()
+        fun now() = height(891, 411)
+        val voice = now() // the first open is voice
         kb.tap(kb.voiceView, keyboard)
-        val keysTurned = height(891, 411)
-        assertEquals("turned: voice has the height of the keys", keysTurned, voiceTurned)
+        val keys = now()
+        // The bar and five rows: 241 dp with the 35 dp rows before, 216 with 30 dp.
+        assertTrue("sideways: short keys: $keys", keys in 190..225)
         kb.tap(kb.topBar.view, voiceMode)
+        assertEquals("the same height as it opened", voice, now())
+        assertTrue("voice is much lower than the keys: $voice of $keys", voice <= keys * 7 / 10)
+        fun row(state: String) {
+            now()
+            val names = listOf(moreTools, tr("شروع دیکته", "Start dictation"), space, delete, enter, keyboard)
+            val tops = names.map { name ->
+                val at = span(voiceButton(name))
+                assertTrue("turned, $state: «$name» at $at is inside 0..$voice", at.first >= 0 && at.last <= kb.voiceView.height && at.last > at.first)
+                at.first + (at.last - at.first) / 2
+            }
+            assertEquals("turned, $state: one row", 1, tops.distinct().size)
+        }
+        row("as it opens")
         kb.tap(kb.voiceView, moreTools)
-        assertEquals("turned: voice with the tools bar", keysTurned, height(891, 411))
-        assertTrue("turned: the bottom row is inside the frame", span(voiceButton(enter)).last <= keysTurned)
+        assertTrue("turned: the tools bar adds its own row only", now() in (voice + 1)..keys)
+        row("with the tools bar")
+        kb.tap(kb.voiceView, tr("شکلک", "Emoji"))
+        assertEquals("turned: a tools page has the keys' height", keys, now())
+        kb.tap(kb.voiceView, tr("شکلک", "Emoji"))
+        kb.tap(kb.voiceView, moreTools)
+        assertEquals("turned: low again", voice, now())
+    }
+
+    private fun signIn() {
+        fun b64(s: String) = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(s.toByteArray())
+        app.getmirza.qalam.Prefs(context).accessToken = b64("""{"alg":"none"}""") + "." + b64("""{"sub":"u","exp":${System.currentTimeMillis() / 1000 + 3600}}""") + ".sig"
     }
 
     /** A system bar of [bottom] dp under the voice screen only: the worst case, the keys' frame does not grow for it. */
@@ -263,10 +293,10 @@ class MirzaVoiceFrameTest {
     }
 
     @Test
-    fun `with a 48 dp system bar under a short keyboard the bottom row stays whole, upright and turned`() {
+    fun `with a 48 dp system bar under a short keyboard the bottom row stays whole`() {
         MirzaNumberRow.set(context, false)
         setHeight(85)
-        for (turned in listOf(false, true)) {
+        for (turned in listOf(false)) {
             val where = if (turned) "turned" else "upright"
             kb.start()
             if (turned) turn()

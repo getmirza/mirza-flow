@@ -580,7 +580,7 @@ class VoicePanel(
     fun writeUnreviewed(text: String) {
         if (insertDictation(text, recent = false) && reviewOnDevice) offlineWritten()
         reviewOnDevice = false
-        statusView?.showTail(UNREVIEWED, STATUS_LINES)
+        statusView?.showTail(UNREVIEWED, statusLines)
     }
 
     /** Writes one dictation's text into the field: the dictation insert path. Never a command. True when it was written. */
@@ -1204,6 +1204,8 @@ class VoicePanel(
         if (DirectBoot.locked(this)) return lockedView()
         setUp()
         val row = keysRow
+        val compact = compact
+        var keysKey: View? = null
         // In the keys' frame (the full keyboard) the height is the keys': small margins leave the room to the content.
         val topPad = if (row == null) 16 else FRAME_PAD_DP
         val bottomPad = if (row == null) BOTTOM_PAD_DP else FRAME_PAD_DP
@@ -1278,7 +1280,9 @@ class VoicePanel(
                     showKeys()
                 }
             }
-            root.addView(LinearLayout(this).apply {
+            keysKey = keys
+            if (compact) root.addView(tools, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TOOL_DP)))
+            else root.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 addView(more, LinearLayout.LayoutParams(dp(CORNER_DP), ViewGroup.LayoutParams.MATCH_PARENT))
@@ -1301,8 +1305,8 @@ class VoicePanel(
             textSize = 14f
             setTextColor(theme.statusText)
             gravity = Gravity.CENTER
-            minLines = STATUS_LINES
-            maxLines = STATUS_LINES
+            minLines = statusLines
+            maxLines = statusLines
             textDirection = View.TEXT_DIRECTION_ANY_RTL
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
@@ -1318,7 +1322,7 @@ class VoicePanel(
             }
         }
         area.addView(FrameLayout(this).apply {
-            addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (row == null) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (row == null || compact) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT).apply {
                 if (row == null) { marginStart = dp(MORE_DP); marginEnd = dp(MORE_DP) }
             })
             if (row == null) addView(more, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.END))
@@ -1334,13 +1338,13 @@ class VoicePanel(
             addView(ratingButtons().also { ratingRow = it },
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             // In the keys' frame the status line gives way first: its room shrinks (weight), the gap under it stays.
-            if (row != null) setPadding(0, 0, 0, dp(STATUS_GAP_DP))
+            if (row != null) setPadding(0, 0, 0, dp(if (compact) FRAME_PAD_DP / 2 else STATUS_GAP_DP))
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             // The full keyboard: the status keeps one height whatever it says, so no text moves the microphone under it
             // (lines of some letters are taller than others; seen on the emulator, O27C). It still gives way first.
-            if (row == null) ViewGroup.LayoutParams.WRAP_CONTENT else status.lineHeight * STATUS_LINES + dp(STATUS_GAP_DP),
-            if (row == null) 0f else 1f,
+            if (row == null || compact) ViewGroup.LayoutParams.WRAP_CONTENT else status.lineHeight * STATUS_LINES + dp(STATUS_GAP_DP),
+            if (row == null || compact) 0f else 1f,
         ).apply { if (row == null) bottomMargin = dp(STATUS_GAP_DP) })
         statusView = status
 
@@ -1390,11 +1394,13 @@ class VoicePanel(
                 switchWrittenLanguage()
             }
         }
-        hero.addView(cell(leftKey, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
-        hero.addView(cell(fab, Gravity.CENTER), cellParams())
+        if (!compact) {
+            hero.addView(cell(leftKey, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
+            hero.addView(cell(fab, Gravity.CENTER), cellParams())
+        }
         val backspace = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
-        hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
-        area.addView(hero, LinearLayout.LayoutParams(
+        if (!compact) hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
+        if (!compact) area.addView(hero, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(FAB_DP + 8),
         ))
@@ -1422,7 +1428,7 @@ class VoicePanel(
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
                 val exact = MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY
                 val offered = MeasureSpec.getSize(heightSpec)
-                if (row == null || !exact) {
+                if (row == null || compact || !exact) {
                     area.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                     super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(stageHeight(exact, offered, area.measuredHeight), MeasureSpec.EXACTLY))
                     return
@@ -1444,7 +1450,7 @@ class VoicePanel(
             override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
                 super.onLayout(changed, left, top, right, bottom)
                 // Centred and taller than the stage: drawn smaller around its middle, it fits exactly.
-                val fit = if (area.height > height && area.height > 0) height.toFloat() / area.height else 1f
+                val fit = if (!compact && area.height > height && area.height > 0) height.toFloat() / area.height else 1f
                 area.scaleX = fit
                 area.scaleY = fit
             }
@@ -1488,11 +1494,22 @@ class VoicePanel(
                 }
             }, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { leftMargin = dp(12) })
         }
+        // Sideways, everything is in this one row: «⋯», language, space, microphone, delete, Enter, keys.
+        if (compact) {
+            space.layoutParams = LinearLayout.LayoutParams(0, dp(KEY_H_DP), 1f)
+            fun key(view: View, at: Int) = bottom.addView(view, at, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { rightMargin = dp(12) })
+            key(more, 0)
+            key(leftKey, 1)
+            key(fab, bottom.indexOfChild(space) + 1)
+            (space.layoutParams as LinearLayout.LayoutParams).rightMargin = dp(12)
+            keysKey?.let { bottom.addView(it, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { leftMargin = dp(12) }) }
+        }
+
         // Delete beside the microphone is covered by an open page: then the row has one. The voice keyboard shows the
         // whole row only then.
         toolsRow = bottom.takeIf { row != null }
         syncLanguageKey()
-        panelBackspace = if (row == null) bottom else rowDelete
+        panelBackspace = if (row == null) bottom else rowDelete.takeUnless { compact }
         syncEnter()
         root.addView(bottom, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1617,7 +1634,18 @@ class VoicePanel(
     }
 
     /** The tools when closed: gone in the voice keyboard; in the full keyboard hidden with their room kept. */
-    private fun closedTools() = if (keysRow == null) View.GONE else View.INVISIBLE
+    private fun closedTools() = if (keysRow == null || compact) View.GONE else View.INVISIBLE
+
+    /**
+     * The full keyboard on a phone held sideways (owner, 22 Dec 2026, after a user: «کل اسکرینم فدای ۴ تا دونه دکمه
+     * کردی»): the voice screen is the status line and one row of keys, not the height of the keys.
+     */
+    private val compact get() = keysRow != null && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    /** The keys' frame takes this screen's own height: sideways, with no page open over it (a page needs the room). */
+    val ownHeight get() = compact && openPanel == null
+
+    private val statusLines get() = if (compact) COMPACT_STATUS_LINES else STATUS_LINES
 
     private fun toolIcon(icon: Int, description: String, panel: KeyboardTools.Panel? = null, onTap: (() -> Unit)? = null) =
         ImageView(this).apply {
@@ -1666,11 +1694,11 @@ class VoicePanel(
         if (keysRow != null && open && englishOffered() && !prefs.englishToolExplained) {
             prefs.englishToolExplained = true
             status.setTextColor(theme.statusText)
-            status.showTail(ENGLISH_HINT, STATUS_LINES)
+            status.showTail(ENGLISH_HINT, statusLines)
         } else if (status.text.toString() == ENGLISH_HINT) {
             // The explanation goes with the tools: the status says again what the microphone does now.
             val state = controller.state.takeUnless { it is DictationState.Failed } ?: DictationState.Idle
-            status.showTail(if (state == DictationState.Idle && englishActive()) ENGLISH_ON else statusText(state, DictationEngines.lastWasOffline, keysRow != null), STATUS_LINES)
+            status.showTail(if (state == DictationState.Idle && englishActive()) ENGLISH_ON else statusText(state, DictationEngines.lastWasOffline, keysRow != null), statusLines)
         }
     }
 
@@ -1844,7 +1872,7 @@ class VoicePanel(
         if (reviewEnglishTranscript == null || keepsNothing()) return
         if (controller.state != DictationState.Idle && controller.state !is DictationState.Failed) return
         if (on && !api.auth.isSignedIn) {
-            statusView?.showTail(tr("برای این کار وارد حساب شوید", "Sign in to use this feature"), STATUS_LINES)
+            statusView?.showTail(tr("برای این کار وارد حساب شوید", "Sign in to use this feature"), statusLines)
             englishButton?.apply {
                 text = tr("ورود", "Sign in")
                 contentDescription = text
@@ -1853,7 +1881,7 @@ class VoicePanel(
             return
         }
         if (on && !OfflineEngine.isOnline(this)) {
-            statusView?.showTail(tr("این کار اینترنت می‌خواهد", "This needs an internet connection"), STATUS_LINES)
+            statusView?.showTail(tr("این کار اینترنت می‌خواهد", "This needs an internet connection"), statusLines)
             return
         }
         englishOn = on
@@ -1890,7 +1918,7 @@ class VoicePanel(
         if (usageAllowed()) api.logTelemetry("keyboard_language_switched", mapOf("language" to language, "model" to model.id))
         showLanguage()
         showPanel(null)
-        statusView?.showTail(tr("زبان گفتار: $name", "Spoken language: $name"), STATUS_LINES)
+        statusView?.showTail(tr("زبان گفتار: $name", "Spoken language: $name"), statusLines)
     }
 
     /** Whether the on-phone engine is downloaded; tests replace it. */
@@ -1966,7 +1994,7 @@ class VoicePanel(
                     controller.clearFailure()
                     showNoCredit(false)
                     statusView?.setTextColor(theme.statusText)
-                    statusView?.showTail(OFFLINE_ON, STATUS_LINES)
+                    statusView?.showTail(OFFLINE_ON, statusLines)
                 } else {
                     Monitoring.event("keyboard_no_credit_offline", mapOf("engine_ready" to false))
                     runCatching { startActivity(subscriptionsPage(true)) }
@@ -2274,7 +2302,7 @@ class VoicePanel(
             noInternetRow?.visibility = View.GONE
             statusView?.visibility = View.VISIBLE
             statusView?.setTextColor(theme.statusText)
-            statusView?.showTail(tr("با وصل شدن به وای‌فای دانلود می‌شود.", "Will download on Wi-Fi."), STATUS_LINES)
+            statusView?.showTail(tr("با وصل شدن به وای‌فای دانلود می‌شود.", "Will download on Wi-Fi."), statusLines)
         }
         noInternetImportBtn = button(tr("دریافت از گوشی دیگر", "Get from another phone")) {
             if (!keepsNothing()) Monitoring.event("offline_pack_import_opened", mapOf("from" to "keyboard_no_internet"))
@@ -2470,7 +2498,7 @@ class VoicePanel(
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             // The keyboard app's try screen is open: Android's question comes there (owner, 1 Dec: no page of its own).
             if (MicRequest.onTry?.invoke() == true) {
-                statusView?.showTail(tr("اجازه‌ی میکروفون را بدهید و دوباره میکروفون را بزنید.", "Allow the microphone, then tap the microphone again."), STATUS_LINES)
+                statusView?.showTail(tr("اجازه‌ی میکروفون را بدهید و دوباره میکروفون را بزنید.", "Allow the microphone, then tap the microphone again."), statusLines)
                 return
             }
             // One short line and «اجازه», which asks Android itself (alpha62: no "in the phone's settings").
@@ -2623,7 +2651,7 @@ class VoicePanel(
             showRatingPrompt(null)
         }
         statusView?.visibility = if (noCredit || signIn || noInternet || failureAction != null || rating) View.INVISIBLE else View.VISIBLE
-        statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, STATUS_LINES)
+        statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, statusLines)
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
         )
@@ -2833,6 +2861,7 @@ class VoicePanel(
         private const val KEY_H_DP = 48
         /** The panel's top, bottom and row margins inside the full keyboard's fixed frame. */
         private const val FRAME_PAD_DP = 8
+        private const val COMPACT_STATUS_LINES = 1
         private const val TOOL_DP = 40
         private const val MORE_DP = 32
         /** The width of the full keyboard's two top keys (the keyboard key and «⋯»): the keys' microphone slot's. */

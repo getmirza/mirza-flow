@@ -595,7 +595,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             // the keyboard taller.
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
                 measureChild(shell, widthSpec, heightSpec)
-                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(shell.measuredHeight, MeasureSpec.EXACTLY))
+                var height = shell.measuredHeight
+                // Sideways the voice screen is one row of keys: it takes its own, smaller height (owner, 22 Dec 2026).
+                if (voice.visibility == View.VISIBLE && voicePanel.ownHeight) {
+                    measureChild(voice, widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                    height = minOf(voice.measuredHeight, height)
+                }
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             }
         }.apply {
             // One fixed frame (owner, 24 Nov): the voice panel fills the space of the keys, so switching never

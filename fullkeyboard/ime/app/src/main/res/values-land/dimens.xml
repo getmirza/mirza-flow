@@ -18,9 +18,10 @@
 */
 -->
 <resources>
-    <dimen name="default_key_height">35dip</dimen>
-    <dimen name="default_key_half_height">27dip</dimen>
-    <dimen name="default_key_tall_height">44dip</dimen>
+    <!-- Mirza (owner, 22 Dec 2026): a phone held sideways has little height; shorter keys (were 35, 27, 44). -->
+    <dimen name="default_key_height">30dip</dimen>
+    <dimen name="default_key_half_height">23dip</dimen>
+    <dimen name="default_key_tall_height">38dip</dimen>
 
     <dimen name="big_key_height">45dp</dimen>
     <dimen name="big_key_half_height">37dp</dimen>
