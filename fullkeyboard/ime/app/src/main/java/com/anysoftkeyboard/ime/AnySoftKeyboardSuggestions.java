@@ -1017,6 +1017,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
         } else if (mIsDoubleSpaceChangesToPeriod
             && !mDoubleSpacePeriodDone
             && !mirzaPlainSeparators()
+            && mirzaDoubleSpacePeriodHere()
             && (SystemClock.uptimeMillis() - mLastSpaceTimeStamp) < mMultiTapTimeout) {
           // current text in the input-box should be something like "word "
           // the user pressed on space again. So we want to change the text in the
@@ -1164,6 +1165,11 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       boolean lastKeyWasSpace,
       boolean autoCorrectOn,
       boolean swapPunctuationAndSpace) {}
+
+  /** Mirza (owner, 22 Dec 2026): false in a field where two spaces stay two spaces (an address, an e-mail). */
+  protected boolean mirzaDoubleSpacePeriodHere() {
+    return true;
+  }
 
   /** Mirza (spec پ۱۷, code mode): a separator is written where it is typed; no space is moved or added. */
   protected boolean mirzaPlainSeparators() {

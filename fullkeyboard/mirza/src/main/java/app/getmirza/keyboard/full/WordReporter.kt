@@ -128,6 +128,17 @@ class WordReporter(
     fun reportRestore(typed: String, corrected: String, typedFromKeys: Boolean, field: FieldKind, privateMode: Boolean): Boolean =
         typedFromKeys && keep(Kind.RESTORE, typed, corrected, typed, field, privateMode)
 
+    /**
+     * The keyboard itself took its correction back (a letter right after the dot that made it): the correction's report,
+     * if it still waits here, is dropped. Nothing is recorded in its place; a report already sent stays.
+     */
+    fun takeBack(typed: String, suggested: String) {
+        synchronized(lock) {
+            val at = queue.indexOfLast { it.kind == Kind.AUTO_CORRECT && it.typed == typed && it.suggested == suggested }
+            if (at >= 0) queue.removeAt(at)
+        }
+    }
+
     private fun keep(kind: Kind, typed: String, suggested: String, chosen: String, field: FieldKind, privateMode: Boolean): Boolean {
         if (!active || privateMode || field != FieldKind.TEXT) return false
         if (!isWord(typed) || !isWord(suggested) || !isWord(chosen)) return false

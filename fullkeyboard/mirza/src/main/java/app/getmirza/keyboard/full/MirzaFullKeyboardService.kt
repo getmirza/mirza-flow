@@ -894,6 +894,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         fromUI: Boolean,
     ) {
         layerKey = primaryCode
+        // Any key ends the wait of a dot's correction; only a letter right after the dot takes the typed word back.
+        val afterDot = dotCorrected
+        dotCorrected = null
         logFirstKeyAfterVoice(primaryCode)
         // This key ends a slide from «۱۲۳» (read once; an early return below leaves the page as it is).
         val afterSlide = symbolsBySlide && primaryCode != KeyCodes.MODE_SYMBOLS
@@ -930,6 +933,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         spaceSlide.forget()
         if (primaryCode > 0) topBar?.onTyped() // a typed letter or space brings the suggestions back (owner, 26 Nov)
         digitUndo = null
+        if (afterDot != null && primaryCode > 0 && Character.isLetter(primaryCode)) restoreDotCorrected(afterDot)
         if (primaryCode > 0 || primaryCode in DELETE_KEYS) ownWordsEditAtCursor() else if (primaryCode !in NON_EDITING_KEYS) clearOwnWords()
         when (primaryCode) {
             KeyCodes.VOICE_INPUT -> {
@@ -1443,6 +1447,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onText(key: Keyboard.Key?, text: CharSequence?) {
         clipSearch?.takeIf { it.isOpen }?.let { if (text != null) it.onText(text); return }
         if (ideaKind != null) { if (text != null) ideaAppend(text.toString()); return }
+        dotCorrected = null
         mirzaCheckComposingLost()
         voicePanel.personTyped() // as a key that writes ([onKeyHandled])
         beforeKeyboardEdit(selectionNow())
@@ -1610,6 +1615,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onGestureTypingInputStart(x: Int, y: Int, key: AnyKeyboard.AnyKey, eventTime: Long): Boolean {
         swipeProbe = null
+        dotCorrected = null
         mirzaCheckComposingLost()
         if (clipSearch?.isOpen == true) return false
         // The server switched swipe typing off (RemoteFlags, read from memory): the touch is a tap.
@@ -1719,6 +1725,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun pickSuggestionManually(index: Int, suggestion: CharSequence, withAutoSpaceEnabled: Boolean) {
         lmAsk++ // a model answer on its way was for the text before this pick
+        dotCorrected = null
         mirzaCheckComposingLost()
         // By place in the strip, not by label: two masked or cut labels can be the same (review of #85).
         val saved = savedOffers.getOrNull(index - savedOffersAt)?.takeIf { index >= savedOffersAt && it.label == suggestion.toString() }
@@ -1793,10 +1800,50 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (handlingKey && !unchanged) quality?.apply { suggestionAccepted(); textChangedElsewhere() } // an auto-correction took a suggestion
         if (handlingKey && !unchanged) logAutoCorrect("autocorrect_applied", throttled = true)
         if (handlingKey && !unchanged) reportWord(WordReporter.Kind.AUTO_CORRECT, typedWord.toString(), written.toString(), written.toString())
+        // A dot wrote another word than the one typed: a letter right after the dot puts the typed word back ([restoreDotCorrected]).
+        if (handlingKey && inSeparator && separatorCode == '.'.code && !committed.contentEquals(typedWord) && typedWord.isNotEmpty())
+            dotCorrected = DotCorrected(typedWord.toString(), committed.toString(), inputSession)
         // A word typed from the keys and ended by space or punctuation: read now with the words before it; the personal
         // layer learns it at the next question. The half-space key ends the engine's word inside a Persian word
         // («می‌خرم»): nothing is learned there, the whole word is at the space after it.
         if (handlingKey) layerWord = if (!wordTakenUp && layerKey != com.anysoftkeyboard.mirza.MirzaKeyIcon.HALF_SPACE) layerCapture(written) else null
+    }
+
+    /** The word a dot auto-corrected: what was typed, what was written, and in which input session. */
+    private class DotCorrected(val typed: String, val written: String, val session: Int)
+
+    /** Set by the dot that corrected a word; taken by the next key ([onKeyHandled]). */
+    private var dotCorrected: DotCorrected? = null
+
+    /** How often a letter after a dot put the typed word back (tests read it). */
+    private var dotRestoreSeen = 0
+
+    /**
+     * Owner, 22 Dec 2026 (a site's address: «digikala.com» became «digital.com»). A letter typed right after the dot
+     * that auto-corrected a word, with no space: it was no sentence end, so the typed word goes back. One read checks
+     * that the written word and its dot are still right before the cursor (no cursor move, nothing in between);
+     * otherwise nothing changes. This is not the person's own undo: nothing is learned from it, the word is not kept
+     * from later corrections, and the correction's waiting word report is taken back. Counted without any text.
+     */
+    private fun restoreDotCorrected(change: DotCorrected) {
+        if (change.session != inputSession || currentComposedWord.typedWord.isNotEmpty()) return
+        val ic = editConnection ?: return
+        val there = change.written + "."
+        val snap = snapshot(there.length) ?: return
+        if (snap.selStart != snap.selEnd || !snap.before.endsWith(there)) return
+        ic.beginBatchEdit()
+        val replaced = ic.deleteSurroundingText(there.length, 0) && ic.commitText(change.typed + ".", 1)
+        ic.endBatchEdit()
+        if (!replaced) return
+        dotRestoreSeen++
+        mWordRevertLength = 0 // the engine's backspace undo was for the written word
+        layerWord = null // the personal layer does not learn the word the dot wrote
+        ownWords.dropAt(snap.selEnd - there.length) // the typed word is back: its record is used up
+        words?.takeBack(change.typed, change.written)
+        if (countsTyping()) Monitoring.event(
+            "full_dot_correction_restored",
+            mapOf("package" to (fieldDigits.field.packageName ?: ""), "field" to fieldDigits.field.kind.name),
+        )
     }
 
     /**
@@ -2192,7 +2239,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun getRevertCursorPosition(): Int = revertEnd
 
     override fun isAutoCorrect(): Boolean =
-        !codeOn && super.isAutoCorrect() && restoredWords.mayCorrect(currentComposedWord.typedWord) && mixedScriptMayCorrect() &&
+        // Owner, 22 Dec 2026: a text field whose app asks for no suggestions (Google's search box, an app's search box, a
+        // page's input with autocorrect off) keeps the strip and swipe ([mirzaHonorNoSuggestionsFlag]) and is not corrected.
+        !codeOn && !appAskedNoSuggestions && super.isAutoCorrect() && restoredWords.mayCorrect(currentComposedWord.typedWord) && mixedScriptMayCorrect() &&
             !MirzaCodeLikeWord.skipsCorrection(if (inSeparator) separatorCode else 0, if (beforeWord.ready) beforeWord.text else null)
 
     /**
@@ -4150,6 +4199,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         codeOn || currentInputEditorInfo?.let { it.inputType and EditorInfo.TYPE_MASK_CLASS == EditorInfo.TYPE_NULL } == true
 
     override fun mirzaKeepsPageOnSpace(): Boolean = codePageOpen
+
+    /** Owner, 22 Dec 2026: an address or e-mail field (a browser's address bar too) keeps two spaces as two spaces. */
+    override fun mirzaDoubleSpacePeriodHere(): Boolean = fieldDigits.field.kind != FieldKind.URL && fieldDigits.field.kind != FieldKind.EMAIL
 
     private fun dispatchFunctionKey(code: Int) {
         clearOwnWords() // undo and redo change text anywhere
