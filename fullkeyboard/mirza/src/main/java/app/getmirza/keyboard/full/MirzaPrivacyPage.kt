@@ -28,7 +28,7 @@ object MirzaPrivacyPage {
     val TITLE get() = tr("حریم خصوصی", "Privacy")
     val USAGE get() = tr("گزارش استفاده", "Usage reports")
     val CONTACTS get() = tr("نام مخاطبین در پیشنهادها", "Contact names in suggestions")
-    val QUALITY get() = tr("آمار کیفیت تایپ و دیکته", "Help improve Mirza's quality, anonymously")
+    val QUALITY get() = tr("آمار کیفیت تایپ و دیکته", "Typing and dictation quality statistics")
     val WORDS get() = tr("فرستادن واژه‌ها برای بهتر شدن کیبورد", "Send words to improve the keyboard")
     val DELETE get() = tr("درخواست پاک شدن داده‌هایم", "Ask to delete my data")
     val POLICY get() = tr("متن کامل سیاست حریم خصوصی", "Full privacy policy")

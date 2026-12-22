@@ -73,7 +73,7 @@ object MirzaSettingsSnapshot {
             SYMBOLS_LAYOUT to name(MirzaSymbolsLayout.get(context)),
             DIGITS to name(MirzaLetterDigits.choice),
             DELETE_SPEED to MirzaDeleteSpeed.stop,
-            PREVIEW_HOLD to name(MirzaPreviewHold.get(context)),
+            PREVIEW_HOLD to MirzaPreviewHold.get(context),
             KEY_PREVIEW to prefs.getBoolean(AskR.string.settings_key_key_press_shows_preview_popup, AskR.bool.settings_default_key_press_shows_preview_popup).get(),
             HEIGHT to MirzaKeyboardHeight.PERCENTS[MirzaKeyboardHeight.indexOf(prefs.getInteger(AskR.string.settings_key_zoom_percent_in_portrait, AskR.integer.settings_default_zoom_percent_in_portrait).get())],
             KEY_FONT to MirzaKeyFont.percent(context),
@@ -115,7 +115,7 @@ object MirzaSettingsSnapshot {
         set(SYMBOLS_LAYOUT, { v -> named<MirzaSymbolsLayout.Choice>(v)?.let(::name) }) { MirzaSymbolsLayout.set(context, named<MirzaSymbolsLayout.Choice>(it)!!) }
         set(DIGITS, { v -> named<MirzaLetterDigits.Choice>(v)?.let(::name) }) { MirzaLetterDigits.set(context, named<MirzaLetterDigits.Choice>(it)!!) }
         set(DELETE_SPEED, oneOf((0 until MirzaDeleteSpeed.STOPS).toList())) { MirzaDeleteSpeed.set(context, it) }
-        set(PREVIEW_HOLD, { v -> named<MirzaPreviewHold.Choice>(v)?.let(::name) }) { MirzaPreviewHold.set(context, named<MirzaPreviewHold.Choice>(it)!!) }
+        set(PREVIEW_HOLD, { v -> (v as? Int)?.takeIf { it == MirzaPreviewHold.allowed(it) } }) { MirzaPreviewHold.set(context, it) }
         set(KEY_PREVIEW, switch) { prefs.getBoolean(AskR.string.settings_key_key_press_shows_preview_popup, AskR.bool.settings_default_key_press_shows_preview_popup).set(it) }
         set(HEIGHT, oneOf(MirzaKeyboardHeight.PERCENTS)) { prefs.getInteger(AskR.string.settings_key_zoom_percent_in_portrait, AskR.integer.settings_default_zoom_percent_in_portrait).set(it) }
         set(KEY_FONT, oneOf(MirzaKeyFont.PERCENTS)) { MirzaKeyFont.set(context, it); MirzaKeyFont.load(context) }

@@ -34,7 +34,7 @@ class MirzaPreviewHoldTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
 
     private fun forget() {
-        DirectBootAwareSharedPreferences.create(context).edit().remove("mirza_preview_hold").commit()
+        DirectBootAwareSharedPreferences.create(context).edit().remove("mirza_preview_hold").remove("mirza_preview_hold_ms").commit()
         MirzaPreviewHold.load(context)
     }
 
@@ -79,26 +79,34 @@ class MirzaPreviewHoldTest {
 
     @Test
     fun `with no choice made the box stays 10 ms, as before the setting`() {
-        assertEquals(MirzaPreviewHold.Choice.SHORT, MirzaPreviewHold.get(context))
-        assertEquals(10L, MirzaPreviewHold.Choice.SHORT.ms)
+        assertEquals(10, MirzaPreviewHold.get(context))
         assertEquals(10L, MirzaKeyPreviewOverlay.sMirzaHideDelayMs)
         assertEquals(listOf(1, 1, 0), shownAfterRelease(0, 9, 10))
     }
 
     @Test
-    fun `each choice keeps the box for its own time`() {
-        assertEquals(listOf(0L, 10L, 40L, 80L), MirzaPreviewHold.Choice.entries.map { it.ms })
-        MirzaPreviewHold.set(context, MirzaPreviewHold.Choice.INSTANT)
+    fun `the box stays for the time on the slider`() {
+        MirzaPreviewHold.set(context, 0)
         assertEquals("«فوری»: gone with the finger, before any time passes", listOf(0), shownAfterRelease(0))
-        MirzaPreviewHold.set(context, MirzaPreviewHold.Choice.MEDIUM)
+        MirzaPreviewHold.set(context, 40)
         assertEquals(listOf(1, 1, 0), shownAfterRelease(10, 39, 40))
-        MirzaPreviewHold.set(context, MirzaPreviewHold.Choice.LONG)
-        assertEquals(listOf(1, 1, 0), shownAfterRelease(40, 79, 80))
+        MirzaPreviewHold.set(context, 300)
+        assertEquals(listOf(1, 1, 0), shownAfterRelease(80, 299, 300))
+        MirzaPreviewHold.set(context, 5000)
+        assertEquals("never longer than the slider", 300, MirzaPreviewHold.get(context))
+    }
+
+    @Test
+    fun `a choice made with the four names of alpha18 is kept`() {
+        for ((name, ms) in listOf("INSTANT" to 0, "SHORT" to 10, "MEDIUM" to 40, "LONG" to 80)) {
+            DirectBootAwareSharedPreferences.create(context).edit().putString("mirza_preview_hold", name).commit()
+            assertEquals(ms, MirzaPreviewHold.get(context))
+        }
     }
 
     @Test
     fun `a second tap on the same key keeps its box for the whole time`() {
-        MirzaPreviewHold.set(context, MirzaPreviewHold.Choice.LONG)
+        MirzaPreviewHold.set(context, 80)
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val keys = View(activity)
         activity.setContentView(FrameLayout(activity).apply { addView(keys, FrameLayout.LayoutParams(600, 350).apply { topMargin = 180 }) })
@@ -120,27 +128,18 @@ class MirzaPreviewHoldTest {
     }
 
     @Test
-    fun `the setting is on the layout page with short Persian names, is kept, and reports only its time`() {
-        assertEquals(listOf("فوری", "کمی", "بیشتر", "طولانی"), MirzaPreviewHold.Choice.entries.map { it.fa })
+    fun `the slider is on the layout page, moves the time and keeps it`() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val page = MirzaKeysSettings.sections(activity)[2].view!!
-        val title = kb.views(page).indexOfFirst { (it as? TextView)?.text?.toString() == tr("ماندن حرف بالای کلید", "Letter stays above key") }
-        assertTrue("«ماندن حرف بالای کلید» on the page", title >= 0)
-        val names = kb.views(page).mapNotNull { (it as? TextView)?.text?.toString() }
-        for (c in MirzaPreviewHold.Choice.entries) assertEquals("«${c.fa}» names one choice on the page", 1, names.count { it == tr(c.fa, c.en) })
-        fun tap(label: String) {
-            kb.views(page).drop(title).first { (it as? TextView)?.text?.toString() == label }.performClick()
-            ShadowLooper.idleMainLooper()
-        }
-        tap(tr("فوری", "Instant"))
-        assertEquals(MirzaPreviewHold.Choice.INSTANT, MirzaPreviewHold.get(context))
-        assertEquals(0L, MirzaKeyPreviewOverlay.sMirzaHideDelayMs)
-        tap(tr("طولانی", "Long"))
-        assertEquals(MirzaPreviewHold.Choice.LONG, MirzaPreviewHold.get(context))
-        // After a restart of the app the choice is read again.
+        val bar = kb.views(page).filterIsInstance<android.widget.SeekBar>()
+            .single { it.contentDescription == tr("ماندن حرف بالای کلید", "Letter stays above key") }
+        assertEquals(1, bar.progress)
+        assertEquals(30, bar.max)
+        MirzaPreviewHold.set(context, 200)
+        // After a restart of the app the time is read again.
         MirzaKeyPreviewOverlay.sMirzaHideDelayMs = MirzaKeyPreviewOverlay.HIDE_DELAY_MS
         MirzaPreviewHold.load(context)
-        assertEquals(80L, MirzaKeyPreviewOverlay.sMirzaHideDelayMs)
-        assertEquals(mapOf("ms" to 80L), MirzaPreviewHold.props(MirzaPreviewHold.Choice.LONG))
+        assertEquals(200L, MirzaKeyPreviewOverlay.sMirzaHideDelayMs)
+        assertEquals(mapOf("ms" to 200), MirzaPreviewHold.props(200))
     }
 }
