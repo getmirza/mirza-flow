@@ -21,7 +21,7 @@ android {
         // Mirza: the app's version lives only in fullkeyboard/mirza/build.gradle; copy it here so the engine's
         // log lines, "first/last installed version" and About screen report the real app version.
         def mirzaBuild = file("${rootDir}/mirza/build.gradle").text
-        buildConfigField "String", "VERSION_NAME", '"' + (mirzaBuild =~ /versionName\s+'([^']+)'/)[0][1] + '"'
+        buildConfigField "String", "VERSION_NAME", '"' + (mirzaBuild =~ /versionName\s+["']([0-9.]+)/)[0][1] + providers.gradleProperty('versionSuffix').getOrElse('') + '"'
         buildConfigField "int", "VERSION_CODE", (mirzaBuild =~ /versionCode\s+(\d+)/)[0][1]
     }
 
