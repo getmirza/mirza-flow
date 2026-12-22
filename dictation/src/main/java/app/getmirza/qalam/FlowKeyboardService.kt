@@ -1509,7 +1509,7 @@ class VoicePanel(
     private fun showKeys() {
         stopDeleting()
         // Monitoring (Hamidi meeting, 20 Dec 2026): what the person was doing when they went back to the keys. No text.
-        if (usageAllowed()) api.logTelemetry("voice_to_keys", mapOf(
+        if (usageAllowed() && QualityHub.consentOn(this)) api.logTelemetry("voice_to_keys", mapOf(
             "state" to (controller.state::class.simpleName ?: "unknown"),
             "tools_open" to toolsOpen.toString(),
             "panel" to (openPanel?.name ?: "none"),

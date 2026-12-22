@@ -59,6 +59,13 @@ class QualityActions(private val clock: QualityClock) {
         if (inserted) committed(next)
     }
 
+    // A real screen change can occur before a microphone turn or a keystroke.
+    fun returnToKeys() {
+        touch()
+        event("switch", "voice", "manual")
+        mode = "manual"
+    }
+
     fun edit(kind: String, target: String) {
         touch()
         val from = when {

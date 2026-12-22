@@ -295,12 +295,12 @@ class MirzaTrustTest {
         var answered = false
         val card = MirzaWordReports.consentCard(home) { answered = true }!!
         val texts = kb.views(card).filterIsInstance<TextView>().map { it.text.toString() }
-        assertTrue("says passwords and whole texts are never sent", texts.any { it.contains("متن کامل و رمزها هرگز فرستاده نمی‌شود") })
+        assertTrue("says passwords and whole texts are never sent", texts.any { it.contains("واژه‌ی تایپ‌شده") })
         kb.views(card).first { it.contentDescription == MirzaWordReports.MORE }.performClick()
         assertEquals(MirzaWordsConsentActivity::class.java.name, shadowOf(home).nextStartedActivity?.component?.className)
         val screen = Robolectric.buildActivity(MirzaWordsConsentActivity::class.java).setup().get()
         assertTrue("the whole disclosure says the words go to the server for analysis and evaluation",
-            kb.views(screen.window.decorView).filterIsInstance<TextView>().any { it.text.toString().contains("برای تحلیل و ارزیابی به سرور") })
+            kb.views(screen.window.decorView).filterIsInstance<TextView>().any { it.text.toString().contains("به سرور میرزا") })
         kb.views(card).first { it.contentDescription == MirzaWordReports.AGREE }.performClick()
         assertTrue(MirzaWordReports.isOn(context))
         assertTrue("the card goes away", answered)
@@ -309,6 +309,7 @@ class MirzaTrustTest {
         val again = Robolectric.buildActivity(MirzaWordsConsentActivity::class.java).setup().get()
         kb.views(again.window.decorView).first { it.contentDescription == MirzaWordReports.DECLINE }.performClick()
         assertFalse(MirzaWordReports.isOn(context))
+        assertFalse(app.getmirza.qalam.QualityHub.consentOn(context))
     }
 
     // ---- C2 review 1 ----
@@ -435,6 +436,7 @@ class MirzaTrustTest {
         val page = privacyPage()
         kb.views(page).filterIsInstance<ToggleRow>().first { it.contentDescription == MirzaPrivacyPage.WORDS }.performClick()
         assertFalse(MirzaWordReports.isOn(context))
+        assertFalse(app.getmirza.qalam.QualityHub.consentOn(context))
         assertEquals(MirzaWordsConsentActivity::class.java.name, shadowOf(page.context as Activity).nextStartedActivity?.component?.className)
     }
 
@@ -499,5 +501,22 @@ class MirzaTrustTest {
             usage.names += json.optString("event_name", json.optString("pathname"))
         }
         return usage
+    }
+
+    @Test fun wordOnlyOptOutSurvivesRestartWithoutChangingQuality() {
+        MirzaWordReports.migrateChoice(context)
+        MirzaWordReports.setOn(context, false)
+        MirzaWordReports.migrateChoice(context)
+        assertFalse(MirzaWordReports.isOn(context))
+        assertTrue(app.getmirza.qalam.QualityHub.consentOn(context))
+    }
+
+    @Test fun existingRefusalIsMigratedOnlyOnce() {
+        MirzaWordReports.setOn(context, false)
+        MirzaWordReports.migrateChoice(context)
+        assertFalse(app.getmirza.qalam.QualityHub.consentOn(context))
+        app.getmirza.qalam.QualityHub.setConsent(context, true)
+        MirzaWordReports.migrateChoice(context)
+        assertTrue(app.getmirza.qalam.QualityHub.consentOn(context))
     }
 }

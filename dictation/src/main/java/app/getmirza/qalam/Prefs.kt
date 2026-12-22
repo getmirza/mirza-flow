@@ -61,6 +61,10 @@ class Prefs(private val context: Context) {
 
     /** The voice screen has said once what «فارسی بگو، انگلیسی بنویس» does (owner, 27 Nov). */
     /** Keyboard quality statistics, counts and timings only (keyboard/QUALITY_TELEMETRY.md): on by default (owner, 19 and 22 Dec 2026); the person can turn them off in the privacy page. */
+    val hasQualityChoice: Boolean
+        get() = prefs.contains("mirza_quality_stats_v3_actions") ||
+            prefs.contains("mirza_quality_stats_v3") || prefs.contains("mirza_quality_stats")
+
     var qualityStats: Boolean
         get() = prefs.getBoolean("mirza_quality_stats_v3_actions",
             prefs.getBoolean("mirza_quality_stats_v3", prefs.getBoolean("mirza_quality_stats", true)))

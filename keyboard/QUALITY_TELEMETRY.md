@@ -1,7 +1,19 @@
 # Keyboard quality telemetry (typing, swipe, dictation)
 
 Scope: the two Mirza keyboards only (`keyboard/` voice keyboard, `fullkeyboard/` full keyboard). The Qalam app (`app/`) is out of scope and must not change behaviour.
-## Aggregate schema 3 (1.2.8 alpha13)
+## Product goal and defaults
+
+Owner direction, 22 Dec 2026. Minimize the user's effort to express their intent.
+Review confirmed restores first (3 points), every delete action (1 or 2 points),
+and every voice-to-keys transition. A return alone does not establish a failure.
+Keep the explicit screen transition separate from inferred manual compensation.
+An entire word removed by one backspace counts as one action. Reports do not
+prove that the host accepted every edit. The content-free quality stream is
+on by default for signed-in eligible fields. An explicit refusal overrides the
+default. The combined notice also controls the separate word sample stream
+described in WORD_REPORTING.md. Do not copy words into general telemetry.
+
+## Aggregate schema 3 (1.2.8)
 
 This section supersedes the older contracts below for Android builds from this branch.
 QualityHub installs content-free summaries with ordered edit and input-mode actions. Legacy detail consent, key labels, offsets, key sequences,

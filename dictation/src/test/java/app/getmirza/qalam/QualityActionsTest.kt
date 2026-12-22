@@ -90,4 +90,30 @@ class QualityActionsTest {
         assertEquals(0, items.single().getJSONArray("actions").length())
         for (model in listOf("127.0.0.1","12345","xx1234567","bad@model")) assertEquals("unknown", QualityJson.cleanModel(model))
     }
+
+    @Test fun explicitVoiceReturnNeedsNoFirstCharacterAndDoesNotDoubleCount() {
+        q.inputStarted(false)
+        q.returnToKeys()
+        q.typed("a")
+        q.inputEnded()
+        val events = items.single().getJSONArray("actions")
+        assertEquals(1, events.length())
+        assertEquals("voice", events.getJSONObject(0).getString("source"))
+        assertEquals("manual", events.getJSONObject(0).getString("target"))
+        assertEquals(0, items.single().getInt("voice_manual"))
+    }
+
+    @Test fun confirmedStripUndoSurvivesIdleAndSensitiveFieldsStaySilent() {
+        q.inputStarted(true)
+        q.returnToKeys()
+        q.confirmedRestore()
+        q.inputStarted(false)
+        q.autoApplied()
+        clock.now = 70000
+        q.confirmedRestore()
+        q.inputEnded()
+        assertEquals(2, items.size)
+        assertEquals(1, items.last().getInt("auto_reversed"))
+        assertEquals("auto_undo", items.last().getJSONArray("actions").getJSONObject(0).getString("kind"))
+    }
 }

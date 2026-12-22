@@ -51,6 +51,13 @@ class QualityAccumulator(
     fun autoApplied() { begin(); actions?.edit("auto_apply", "auto"); add("auto_applied"); correction = true }
     fun autoReversed() {
         if (!correction) return
+        confirmedRestore()
+    }
+
+    fun returnToKeys() { begin(); actions?.returnToKeys() }
+
+    // The IME has already checked the recorded edit and the host replacement.
+    fun confirmedRestore() {
         begin()
         actions?.edit("auto_undo", "manual")
         add("auto_reversed")

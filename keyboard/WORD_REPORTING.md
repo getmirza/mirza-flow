@@ -1,9 +1,10 @@
 # Word reports — server contract (spec ا۶, WP C2b)
 
-Status (26 Nov 2026): the app side is built; **the server does not exist**. The app's address is unset
-(`WORD_REPORT_URL = ""` in `fullkeyboard/mirza/build.gradle`), so no build keeps or sends a word. Setting the address
-needs (1) this server, built and reviewed in the server repo by its owning session, and (2) the owner's approval of the
-policy text (`keyboard/PRIVACY_WORDS_DRAFT.md`) and of the first-run screen (plan C2b human gate).
+Status (22 Dec 2026): the full keyboard has a configured word endpoint.
+The word sample channel is separate from the content-free quality summaries.
+The combined notice's disagreement button turns off both. Each privacy switch
+can subsequently be controlled separately. Previously saved opt-outs take
+precedence over the defaults. See QUALITY_TELEMETRY.md for the measurement rules.
 
 Owner decisions: spec principle 5 and row ا۶ (3 Azar 1405: "words go to the server for analysis and evaluation");
 decision 14 (closed 3 Azar: correction events only, never full text; only after «موافقم» on first run; replaced by the owner, 22 Dec 2026: on by default, «مخالفم» or the switch turns it off). Using the data

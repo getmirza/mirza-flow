@@ -864,7 +864,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (since == 0L) return
         voiceBackAt = 0L
         val ms = SystemClock.elapsedRealtime() - since
-        if (ms > 120_000 || !countsTyping()) return
+        if (ms > 120_000 || !countsTyping() || !QualityHub.consentOn(this)) return
         val kind = when {
             code == 32 -> "space"
             code == 10 || code == KeyCodes.ENTER -> "enter"
@@ -885,7 +885,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (since == 0L) return
         voiceBackAt = 0L
         val ms = SystemClock.elapsedRealtime() - since
-        if (ms > 120_000 || !countsTyping()) return
+        if (ms > 120_000 || !countsTyping() || !QualityHub.consentOn(this)) return
         api.logTelemetry("voice_to_keys_next", mapOf("kind" to name, "ms" to ms.toString()))
     }
 
@@ -1408,10 +1408,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (privateNow()) return
         // The same signal as a backspace restore (spec پ۴): restored twice, never corrected again. A word picked from
         // the bar as typed is learned (D2).
+        quality?.confirmedRestore()
         restoredStore.restored(change.typed)
         learn(change.typed)
         // The record holds only words the keys typed and the keyboard corrected, so this one may be reported.
-        if (!keepsNothing()) words?.reportRestore(change.typed, change.written.trim(), change.fromKeys, fieldDigits.field.kind, privateNow())
+        if (mayReportWord()) words?.reportRestore(change.typed, change.written.trim(), change.fromKeys, fieldDigits.field.kind, privateNow())
     }
 
     // ---- Backspace after a word written in one action (spec پ۴, پ۴ب) -------------------------------------------------
@@ -1874,7 +1875,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         revertEnd = snap?.selEnd ?: -1
         try {
             super.revertLastWord()
-            if (restoring) quality?.autoReversed()
+            if (restoring && currentComposedWord.typedWord.toString() == typed) quality?.confirmedRestore()
         } finally {
             revertEnd = -1
         }
@@ -1885,7 +1886,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Not in private mode (also on in password fields): nothing is learned there.
         if (restoring && currentComposedWord.typedWord.toString() == typed && !privateNow()) {
             restoredStore.restored(typed)
-            if (!keepsNothing()) words?.reportRestore(typed, written.trim(), typedFromKeys, fieldDigits.field.kind, privateNow()) // the record holds the space too
+            if (mayReportWord()) words?.reportRestore(typed, written.trim(), typedFromKeys, fieldDigits.field.kind, privateNow()) // the record holds the space too
             // D2: restored twice, so the person insists on it: never corrected again, and learned.
             if (!restoredWords.mayCorrect(typed)) learn(typed)
         }
@@ -2932,6 +2933,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     private fun switchToKeys() {
         voiceBackAt = SystemClock.elapsedRealtime()
+        if (modeController.mode == KeyboardMode.VOICE) quality?.returnToKeys()
         voicePanel.qualityBackToTyping()
         // Nothing is written here. Records of offline voice text made since the last edit stay, also the word right
         // before the cursor (A4: the last dictated word must be restorable); any other state ends as before.
@@ -3680,7 +3682,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * kind only, never a word: the words go through [reportWord] and its consent. «applied» at most once in 10 s.
      */
     private fun logAutoCorrect(event: String, throttled: Boolean) {
-        if (!countsTyping()) return
+        if (!countsTyping() || !QualityHub.consentOn(this)) return
         val now = SystemClock.elapsedRealtime()
         if (throttled && autoCorrectLoggedAt != 0L && now - autoCorrectLoggedAt < 10_000L) return
         if (throttled) autoCorrectLoggedAt = now
@@ -3690,9 +3692,15 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         )
     }
 
+    private fun mayReportWord(): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        return !privacyFence && !keepsNothing() &&
+            QualityFieldGate.safeText(info.inputType, info.hintText)
+    }
+
     private fun reportWord(kind: WordReporter.Kind, typed: String, suggested: String, chosen: String) {
         // An IBAN field is TEXT for the digits (V5): the one sensitive rule decides here too.
-        if (privacyFence || keepsNothing()) return
+        if (!mayReportWord()) return
         words?.report(kind, typed, suggested, chosen, fieldDigits.field.kind, privateNow())
     }
 

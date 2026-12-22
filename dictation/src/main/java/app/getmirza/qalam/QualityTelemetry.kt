@@ -154,6 +154,8 @@ class QualityTelemetry(
     fun keyEvent() = act { keyEvent() }
     fun caretMoved() { act { caretMoved() }; det { caretMoved() } }
     fun autoApplied() = act { autoApplied() }
+    fun confirmedRestore() = act { confirmedRestore() }
+    fun returnToKeys() = act { returnToKeys() }
     fun autoReversed() = act { autoReversed() }
     fun suggestions(shown: Boolean) = act { suggestions(shown) }
     fun swipeAttempt() = act { swipeAttempt() }

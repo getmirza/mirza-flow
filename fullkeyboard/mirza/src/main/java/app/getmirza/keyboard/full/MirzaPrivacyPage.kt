@@ -28,7 +28,7 @@ object MirzaPrivacyPage {
     val TITLE get() = tr("حریم خصوصی", "Privacy")
     val USAGE get() = tr("گزارش استفاده", "Usage reports")
     val CONTACTS get() = tr("نام مخاطبین در پیشنهادها", "Contact names in suggestions")
-    val QUALITY get() = tr("کمک به بهبود کیفیت میرزا، به‌صورت ناشناس", "Help improve Mirza's quality, anonymously")
+    val QUALITY get() = tr("آمار کیفیت تایپ و دیکته", "Help improve Mirza's quality, anonymously")
     val WORDS get() = tr("فرستادن واژه‌ها برای بهتر شدن کیبورد", "Send words to improve the keyboard")
     val DELETE get() = tr("درخواست پاک شدن داده‌هایم", "Ask to delete my data")
     val POLICY get() = tr("متن کامل سیاست حریم خصوصی", "Full privacy policy")
@@ -78,6 +78,7 @@ object MirzaPrivacyPage {
             addView(ToggleRow(activity, QUALITY, tr("خاموش کردن، آمار ارسال‌نشده را پاک می‌کند.", "Turning this off clears unsent statistics.")).apply {
                 isChecked = QualityHub.consentOn(activity)
                 onChange = { QualityHub.setConsent(activity, it) }
+                viewTreeObserver.addOnWindowFocusChangeListener { focused -> if (focused) isChecked = QualityHub.consentOn(activity) }
             })
             addView(ToggleRow(activity, tr("عیب‌یابی محلی پنج دقیقه‌ای", "Five-minute local diagnostics"),
                 tr("فقط شمارنده‌های مجاز آمار کیفیت در حافظه می‌ماند. برای دیدن نتیجه دوباره این صفحه را باز کنید.",
