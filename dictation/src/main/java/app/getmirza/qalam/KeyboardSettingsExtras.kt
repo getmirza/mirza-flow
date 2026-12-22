@@ -52,6 +52,31 @@ object KeyboardSettingsExtras {
 
     /** The first run's models page (owner, 15 Dec 2026), from the full keyboard; null: no such page. */
     var models: ModelsPage? = null
+
+    /** The keyboard settings kept on the account (owner, 22 Dec 2026), from the full keyboard; null: nothing is offered. */
+    var accountSettings: AccountSettingsOffer? = null
+}
+
+/**
+ * The first run's «استفاده از تنظیمات حسابم» (owner, 22 Dec 2026): a signed-in person whose account already keeps
+ * keyboard settings is not asked the setup questions; the account's settings are offered, chosen by default, with
+ * «تنظیم از نو» beside them. Every answer comes on the main thread; none of them can hold the first run.
+ */
+interface AccountSettingsOffer {
+    /** A sign-in just finished: the account is read now, so the answer is there when the first run needs it. */
+    fun prefetch(activity: Activity)
+
+    /**
+     * [done] once, soon: true when the account has settings to offer. False signed out, with none kept, when the
+     * person already answered, and when the account could not be read in time (the questions are asked instead).
+     */
+    fun available(activity: Activity, done: (Boolean) -> Unit)
+
+    /** The account's settings are set on this phone; [done] false when that failed (the questions are asked instead). */
+    fun use(activity: Activity, done: (Boolean) -> Unit)
+
+    /** «تنظیم از نو»: the questions are asked, and what is set up here is saved to the account. */
+    fun fresh(activity: Activity)
 }
 
 /** The choices of the first run's «قبلاً با کدام کیبورد تایپ می‌کردید؟» page; the full keyboard knows the layouts. */

@@ -68,6 +68,9 @@ class MirzaFullKeyboardApp : AnyApplication() {
             AppIdentity.displayName = AppName("کیبورد صوتی فارسی میرزا", "کیبورد صوتی فارسی میرزا")
             MirzaUpdates.start(this)
             MirzaPacks.start(this)
+            // The keyboard's settings live on the account (owner, 22 Dec 2026): a change is saved, the first run offers them.
+            KeyboardSettingsExtras.accountSettings = MirzaAccountSettingsOffer
+            MirzaSettingsSync.get(this).maybeSync()
         }
     }
 
