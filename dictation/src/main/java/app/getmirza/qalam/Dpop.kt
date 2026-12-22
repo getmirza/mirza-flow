@@ -180,7 +180,11 @@ class AndroidDpopKeys(
         // A key that was made must be read: making another here would unbind the session from the first.
         if (prefs.dpopKeyInKeystore) return fromKeystore()
         try {
-            makeInKeystore().also { prefs.dpopKeyInKeystore = true }
+            // A Keystore may make a key it then cannot sign with: the key is tried once before the session depends on it.
+            makeInKeystore().also {
+                Signature.getInstance("SHA256withECDSA").run { initSign(it.private); update(1); sign() }
+                prefs.dpopKeyInKeystore = true
+            }
         } catch (e: Exception) {
             makeSoftware(e.javaClass.simpleName)
         }
