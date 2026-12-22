@@ -1,6 +1,7 @@
 package app.getmirza.qalam
 
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import org.json.JSONObject
 import java.io.IOException
@@ -9,10 +10,10 @@ import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
-import java.security.KeyStoreException
 import java.security.PrivateKey
 import java.security.SecureRandom
 import java.security.Signature
+import java.security.UnrecoverableKeyException
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import java.security.spec.PKCS8EncodedKeySpec
@@ -23,15 +24,15 @@ import kotlin.math.abs
 
 /** Where this install's proof key (P-256) lives. On a phone: [AndroidDpopKeys]. */
 interface DpopKeys {
-    /** The install's key, made at the first call. Throws when it cannot be read or made. */
+    /** The install's key, made at the first call. Throws [DpopKeyLost] when the key that was made is gone for good, anything else when it cannot be read now. */
     fun key(): KeyPair
 
-    /** A new key in place of one that would not sign. */
-    fun replace(): KeyPair
-
-    /** Sign-out: the key is deleted; the next sign-in makes a new one. */
+    /** Sign-out, or a lost key: the key is deleted; the next [key] makes a new one. */
     fun delete()
 }
+
+/** The install's key was made and is no longer there, or can never be used again. */
+class DpopKeyLost : Exception()
 
 /**
  * Proofs for the sign-in server's token endpoint (RFC 9449, DPoP). The server binds the refresh token to the key that
@@ -51,8 +52,10 @@ class Dpop(
 ) {
     /**
      * The `DPoP` header for one request. A key that will not sign is tried three times (a busy Keystore answers the
-     * next time); then it is given up and replaced. The server refuses the new key if the token was bound to the old
-     * one, and that is the ordinary sign-out. With no key at all this throws: no token request goes out without a proof.
+     * next time); if it still will not, this throws and the key is kept: the session may be bound to it, and a new key
+     * would sign the person out for a failure that passes. Only a key that is gone for good is replaced; the server
+     * then refuses the new key if the token was bound to the old one, and that is the ordinary sign-out. No token
+     * request goes out without a proof.
      */
     fun proof(method: String, url: String): String {
         var failure: Exception? = null
@@ -62,16 +65,24 @@ class Dpop(
                 return signed(keys.key(), method, url)
             } catch (e: Exception) {
                 failure = e
+                if (gone(e)) break
             }
         }
         // Only the kind of failure is told: a message could name the key.
         event("auth_dpop_proof_failed", mapOf("why" to failure?.javaClass?.simpleName))
         try {
-            return signed(keys.replace(), method, url)
+            if (failure != null && gone(failure)) {
+                keys.delete()
+                return signed(keys.key(), method, url)
+            }
         } catch (e: Exception) {
-            throw IOException("no proof for the sign-in server (${e.javaClass.simpleName})")
+            failure = e
         }
+        throw IOException("no proof for the sign-in server (${failure?.javaClass?.simpleName})")
     }
+
+    private fun gone(e: Exception) =
+        e is DpopKeyLost || e is UnrecoverableKeyException || e is KeyPermanentlyInvalidatedException
 
     /**
      * What an answer of the token endpoint says about the next proof: the server's clock ([date]) and its [nonce].
@@ -175,12 +186,6 @@ class AndroidDpopKeys(
         }
     }
 
-    override fun replace(): KeyPair = synchronized(LOCK) {
-        delete()
-        // Not the Keystore again: its key has just failed, and a second one that fails too would stop every renewal.
-        makeSoftware("unusable")
-    }
-
     override fun delete() = synchronized(LOCK) {
         prefs.dpopSoftwareKey = ""
         prefs.dpopKeyInKeystore = false
@@ -190,7 +195,8 @@ class AndroidDpopKeys(
 
     private fun fromKeystore(): KeyPair {
         val store = KeyStore.getInstance(STORE).apply { load(null) }
-        val private = store.getKey(ALIAS, null) as? PrivateKey ?: throw KeyStoreException("the key is gone")
+        // No entry under the name: the Keystore was emptied. A Keystore that cannot be reached throws something else.
+        val private = store.getKey(ALIAS, null) as? PrivateKey ?: throw DpopKeyLost()
         return KeyPair(store.getCertificate(ALIAS).publicKey, private)
     }
 
@@ -208,10 +214,14 @@ class AndroidDpopKeys(
         val saved = prefs.dpopSoftwareKey.takeIf { it.isNotEmpty() } ?: return null
         val factory = KeyFactory.getInstance("EC")
         val decoder = Base64.getDecoder()
-        return KeyPair(
-            factory.generatePublic(X509EncodedKeySpec(decoder.decode(saved.substringAfter('.')))),
-            factory.generatePrivate(PKCS8EncodedKeySpec(decoder.decode(saved.substringBefore('.')))),
-        )
+        return try {
+            KeyPair(
+                factory.generatePublic(X509EncodedKeySpec(decoder.decode(saved.substringAfter('.')))),
+                factory.generatePrivate(PKCS8EncodedKeySpec(decoder.decode(saved.substringBefore('.')))),
+            )
+        } catch (e: Exception) {
+            throw DpopKeyLost() // a damaged saved key reads the same every time
+        }
     }
 
     private fun makeSoftware(why: String): KeyPair {

@@ -231,14 +231,14 @@ class DpopTest {
         auth(values, server, keys, events).accessToken()
 
         assertEquals(point(keys.first.public), point(read(server.proofs.single()!!).first.getJSONObject("jwk")))
-        assertEquals(0, keys.replaced)
+        assertEquals(0, keys.deleted)
         assertEquals(emptyList<String>(), events)
     }
 
     @Test
     fun `a lost key - the request goes out with a new key's proof, the server refuses, and it is an ordinary sign-out`() {
         val values = mutableMapOf<String, Any?>("usso_access" to jwt(now - 10), "usso_refresh" to "refresh-bound")
-        val keys = Keys().apply { failures = Int.MAX_VALUE }
+        val keys = Keys().apply { lost = true }
         // The token is bound to the first key: any other key is refused.
         val server = Server { _, proof -> if (point(read(proof!!).first.getJSONObject("jwk")) == point(keys.first.public)) ok(refresh = null) else refused("invalid_grant") }
         val events = mutableListOf<String>()
@@ -249,23 +249,51 @@ class DpopTest {
         assertEquals(401, (error as ApiException).code)
         assertEquals("asked once, not in a loop", 1, server.proofs.size)
         assertTrue("the request still had a proof", signedByItsKey(server.proofs.single()!!))
-        assertEquals(1, keys.replaced)
+        assertNotEquals(point(keys.first.public), point(read(server.proofs.single()!!).first.getJSONObject("jwk")))
         assertFalse(auth.isSignedIn)
         assertTrue("the usual notice", prefs.sessionEndedNotice)
-        assertEquals(listOf("auth_dpop_proof_failed IllegalStateException"), events)
+        assertEquals(listOf("auth_dpop_proof_failed DpopKeyLost"), events)
     }
 
     @Test
-    fun `no proof at all means no request - a token request never goes out without one`() {
+    fun `a key that is there but will not sign now is kept - no request goes out without a proof, and nobody is signed out`() {
         val values = mutableMapOf<String, Any?>("usso_access" to jwt(now - 10), "usso_refresh" to "refresh-bound")
-        val keys = Keys().apply { failures = Int.MAX_VALUE; replaceFails = true }
+        val keys = Keys().apply { failures = Int.MAX_VALUE }
         val server = Server { _, _ -> ok(refresh = null) }
-        val auth = auth(values, server, keys)
+        val events = mutableListOf<String>()
+        val auth = auth(values, server, keys, events)
 
-        assertTrue(runCatching { auth.accessToken() }.exceptionOrNull() is IOException)
+        val error = runCatching { auth.accessToken() }.exceptionOrNull()
+        assertTrue(error is IOException && error !is ApiException)
         assertTrue(runCatching { auth.exchangeCode("code-1", "verifier-1") }.exceptionOrNull() is IOException)
         assertEquals(0, server.proofs.size)
+        assertEquals("the key is not thrown away for a failure that may pass", 0, keys.deleted)
         assertEquals("refresh-bound", values["usso_refresh"])
+        assertTrue(auth.isSignedIn)
+        assertEquals(listOf("auth_dpop_proof_failed IllegalStateException", "auth_dpop_proof_failed IllegalStateException"), events)
+
+        keys.failures = 0 // the Keystore answers again: the same key, the same session
+        assertTrue(auth.accessToken().isNotEmpty())
+        assertEquals(point(keys.first.public), point(read(server.proofs.single()!!).first.getJSONObject("jwk")))
+    }
+
+    @Test
+    fun `a sign-out during a sign-in waits for it - the new session is never left bound to a deleted key`() {
+        val values = mutableMapOf<String, Any?>()
+        val keys = Keys()
+        lateinit var auth: AuthManager
+        lateinit var signOut: Thread
+        val server = Server { _, _ ->
+            // The proof is at the server; the sign-out comes before the answer is saved.
+            signOut = Thread { auth.signOut() }.apply { start(); join(300) }
+            ok(refresh = "refresh-new")
+        }
+        auth = auth(values, server, keys)
+
+        auth.exchangeCode("code-1", "verifier-1")
+        signOut.join(5_000)
+        assertFalse("the sign-out came last, so it is a sign-out", auth.isSignedIn)
+        assertEquals(1, keys.deleted)
     }
 
     @Test
@@ -285,7 +313,7 @@ class DpopTest {
     @Test
     fun `no event and no error says anything of the key or the tokens`() {
         val values = mutableMapOf<String, Any?>("usso_access" to jwt(now - 10), "usso_refresh" to "refresh-bound")
-        val keys = Keys().apply { failures = Int.MAX_VALUE; replaceFails = true }
+        val keys = Keys().apply { failures = Int.MAX_VALUE }
         val events = mutableListOf<String>()
         val error = runCatching { auth(values, Server { _, _ -> ok(refresh = null) }, keys, events).accessToken() }.exceptionOrNull()!!
         (events + error.toString() + error.cause.toString()).forEach { said ->
@@ -295,32 +323,24 @@ class DpopTest {
 
     // ---- Helpers ------------------------------------------------------------------------------------------
 
-    /** The phone's key store, in memory. [failures] calls of [key] throw first (a key that will not sign). */
+    /** The phone's key store, in memory. [failures] calls of [key] throw first (a busy Keystore); [lost]: the key is gone. */
     private class Keys : DpopKeys {
         var current: KeyPair = pair()
         val first: KeyPair = current
         var made = 1
         var failures = 0
-        var replaceFails = false
-        var replaced = 0
+        var lost = false
         var deleted = 0
         private var gone = false
 
         override fun key(): KeyPair {
+            if (lost) throw DpopKeyLost()
             if (failures > 0) { failures--; throw IllegalStateException("secret key material must not be told") }
             if (gone) { current = pair(); made++; gone = false }
             return current
         }
 
-        override fun replace(): KeyPair {
-            if (replaceFails) throw IllegalStateException("secret key material must not be told")
-            replaced++
-            failures = 0
-            current = pair()
-            return current
-        }
-
-        override fun delete() { deleted++; gone = true }
+        override fun delete() { deleted++; gone = true; lost = false }
 
         private companion object {
             fun pair(): KeyPair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()

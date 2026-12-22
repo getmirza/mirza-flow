@@ -145,9 +145,12 @@ class AuthManager(
 
     fun signOut() {
         QualityHub.signedOut()
-        prefs.clearSession()
-        // The proof key goes with the session ([Dpop]): the next sign-in is bound to a new one.
-        dpop.forget()
+        // The proof key goes with the session ([Dpop]): the next sign-in is bound to a new one. Under [SESSION], so
+        // a sign-in whose proof is already at the server is saved first and then signed out, key and all.
+        synchronized(SESSION) {
+            prefs.clearSession()
+            dpop.forget()
+        }
         prefs.userDisplayName = ""
         prefs.userId = ""
         prefs.subscriptionCache = ""
@@ -196,13 +199,18 @@ class AuthManager(
             .add("code_verifier", verifier)
             .build()
 
-        val res = postToken(form, "authorization_code")
-        if (res.code !in 200..299) {
-            throw ApiException(res.code, tr("ورود انجام نشد؛ دوباره امتحان کنید.", "Sign-in failed; try again."))
+        // From the proof to the saved tokens in one piece: a sign-out in between would delete the key the server has
+        // just bound the new session to. A renewal holds [TokenRefresher]'s lock and may then take this one (a refused
+        // token signs out); nothing here takes that lock, so the two cannot wait for each other.
+        synchronized(SESSION) {
+            val res = postToken(form, "authorization_code")
+            if (res.code !in 200..299) {
+                throw ApiException(res.code, tr("ورود انجام نشد؛ دوباره امتحان کنید.", "Sign-in failed; try again."))
+            }
+            val tokens = parseOAuthTokens(res.raw) ?: throw ApiException(502, tr("پاسخ ورود معتبر نبود", "The sign-in response wasn't valid"))
+            save(tokens, CLIENT_ID)
+            return tokens
         }
-        val tokens = parseOAuthTokens(res.raw) ?: throw ApiException(502, tr("پاسخ ورود معتبر نبود", "The sign-in response wasn't valid"))
-        save(tokens, CLIENT_ID)
-        return tokens
     }
 
     private class TokenAnswer(val code: Int, val raw: String)
@@ -299,6 +307,8 @@ class AuthManager(
         private val RENEWALS = java.util.concurrent.Executors.newCachedThreadPool { r ->
             Thread(r, "mirza-token-renewal").apply { isDaemon = true }
         }
+        /** One for the app: a sign-in's code exchange and a sign-out never overlap (see [exchangeCode]). */
+        private val SESSION = Any()
         /** This app's name at the sign-in server: used for a new sign-in and saved with the session. */
         val CLIENT_ID: String get() = AppIdentity.clientId
         /** The name every session had before the keyboard app got its own; a session with no saved name renews with it. */
