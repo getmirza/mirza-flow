@@ -270,21 +270,7 @@ class OnboardingScreen(
         })
         // The terms line at the very bottom of the screen, under both ways (owner, 4 Dec, after alpha75).
         column.addView(signInTermsLine(activity), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
-        // Typing-quality data, in small type under the terms, no card of its own (owner, 19 Dec 2026): the terms are required to sign in; quality counts are optional.
-        if (QualityHub.telemetry != null) {
-            prefs.qualityNoticeShown = true // told here: no later notice
-            QualityHub.refresh(activity)
-            fun smallRow(title: String, on: Boolean, change: (Boolean) -> Unit) = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(activity.text(title, MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(0, WRAP, 1f))
-                addView(MirzaToggle(activity).apply { isChecked = on; onChange = change })
-            }
-            column.addView(activity.text(tr(TraceConsentText.BODY_FA, TraceConsentText.BODY_EN), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
-            column.addView(smallRow(tr("کمک به بهبود کیفیت میرزا، به‌صورت ناشناس (اختیاری)", "Help improve Mirza's quality, anonymously (optional)"), QualityHub.consentOn(activity)) {
-                QualityHub.setConsent(activity, it)
-            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
-        }
+        // The quality-counts text and its switch live only in the privacy page (owner, 22 Dec 2026), not on this screen.
         body.addView(android.widget.ScrollView(activity).apply {
             isFillViewport = true
             addView(column)
