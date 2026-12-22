@@ -211,17 +211,38 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
      * Blocking. Returns an access token valid for at least a minute, or throws ApiException(401). [onCall] is kept for
      * the callers' signature only: the renewal is not handed to it (see below), so no time limit or cancel can cut it.
      */
-    fun accessToken(nowSeconds: Long = System.currentTimeMillis() / 1000, onCall: (okhttp3.Call) -> Unit = {}): String =
-        TokenRefresher(
-            read = { prefs.accessToken to prefs.refreshToken },
-            valid = { token -> jwtExpiry(token)?.let { it - nowSeconds > 60 } == true },
-            // The renewal is never handed to [onCall] (owner, 22 Dec 2026: «لاگین بود، نباید لاگ‌اوت می‌شد»): the sign-in server
-            // uses each refresh token once, so a renewal cut off after the server answered loses the new tokens, the next one
-            // is refused and the person is signed out. It runs to its own timeouts instead.
-            exchange = { exchange(it) {} },
-            save = ::save,
-            signOut = ::endedByServer,
-        ).accessToken()
+    fun accessToken(nowSeconds: Long = System.currentTimeMillis() / 1000, onCall: (okhttp3.Call) -> Unit = {}): String {
+        val saved = prefs.accessToken
+        if (saved.isNotEmpty() && (jwtExpiry(saved) ?: 0L) - nowSeconds > 60) return saved
+        // The renewal runs on its own thread: a caller that is interrupted (the keyboard or a screen closing calls
+        // shutdownNow) stops waiting, and the renewal still finishes and saves the new tokens.
+        val renewal = RENEWALS.submit(java.util.concurrent.Callable {
+            try {
+                TokenRefresher(
+                    read = { prefs.accessToken to prefs.refreshToken },
+                    valid = { token -> jwtExpiry(token)?.let { it - nowSeconds > 60 } == true },
+                    // The renewal is never handed to [onCall] (owner, 22 Dec 2026: «لاگین بود، نباید لاگ‌اوت می‌شد»): the
+                    // sign-in server uses each refresh token once, so a renewal cut off after the server answered loses
+                    // the new tokens, the next one is refused and the person is signed out.
+                    exchange = { exchange(it) {} },
+                    save = ::save,
+                    signOut = ::endedByServer,
+                ).accessToken()
+            } catch (e: java.io.IOException) {
+                // Counted so a lost renewal is visible before the sign-out that may follow it. No token, no address.
+                runCatching { Monitoring.event("auth_renewal_failed", mapOf("why" to e.javaClass.simpleName)) }
+                throw e
+            }
+        })
+        return try {
+            renewal.get()
+        } catch (e: java.util.concurrent.ExecutionException) {
+            throw e.cause ?: e
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw java.io.InterruptedIOException("the caller was closed; the renewal goes on")
+        }
+    }
 
     /** One renewal at the sign-in server. Network trouble throws (never a sign-out); a refused token is [TokenRefresher.Exchange.Rejected]. */
     private fun exchange(refreshToken: String, onCall: (okhttp3.Call) -> Unit): TokenRefresher.Exchange {
@@ -249,6 +270,9 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
     }
 
     companion object {
+        private val RENEWALS = java.util.concurrent.Executors.newCachedThreadPool { r ->
+            Thread(r, "mirza-token-renewal").apply { isDaemon = true }
+        }
         /** This app's name at the sign-in server: used for a new sign-in and saved with the session. */
         val CLIENT_ID: String get() = AppIdentity.clientId
         /** The name every session had before the keyboard app got its own; a session with no saved name renews with it. */

@@ -72,6 +72,30 @@ class CleanupDeadlineTest {
         assertTrue(auth.isSignedIn)
     }
 
+    @Test
+    fun `closing the keyboard during a renewal does not lose the new tokens`() {
+        val values = java.util.concurrent.ConcurrentHashMap<String, Any?>(mapOf("usso_access" to jwt(now - 10), "usso_refresh" to "refresh-old"))
+        val sent = java.util.concurrent.CountDownLatch(1)
+        val answer = java.util.concurrent.CountDownLatch(1)
+        val renewing = OkHttpClient.Builder().addInterceptor { chain ->
+            sent.countDown() // the server has the old token: it is used up from here on
+            answer.await() // as a socket wait does, this ends with an exception when its thread is interrupted
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"access_token":"${jwt(now + 3600)}","refresh_token":"refresh-new"}""".toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+        val auth = AuthManager(memoryPrefs(values), renewing)
+        val caller = Thread { runCatching { auth.accessToken() } }
+        caller.start()
+        assertTrue(sent.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        caller.interrupt() // what io.shutdownNow() does when the keyboard or the screen closes
+        caller.join(5_000)
+        answer.countDown()
+        val until = System.currentTimeMillis() + 5_000
+        while (values["usso_refresh"] != "refresh-new" && System.currentTimeMillis() < until) Thread.sleep(20)
+        assertEquals("the new refresh token is saved", "refresh-new", values["usso_refresh"])
+    }
+
     private val now = System.currentTimeMillis() / 1000
 
     private fun jwt(expSeconds: Long): String {
