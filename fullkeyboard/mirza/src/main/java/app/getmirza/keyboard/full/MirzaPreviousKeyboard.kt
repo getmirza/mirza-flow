@@ -80,6 +80,10 @@ object MirzaPreviousKeyboard : PreviousKeyboardPage {
     fun choice(context: Context): Origin? =
         DirectBootAwareSharedPreferences.create(context).getString(CHOICE, null)?.let { s -> Origin.entries.firstOrNull { it.name == s } }
 
+    /** The question is answered without being asked: the account's settings were taken ([MirzaSettingsSnapshot]). */
+    fun answer(context: Context, origin: Origin) =
+        DirectBootAwareSharedPreferences.create(context).edit().putString(CHOICE, origin.name).apply()
+
     private fun enabled(context: Context): Set<Origin> = runCatching {
         context.getSystemService(InputMethodManager::class.java).enabledInputMethodList.mapNotNull { originOf(it.id) }.toSet()
     }.getOrDefault(emptySet())

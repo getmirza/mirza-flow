@@ -513,7 +513,7 @@ object MirzaKeysSettings {
     /** Key-press vibration when switched on, in milliseconds (light, like Gboard). */
     const val VIBRATION_MS = 20
 
-    fun sections(activity: Activity): List<SettingsSection> = listOf(
+    fun sections(activity: Activity): List<SettingsSection> = listOfNotNull(
         SettingsSection(tr("زبان‌ها", "Languages"), "", languages(activity), liveCaption = {
             MirzaLanguages.summary(AnyApplication.getKeyboardFactory(activity).enabledIds)
         }, icon = Icon.GLOBE),
@@ -524,11 +524,44 @@ object MirzaKeysSettings {
         SettingsSection(tr("مدل‌های میرزا", "Mirza's models"), tr("مدل زبانی، مدل صوتی و صدای من", "Language model, voice model and my voice"), null,
             open = { MirzaModelsActivity.open(activity) }, icon = Icon.DOWNLOAD),
         MirzaPrivacyPage.section(activity),
+        accountSettings(activity),
         SettingsSection(MirzaDiagReportActivity.TITLE, tr("وقتی ضربه حرف دیگری نوشت، پنجره‌ای باز ماند یا دکمه‌ی پنهان کردن کار نکرد", "When a tap typed another key, a popup stayed open or the hide button failed"), null,
             open = { activity.startActivity(android.content.Intent(activity, MirzaDiagReportActivity::class.java)) },
             icon = Icon.BUG, group = SettingsSection.Group.HELP),
         MirzaLicences.section(activity),
     )
+
+    /**
+     * «استفاده از تنظیمات حسابم» (owner, 22 Dec 2026): the keyboard's settings are kept on the account as they change
+     * ([MirzaSettingsSync]); this row brings the account's copy to a phone that already has its own, and only when
+     * asked, after a question. Signed out there is no row.
+     */
+    private fun accountSettings(activity: Activity): SettingsSection? {
+        val signedIn = app.getmirza.qalam.Prefs(activity).let { it.refreshToken.isNotEmpty() || it.accessToken.isNotEmpty() }
+        if (!signedIn || !app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.SETTINGS_SYNC)) return null
+        val title = tr("استفاده از تنظیمات حسابم", "Use my account's settings")
+        return SettingsSection(title, tr("تنظیمات کیبورد روی حساب شما ذخیره می‌شود؛ آن‌ها را روی این گوشی بگذارید", "Your keyboard settings are saved on your account; put them on this phone"), null, open = {
+            app.getmirza.qalam.MirzaDialog.show(
+                activity, title,
+                tr("تنظیمات کیبوردی که روی حساب شما ذخیره است جای تنظیمات کیبورد این گوشی را می‌گیرد.", "The keyboard settings saved on your account replace this phone's keyboard settings."),
+                listOf(
+                    app.getmirza.qalam.DialogButton(tr("لغو", "Cancel")),
+                    app.getmirza.qalam.DialogButton(tr("استفاده", "Use them"), app.getmirza.qalam.DialogButton.Style.PRIMARY) {
+                        MirzaSettingsSync.get(activity).use("settings") { result ->
+                            if (activity.isDestroyed) return@use
+                            Toast.makeText(activity, when (result) {
+                                MirzaSettingsSync.Result.APPLIED -> tr("تنظیمات حساب روی این گوشی گذاشته شد", "Your account's settings are on this phone now")
+                                MirzaSettingsSync.Result.NONE -> tr("روی حساب شما هنوز تنظیماتی ذخیره نشده است", "No settings are saved on your account yet")
+                                MirzaSettingsSync.Result.FAILED -> tr("انجام نشد؛ اینترنت را بررسی کنید و دوباره امتحان کنید", "Not done; check the internet and try again")
+                            }, Toast.LENGTH_LONG).show()
+                            // The pages were drawn with the settings as they were.
+                            if (result == MirzaSettingsSync.Result.APPLIED) activity.recreate()
+                        }
+                    },
+                ),
+            )
+        }, icon = Icon.ACCOUNT, group = SettingsSection.Group.ACCOUNT)
+    }
 
     private fun languages(activity: Activity): View = activity.card {
         val factory = AnyApplication.getKeyboardFactory(activity)

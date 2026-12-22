@@ -18,6 +18,8 @@ object RemoteFlags {
     val REWRITE = Switch("rewrite", true)
     /** The sync of the pinned clips and emoji between the user's devices (the keyboard's MirzaPinSync). */
     val CLIPBOARD_SYNC = Switch("clipboard_sync", true)
+    /** The keyboard's settings kept on the account (the keyboard's MirzaSettingsSync): off, nothing is read, offered or saved. */
+    val SETTINGS_SYNC = Switch("settings_sync", true)
     /** The stickers panel and its downloaded packs. */
     val STICKERS = Switch("stickers", true)
     /** A recording ends by itself once the speaker has finished ([EndOfSpeech], card 141); off, only the person ends it. */
@@ -37,7 +39,7 @@ object RemoteFlags {
 
     val ALL: List<Flag> = listOf(
         DICTATION_ONLINE, REWRITE, CLIPBOARD_SYNC, STICKERS, SWIPE, LOW_MINUTES, PLAN_LOW_DAYS,
-        AI_TONE, AI_TRANSLATE, AI_PROOFREAD, AI_WRITER, DICTATION_END_ON_SILENCE,
+        AI_TONE, AI_TRANSLATE, AI_PROOFREAD, AI_WRITER, DICTATION_END_ON_SILENCE, SETTINGS_SYNC,
     )
 
     /** The texts the server may word: the keys of the [tr] calls that take one. Another key is ignored. */

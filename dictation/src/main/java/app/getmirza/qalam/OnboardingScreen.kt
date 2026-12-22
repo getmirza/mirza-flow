@@ -4,6 +4,7 @@ import app.getmirza.dictation.R
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -12,6 +13,8 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -91,6 +94,8 @@ class OnboardingScreen(
     /** Signing in finished (the browser came back): on to the keyboard. */
     fun signedIn() {
         FirstRun.of(prefs).step(FirstRun.Step.SIGN_IN, FirstRun.Result.DONE)
+        // The account's keyboard settings are read while the person turns the keyboard on (see [accountSettings]).
+        KeyboardSettingsExtras.accountSettings?.prefetch(activity)
         if (step == OnboardingStep.WELCOME || step == OnboardingStep.SIGN_IN) show(OnboardingFlow.afterSignIn())
     }
 
@@ -408,6 +413,8 @@ class OnboardingScreen(
     /** «قبلاً با کدام کیبورد تایپ می‌کردید؟» (owner, 15 Dec 2026; see [OnboardingFlow.afterFrom]). */
     private fun from() {
         val page = KeyboardSettingsExtras.previousKeyboard ?: return show(OnboardingFlow.afterFrom())
+        val offer = KeyboardSettingsExtras.accountSettings
+        if (offer != null && api.auth.isSignedIn && accountOffer != false) return accountSettings(offer)
         body.addView(title(tr("با کدام چیدمان کیبورد راحت‌ترید؟", "Which keyboard layout do you find easiest?")), LinearLayout.LayoutParams(MATCH, WRAP))
         body.addView(line(tr("کیبورد را شبیه آن می‌چینیم تا مطابق همان عادت تایپ کنید. (بعداً هم می‌توانید در تنظیمات اپ این انتخاب را تغییر دهید)", "We lay out the keyboard like it, so you type the way you are used to. (You can change this later in the app settings.)")),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
@@ -416,6 +423,62 @@ class OnboardingScreen(
         body.addView(activity.primaryButton(tr("ادامه", "Continue")) {
             page.done(activity) // it reports the choice, and whether it was the keyboard the phone used before
             show(OnboardingFlow.afterFrom(askModels()))
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+    }
+
+    /** Whether the account's settings are offered in place of the layout question; null until the account answered. */
+    private var accountOffer: Boolean? = null
+
+    /**
+     * «استفاده از تنظیمات حسابم» (owner, 22 Dec 2026): a signed-in person whose account already keeps keyboard settings
+     * is not asked the layout question. The account's settings are offered, chosen by default, with «تنظیم از نو»
+     * under them. An account with none, no network or any failure goes on to the question: nothing here can hold the
+     * first run ([AccountSettingsOffer] answers within seconds).
+     */
+    private fun accountSettings(offer: AccountSettingsOffer) {
+        fun back() { if (step == OnboardingStep.FROM && !activity.isDestroyed) show(OnboardingStep.FROM) }
+        body.addView(title(tr("تنظیمات کیبورد", "Keyboard settings")), LinearLayout.LayoutParams(MATCH, WRAP))
+        if (accountOffer == null) {
+            body.addView(line(tr("در حال خواندن تنظیمات حساب شما…", "Reading your account's settings…")), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+            return offer.available(activity) { has -> accountOffer = has; back() }
+        }
+        body.addView(line(tr("تنظیمات کیبورد شما روی حسابتان ذخیره است. می‌توانید همان‌ها را روی این گوشی هم داشته باشید.", "Your keyboard settings are saved on your account. You can have the same ones on this phone.")),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        var useAccount = true
+        fun choice(text: String, account: Boolean) = RadioButton(activity).apply {
+            id = View.generateViewId()
+            this.text = text
+            setTextColor(MirzaTokens.textPrimary)
+            textSize = 16f
+            minHeight = activity.dp(48)
+            buttonTintList = ColorStateList.valueOf(MirzaTokens.Accent.primary)
+            isChecked = account
+            setOnClickListener { useAccount = account }
+        }
+        body.addView(activity.card {
+            addView(RadioGroup(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(choice(tr("استفاده از تنظیمات حسابم", "Use my account's settings"), account = true), LinearLayout.LayoutParams(MATCH, WRAP))
+                addView(choice(tr("تنظیم از نو", "Set up from scratch"), account = false), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+            })
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
+        var busy = false
+        body.addView(activity.primaryButton(tr("ادامه", "Continue")) {
+            if (busy) return@primaryButton
+            if (!useAccount) {
+                offer.fresh(activity)
+                accountOffer = false
+                return@primaryButton back()
+            }
+            busy = true
+            offer.use(activity) { ok ->
+                accountOffer = false
+                if (step != OnboardingStep.FROM || activity.isDestroyed) return@use
+                // Taken: the layout question is answered. Not taken: the question is asked, as without an account.
+                if (ok) show(OnboardingFlow.afterFrom(askModels()))
+                else { Snack.show(activity, tr("تنظیمات حساب خوانده نشد. همین‌جا تنظیم کنید.", "Could not read your account's settings. Set up here.")); back() }
+            }
         }, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
