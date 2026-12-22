@@ -39,6 +39,26 @@ class Prefs(private val context: Context) {
         get() = prefs.getString(KEY_CLIENT_ID, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_CLIENT_ID, value).apply()
 
+    /** The sign-in server's last DPoP nonce ([Dpop]); empty until it gives one. */
+    var dpopNonce: String
+        get() = prefs.getString("dpop_nonce", "").orEmpty()
+        set(value) = prefs.edit().putString("dpop_nonce", value).apply()
+
+    /** Seconds the sign-in server's clock is ahead of this phone's ([Dpop]); 0 while they agree. */
+    var dpopClockOffset: Long
+        get() = prefs.getLong("dpop_clock_offset", 0L)
+        set(value) = prefs.edit().putLong("dpop_clock_offset", value).apply()
+
+    /** True once this install's proof key was made in the Android Keystore ([AndroidDpopKeys]). Written at once, as the session is. */
+    var dpopKeyInKeystore: Boolean
+        get() = prefs.getBoolean("dpop_key_in_keystore", false)
+        set(value) = prefs.edit().putBoolean("dpop_key_in_keystore", value).commit().let { }
+
+    /** The proof key of a phone whose Keystore would not make or use one ([AndroidDpopKeys]); empty otherwise. */
+    var dpopSoftwareKey: String
+        get() = prefs.getString("dpop_software_key", "").orEmpty()
+        set(value) = prefs.edit().putString("dpop_software_key", value).commit().let { }
+
     /** The voice screen has said once what «فارسی بگو، انگلیسی بنویس» does (owner, 27 Nov). */
     /** Keyboard quality statistics, counts and timings only (keyboard/QUALITY_TELEMETRY.md): on by default (owner, 19 and 22 Dec 2026); the person can turn them off in the privacy page. */
     var qualityStats: Boolean
