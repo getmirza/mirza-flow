@@ -848,6 +848,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         nearByKeyCodes: IntArray?,
         fromUI: Boolean,
     ) {
+        mirzaCheckComposingLost() // a field that dropped the composing region: before this key changes the word
         onKeyHandled(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI)
     }
 
@@ -1442,6 +1443,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onText(key: Keyboard.Key?, text: CharSequence?) {
         clipSearch?.takeIf { it.isOpen }?.let { if (text != null) it.onText(text); return }
         if (ideaKind != null) { if (text != null) ideaAppend(text.toString()); return }
+        mirzaCheckComposingLost()
         voicePanel.personTyped() // as a key that writes ([onKeyHandled])
         beforeKeyboardEdit(selectionNow())
         bracketKey = 0
@@ -1608,6 +1610,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onGestureTypingInputStart(x: Int, y: Int, key: AnyKeyboard.AnyKey, eventTime: Long): Boolean {
         swipeProbe = null
+        mirzaCheckComposingLost()
         if (clipSearch?.isOpen == true) return false
         // The server switched swipe typing off (RemoteFlags, read from memory): the touch is a tap.
         if (!RemoteFlags.on(RemoteFlags.SWIPE)) {
@@ -1716,6 +1719,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun pickSuggestionManually(index: Int, suggestion: CharSequence, withAutoSpaceEnabled: Boolean) {
         lmAsk++ // a model answer on its way was for the text before this pick
+        mirzaCheckComposingLost()
         // By place in the strip, not by label: two masked or cut labels can be the same (review of #85).
         val saved = savedOffers.getOrNull(index - savedOffersAt)?.takeIf { index >= savedOffersAt && it.label == suggestion.toString() }
         savedOffers = emptyList()
@@ -4089,6 +4093,29 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     internal fun isPredictionOnForTests(): Boolean = isPredictionOn()
+
+    /** How often a field of this keyboard service lost the composing region (tests read it). */
+    private var composingLostSeen = 0
+
+    /**
+     * Owner, 22 Dec 2026 (Bank Melli's app): the field dropped the composing region of the word being typed; the engine
+     * now writes it letter by letter. Counted once per field, without any text: the app, the kind of field and its flags,
+     * on the channel of «autocorrect_applied» (the quality summary's fields are a closed list on the server).
+     */
+    override fun onMirzaComposingLost() {
+        composingLostSeen++
+        if (!countsTyping()) return
+        val inputType = currentInputEditorInfo?.inputType ?: 0
+        Monitoring.event(
+            "full_composing_lost",
+            mapOf(
+                "package" to (fieldDigits.field.packageName ?: ""),
+                "field" to fieldDigits.field.kind.name,
+                "input_variation" to (inputType and EditorInfo.TYPE_MASK_VARIATION),
+                "no_suggestions_flag" to (inputType and EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0),
+            ),
+        )
+    }
 
     override fun mirzaAllowCancelSuggestionsAction(): Boolean = false
 

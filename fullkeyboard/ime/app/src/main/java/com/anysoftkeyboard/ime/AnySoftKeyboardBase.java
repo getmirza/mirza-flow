@@ -282,6 +282,14 @@ public abstract class AnySoftKeyboardBase extends InputMethodService
     };
   }
 
+  /**
+   * Mirza (22 Dec 2026): the keyboard's own composing word ends at [position], where the cursor
+   * is, and every own edit has been reported.
+   */
+  protected boolean isOwnComposingWordEndingAt(int position) {
+    return mExpectedSelection.composingEndsAt(position);
+  }
+
   /** Mirza (spec س۲): the keyboard's own edits still wait for the app's selection report. */
   protected boolean hasUnreportedOwnEdits() {
     return mExpectedSelection.hasPending();

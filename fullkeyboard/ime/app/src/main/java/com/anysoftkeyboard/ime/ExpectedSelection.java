@@ -212,6 +212,19 @@ final class ExpectedSelection {
     return mComposingEnd > mComposingStart;
   }
 
+  /**
+   * The keyboard's last edits left a composing word that ends at [position], the cursor is there,
+   * and no own edit waits for its report: a report of this place is the newest state of the field.
+   */
+  boolean composingEndsAt(int position) {
+    return !mGuess
+        && mCount == 0
+        && hasComposing()
+        && mComposingEnd == position
+        && mSelStart == position
+        && mSelEnd == position;
+  }
+
   /** Text replaces the composing word, or else the selection. */
   private void text(@Nullable CharSequence text, int newCursorPosition, boolean composing) {
     if (text == null) {

@@ -318,6 +318,9 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     // matches the (empty) buffer of the new composition.
     mPromotedRadicalCandidate = null;
     mPromotedRadicalBuffer = null;
+    // Mirza: a field that lost the composing region is written letter by letter until the next start.
+    mMirzaComposingSuspect = false;
+    mMirzaComposingLost = false;
 
     abortCorrectionAndResetPredictionState(false);
   }
@@ -486,6 +489,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     final int oldCandidateEnd = mGlobalCandidateEndPositionDangerous;
     super.onUpdateSelection(
         oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd);
+    mirzaNoteComposingReport(newSelStart, newSelEnd, candidatesStart, candidatesEnd);
     Logger.v(
         TAG,
         "onUpdateSelection: word '%s', position %d.",
@@ -1692,6 +1696,68 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     return mPredictionOn;
   }
 
+  // Mirza (owner, 22 Dec 2026: Bank Melli's app, a web page's name field; every key wrote the whole word again).
+  // Such a field keeps the text of the word being typed and drops its composing region, so the next
+  // setComposingText is inserted beside the word instead of replacing it.
+  // True: the newest report of the field shows the word's place without a composing region.
+  private boolean mMirzaComposingSuspect;
+  // True: this field lost the composing region; letters are committed one by one until the next start of input.
+  private boolean mMirzaComposingLost;
+
+  /**
+   * Every report of the app. A report with a composing region ends the suspicion (an app may report the cursor first
+   * and the region a moment later). A report without one raises it only when it is the newest state of the field:
+   * the keyboard's own composing word ends at the reported cursor and no own edit waits for its report, so a late
+   * report of an earlier edit never raises it.
+   */
+  private void mirzaNoteComposingReport(int newSelStart, int newSelEnd, int candidatesStart, int candidatesEnd) {
+    if (candidatesStart >= 0 && candidatesEnd > candidatesStart) {
+      mMirzaComposingSuspect = false;
+    } else if (!isOwnSelectionReport()) {
+      mMirzaComposingSuspect =
+          !mMirzaComposingLost
+              && mPredictionOn
+              && newSelStart == newSelEnd
+              && mWord.charCount() > 0
+              && mWord.cursorPosition() == mWord.charCount()
+              && isOwnComposingWordEndingAt(newSelEnd);
+    }
+  }
+
+  /**
+   * Before the next key, pick or swipe changes the word. When the field's newest report had no composing region
+   * for the word being typed, the field is read once: the word must be before the cursor, and a field that can tell
+   * (Android 13 and later) must not hold a composing region. Then the word counts as written: the composer is reset
+   * (no text of the field changes) and this field gets its letters committed one by one, without suggestions,
+   * until the next start of input.
+   */
+  protected final void mirzaCheckComposingLost() {
+    if (!mMirzaComposingSuspect) return;
+    mMirzaComposingSuspect = false;
+    if (mMirzaComposingLost || !mPredictionOn || mWord.charCount() == 0 || hasUnreportedOwnEdits()) return;
+    final InputConnection ic = getEditConnection();
+    if (ic == null) return;
+    final String typed = mWord.getTypedWord().toString();
+    final CharSequence before = ic.getTextBeforeCursor(typed.length(), 0);
+    if (before == null || !typed.contentEquals(before)) return;
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+      try {
+        final android.view.inputmethod.TextSnapshot snapshot = ic.takeSnapshot();
+        // The field composes and only its reports leave the region out: nothing is lost.
+        if (snapshot != null && snapshot.getCompositionEnd() > snapshot.getCompositionStart()) return;
+      } catch (RuntimeException e) {
+        Logger.w(TAG, e, "takeSnapshot failed");
+      }
+    }
+    mMirzaComposingLost = true;
+    abortCorrectionAndResetPredictionState(false);
+    mPredictionOn = false;
+    onMirzaComposingLost();
+  }
+
+  /** Mirza: the field in use lost the composing region and is now written letter by letter (once per start of input). */
+  protected void onMirzaComposingLost() {}
+
   /**
    * Mirza (owner, 10 Dec 2026, report A): predictions were turned off by a finished input view, and the field went on
    * (the input restarted) without a new start of the input view. Turns them on again for the current field, as {@link
@@ -1699,7 +1765,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
    * The caller decides that the field is one where predictions belong.
    */
   protected void mirzaRestorePredictionOn() {
-    if (mPredictionOn) return;
+    if (mPredictionOn || mMirzaComposingLost) return;
     mKeyboardHandler.removeMessages(KeyboardUIStateHandler.MSG_CLOSE_DICTIONARIES);
     mPredictionOn = true;
     final KeyboardViewContainerView inputViewContainer = getInputViewContainer();
