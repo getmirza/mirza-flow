@@ -92,6 +92,13 @@ class MirzaDotCorrectionTest {
         assertEquals("سلام", kb.field.value)
     }
 
+    @Test
+    fun `a note field that asks for auto-correct keeps it despite the no-suggestions flag`() {
+        val keepNote = "com.google.android.keep" to
+            (text or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        assertEquals("the ", typed(keepNote, true, "teh "))
+    }
+
     // ---- 2. A letter right after the dot puts the typed word back
 
     @Test fun `a site address in a chat stays as typed`() = assertEquals("digikala.com ", typed(chat, true, "digikala.com "))

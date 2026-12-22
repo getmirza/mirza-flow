@@ -654,6 +654,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Read first: the engine picks the keys inside super, and the number row is labelled for this field then.
         fieldDigits.start(attribute)
         appAskedNoSuggestions = attribute.inputType and EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0 // پ۱۴ rule 3: the app's own flag
+        // Set together with «auto-correct» or «auto-complete» the flag contradicts itself (Google Keep's note): such a field keeps correction.
+        appRefusedCorrection = appAskedNoSuggestions &&
+            attribute.inputType and (EditorInfo.TYPE_TEXT_FLAG_AUTO_CORRECT or EditorInfo.TYPE_TEXT_FLAG_AUTO_COMPLETE) == 0
         startCodeMode()
         if ((sendCleared || freshEmpty) && fieldDigits.field.kind !in PAD_KINDS) {
             // The field must still be empty then: an app that rewrites its text on every key (amounts, masks) restarts with 0/0 too.
@@ -2241,7 +2244,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun isAutoCorrect(): Boolean =
         // Owner, 22 Dec 2026: a text field whose app asks for no suggestions (Google's search box, an app's search box, a
         // page's input with autocorrect off) keeps the strip and swipe ([mirzaHonorNoSuggestionsFlag]) and is not corrected.
-        !codeOn && !appAskedNoSuggestions && super.isAutoCorrect() && restoredWords.mayCorrect(currentComposedWord.typedWord) && mixedScriptMayCorrect() &&
+        !codeOn && !appRefusedCorrection && super.isAutoCorrect() && restoredWords.mayCorrect(currentComposedWord.typedWord) && mixedScriptMayCorrect() &&
             !MirzaCodeLikeWord.skipsCorrection(if (inSeparator) separatorCode else 0, if (beforeWord.ready) beforeWord.text else null)
 
     /**
@@ -2281,6 +2284,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * user name or a search word, and a hidden mark there does harm.
      */
     private var appAskedNoSuggestions = false
+    private var appRefusedCorrection = false
 
     /** The last character written is an opening parenthesis from right-to-left keys in a text field with suggestions. */
     private var parenOpened = false
