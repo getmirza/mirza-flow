@@ -208,14 +208,17 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
     }
 
     /**
-     * Blocking. Returns an access token valid for at least a minute, or throws ApiException(401). [onCall] gets the
-     * renewal's call before it is sent, so a caller with a time limit can bound or cancel it (the full keyboard).
+     * Blocking. Returns an access token valid for at least a minute, or throws ApiException(401). [onCall] is kept for
+     * the callers' signature only: the renewal is not handed to it (see below), so no time limit or cancel can cut it.
      */
     fun accessToken(nowSeconds: Long = System.currentTimeMillis() / 1000, onCall: (okhttp3.Call) -> Unit = {}): String =
         TokenRefresher(
             read = { prefs.accessToken to prefs.refreshToken },
             valid = { token -> jwtExpiry(token)?.let { it - nowSeconds > 60 } == true },
-            exchange = { exchange(it, onCall) },
+            // The renewal is never handed to [onCall] (owner, 22 Dec 2026: «لاگین بود، نباید لاگ‌اوت می‌شد»): the sign-in server
+            // uses each refresh token once, so a renewal cut off after the server answered loses the new tokens, the next one
+            // is refused and the person is signed out. It runs to its own timeouts instead.
+            exchange = { exchange(it) {} },
             save = ::save,
             signOut = ::endedByServer,
         ).accessToken()
