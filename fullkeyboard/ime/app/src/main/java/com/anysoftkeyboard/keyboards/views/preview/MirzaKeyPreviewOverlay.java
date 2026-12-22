@@ -31,6 +31,12 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
    */
   public static final long HIDE_DELAY_MS = 10;
 
+  /**
+   * How long the bubble stays after the finger lifts, in milliseconds; 0: it goes at once. Set by Mirza's settings
+   * (owner, 22 Dec 2026: the person chooses), read on each release.
+   */
+  public static volatile long sMirzaHideDelayMs = HIDE_DELAY_MS;
+
   /** The shadow under a bubble whose style asks for one. */
   private static final int SHADOW_COLOR = 0x40000000;
 
@@ -58,6 +64,8 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
   private static final class Preview {
     CharSequence label;
     boolean leaving;
+    /** Counts the releases: a release's wait removes the bubble only when no later release followed. */
+    int releases;
     Drawable icon;
     int textBottom;
     final Rect bounds = new Rect();
@@ -273,17 +281,19 @@ public class MirzaKeyPreviewOverlay implements KeyPreviewsController {
   public void hidePreviewForKey(Keyboard.Key key) {
     final Preview gone = mShown.get(key);
     if (gone == null) return;
-    if (HIDE_DELAY_MS <= 0 || mCanvasView == null) {
+    final long delay = sMirzaHideDelayMs;
+    if (delay <= 0 || mCanvasView == null) {
       removeNow(key, gone);
       return;
     }
     gone.leaving = true;
+    final int release = ++gone.releases;
     mCanvasView.postDelayed(
         () -> {
-          // A new press on the same key in the meantime keeps the bubble.
-          if (gone.leaving && mShown.get(key) == gone) removeNow(key, gone);
+          // A new press on the same key in the meantime keeps the bubble (its own release removes it).
+          if (gone.leaving && gone.releases == release && mShown.get(key) == gone) removeNow(key, gone);
         },
-        HIDE_DELAY_MS);
+        delay);
   }
 
   private void removeNow(Keyboard.Key key, Preview gone) {

@@ -985,15 +985,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val bracketBranch = when {
             parenLook == null || !persianBracketKeys() -> MirzaBracketDiagnostic.BRANCH_ELSE
             drawnRightToLeft(parenLook) -> MirzaBracketDiagnostic.BRANCH_RTL_GLYPH
+            // Owner, 22 Dec 2026: a line with no letter yet; each key of a pair stores its own bracket ([MirzaParentheses.mirrorsOnBareLine]).
+            MirzaParentheses.mirrorsOnBareLine(code0) && onBareLine(parenLook) -> MirzaBracketDiagnostic.BRANCH_LINE_START
             !MirzaParentheses.onlyCloses(code0) -> MirzaBracketDiagnostic.BRANCH_ELSE
-            atLineStart(parenLook) -> MirzaBracketDiagnostic.BRANCH_LINE_START
             opensAfterSpace(parenLook, code0) -> MirzaBracketDiagnostic.BRANCH_OPENS
             else -> MirzaBracketDiagnostic.BRANCH_ELSE
         }
         val identity = when (bracketBranch) {
             MirzaBracketDiagnostic.BRANCH_ELSE -> code0
-            MirzaBracketDiagnostic.BRANCH_RTL_GLYPH -> MirzaParentheses.mirrorOf(code0)
-            else -> MirzaParentheses.openingOf(code0)
+            MirzaBracketDiagnostic.BRANCH_OPENS -> MirzaParentheses.openingOf(code0)
+            else -> MirzaParentheses.mirrorOf(code0) // at a line's start the mirror of a closing bracket is its opening one
         }
         // Rule 3 (a closing bracket after a space joins the word before it) only when one of its kind is open on the line:
         // after a right-to-left letter the key «(» stores a closing bracket also where nothing is open.
@@ -2221,10 +2222,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun persianBracketKeys(): Boolean =
         !codeOn && fieldDigits.field.kind == FieldKind.TEXT && currentAlphabetKeyboard?.isLeftToRightLanguage == false
 
-    /** The cursor is known to be at the start of a line, with nothing selected. */
-    private fun atLineStart(look: Lazy<MirzaLastWord.Snapshot?>): Boolean {
+    /** [MirzaParentheses.bareLine] at the cursor, with nothing selected. */
+    private fun onBareLine(look: Lazy<MirzaLastWord.Snapshot?>): Boolean {
         val now = look.value ?: return false
-        return now.selStart == now.selEnd && (now.before.isEmpty() || now.before.last() == '\n')
+        return now.selStart == now.selEnd && MirzaParentheses.bareLine(now.before)
     }
 
     /** [MirzaParentheses.drawnRightToLeft] at the cursor, with nothing selected. */

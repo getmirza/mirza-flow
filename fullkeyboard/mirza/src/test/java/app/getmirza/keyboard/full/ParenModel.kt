@@ -38,6 +38,8 @@ object ParenModel {
      * code page, not a text key), the key «)» at the start of a line writes the opening bracket.
      * Owner, 12 Dec 2026 (alpha15 on his phone): on those keys the glyph drawn is the glyph on the key. After a right-to-left
      * letter (the nearest letter with a direction on the line) the bracket is drawn mirrored, so the key writes the other one.
+     * Owner, 22 Dec 2026: the same on a line with no letter yet (nothing, or only brackets): the two keys differ there too,
+     * and each bracket is drawn as its key once the line has its Persian letter.
      */
     fun written(
         shown: Char, before: String, rtlKeys: Boolean, textField: Boolean, address: Boolean = false,
@@ -45,7 +47,7 @@ object ParenModel {
     ): Char {
         val persianKeys = rtlKeys && textField && !address && !codePage && !textKey
         val near = before.substringAfterLast('\n').lastOrNull { dir(it) != null }?.let { dir(it) }
-        if (persianKeys && near == true) return if (shown == '(') ')' else if (shown == ')') '(' else shown
+        if (persianKeys && (near == true || bare(before))) return if (shown == '(') ')' else if (shown == ')') '(' else shown
         val lineStart = before.isEmpty() || before.last() == '\n'
         val line = before.substringAfterLast('\n')
         val noneOpen = line.count { it == '(' } <= line.count { it == ')' }
@@ -58,7 +60,8 @@ object ParenModel {
     /**
      * The key a writer presses to write [meaning] («(» opening, «)» closing): on the Persian keys in ordinary text after a
      * right-to-left letter the bracket is drawn mirrored, so the key that shows the wanted glyph is the other one (owner,
-     * 12 Dec 2026, glyph rule); elsewhere the key that shows [meaning].
+     * 12 Dec 2026, glyph rule), and so it is on a line with no letter yet (owner, 22 Dec 2026); elsewhere the key that
+     * shows [meaning].
      */
     fun keyFor(
         meaning: Char, before: String, rtlKeys: Boolean, textField: Boolean, address: Boolean = false,
@@ -66,8 +69,11 @@ object ParenModel {
     ): Char {
         val persianKeys = rtlKeys && textField && !address && !codePage && !textKey
         val near = before.substringAfterLast('\n').lastOrNull { dir(it) != null }?.let { dir(it) }
-        return if (persianKeys && near == true) (if (meaning == '(') ')' else '(') else meaning
+        return if (persianKeys && (near == true || bare(before))) (if (meaning == '(') ')' else '(') else meaning
     }
+
+    /** The line [before] ends in holds nothing, or only parentheses. */
+    private fun bare(before: String) = before.substringAfterLast('\n').all { it == '(' || it == ')' }
 
     private fun letter(rtl: Boolean) = if (rtl) "ب" else "x"
 

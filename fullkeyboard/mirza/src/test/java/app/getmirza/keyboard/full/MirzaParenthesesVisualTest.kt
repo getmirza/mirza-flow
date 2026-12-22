@@ -55,13 +55,13 @@ class MirzaParenthesesVisualTest {
     // Persian letter were swapped to match (their stored text and reading are unchanged).
     @Test
     fun persian() = checkCases(
-        Case("opening at line start", "(", "(", ")"),
+        Case("the key «(» at line start draws «(»", "(", ")", "("), // owner, 22 Dec 2026: was stored «(», drawn «)»
         Case("the key «)» at line start opens", ")", "(", ")"),
         Case("opening right after word", "سلام)", "سلام(", ")مالس"),
         Case("the key «(» right after a word draws «(»", "سلام(", "سلام)", "(مالس"),
         Case("opening after typed space", "سلام )", "سلام (", ") مالس"),
         Case("closing right after word", "سلام )ب(", "سلام (ب)", "(ب) مالس"),
-        Case("opening after Enter", "سلام\n(", "سلام\n(", "مالس\n)"),
+        Case("the key «(» after Enter draws «(»", "سلام\n(", "سلام\n)", "مالس\n("), // owner, 22 Dec 2026
         Case("nested brackets", "سلام )ب )د((", "سلام (ب (د))", "((د) ب) مالس"),
         Case("Persian digits", "سلام )۱۲(", "سلام (۱۲)", "(۱۲) مالس"),
         Case("a pair and a question mark", "سلام )ب(؟", "سلام (ب)؟", "؟(ب) مالس"),

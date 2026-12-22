@@ -389,6 +389,41 @@ object MirzaSymbolsLayout {
 }
 
 /**
+ * «ماندن حرف بالای کلید» (owner, 22 Dec 2026): how long the touched-letter box stays after the finger lifts. «کمی»
+ * (10 ms, one more frame) is what the keyboard did before this setting, and the default; «فوری» removes the box with
+ * the finger. The names are not those of the height and letter-size rows of the same page. The engine reads the time
+ * on each release (`MirzaKeyPreviewOverlay.sMirzaHideDelayMs`).
+ */
+object MirzaPreviewHold {
+    enum class Choice(val ms: Long, val fa: String, val en: String) {
+        INSTANT(0, "فوری", "Instant"),
+        SHORT(com.anysoftkeyboard.keyboards.views.preview.MirzaKeyPreviewOverlay.HIDE_DELAY_MS, "کمی", "Brief"),
+        MEDIUM(40, "بیشتر", "Longer"),
+        LONG(80, "طولانی", "Long"),
+    }
+
+    private const val PREF = "mirza_preview_hold"
+    const val EVENT = "keyboard_preview_hold"
+
+    fun get(context: Context): Choice {
+        val saved = DirectBootAwareSharedPreferences.create(context).getString(PREF, null)
+        return Choice.entries.firstOrNull { it.name == saved } ?: Choice.SHORT
+    }
+
+    fun load(context: Context) {
+        com.anysoftkeyboard.keyboards.views.preview.MirzaKeyPreviewOverlay.sMirzaHideDelayMs = get(context).ms
+    }
+
+    fun set(context: Context, choice: Choice) {
+        DirectBootAwareSharedPreferences.create(context).edit().putString(PREF, choice.name).apply()
+        com.anysoftkeyboard.keyboards.views.preview.MirzaKeyPreviewOverlay.sMirzaHideDelayMs = choice.ms
+    }
+
+    /** A number from the fixed list only: the chosen time. */
+    fun props(choice: Choice): Map<String, Any?> = mapOf("ms" to choice.ms)
+}
+
+/**
  * «سرعت پاک کردن» (owner, 15 Dec 2026): how fast a held delete key deletes, on a slider with no numbers. The middle is
  * the pace measured on the owner's phone that day (242 characters in an 8-second hold); each stop is the same step
  * faster or slower, from half that pace to twice it.
@@ -607,6 +642,20 @@ object MirzaKeysSettings {
         })
         val preview = prefs.getBoolean(AskR.string.settings_key_key_press_shows_preview_popup, AskR.bool.settings_default_key_press_shows_preview_popup)
         addView(toggle(activity, tr("نمایش حرف بالای کلید", "Show letter above key"), tr("هنگام زدن هر کلید، حرفش بزرگ بالای آن دیده می‌شود", "A pressed key shows its letter above it"), preview.get()) { preview.set(it) })
+        // Owner, 22 Dec 2026: how long that letter stays after the finger lifts.
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, activity.dp(8), 0, activity.dp(8))
+            addView(activity.text(tr("ماندن حرف بالای کلید", "Letter stays above key"), MirzaTokens.Type.body1))
+            addView(activity.text(tr("بعد از برداشتن انگشت", "After the finger lifts"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            val choices = MirzaPreviewHold.Choice.entries
+            addView(segmented(activity, choices.map { tr(it.fa, it.en) }, choices.indexOf(MirzaPreviewHold.get(activity))) { i ->
+                if (choices[i] != MirzaPreviewHold.get(activity)) {
+                    MirzaPreviewHold.set(activity, choices[i])
+                    Monitoring.event(MirzaPreviewHold.EVENT, MirzaPreviewHold.props(choices[i]))
+                }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(8) })
+        })
         // Owner, 17 Dec 2026: one choice for the number row and the digits of each place.
         addView(activity.text(tr("عددها", "Digits"), MirzaTokens.Type.body1).apply { setPadding(0, activity.dp(12), 0, 0) })
         addView(activity.text(tr("عددهای بالای حروف و صفحه‌ی علائم", "The digits above the letters and on the symbols page"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))

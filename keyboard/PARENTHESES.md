@@ -83,6 +83,14 @@ joins the word before it, as a comma does. The keyboard looks back at most 200 c
 may be laid out left to right, either bracket after a Persian word takes U+200F after it. Alpha3 had swapped the two
 keys; the owner rejected it. Tests: `MirzaParenPersianKeysTest`, `MirzaParenthesesVisualTest`.
 
+Owner, 22 Dec 2026: on a line with no letter yet (the start of a field, a new line, only brackets so far) both keys of
+a pair wrote the opening bracket. There the Persian keys now store the other bracket of the key's pair, as after a
+Persian letter: the key «)» U+0028 (as before), the key «(» U+0029 (was U+0028). The two keys differ, the same key
+twice gives the same bracket twice, and each bracket is drawn as its key once the line has its Persian letter (at
+once in a field laid out right to left). In an empty field laid out left to right the bracket shows the other shape
+until that letter comes. A space, a digit or a letter on the line: the rules above, unchanged. Not «< >». Code:
+`MirzaParentheses.bareLine`, `mirrorsOnBareLine`. Tests: `MirzaBracketEmptyLineTest`, `MirzaParenLockTest`.
+
 The same holds for «[ ]», «{ }» and the guillemets (Ali and the owner, 11 Dec 2026; `MirzaBracketJoinTest`). «< >»
 take only the direction mark: «>» is also "greater than", an arrow head and the Markdown quote mark, so it does not
 join the word before a space and does not turn into «<» at the start of a line.

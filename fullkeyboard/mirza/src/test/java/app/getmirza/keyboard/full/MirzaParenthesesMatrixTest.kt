@@ -261,7 +261,8 @@ class MirzaParenthesesMatrixTest {
                     for (word in ParenModel.Word.entries) {
                         openField(field); kb.field.appReplace(place.prefix); kb.idle()
                         val textKey = set.how == How.TEXT
-                        val openShown = '(' // the start of a line: no letter before it
+                        // The start of a line, no letter before it: the key that opens there (owner, 22 Dec 2026: «)» on these keys).
+                        val openShown = ParenModel.keyFor('(', "", rtlKeys = true, textField = true, textKey = textKey)
                         pressRoad(set, openShown)
                         if (!typeWord(word)) { f.check(false) { "${cfg.name} | ${set.name} | $field | $place | $word | the swipe wrote no word" }; continue }
                         val openCh0 = ParenModel.written(openShown, "", rtlKeys = true, textField = true, textKey = textKey)

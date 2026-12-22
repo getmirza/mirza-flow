@@ -133,7 +133,8 @@ class MirzaParenthesesTest {
     fun `پ۱۴ the persian key labelled opening parenthesis always draws its label`() {
         for ((name, place) in places) {
             pressedAt(place, '(')
-            if (name == "at the start of a line") assertEquals("$name: «${kb.field.value}»", "(", kb.field.value)
+            // Owner, 22 Dec 2026: was U+0028, the same as the key «)» there; U+0029 is drawn «(» once the line has its Persian letter.
+            if (name == "at the start of a line") assertEquals("$name: «${kb.field.value}»", ")", kb.field.value)
             else assertEquals("$name: «${kb.field.value}»", '(', lastShape())
         }
     }

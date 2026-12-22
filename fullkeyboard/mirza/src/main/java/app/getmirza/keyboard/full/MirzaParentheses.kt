@@ -39,6 +39,28 @@ object MirzaParentheses {
         else -> code
     }
 
+    /**
+     * Owner, 22 Dec 2026: on a line with no letter yet (the start of a field, a new line, only brackets so far) both
+     * keys of a pair wrote the opening bracket. There the Persian keys store the other bracket of the key's pair, as
+     * after a Persian letter ([drawnRightToLeft]): once the line has its Persian letter each bracket is drawn as the
+     * key that wrote it, and the two keys of a pair differ. Not «<» and «>» ([onlyCloses]: «>» at the start of a line
+     * is the Markdown quote mark).
+     */
+    fun mirrorsOnBareLine(code: Int): Boolean = isBracket(code) && code != '<'.code && code != '>'.code
+
+    /**
+     * The line before the cursor ([before]) holds nothing or only brackets. False when the start of the line is
+     * farther back than [LOOK_BEHIND] (not known).
+     */
+    fun bareLine(before: CharSequence): Boolean {
+        var from = before.length
+        while (from > 0 && Character.getDirectionality(before[from - 1]) != Character.DIRECTIONALITY_PARAGRAPH_SEPARATOR) {
+            if (!isBracket(before[from - 1].code)) return false
+            from--
+        }
+        return from > 0 || before.length < LOOK_BEHIND
+    }
+
     /** The opening bracket of the closing bracket [closing]. */
     fun openingOf(closing: Int): Int = OPENING[CLOSING.indexOf(closing.toChar())].code
 
