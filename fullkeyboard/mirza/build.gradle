@@ -33,7 +33,7 @@ android {
         applicationId 'app.getmirza.keyboard'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 251
+        versionCode 252
         versionName "1.2.8${providers.gradleProperty('versionSuffix').getOrElse('')}" // test builds: -PversionSuffix=-alpha10 so the app, the update check and the logs show the alpha (owner, 22 Dec 2026)
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
         buildConfigField 'String', 'SENTRY_DSN', "\"${flowProp('sentryDsn')}\""
