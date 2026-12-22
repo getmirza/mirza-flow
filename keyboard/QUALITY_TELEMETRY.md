@@ -1,12 +1,15 @@
 # Keyboard quality telemetry (typing, swipe, dictation)
 
 Scope: the two Mirza keyboards only (`keyboard/` voice keyboard, `fullkeyboard/` full keyboard). The Qalam app (`app/`) is out of scope and must not change behaviour.
-## Aggregate schema 3 (development branch)
+## Aggregate schema 3 (1.2.8 alpha13)
 
 This section supersedes the older contracts below for Android builds from this branch.
 QualityHub installs content-free summaries with ordered edit and input-mode actions. Legacy detail consent, key labels, offsets, key sequences,
-host package names and saved v1/v2 batches cannot enter the new sender. Both fresh installs and upgrades
-require the separate opt-in `mirza_quality_stats_v3_actions`, sign-in and the build switch. The privacy page also
+host package names and saved v1/v2 batches cannot enter the new sender. Sign-in and the build switch are required.
+The privacy setting mirza_quality_stats_v3_actions defaults on when no prior preference
+exists (owner, 22 Dec 2026). Explicit choices override older settings. An upgrade reads
+mirza_quality_stats_v3 then mirza_quality_stats before applying the default.
+Swipe ranking must never send candidate strings to diagnostic logs or breadcrumbs. The privacy page also
 offers a separate, five-minute, local-only counter view. It starts empty, never enters the queue, and
 expires against monotonic time. The old detailed sender is disabled.
 

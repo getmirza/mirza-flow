@@ -51,4 +51,14 @@ class MirzaQualityGateTest {
         QualityHub.setConsent(context, false)
         assertFalse(QualityHub.detailActive)
     }
+
+    @Test
+    fun `upgrade preserves a prior opt out until explicitly changed`() {
+        val old = context.getSharedPreferences("mirza_flow", 0)
+        old.edit().putBoolean("mirza_quality_stats", false).apply()
+        val p = Prefs(context)
+        assertFalse(p.qualityStats)
+        p.qualityStats = true
+        org.junit.Assert.assertTrue(p.qualityStats)
+    }
 }
