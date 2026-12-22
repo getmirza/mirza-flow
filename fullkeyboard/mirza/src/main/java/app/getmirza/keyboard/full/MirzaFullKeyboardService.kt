@@ -4102,7 +4102,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
      * now writes it letter by letter. Counted once per field, without any text: the app, the kind of field and its flags,
      * on the channel of «autocorrect_applied» (the quality summary's fields are a closed list on the server).
      */
-    override fun onMirzaComposingLost() {
+    override fun onMirzaComposingLost(verified: Boolean) {
         composingLostSeen++
         if (!countsTyping()) return
         val inputType = currentInputEditorInfo?.inputType ?: 0
@@ -4113,6 +4113,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 "field" to fieldDigits.field.kind.name,
                 "input_variation" to (inputType and EditorInfo.TYPE_MASK_VARIATION),
                 "no_suggestions_flag" to (inputType and EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0),
+                "sdk" to android.os.Build.VERSION.SDK_INT,
+                "verified" to verified,
             ),
         )
     }

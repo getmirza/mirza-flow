@@ -1740,23 +1740,35 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     final String typed = mWord.getTypedWord().toString();
     final CharSequence before = ic.getTextBeforeCursor(typed.length(), 0);
     if (before == null || !typed.contentEquals(before)) return;
+    boolean verified = false;
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
       try {
         final android.view.inputmethod.TextSnapshot snapshot = ic.takeSnapshot();
         // The field composes and only its reports leave the region out: nothing is lost.
         if (snapshot != null && snapshot.getCompositionEnd() > snapshot.getCompositionStart()) return;
+        verified = snapshot != null;
       } catch (RuntimeException e) {
         Logger.w(TAG, e, "takeSnapshot failed");
+      }
+    }
+    // The text before the cursor looks the same in a healthy field. Where the field cannot say whether it composes,
+    // only a web page's field (the known fault) is switched.
+    if (!verified) {
+      final android.view.inputmethod.EditorInfo info = getCurrentInputEditorInfo();
+      if (info == null
+          || (info.inputType & android.text.InputType.TYPE_MASK_VARIATION)
+              != android.text.InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT) {
+        return;
       }
     }
     mMirzaComposingLost = true;
     abortCorrectionAndResetPredictionState(false);
     mPredictionOn = false;
-    onMirzaComposingLost();
+    onMirzaComposingLost(verified);
   }
 
   /** Mirza: the field in use lost the composing region and is now written letter by letter (once per start of input). */
-  protected void onMirzaComposingLost() {}
+  protected void onMirzaComposingLost(boolean verified) {}
 
   /**
    * Mirza (owner, 10 Dec 2026, report A): predictions were turned off by a finished input view, and the field went on

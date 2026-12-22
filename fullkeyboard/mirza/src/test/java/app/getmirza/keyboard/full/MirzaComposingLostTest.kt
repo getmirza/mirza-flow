@@ -31,7 +31,12 @@ import org.robolectric.annotation.Config
 class MirzaComposingLostTest {
     private val kb = KeyboardHarness()
 
-    @Before fun setUp() = kb.start(mapOf("teh" to "the"))
+    @Before fun setUp() {
+        // Under Android 13 the engine's receiver needs the app's own permission, which Robolectric does not grant by itself.
+        org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication())
+            .grantPermissions("app.getmirza.keyboard.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+        kb.start(mapOf("teh" to "the"))
+    }
     @After fun tearDown() = kb.stop()
 
     private fun english() = kb.press(KeyCodes.MODE_ALPHABET)
@@ -265,4 +270,9 @@ class MirzaComposingLostTest {
         assertEquals(0, lostEvents())
         assertTrue(kb.service.isPredictionOnForTests())
     }
+
+    @Test
+    @Config(sdk = [31])
+    fun `before Android 13 an ordinary field that never reports its region keeps its corrections`() =
+        `a field that composes but never reports its region keeps its corrections`()
 }
