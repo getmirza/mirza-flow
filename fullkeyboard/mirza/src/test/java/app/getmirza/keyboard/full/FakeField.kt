@@ -313,7 +313,9 @@ class FakeField(private val ime: InputMethodService) : BaseInputConnection(TextV
 
     override fun finishComposingText(): Boolean = edit { text.removeSpan(composing); move(selStart, selEnd); true }
 
-    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean { deletes++; return edit { doDelete(beforeLength, afterLength) } }
+    /** How many characters before the cursor the keyboard asked to delete, over all its deletes. */
+    var deletedBefore = 0
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean { deletes++; deletedBefore += beforeLength; return edit { doDelete(beforeLength, afterLength) } }
 
     private fun doDelete(beforeLength: Int, afterLength: Int): Boolean {
         if (failDeletes) return false

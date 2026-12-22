@@ -764,8 +764,12 @@ class VoicePanel(
             earlyEnd = -1
             // Still composing, the delete would skip the words and take the text before them: they are settled first.
             ic.finishComposingText()
-            ic.deleteSurroundingText(was.length, 0) &&
-                ((if (hold) ic.setComposingText(whole, 1) else ic.commitText(whole, 1)) || ic.commitText(was, 1).let { false })
+            // Let go, only the end that differs is deleted and written: the words before it are not taken out and typed
+            // again (owner, 22 Dec 2026). Held words are written whole, so that all of them stay marked.
+            val same = if (hold) 0 else was.commonPrefixWith(whole).length
+            (same == was.length || ic.deleteSurroundingText(was.length - same, 0)) &&
+                ((if (hold) ic.setComposingText(whole, 1) else same == whole.length || ic.commitText(whole.substring(same), 1)) ||
+                    ic.commitText(was.substring(same), 1).let { false })
         }
         ic.endBatchEdit()
         if (release) earlyHeld = false

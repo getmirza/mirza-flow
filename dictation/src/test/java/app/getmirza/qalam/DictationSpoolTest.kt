@@ -50,6 +50,29 @@ class DictationSpoolTest {
         assertEquals(3200L, files().single().length())
     }
 
+    // Review of 19214b52: after a new link the words on the screen may be the lost link's, part of the recording only.
+    @Test fun `a server error after a new link writes the words shown and keeps the audio for recovery`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        repeat(6) { speakFrame() }
+        ports.listener!!.onMessage(ServerMessage.Final("سلام دنیا "))
+        ports.listener!!.onFailure(RuntimeException("Connection reset"))
+        ports.listener!!.onOpen()
+        ports.listener!!.onMessage(ServerMessage.Error("boom"))
+        assertEquals(listOf("سلام دنیا"), ports.committed)
+        assertEquals("the audio stays", 1, files().size)
+    }
+
+    @Test fun `a server error on the first link writes its words and removes the audio, as before`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        repeat(6) { speakFrame() }
+        ports.listener!!.onMessage(ServerMessage.Final("سلام دنیا "))
+        ports.listener!!.onMessage(ServerMessage.Error("boom"))
+        assertEquals(listOf("سلام دنیا"), ports.committed)
+        assertTrue(files().isEmpty())
+    }
+
     @Test fun `failed dictation keeps its audio for recovery`() {
         controller.press()
         ports.listener!!.onOpen()
