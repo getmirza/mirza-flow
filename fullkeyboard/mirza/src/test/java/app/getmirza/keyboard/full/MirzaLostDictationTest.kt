@@ -1881,4 +1881,83 @@ class MirzaLostDictationTest {
         settle()
         assertEquals(NoInternet.needsModel(), status)
     }
+
+    // ---- Owner, 22 Dec 2026: words written in the field must not go and come back while the person speaks -----------
+
+    /** One message of the link, and the field after it. */
+    private fun fieldAfter(message: ServerMessage): String {
+        link!!.onMessage(message)
+        settle()
+        return field.value
+    }
+
+    private fun startLive() {
+        kb.tap(kb.voiceView, startName)
+        link!!.onOpen()
+        link!!.onMessage(ServerMessage.Progress(HEARD_ALL))
+        settle()
+    }
+
+    @Test
+    fun `P0-70 one answer of the recogniser, a final and a partial message - the field never loses its last words between them`() {
+        startLive()
+        val first = "علی امروز عصر میاد"
+        val seen = listOf(
+            fieldAfter(ServerMessage.Partial(first)),
+            // One answer: two words are final now, the others are still open and one more came.
+            fieldAfter(ServerMessage.Final("علی امروز ")),
+            fieldAfter(ServerMessage.Partial("عصر میاد خونه")),
+        )
+        assertEquals(listOf(first, first, "علی امروز عصر میاد خونه"), seen)
+        assertEquals("one underlined text", "علی امروز عصر میاد خونه", held)
+    }
+
+    @Test
+    fun `P0-71 last words gone for one answer stay in the field, gone in two answers they are taken out, and the stop writes the end text once`() {
+        answer = "علی امروز عصر میاد."
+        startLive()
+        val seen = listOf(
+            fieldAfter(ServerMessage.Partial("علی امروز عصر میاد خونه")),
+            fieldAfter(ServerMessage.Partial("علی امروز")),
+            fieldAfter(ServerMessage.Partial("علی امروز عصر میاد خونه ما")),
+            fieldAfter(ServerMessage.Partial("علی امروز عصر")),
+            fieldAfter(ServerMessage.Partial("علی امروز عصر")),
+            fieldAfter(ServerMessage.Partial("علی امروز عصر میاد پیش ما")),
+            fieldAfter(ServerMessage.Partial("علی امروز عصر میاد")),
+        )
+        assertEquals(
+            listOf(
+                "علی امروز عصر میاد خونه",
+                "علی امروز عصر میاد خونه",
+                "علی امروز عصر میاد خونه ما",
+                "علی امروز عصر میاد خونه ما",
+                "علی امروز عصر",
+                "علی امروز عصر میاد پیش ما",
+                "علی امروز عصر میاد پیش ما",
+            ),
+            seen,
+        )
+        kb.tap(kb.voiceView, stopName)
+        settle()
+        assertEquals("the stop takes nothing out", "علی امروز عصر میاد پیش ما", field.value)
+        link!!.onMessage(ServerMessage.Final("علی امروز عصر میاد."))
+        finished()
+        untilDone()
+        assertEquals("the end text, once", "علی امروز عصر میاد.", field.value)
+        assertEquals("", held)
+    }
+
+    @Test
+    fun `P0-72 an app that tells no cursor - a tidied text that only adds to the end is written without deleting the words`() {
+        answer = "$raw."
+        field.nullSelection = true
+        speak()
+        stopOnly()
+        val before = field.deletedBefore
+        finished()
+        untilDone()
+        assertEquals("$raw.", field.value)
+        assertEquals("nothing of the words was deleted and typed again", 0, field.deletedBefore - before)
+        assertEquals("", held)
+    }
 }

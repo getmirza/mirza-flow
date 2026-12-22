@@ -309,7 +309,7 @@ class DictationController(
      */
     private fun keepCancelled() {
         val whole = heldText ?: plainText
-        (whole ?: cleanText(transcript.liveText.trim())).takeIf { it.isNotBlank() }?.let(ports::heard)
+        (whole ?: cleanText(stable.shown.trim())).takeIf { it.isNotBlank() }?.let(ports::heard)
         if (whole != null || heldCommand != null) discardSpool()
     }
 
@@ -402,7 +402,7 @@ class DictationController(
         if (!progressSeen || recordedMs() - heardMs > EARLY_MAX_BEHIND_MS || ports.nowMs() - linkAliveAtMs > EARLY_MAX_BEHIND_MS) return
         // A replayed recording: the server got the bytes in a burst, but its text starts over and is behind (review).
         if (stalls > 0 || retryCount > 0 || hintsRetried) return
-        val text = cleanText(transcript.liveText.trim())
+        val text = cleanText(stable.shown.trim())
         if (text.isEmpty() || (stoppedByPerson && !micBroke && mayBeCommand(text))) return
         if (!ports.writeEarly(text, liveOrigin())) return
         early = Early(text, ports.nowMs())
@@ -416,12 +416,35 @@ class DictationController(
     private fun growEarly() {
         val e = early ?: return
         if (e.growthRefused) return
-        val text = cleanText(transcript.liveText.trim())
+        val text = cleanText(stable.shown.trim())
         if (text.isEmpty() || text == e.text) return
         if (ports.growEarly(text, liveOrigin())) { e.text = text; e.grown++ } else e.growthRefused = true
     }
 
     private val transcript = TranscriptAccumulator()
+
+    /**
+     * The live text as the person sees it ([LiveTextStabiliser]; owner, 22 Dec 2026): words shown are taken out only
+     * when a second answer of the recogniser has them gone too. The recogniser's own text is [transcript]; it is what
+     * is written once the recogniser says it has all the audio ([onFinished]). An end without that keeps the words
+     * shown.
+     */
+    private val stable = LiveTextStabiliser()
+
+    /** The words on the screen changed, or may have: the state carries them, and words after the stop are written. */
+    private fun showLive() {
+        when (val s = phase) {
+            is DictationState.Recording -> set(s.copy(live = stable.shown))
+            is DictationState.Finishing -> { set(s.copy(live = stable.shown)); growEarly() }
+            else -> Unit
+        }
+    }
+
+    /** One record for the dictation that held words back: how often, and how often they were taken out. Never text. */
+    private fun reportHeld() {
+        if (stable.held > 0) ports.timing(mapOf("live_shrinks_held" to stable.held, "live_shrinks_shown" to stable.applied))
+        stable.counted() // the words shown stay: a cancel still open keeps them ([keepCancelled])
+    }
     @Volatile private var session: RealtimeSession? = null
     private var hasOpenedSession = false
     /** A link of this recording opened at some time; unlike [hasOpenedSession], a new link does not clear it. */
@@ -474,6 +497,7 @@ class DictationController(
         // Only the kind of state is logged, never the text it carries.
         if (next::class != phase::class) AppLog.d("dictation", "${phase::class.simpleName} -> ${next::class.simpleName} (op ${operationId.takeLast(8)})")
         phase = next
+        if (next is DictationState.Idle || next is DictationState.Failed) reportHeld()
         early?.let { e ->
             // The live text is written: the wait shows until the person leaves it, and its end (a failure too) shows as idle.
             if (next is DictationState.Finishing || next == DictationState.Cleaning) { if (!e.left) onState(next); return }
@@ -489,6 +513,7 @@ class DictationController(
         if (phase !is DictationState.Idle && phase !is DictationState.Failed) return
         toRecentOnly = false
         transcript.reset()
+        stable.reset()
         operationId = Report.newOperationId()
         releasedWhileConnecting = false
         hasOpenedSession = false
@@ -672,7 +697,7 @@ class DictationController(
                 // The text in the field may be part of the recording only: its audio stays for a later try (15 Dec 2026).
                 keepSpool()
             } else {
-                cleanText(transcript.liveText.trim()).takeIf { it.isNotBlank() && it != e.text }?.let(ports::heard)
+                cleanText(stable.shown.trim()).takeIf { it.isNotBlank() && it != e.text }?.let(ports::heard)
                 discardSpool()
             }
             endEarly("abandoned")
@@ -738,8 +763,8 @@ class DictationController(
         when {
             phase == DictationState.Cleaning && plain != null -> { text = plain; origin = plainOrigin; during = "cleanup" }
             (phase is DictationState.Recording || phase is DictationState.Finishing) && !inAsyncMode &&
-                cleanText(transcript.liveText.trim()).isNotBlank() -> {
-                text = cleanText(transcript.liveText.trim())
+                cleanText(stable.shown.trim()).isNotBlank() -> {
+                text = cleanText(stable.shown.trim())
                 origin = liveOrigin()
                 during = if (phase is DictationState.Recording) "recording" else "finishing"
                 if (releasedAtMs == 0L) markReleased()
@@ -845,6 +870,7 @@ class DictationController(
         report("dictation_phone_fallback", if (afterStall) "the server stopped hearing; the phone's engine takes this recording" else "link did not open; the phone's engine takes this recording")
         session?.cancel()
         transcript.reset()
+        stable.restarted(ports.nowMs())
         liveSessions.clear()
         liveSessions += phone
         onPhoneAttempt = true
@@ -954,6 +980,7 @@ class DictationController(
     private fun reopenWithReplay() {
         session?.cancel()
         transcript.reset()
+        stable.restarted(ports.nowMs()) // the words shown stay until the new link's text has caught up
         liveSessions.clear() // the live text starts over with the new link
         hasOpenedSession = false
         val left = synchronized(audioLock) {
@@ -1011,7 +1038,7 @@ class DictationController(
     private fun finish() {
         markReleased()
         ports.stopMic()
-        val textSoFar = transcript.liveText.trim()
+        val textSoFar = stable.shown.trim()
         set(DictationState.Finishing(textSoFar))
         // A link that is still far behind the microphone would make the user wait about as long again as the
         // backlog; the same recording sent as one file is much faster on such a link.
@@ -1149,7 +1176,7 @@ class DictationController(
                         }
                     },
                     onFailure = { error ->
-                        val seen = cleanText(transcript.liveText.trim())
+                        val seen = cleanText(stable.shown.trim())
                         if (seen.isNotEmpty()) {
                             // The live link had already shown some words: insert them rather than nothing. The audio
                             // file stays, so the full text can still come later.
@@ -1189,17 +1216,14 @@ class DictationController(
                 val before = transcript.liveText
                 transcript.apply(message)
                 if (transcript.liveText != before) textAtMs = ports.nowMs()
-                when (val s = phase) {
-                    is DictationState.Recording -> set(s.copy(live = transcript.liveText))
-                    is DictationState.Finishing -> { set(s.copy(live = transcript.liveText)); growEarly() }
-                    else -> Unit
-                }
+                stable.offer(transcript.liveText, message is ServerMessage.Partial, ports.nowMs())
+                showLive()
             }
             is ServerMessage.Finished -> onFinished(message.taskUid, completed = true)
             is ServerMessage.Error -> {
                 report("dictation_server_error", message.detail)
                 // If Soniox reports 408 / timeout or closes, never lose whatever text was already recognized
-                val raw = transcript.liveText.trim()
+                val raw = stable.shown.trim()
                 if (!message.noCredit && raw.isEmpty() && ports.hintsSent() && !hintsRetried && retryWithoutHints()) return
                 if (raw.isNotEmpty()) {
                     ports.stopMic()
@@ -1218,6 +1242,7 @@ class DictationController(
             is ServerMessage.Progress -> {
                 heardMs = message.receivedMs
                 linkAliveAtMs = ports.nowMs()
+                if (stable.tick(linkAliveAtMs)) showLive()
                 if (!progressSeen) {
                     progressSeen = true
                     watchStall(operationId)
@@ -1238,7 +1263,8 @@ class DictationController(
         if (phase !is DictationState.Finishing && phase !is DictationState.Recording) return
         markReleased()
         ports.stopMic()
-        val raw = cleanText(transcript.liveText.trim())
+        // The recogniser's end: its text is written, shorter or not. Any other end keeps the words shown.
+        val raw = cleanText((if (completed) transcript.liveText else stable.shown).trim())
         if (raw.isEmpty()) {
             discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard"), code = "no_speech") }
             return
