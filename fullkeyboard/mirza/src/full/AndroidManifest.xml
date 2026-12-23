@@ -165,5 +165,15 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/log_paths" />
         </provider>
+        <!-- WorkManager starts on first use (MirzaFullKeyboardApp). Its startup initializer stays out: a process started
+             before the first unlock gets this provider only at the unlock, when a first use may already have run, and
+             a second initialize throws. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data android:name="androidx.work.WorkManagerInitializer" android:value="androidx.startup" tools:node="remove" />
+        </provider>
     </application>
 </manifest>

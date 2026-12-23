@@ -31,7 +31,8 @@ object DirectBoot {
         app.registerReceiver(object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 runCatching { app.unregisterReceiver(this) }
-                block()
+                // A throw here would take the keyboard down at the unlock: it is reported instead.
+                runCatching(block).onFailure { Report.problem("unlock_work_failed", it.javaClass.simpleName, it) }
             }
         }, IntentFilter(Intent.ACTION_USER_UNLOCKED))
     }

@@ -313,6 +313,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(hideCheck)
+        stallWatch.stop()
         MirzaLanguageDicts.unlisten(dictsChanged)
         if (beforeWordLazy.isInitialized()) beforeWord.reset() // a late answer never reaches a destroyed service
         if (com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide === spaceLanguageSlide) com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = null
@@ -3109,6 +3111,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         closePages()
         topBar?.closeRows()
         requestHideSelf(0)
+        mainHandler.removeCallbacks(hideCheck)
+        mainHandler.postDelayed(hideCheck, 1_500)
     }
 
     /**
@@ -4343,6 +4347,26 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onWindowShown() {
         super.onWindowShown()
         com.anysoftkeyboard.mirza.MirzaDiag.window(true)
+        windowOnScreen = true
+        mainHandler.removeCallbacks(hideCheck)
+        stallWatch.start()
+    }
+
+    override fun onWindowHidden() {
+        windowOnScreen = false
+        mainHandler.removeCallbacks(hideCheck)
+        stallWatch.stop()
+        super.onWindowHidden()
+    }
+
+    // The freeze report (owner, 23 Dec 2026): a stalled keyboard, and one that stays after it was asked to close.
+    private var windowOnScreen = false
+    private var hideFailures = 0
+    private val stallWatch by lazy {
+        MirzaStallWatch({ mainHandler.post(it) }, { android.os.Looper.getMainLooper().thread.stackTrace })
+    }
+    private val hideCheck = Runnable {
+        if (windowOnScreen && isInputViewShown && hideFailures++ < 5) app.getmirza.qalam.Report.problem("keyboard_hide_failed", "still on screen after Back")
     }
 
     private fun resolvePalette(): TopBarPalette = MirzaLook.palette(this)

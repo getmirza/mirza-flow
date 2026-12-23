@@ -98,7 +98,8 @@ object AppStart {
 
     private fun initErrorReports(app: Application, config: Config) {
         val dsn = config.sentryDsn
-        if (dsn.isBlank()) return
+        // Unit tests (Robolectric) sent their failures into the real project.
+        if (dsn.isBlank() || android.os.Build.FINGERPRINT == "robolectric") return
         SentryAndroid.init(app) { o ->
             o.dsn = dsn
             o.environment = if (config.debug) "debug" else "production"

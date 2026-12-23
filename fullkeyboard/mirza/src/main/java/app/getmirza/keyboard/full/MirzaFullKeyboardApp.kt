@@ -18,7 +18,12 @@ import com.menny.android.anysoftkeyboard.AnyApplication
  * Extends [AnyApplication] so AnySoftKeyboard's keyboard, dictionary, theme and gesture factories work,
  * and boots Mirza's shared dictation, sign-in, subscription and offline-model stack via [startMirzaKeyboard].
  */
-class MirzaFullKeyboardApp : AnyApplication() {
+class MirzaFullKeyboardApp : AnyApplication(), androidx.work.Configuration.Provider {
+    // A process started before the first unlock after a reboot has no WorkManager (its startup provider is not
+    // direct-boot aware) and crashed at the unlock (GlitchTip, 23 Dec 2026): it now starts on first use.
+    override val workManagerConfiguration: androidx.work.Configuration
+        get() = androidx.work.Configuration.Builder().build()
+
     override fun onCreate() {
         super.onCreate()
         MirzaOneSystemEntry.start(this) // one keyboard in the phone's list, cleared before the keyboard ever opens
