@@ -295,12 +295,14 @@ class MirzaTrustTest {
         var answered = false
         val card = MirzaWordReports.consentCard(home) { answered = true }!!
         val texts = kb.views(card).filterIsInstance<TextView>().map { it.text.toString() }
-        assertTrue("says passwords and whole texts are never sent", texts.any { it.contains("واژه‌ی تایپ‌شده") })
+        assertTrue("the card shows the owner's text (23 Dec 2026)", MirzaWordReports.CARD_BODY in texts)
         kb.views(card).first { it.contentDescription == MirzaWordReports.MORE }.performClick()
         assertEquals(MirzaWordsConsentActivity::class.java.name, shadowOf(home).nextStartedActivity?.component?.className)
         val screen = Robolectric.buildActivity(MirzaWordsConsentActivity::class.java).setup().get()
         assertTrue("the whole disclosure says the words go to the server for analysis and evaluation",
             kb.views(screen.window.decorView).filterIsInstance<TextView>().any { it.text.toString().contains("به سرور میرزا") })
+        assertTrue("the whole disclosure names the typed word",
+            kb.views(screen.window.decorView).filterIsInstance<TextView>().any { it.text.toString().contains("واژه‌ی تایپ‌شده") })
         kb.views(card).first { it.contentDescription == MirzaWordReports.AGREE }.performClick()
         assertTrue(MirzaWordReports.isOn(context))
         assertTrue("the card goes away", answered)
