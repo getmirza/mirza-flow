@@ -28,6 +28,28 @@ public final class MirzaSymbolsPresets {
   public static final int MIRZA = 0;
   public static final int SAMSUNG = 1;
   public static final int GOOGLE = 2;
+  /** «دلخواه» (owner, 23 Dec 2026): the person's own arrangement, written over Mirza's page. */
+  public static final int CUSTOM = 3;
+
+  /** The symbols of one page: ten, ten and seven. */
+  public static final int PAGE_SLOTS = 27;
+
+  /**
+   * The person's own pages, in the order of {@link #pageIndex}: each is {@link #PAGE_SLOTS} symbols, or empty for a
+   * page left as Mirza's. Set by Mirza's settings, always with a new array.
+   */
+  public static volatile String[] sCustom = {"", "", "", ""};
+
+  public static int pageIndex(boolean persian, boolean second) {
+    return (persian ? 0 : 2) + (second ? 1 : 0);
+  }
+
+  // Mirza's own pages as the XML has them: where the person's own arrangement starts from. «؛» is left of «:» on the
+  // Persian page (owner, 23 Dec 2026).
+  private static final String[] MIRZA_FA_1 = {"+×÷=/_<>[]", "-@#﷼٪^~*()", "«»؛:،!؟"};
+  private static final String[] MIRZA_FA_2 = {"`&\\|{}€£¥$", "°•○●□■♤♡◇♧", "☆▪¤'\"¡¿"};
+  private static final String[] MIRZA_EN_1 = {"+×÷=/_<>[]", "!@#$%^&*()", "-'\":;,?"};
+  private static final String[] MIRZA_EN_2 = {"`~\\|{}€£¥₩", "°•○●□■♤♡◇♧", "☆▪¤«»¡¿"};
 
   /** The keys before the first symbol row (the digits) and in each symbol row of the frame. */
   private static final int DIGITS = 10;
@@ -43,6 +65,19 @@ public final class MirzaSymbolsPresets {
   private static final String[] GOOGLE_EN_2 = {"~`|•√π÷×§Δ", "£¢€¥^°={}\\", "%©®™✓[]", "?123"};
 
   private MirzaSymbolsPresets() {}
+
+  /** The {@link #PAGE_SLOTS} symbols a preset shows on a page, in reading order of the keys. */
+  public static String symbols(int preset, boolean persian, boolean second) {
+    if (preset == CUSTOM) {
+      final String own = sCustom[pageIndex(persian, second)];
+      if (own.length() == PAGE_SLOTS) return own;
+    }
+    String[] rows = preset == CUSTOM ? null : page(preset, persian, second);
+    if (rows == null) {
+      rows = persian ? (second ? MIRZA_FA_2 : MIRZA_FA_1) : (second ? MIRZA_EN_2 : MIRZA_EN_1);
+    }
+    return rows[0] + rows[1] + rows[2];
+  }
 
   /**
    * The rows of a page (three symbol rows, then the page key's label), or null when the page stays as its XML has it.
@@ -70,7 +105,8 @@ public final class MirzaSymbolsPresets {
    */
   static boolean apply(AnyKeyboard keyboard, int preset, boolean persian, boolean second) {
     final String[] page = page(preset, persian, second);
-    if (page == null) return false;
+    final String own = preset == CUSTOM ? sCustom[pageIndex(persian, second)] : "";
+    if (page == null && own.length() != PAGE_SLOTS) return false;
     final List<Keyboard.Key> keys = keyboard.getKeys();
     final int pageKey = DIGITS + ROW_SIZES[0] + ROW_SIZES[1];
     final int slots = ROW_SIZES[0] + ROW_SIZES[1] + ROW_SIZES[2];
@@ -86,7 +122,7 @@ public final class MirzaSymbolsPresets {
       if (key.getCodesCount() != 1 || key.getPrimaryCode() <= 0) return false;
       slot[i] = key;
     }
-    final String symbols = page[0] + page[1] + page[2];
+    final String symbols = page == null ? own : page[0] + page[1] + page[2];
     if (symbols.length() != slots) return false;
 
     // What Mirza's page gives each of its symbols: the label (ریال) and the long-press.
@@ -113,7 +149,7 @@ public final class MirzaSymbolsPresets {
       key.popupCharacters = from >= 0 ? oldPopups[from] : null;
       key.popupResId = from >= 0 ? oldPopupLayouts[from] : 0;
     }
-    keys.get(pageKey).label = page[3];
+    if (page != null) keys.get(pageKey).label = page[3];
     return true;
   }
 }

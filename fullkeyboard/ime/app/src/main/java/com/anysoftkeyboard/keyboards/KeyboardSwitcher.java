@@ -307,7 +307,14 @@ public class KeyboardSwitcher {
     final boolean swapDigits = persian && sMirzaSymbolsLatinDigits;
     // Mirza (owner, 21 Dec 2026): «چیدمان نمادها»; a page is built again when the preset changes.
     final int preset = sMirzaSymbolsPreset;
-    final String pages = language + (swapDigits ? "/latin" : "") + "/" + preset;
+    final String pages =
+        language
+            + (swapDigits ? "/latin" : "")
+            + "/"
+            + preset
+            + (preset == MirzaSymbolsPresets.CUSTOM
+                ? String.join("/", MirzaSymbolsPresets.sCustom)
+                : "");
     if (!pages.equals(mMirzaSymbolsLanguage)) {
       mMirzaSymbolsLanguage = pages;
       mSymbolsKeyboardsArray[SYMBOLS_KEYBOARD_REGULAR_INDEX] = null;

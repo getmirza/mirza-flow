@@ -44,6 +44,7 @@ class MirzaSymbolsLayoutTest {
     @Before
     fun setUp() {
         DirectBootAwareSharedPreferences.create(context).edit().remove("mirza_symbols_layout").apply()
+        MirzaSymbolsLayout.setCustom(context, emptyList())
         MirzaSymbolsLayout.load(context)
         Keyboard.sMirzaNumberRowShown = true
         kb.start()
@@ -81,7 +82,7 @@ class MirzaSymbolsLayoutTest {
         return first to second
     }
 
-    private val mirzaPage1 = listOf("+×÷=/_<>[]", "-@#﷼٪^~*()", "«»:؛،!؟")
+    private val mirzaPage1 = listOf("+×÷=/_<>[]", "-@#﷼٪^~*()", "«»؛:،!؟")
     private val mirzaPage2 = listOf("`&\\|{}€£¥$", "°•○●□■♤♡◇♧", "☆▪¤'\"¡¿")
 
     @Test
@@ -257,4 +258,51 @@ class MirzaSymbolsLayoutTest {
         assertEquals(MirzaSymbolsLayout.Choice.SAMSUNG, MirzaSymbolsLayout.get(context))
         if (template != null) MirzaKeyboardProfile.applyTemplate(context, template)
     }
+
+    @Test
+    fun `the editor starts from the rows the keyboard shows`() {
+        for (preset in listOf(MirzaSymbolsPresets.MIRZA, MirzaSymbolsPresets.SAMSUNG, MirzaSymbolsPresets.GOOGLE)) {
+            val choice = MirzaSymbolsLayout.Choice.entries.first { it.engine == preset }
+            val (first, second) = pages(choice)
+            assertEquals(choice.name, first.rows.joinToString(""), MirzaSymbolsPresets.symbols(preset, true, false))
+            assertEquals(choice.name, second.rows.joinToString(""), MirzaSymbolsPresets.symbols(preset, true, true))
+        }
+    }
+
+    @Test
+    fun `two taps in the editor swap two symbols on the keyboard, and another symbol can be put on a key`() {
+        val editor = Robolectric.buildActivity(MirzaSymbolsEditorActivity::class.java).setup().get()
+        fun tap(label: String) = find(editor.window.decorView, label).performClick()
+        tap("+") // the first key of page one
+        tap("☆") // a key of page two
+        assertEquals(MirzaSymbolsLayout.Choice.CUSTOM, MirzaSymbolsLayout.get(context))
+        tap("×")
+        field(editor.window.decorView)!!.setText("§")
+        tap(tr("بگذار", "Put"))
+        val (first, second) = pages(MirzaSymbolsLayout.Choice.CUSTOM)
+        assertEquals("☆§÷=/_<>[]", first.rows[0])
+        assertEquals("+▪¤'\"¡¿", second.rows[2])
+        assertEquals("the digits stay", pages(MirzaSymbolsLayout.Choice.MIRZA).first.digits, first.digits)
+    }
+
+    @Test
+    fun `a saved page that is not 27 single symbols is not used`() {
+        MirzaSymbolsLayout.setCustom(context, listOf("abc", "", "", ""))
+        assertEquals(listOf("", "", "", ""), MirzaSymbolsLayout.custom(context))
+        val (first, _) = pages(MirzaSymbolsLayout.Choice.CUSTOM)
+        assertEquals(mirzaPage1, first.rows)
+        MirzaSymbolsLayout.setCustom(context, emptyList())
+    }
+
+    private fun find(view: android.view.View, label: String): android.view.View =
+        search(view) { it is TextView && it.text.toString() == label } ?: error("no «$label»")
+
+    private fun field(view: android.view.View) = search(view) { it is android.widget.EditText } as android.widget.EditText?
+
+    private fun search(view: android.view.View, match: (android.view.View) -> Boolean): android.view.View? {
+        if (match(view)) return view
+        if (view !is android.view.ViewGroup) return null
+        return (0 until view.childCount).firstNotNullOfOrNull { search(view.getChildAt(it), match) }
+    }
 }
+

@@ -364,9 +364,11 @@ object MirzaSymbolsLayout {
         MIRZA(com.anysoftkeyboard.keyboards.MirzaSymbolsPresets.MIRZA, "میرزا", "Mirza"),
         SAMSUNG(com.anysoftkeyboard.keyboards.MirzaSymbolsPresets.SAMSUNG, "سامسونگ", "Samsung"),
         GOOGLE(com.anysoftkeyboard.keyboards.MirzaSymbolsPresets.GOOGLE, "گوگل", "Google"),
+        CUSTOM(com.anysoftkeyboard.keyboards.MirzaSymbolsPresets.CUSTOM, "دلخواه", "Custom"),
     }
 
     private const val PREF = "mirza_symbols_layout"
+    private const val CUSTOM_PREF = "mirza_symbols_custom_"
     const val EVENT = "keyboard_symbols_layout"
 
     fun get(context: Context): Choice {
@@ -375,8 +377,28 @@ object MirzaSymbolsLayout {
     }
 
     fun load(context: Context) {
+        com.anysoftkeyboard.keyboards.MirzaSymbolsPresets.sCustom = custom(context).toTypedArray()
         com.anysoftkeyboard.keyboards.KeyboardSwitcher.sMirzaSymbolsPreset = get(context).engine
     }
+
+    /** The person's own pages (Persian 1 and 2, English 1 and 2); an empty one is Mirza's page. */
+    fun custom(context: Context): List<String> {
+        val prefs = DirectBootAwareSharedPreferences.create(context)
+        return List(4) { prefs.getString(CUSTOM_PREF + it, null)?.takeIf(::isPage) ?: "" }
+    }
+
+    fun setCustom(context: Context, pages: List<String>) {
+        val prefs = DirectBootAwareSharedPreferences.create(context).edit()
+        val kept = List(4) { pages.getOrNull(it)?.takeIf(::isPage) ?: "" }
+        kept.forEachIndexed { i, page -> prefs.putString(CUSTOM_PREF + i, page) }
+        prefs.apply()
+        com.anysoftkeyboard.keyboards.MirzaSymbolsPresets.sCustom = kept.toTypedArray()
+    }
+
+    /** One key writes one character: no space, no control character, no half of an emoji. */
+    fun isSymbol(c: Char) = !c.isWhitespace() && !c.isISOControl() && !c.isSurrogate() && Character.getType(c) != Character.FORMAT.toInt()
+
+    private fun isPage(page: String) = page.length == com.anysoftkeyboard.keyboards.MirzaSymbolsPresets.PAGE_SLOTS && page.all(::isSymbol)
 
     /** The symbols pages are built again with [choice] the next time one is shown. */
     fun set(context: Context, choice: Choice) {
@@ -667,12 +689,17 @@ object MirzaKeysSettings {
             addView(activity.text(tr("چیدمان نمادها", "Symbols layout"), MirzaTokens.Type.body1))
             addView(activity.text(tr("جای نمادها در صفحه‌ی علائم، مثل کیبوردی که به آن عادت داری", "Where the symbols sit on the symbols pages, like the keyboard you are used to"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
             val choices = MirzaSymbolsLayout.Choice.entries
+            val edit = activity.textButton(tr("چیدن نمادها", "Arrange the symbols")) {
+                activity.startActivity(android.content.Intent(activity, MirzaSymbolsEditorActivity::class.java))
+            }
             addView(segmented(activity, choices.map { tr(it.fa, it.en) }, choices.indexOf(MirzaSymbolsLayout.get(activity))) { i ->
                 if (choices[i] != MirzaSymbolsLayout.get(activity)) {
                     MirzaSymbolsLayout.set(activity, choices[i])
                     Monitoring.event(MirzaSymbolsLayout.EVENT, MirzaSymbolsLayout.props(choices[i]))
                 }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(8) })
+            // Always there, so a person finds the editor without first choosing «دلخواه».
+            addView(edit)
         })
         val preview = prefs.getBoolean(AskR.string.settings_key_key_press_shows_preview_popup, AskR.bool.settings_default_key_press_shows_preview_popup)
         addView(toggle(activity, tr("نمایش حرف بالای کلید", "Show letter above key"), tr("هنگام زدن هر کلید، حرفش بزرگ بالای آن دیده می‌شود", "A pressed key shows its letter above it"), preview.get()) { preview.set(it) })

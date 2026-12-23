@@ -48,8 +48,9 @@
         <Key android:codes="@integer/key_code_mode_symbols" android:keyLabel="۱/۲" android:keyWidth="15%p" android:keyEdgeFlags="left"/>
         <Key android:codes="171" android:keyLabel="«"/>
         <Key android:codes="187" android:keyLabel="»"/>
-        <Key android:codes="58" android:keyLabel=":"/>
+        <!-- «؛» then «:» (owner, 23 Dec 2026, from a person's report). -->
         <Key android:codes="1563" android:keyLabel="؛"/>
+        <Key android:codes="58" android:keyLabel=":"/>
         <Key android:codes="1548" android:keyLabel="،"/>
         <Key android:codes="33" android:keyLabel="!"/>
         <Key android:codes="1567" android:keyLabel="؟"/>

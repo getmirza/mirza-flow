@@ -33,7 +33,7 @@ class MirzaSettingsSnapshotTest {
     @Test fun `only settings are kept - layout, sizes, look, switches, languages`() {
         assertEquals(
             setOf(
-                "space_slide", "persian_full", "key_borders", "symbols_layout", "digits", "delete_speed", "preview_hold", "key_preview", "height",
+                "space_slide", "persian_full", "key_borders", "symbols_layout", "symbols_custom", "digits", "delete_speed", "preview_hold", "key_preview", "height",
                 "key_font", "high_contrast", "look", "vibration", "sound", "swipe", "suggestions", "auto_correct", "occasions",
                 "dictation_tidy", "languages", "from_keyboard",
             ),
