@@ -63,6 +63,8 @@ class MirzaFeatureGuardTest {
             override fun breadcrumb(category: String, message: String) { if (category == "action") events += message }
         }
         Keyboard.sMirzaNumberRowShown = true // as the app reads it at start (MirzaNumberRow.load), default on
+        // The top bar is counted button by button; on an occasion day its chip would be there too (spec ه۳).
+        MirzaOccasions.set(context, false)
         kb.start(corrections)
     }
 

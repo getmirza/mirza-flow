@@ -119,7 +119,9 @@ internal class MirzaFloatFrame(
         place.bottomMargin = systemBar
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         // A place saved on a bigger window (split screen, another display) never puts the box off this one.
-        val lift = store.lift.coerceIn(0, (measuredHeight - box.measuredHeight - systemBar).coerceAtLeast(0))
+        // The room is what the window may grow to: its own height only wraps the box, so it has none.
+        val room = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE else MeasureSpec.getSize(heightMeasureSpec)
+        val lift = store.lift.coerceIn(0, (room - box.measuredHeight - systemBar).coerceAtLeast(0))
         if (lift > 0) {
             place.bottomMargin = systemBar + lift
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)

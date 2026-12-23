@@ -69,6 +69,19 @@ class MirzaFloatingTest {
         assertEquals(0, AnyKeyboardViewBase.sMirzaBoxWidth)
     }
 
+    /** The window wraps the keyboard: the room under the box must grow the window, not be clamped away. */
+    @Test
+    fun `the box stands as high as it was put, inside a window that wraps it`() {
+        store.on = true
+        store.lift = 100
+        kb.start()
+        val view = kb.service.onCreateInputView()
+        layOut(view)
+        val box = (view as MirzaFloatFrame).getChildAt(0)
+        assertEquals(100, view.measuredHeight - box.bottom)
+        store.lift = 0
+    }
+
     @Test
     fun `a place saved on a bigger window never puts the box off the screen`() {
         store.on = true
