@@ -1,5 +1,6 @@
 package app.getmirza.keyboard.full
 
+import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -264,6 +265,8 @@ class MirzaTopBar(
             LinearLayout.LayoutParams(micSlotWidthPx, LinearLayout.LayoutParams.MATCH_PARENT),
         )
         for (action in MirzaToolbarSpec.OVERFLOW_ACTIONS) {
+            // Floating is for sideways only; while floating, the handle under the box docks the keyboard again.
+            if (action == OverflowAction.FLOATING && (!MirzaFloating.landscape(context) || AnyKeyboardViewBase.sMirzaBoxWidth > 0)) continue
             val btn = makeMoreEntry(labelFor(action), overflowIcon(action), action == OverflowAction.REDO) {
                 closeOverflow()
                 onOverflowAction(action)
@@ -1088,7 +1091,7 @@ class MirzaTopBar(
 
     /** The top bar's icon set (Solar) for each entry of the «…» row. */
     private fun overflowIcon(action: OverflowAction): Int = when (action) {
-        OverflowAction.ONE_HANDED -> DictR.drawable.sol_device
+        OverflowAction.ONE_HANDED, OverflowAction.FLOATING -> DictR.drawable.sol_device
         OverflowAction.UNDO, OverflowAction.REDO -> DictR.drawable.sol_undo
         OverflowAction.INCOGNITO -> DictR.drawable.sol_shield
         OverflowAction.TEXT_SELECT -> DictR.drawable.sol_text
@@ -1101,6 +1104,7 @@ class MirzaTopBar(
 
     private fun labelFor(action: OverflowAction): String = when (action) {
         OverflowAction.ONE_HANDED -> tr("یک‌دستی", "1-hand")
+        OverflowAction.FLOATING -> tr("شناور", "Float")
         OverflowAction.UNDO -> tr("برگرد", "Undo")
         OverflowAction.REDO -> tr("دوباره", "Redo")
         OverflowAction.INCOGNITO -> tr("خصوصی", "Private")

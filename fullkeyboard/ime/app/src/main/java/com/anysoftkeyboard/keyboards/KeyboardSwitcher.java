@@ -154,7 +154,8 @@ public class KeyboardSwitcher {
 
           @Override
           public int getKeyboardMaxWidth() {
-            return mContext.getResources().getDisplayMetrics().widthPixels;
+            final int box = com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaBoxWidth;
+            return box > 0 ? box : mContext.getResources().getDisplayMetrics().widthPixels;
           }
 
           @Override

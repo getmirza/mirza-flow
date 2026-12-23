@@ -1238,7 +1238,9 @@ class VoicePanel(
                 WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout() or
                     WindowInsetsCompat.Type.tappableElement() or WindowInsetsCompat.Type.mandatorySystemGestures(),
             )
-            v.setPadding(dp(20) + nav.left, dp(topPad), dp(20) + nav.right, dp(bottomPad) + nav.bottom)
+            // In the floating box the frame around it keeps clear of the system's bar.
+            if (boxed) v.setPadding(dp(20), dp(topPad), dp(20), dp(bottomPad))
+            else v.setPadding(dp(20) + nav.left, dp(topPad), dp(20) + nav.right, dp(bottomPad) + nav.bottom)
             insets
         }
 
@@ -1640,6 +1642,9 @@ class VoicePanel(
      * The full keyboard on a phone held sideways (owner, 22 Dec 2026, after a user: «کل اسکرینم فدای ۴ تا دونه دکمه
      * کردی»): the voice screen is the status line and one row of keys, not the height of the keys.
      */
+    /** The keyboard floats in a narrow box: no room for the system's bar is kept inside it. */
+    var boxed = false
+
     private val compact get() = keysRow != null && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     /** The keys' frame takes this screen's own height: sideways, with no page open over it (a page needs the room). */

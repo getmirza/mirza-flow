@@ -53,6 +53,8 @@ enum class ToolbarAction {
 
 enum class OverflowAction {
     ONE_HANDED,
+    /** The narrow, movable keyboard sideways (owner, 22 Dec 2026). */
+    FLOATING,
     UNDO,
     REDO,
     INCOGNITO,
@@ -82,6 +84,7 @@ object MirzaToolbarSpec {
     /** Secondary controls hidden inside «بیشتر» (…). */
     val OVERFLOW_ACTIONS: List<OverflowAction> = listOf(
         OverflowAction.ONE_HANDED,
+        OverflowAction.FLOATING,
         OverflowAction.UNDO,
         OverflowAction.REDO,
         OverflowAction.INCOGNITO,

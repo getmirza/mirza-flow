@@ -109,7 +109,11 @@ public abstract class AnySoftKeyboardColorizeNavBar extends AnySoftKeyboardIncog
                       WindowInsetsCompat.Type.systemBars()
                           | WindowInsetsCompat.Type.displayCutout());
 
-              final int bottomPadding = bottomPaddingFor(navBarInsets.bottom);
+              // Mirza: the floating box keeps clear of the bar as a whole, not by room inside it.
+              final int bottomPadding =
+                  com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaBoxWidth > 0
+                      ? 0
+                      : bottomPaddingFor(navBarInsets.bottom);
 
               Logger.d(
                   TAG,

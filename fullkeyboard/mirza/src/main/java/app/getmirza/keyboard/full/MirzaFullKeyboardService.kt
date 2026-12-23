@@ -68,6 +68,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var frameMetricsOn = false
 
     private var voiceView: View? = null
+    /** The floating box, while the keyboard floats sideways. */
+    private var floatFrame: MirzaFloatFrame? = null
+    private val floating by lazy { MirzaFloatingStore(this) }
     /** A back key press this service took in [onKeyDown]; its key-up is consumed too. */
     private var backPressHandled = false
     private var askShell: FrameLayout? = null
@@ -423,6 +426,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         builtLook = MirzaLook.key(this)
         closeLanguageSheet() // a new view (a rotation): the list belonged to the old one, as the engine's dialogs do
         MirzaKeyFont.load(this) // before the engine makes the key view and sets its theme
+        // Before the engine makes the key view: its keys are built to this width.
+        AnyKeyboardViewBase.sMirzaBoxWidth = if (MirzaFloating.landscape(this) && floating.on) MirzaFloating.width(this) else 0
         val askContainer = super.onCreateInputView() as KeyboardViewContainerView
         keyAccess = (askContainer.standardKeyboardView as? AnyKeyboardViewBase)?.let { MirzaKeyAccessibility.install(it, this) }
         val stripHeight = resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)
@@ -626,7 +631,33 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         syncModeVisibility()
         // Speed meter (spec س): the next drawn frame closes an open or a switch measurement.
         root.viewTreeObserver.addOnDrawListener { MirzaSpeed.frameDrawn() }
-        return root
+        floatFrame = null
+        val boxWidth = AnyKeyboardViewBase.sMirzaBoxWidth
+        voicePanel.boxed = boxWidth > 0
+        if (boxWidth == 0) return root
+        val palette = resolvePalette()
+        return MirzaFloatFrame(
+            this, root, boxWidth, floating, palette.background, palette.icon,
+            onDock = { setFloating(false) },
+            onMoved = { ui("float_moved") },
+        ).also { floatFrame = it; clearNavBar() }
+    }
+
+    /** Floating, the window covers the app: its bar under the box stays clear. */
+    private fun clearNavBar() {
+        val win = window?.window ?: return
+        win.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (android.os.Build.VERSION.SDK_INT >= 29) win.isNavigationBarContrastEnforced = false
+    }
+
+    /** Floats or docks the keyboard: the view is made again at the new width and started on the same field. */
+    private fun setFloating(on: Boolean) {
+        ui(if (on) "float_on" else "float_off")
+        closePages()
+        floating.on = on
+        setInputView(onCreateInputView())
+        window?.window?.let { if (!on) voicePanel.configureWindow(it) }
+        currentInputEditorInfo?.let { onStartInputView(it, false) }
     }
 
     private var appliedPersianLayout = com.anysoftkeyboard.keyboards.KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId
@@ -817,6 +848,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         super.onConfigureWindow(win, isFullscreen, isCandidatesOnly)
         voicePanel.configureWindow(win)
+        if (floatFrame != null) clearNavBar()
         // Taps on the system's navigation bar under the keys go to the keys (MirzaNavBarStripTouches).
         val callback = win.callback
         if (callback != null && callback !is MirzaNavBarStripTouches) {
@@ -829,6 +861,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (modeController.mode == KeyboardMode.VOICE && !voiceRewriteReview) {
             voicePanel.computeInsets(outInsets)
         }
+        val frame = floatFrame ?: return
+        val height = window?.window?.decorView?.height ?: return
+        // The app keeps its full height under the box, and every touch outside the box is the app's.
+        outInsets.contentTopInsets = height
+        outInsets.visibleTopInsets = height
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        val box = android.graphics.Rect().also(frame::boxRect)
+        outInsets.touchableRegion.set(box)
+        // The system's buttons under the box (hide, switch keyboard) are drawn in this window.
+        val bar = frame.systemBar
+        if (bar > 0) outInsets.touchableRegion.op(0, height - bar, frame.width, height, android.graphics.Region.Op.UNION)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -3115,6 +3158,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 }
                 dispatchFunctionKey(code)
             }
+            OverflowAction.FLOATING -> setFloating(true)
             OverflowAction.UNDO -> dispatchFunctionKey(KeyCodes.UNDO)
             OverflowAction.REDO -> dispatchFunctionKey(KeyCodes.REDO)
             OverflowAction.INCOGNITO -> {

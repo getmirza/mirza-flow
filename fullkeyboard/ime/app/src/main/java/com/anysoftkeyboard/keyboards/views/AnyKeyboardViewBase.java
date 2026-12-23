@@ -92,6 +92,9 @@ import java.util.List;
 import java.util.Map;
 
 public class AnyKeyboardViewBase extends View implements InputViewBinder, PointerTracker.UIProxy {
+  /** Mirza: the floating keyboard's width in pixels; 0 while the keyboard is docked. */
+  public static int sMirzaBoxWidth;
+
 
   /**
    * Mirza (A7 review 1; owner, 27 Nov): how long space is held before its own long press, while a space-bar slide is
@@ -995,7 +998,10 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     setPadding(padding[0], padding[1], padding[2], padding[3]);
 
     final Resources res = getResources();
-    final int viewWidth = (getWidth() > 0) ? getWidth() : res.getDisplayMetrics().widthPixels;
+    final int viewWidth =
+        sMirzaBoxWidth > 0
+            ? sMirzaBoxWidth
+            : (getWidth() > 0) ? getWidth() : res.getDisplayMetrics().widthPixels;
     mKeyboardDimens.setKeyboardMaxWidth(viewWidth - padding[0] - padding[2]);
     mPaint.setTextSize(mKeyTextSize);
   }
