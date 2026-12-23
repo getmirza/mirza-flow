@@ -70,6 +70,20 @@ class MirzaFloatingTest {
     }
 
     @Test
+    fun `a place saved on a bigger window never puts the box off the screen`() {
+        store.on = true
+        store.lift = 5000
+        kb.start()
+        val view = kb.service.onCreateInputView()
+        layOut(view)
+        val box = (view as MirzaFloatFrame).getChildAt(0)
+        assertTrue("top ${box.top}", box.top >= 0)
+        assertTrue("height ${box.height}", box.height in 100..300)
+        assertEquals("the saved place stays for the bigger window", 5000, store.lift)
+        store.lift = 0
+    }
+
+    @Test
     @Config(qualifiers = "w411dp-h891dp-mdpi")
     fun `upright the keyboard never floats`() {
         store.on = true
