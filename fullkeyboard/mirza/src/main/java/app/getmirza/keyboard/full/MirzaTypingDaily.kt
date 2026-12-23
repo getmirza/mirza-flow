@@ -60,6 +60,8 @@ object MirzaTypingDaily {
             add("${kind}_lm_asked")
             if (late) add("${kind}_lm_late")
         }
+        /** Other words shown for the word the cursor moved onto, or one of them picked (counts only). */
+        fun cursorWord(picked: Boolean) = add(if (picked) "cursor_word_picked" else "cursor_word_offered")
         fun swiped(savedKeys: Int) = add("keys_saved_swipe", savedKeys.coerceAtLeast(0).toLong())
         /** A key after a pick: a delete within 3 keys means the pick was wrong (counted once per pick). */
         fun keyAfterPick(delete: Boolean) {
@@ -145,6 +147,7 @@ object MirzaTypingDaily {
                 "picks_from_learned_pairs", "picks_from_pairs_table",
                 "swipe_lm_asked", "swipe_lm_late", "completion_lm_asked", "completion_lm_late",
                 "picks_from_personal", // card 133dcxZR
+                "cursor_word_offered", "cursor_word_picked",
             )
             /** The count of fields 1.0.41 saved; a saved line with fewer or more is not read. */
             private const val FIRST_FIELDS = 12

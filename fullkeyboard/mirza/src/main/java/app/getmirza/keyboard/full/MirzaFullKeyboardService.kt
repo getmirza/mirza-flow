@@ -1407,6 +1407,19 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         return null
     }
 
+    /** Inside the engine's restart on the word the cursor moved onto: the model offers other words for that place. */
+    private var restartingWord = false
+    /** That word and the cursor's place in it: while both hold, a pick replaces the word where it stands. */
+    private var cursorWord: Pair<String, Int>? = null
+
+    /** A space, or a mark that takes none before it, already follows the word at the cursor. */
+    private fun cursorWordIsFollowed(): Boolean {
+        val (word, at) = cursorWord ?: return false
+        if (currentComposedWord.typedWord.toString() != word || currentComposedWord.cursorPosition() != at) return false
+        val after = editConnection?.getTextAfterCursor(word.length - at + 1, 0) ?: return false
+        return after.length > word.length - at && after.last().let { it.isWhitespace() || it in "،.؛:؟!,;?)]}»" }
+    }
+
     /** The engine restarts suggestions on the word at the cursor: the typed word of a change there joins them. */
     override fun performRestartWordSuggestion(ic: android.view.inputmethod.InputConnection) {
         ownWordOffer = null
@@ -1414,9 +1427,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         words?.notFromKeys() // the word at the cursor may be pasted text (spec ا۶)
         // One privacy rule for the offer and the tap (O-2): nothing in private mode.
         ownWordRestarting = if (spaceSlide.active) null else ownWordAtCursor() // A7: read once after a slide
+        cursorWord = null
+        restartingWord = true
         try {
             super.performRestartWordSuggestion(ic)
+            val word = currentComposedWord.typedWord.toString()
+            if (word.isNotEmpty()) cursorWord = word to currentComposedWord.cursorPosition()
         } finally {
+            restartingWord = false
             ownWordRestarting = null
             pushTouchContext()
         }
@@ -1802,6 +1820,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         ownWordsEditAtCursor()
         val typed = currentComposedWord.typedWord.toString()
+        val atCursor = !handlingKey && typed.isNotEmpty() && cursorWord?.first == typed
+        val autoSpace = withAutoSpaceEnabled && !(atCursor && cursorWordIsFollowed())
         val swiped = lastWord.origin == MirzaLastWord.Origin.SWIPE
         // Read before the engine writes the word: it shows the next strip, which sets [modelOnly] anew (field data,
         // 9 Dec 2026: picks_from_model was always 0).
@@ -1813,7 +1833,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             else -> null
         }
         val fromPersonal = fromModel && suggestion.toString() in layerOnStrip
-        super.pickSuggestionManually(index, suggestion, withAutoSpaceEnabled)
+        super.pickSuggestionManually(index, suggestion, autoSpace)
         // A picked word: read now with the words before it; the personal layer learns it at the next question.
         if (!handlingKey) layerWord = layerCapture(suggestion)
         if (!handlingKey) spaceTyped = false // a space the bar added: a closing bracket still goes before it
@@ -1833,12 +1853,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val ic = editConnection
         if (handlingKey || ic == null) return lastWord.clear()
         if (!keepsNothing()) {
-            MirzaStats.suggestionPicked(typed, suggestion, withAutoSpaceEnabled) // م۹
+            MirzaStats.suggestionPicked(typed, suggestion, autoSpace) // م۹
             MirzaEnglishOffer.wordEnded()
             if (countsTyping()) typingDaily().picked(index, fromModel = fromModel,
-                savedKeys = (suggestion.length - typed.length).coerceAtLeast(0) + if (withAutoSpaceEnabled) 1 else 0, pairs = pairs, personal = fromPersonal)
+                savedKeys = (suggestion.length - typed.length).coerceAtLeast(0) + if (autoSpace) 1 else 0, pairs = pairs, personal = fromPersonal)
+            if (countsTyping() && atCursor && fromModel) typingDaily().cursorWord(picked = true)
         }
-        if (toneLearns()) tone.word(suggestion, withAutoSpaceEnabled, typed) // K3
+        if (toneLearns()) tone.word(suggestion, autoSpace, typed) // K3
         // Owner, 7 Dec 2026: backspace after a picked suggestion edits the word letter by letter («انضباطی» -> «انضباط»),
         // instead of deleting the whole word; saved-shortcut expansions still undo whole via [writeSavedText].
         lastWord.clear()
@@ -2531,10 +2552,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val typed = currentComposedWord.typedWord.toString()
         if (typed.isEmpty() && !lmNextWords) return // a cleared strip, a hint: not a place for next words
         if (!lmAllowedHere(language)) return
-        if (ownWordRestarting != null || currentComposedWord.cursorPosition() != typed.length) return
-        val prefix = language.prefix(typed) ?: return
+        // The cursor moved onto a word: other words for its place, from the words before it (not completions of it).
+        val atCursor = restartingWord && typed.isNotEmpty()
+        val cursor = currentComposedWord.cursorPosition()
+        if (ownWordRestarting != null || (!atCursor && cursor != typed.length)) return
+        val prefix = language.prefix(typed)?.let { if (atCursor) "" else it } ?: return
+        val left = if (atCursor) typed.substring(0, cursor.coerceIn(0, typed.length)) else typed
         val ic = currentInputConnection ?: return
-        val asked = MirzaNextWordLm.LOOK_BEHIND + typed.length
+        val asked = MirzaNextWordLm.LOOK_BEHIND + left.length
         // After a private stretch in this field the model gets no words before (as [privacyBoundary] cuts the engine's).
         val cut = privateInSession
         // The shift key is on (a sentence starts): the English model's lower-case word gets its capital.
@@ -2542,14 +2567,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         MirzaNextWordLm.worker.execute {
             if (ask != lmAsk || !model.isCurrent(gen)) return@execute
             val before = runCatching { ic.getTextBeforeCursor(asked, 0) }.getOrNull()
-            val context = before?.let { language.context(it, typed, cut = it.length >= asked) }?.let { if (cut) emptyList() else it }
+            val context = before?.let { language.context(it, left, cut = it.length >= asked) }?.let { if (cut) emptyList() else it }
             // More keys came while this waited: only the last strip is answered; a model switched off since is not asked.
-            if (ask != lmAsk || !model.isCurrent(gen) || context == null) return@execute
+            if (ask != lmAsk || !model.isCurrent(gen) || context == null || (atCursor && cut)) return@execute
             val fixer = MirzaTypoFix.fixer
             val started = System.nanoTime()
             // A word offered for «می‌» keeps the half-space the person typed; an offensive word is never offered (D1).
             fun offered(word: String) =
-                word != typed && ('\u200c' !in typed || word.startsWith(typed)) && fixer?.isOffensive(word) != true && !language.offensive(word)
+                word != typed && (atCursor || '\u200c' !in typed || word.startsWith(typed)) && fixer?.isOffensive(word) != true && !language.offensive(word)
             val own = runCatching { lm.words(context, prefix) }
                 .onFailure { android.util.Log.w("MirzaNextWordLm", "no answer: ${it.javaClass.simpleName}") }.getOrDefault(emptyList())
                 .map { language.shown(it, typed, capital) }.filter(::offered)
@@ -2557,7 +2582,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             val fromLayer = if (language == MirzaLmLanguage.PERSIAN) MirzaNextWordLm.personalWords else emptySet()
             // The tables' completions of the word ranked with the model's own words; past the key's time limit
             // (MAX_P95_MS from the start of this answer) the model's own words alone, as before.
-            val toRank = MirzaNextWordLm.toRank(suggestions, highlighted, typed, own, language)
+            val toRank = if (atCursor) own else MirzaNextWordLm.toRank(suggestions, highlighted, typed, own, language)
             val scores = if (toRank.size == own.size) null else runCatching {
                 lm.score(context, toRank.map { language.clean(it) }, started + (MirzaNextWordLm.MAX_P95_MS * 1e6).toLong())
             }.getOrNull()
@@ -2569,7 +2594,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             val words = MirzaNextWordLm.ranked(toRank, scores, own.size).filter(::offered)
             if (words.isEmpty()) return@execute
             mainHandler.post {
-                if (ask == lmAsk && currentComposedWord.typedWord.toString() == typed && model.isCurrent(gen)) showSuggestions(suggestions, highlighted, words, fromLayer)
+                if (ask == lmAsk && currentComposedWord.typedWord.toString() == typed && model.isCurrent(gen)) {
+                    showSuggestions(suggestions, highlighted, words, fromLayer)
+                    if (atCursor && countsTyping()) typingDaily().cursorWord(picked = false)
+                }
             }
         }
     }
