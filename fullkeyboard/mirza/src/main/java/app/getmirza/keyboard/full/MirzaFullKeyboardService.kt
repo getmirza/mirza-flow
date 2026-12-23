@@ -43,6 +43,9 @@ import com.menny.android.anysoftkeyboard.SoftKeyboard
 /** Fields whose own keyboard is a number pad: Enter keeps it. */
 private val PAD_KINDS = setOf(FieldKind.PHONE, FieldKind.NUMBER, FieldKind.ONE_TIME_CODE, FieldKind.CARD)
 
+/** Fields that open with the keys, whatever mode was left (password: spec پ۹; phone and e-mail: owner, 23 Dec 2026). */
+private val KEYS_KINDS = setOf(FieldKind.PASSWORD, FieldKind.PHONE, FieldKind.EMAIL)
+
 /**
  * Unified IME service for «کیبورد کامل میرزا» (app.getmirza.keyboard.full).
  *
@@ -712,7 +715,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         stopLearningInSensitiveField()
         keepTopBarRoom()
         hideAskStripActions(inputViewContainer)
-        modeController.onStartInputView(restarting, passwordField = fieldDigits.field.kind == FieldKind.PASSWORD)
+        modeController.onStartInputView(restarting, keysField = fieldDigits.field.kind in KEYS_KINDS)
         if (!ratingBlocked()) MirzaRatingStore.recordActiveDay(this)
         if (modeController.mode == KeyboardMode.VOICE) ensureVoiceView()
         voicePanel.onStartInputView(restarting)
