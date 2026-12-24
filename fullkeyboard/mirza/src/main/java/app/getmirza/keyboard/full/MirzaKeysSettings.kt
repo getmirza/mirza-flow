@@ -571,6 +571,18 @@ object MirzaKeysSettings {
     /** Key-press vibration when switched on, in milliseconds (light, like Gboard). */
     const val VIBRATION_MS = 20
 
+    /** «گزارش توسعه‌دهنده», only for an account the server marks as a developer's (DevReport). */
+    private fun developer(activity: Activity): SettingsSection? {
+        val prefs = app.getmirza.qalam.Prefs(activity)
+        val api = app.getmirza.qalam.MirzaApi(prefs)
+        // Asked again on each visit, so switching it on shows at the next one.
+        if (api.auth.isSignedIn) kotlin.concurrent.thread { app.getmirza.qalam.DevReport.refresh(api, prefs) }
+        if (!prefs.developer) return null
+        return SettingsSection(MirzaDevReportActivity.TITLE, tr("مسیر اتصال به سرورها و گزارش دیکته‌های آخر", "The path to the servers and the last dictations"), null,
+            open = { activity.startActivity(android.content.Intent(activity, MirzaDevReportActivity::class.java)) },
+            icon = Icon.BUG, group = SettingsSection.Group.HELP)
+    }
+
     fun sections(activity: Activity): List<SettingsSection> = listOfNotNull(
         SettingsSection(tr("زبان‌ها", "Languages"), "", languages(activity), liveCaption = {
             MirzaLanguages.summary(AnyApplication.getKeyboardFactory(activity).enabledIds)
@@ -586,6 +598,7 @@ object MirzaKeysSettings {
         SettingsSection(MirzaDiagReportActivity.TITLE, tr("وقتی ضربه حرف دیگری نوشت، پنجره‌ای باز ماند یا دکمه‌ی پنهان کردن کار نکرد", "When a tap typed another key, a popup stayed open or the hide button failed"), null,
             open = { activity.startActivity(android.content.Intent(activity, MirzaDiagReportActivity::class.java)) },
             icon = Icon.BUG, group = SettingsSection.Group.HELP),
+        developer(activity),
         MirzaLicences.section(activity),
     )
 

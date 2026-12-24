@@ -243,6 +243,7 @@ class VoicePanel(
     private val main = Handler(Looper.getMainLooper())
     // Parallel: an upload given up at its deadline must not hold up the next dictation.
     private val io = Executors.newCachedThreadPool()
+    private var developerAsked = false
     private lateinit var prefs: Prefs
     private lateinit var api: MirzaApi
     private lateinit var controller: DictationController
@@ -333,6 +334,10 @@ class VoicePanel(
                 }
 
                 override fun timing(data: Map<String, Any?>) = sendTiming(data)
+                override fun link(data: Map<String, Any?>) {
+                    DevReport.record(prefs, data)
+                    sendTiming(data)
+                }
                 override fun notice(message: String) = Snack.show(this@VoicePanel, message, long = true)
 
                 override fun commit(text: String) = commit(text, TextOrigin.SERVER)
@@ -1079,6 +1084,11 @@ class VoicePanel(
         // The live link's token and connection, ready before the mic is pressed (MirzaApi.prepareRealtime).
         if (::api.isInitialized) {
             api.prepareRealtime()
+            // The developer switch of the account, asked once while the keyboard runs.
+            if (!developerAsked && api.auth.isSignedIn) {
+                developerAsked = true
+                io.execute { DevReport.refresh(api, prefs) }
+            }
             // The phone's speech model too, when the next dictation will use it (DictationEngines.prepareAhead).
             DictationEngines.prepareAhead(ims, prefs, api.auth.isSignedIn)
         }

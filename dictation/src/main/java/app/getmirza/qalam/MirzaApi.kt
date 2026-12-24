@@ -216,6 +216,13 @@ class MirzaApi(private val prefs: Prefs) {
         http.newCall(req).execute().use { res -> return qualityBatchFinished(res.code) }
     }
 
+    /** Blocking. Whether this account has the developer switch (`GET /dictation/developer`); null when not answered. */
+    fun developer(): Boolean? = runCatching {
+        http.newCall(request("/dictation/developer").get().build()).execute().use { res ->
+            if (res.isSuccessful) JSONObject(res.body?.string().orEmpty()).getBoolean("developer") else null
+        }
+    }.getOrNull()
+
     /** Checks for updates and dynamic config from backend. */
     fun fetchAppConfig(): JSONObject? {
         return try {

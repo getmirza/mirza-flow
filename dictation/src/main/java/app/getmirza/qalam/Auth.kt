@@ -155,6 +155,8 @@ class AuthManager(
         prefs.userDisplayName = ""
         prefs.userId = ""
         prefs.subscriptionCache = ""
+        prefs.developer = false
+        prefs.devLinks = ""
         prefs.subscriptionEnded = ""
         Monitoring.setUser(null)
         // A sign-in under way (the person is in Telegram or the browser) is kept: a renewal refused meanwhile signed out

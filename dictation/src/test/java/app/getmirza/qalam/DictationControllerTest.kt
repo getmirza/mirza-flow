@@ -21,6 +21,19 @@ class DictationControllerTest {
 
     private fun speak(vararg messages: ServerMessage) = messages.forEach { ports.listener!!.onMessage(it) }
 
+    @Test
+    fun `one link record per dictation says how the audio travelled, without any text`() {
+        cleanupOn = false
+        controller.press()
+        ports.listener!!.onOpen()
+        controller.release()
+        speak(ServerMessage.Final("دنیا"), ServerMessage.Finished("task-7"), ServerMessage.Finished("task-7"))
+        val record = ports.links.single()
+        assertEquals("live", record["link_path"])
+        assertTrue("link_open_ms" in record)
+        assertTrue(record.values.none { it.toString().contains("دنیا") })
+    }
+
     // Review of alpha63, finding 3 (toolkit v0.1.184, app/apps/transcribe/realtime.py): with `cleanup: true` the live
     // link's finals stay raw (the server cleans the finished parts beside them); the text is cleaned once, by
     // /dictation/cleanup named with the link's task, whose parts are then ready. The live text is never taken as cleaned.
@@ -1876,6 +1889,8 @@ class DictationStallTest {
 }
 
 internal class FakePorts : DictationPorts {
+    val links = mutableListOf<Map<String, Any?>>()
+    override fun link(data: Map<String, Any?>) { links.add(data) }
     var listener: RealtimeListener? = null
     var session = FakeSession()
     var openCount = 0

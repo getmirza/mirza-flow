@@ -153,6 +153,9 @@ interface DictationPorts {
     /** How long the user waited after letting go, step by step; joined to the server's records by `task_uid`. */
     fun timing(data: Map<String, Any?>) {}
 
+    /** How one dictation's audio travelled ([DevReport]): numbers and the app's own words, never text. */
+    fun link(data: Map<String, Any?>) {}
+
     /** A short message that does not stop the dictation (e.g. the subscription's session limit). */
     fun notice(message: String) {}
 
@@ -329,6 +332,7 @@ class DictationController(
             else -> ports.commit(text, origin)
         }
         if (!keepAudio) discardSpool()
+        reportLink("ok")
         val waited = if (releasedAtMs > 0) ports.nowMs() - releasedAtMs else 0L
         if (waited >= SLOW_ANSWER_MS) {
             report("dictation_slow", "text ${waited} ms after letting go via ${if (finishedViaAsync) "whole audio" else "live link"}; recorded ${recordedBytes / BYTES_PER_SECOND} s")
@@ -494,6 +498,31 @@ class DictationController(
     /** Realtime link was lost while finishing; the buffered audio went to batch transcription. */
     private var finishedViaAsync = false
 
+    /** How this dictation's audio travelled: one record per dictation, without any text (developer report, 24 Dec 2026). */
+    private var pressedAtMs = 0L
+    private var linkOpenMs: Long? = null
+    private var fileWhy: String? = null
+    private var unsentAtRelease = 0L
+    private var heardAtRelease: Long? = null
+    private var linkReported = true
+
+    private fun reportLink(outcome: String) {
+        if (linkReported || onPhoneChosen) return
+        linkReported = true
+        ports.link(
+            mapOf(
+                "link_path" to if (fileWhy != null) "file" else if (onPhoneAttempt) "phone" else "live",
+                "link_file_why" to fileWhy,
+                "link_open_ms" to linkOpenMs,
+                "link_recorded_s" to recordedBytes / BYTES_PER_SECOND,
+                "link_unsent_s" to unsentAtRelease / BYTES_PER_SECOND,
+                "link_heard_s" to heardAtRelease?.let { it / 1000 },
+                "link_wait_ms" to (ports.nowMs() - releasedAtMs).takeIf { releasedAtMs > 0 },
+                "link_outcome" to outcome,
+            ),
+        )
+    }
+
     private fun set(next: DictationState) {
         // Only the kind of state is logged, never the text it carries.
         if (next::class != phase::class) AppLog.d("dictation", "${phase::class.simpleName} -> ${next::class.simpleName} (op ${operationId.takeLast(8)})")
@@ -530,6 +559,12 @@ class DictationController(
         if (silenceEndAtMs != 0L && sinceSilenceEnd < RESTART_WATCH_MS) ports.timing(mapOf("restart_after_silence_end_ms" to sinceSilenceEnd))
         silenceEndAtMs = 0L
         textAtMs = 0L
+        pressedAtMs = ports.nowMs()
+        linkOpenMs = null
+        fileWhy = null
+        unsentAtRelease = 0L
+        heardAtRelease = null
+        linkReported = false
         attemptProtected = protectedNow()
         synchronized(audioLock) {
             asyncAudioBuffer.clear()
@@ -641,6 +676,8 @@ class DictationController(
     private fun markReleased() {
         if (releasedAtMs != 0L) return
         releasedAtMs = ports.nowMs()
+        unsentAtRelease = runCatching { session?.queuedBytes() ?: 0L }.getOrDefault(0L)
+        heardAtRelease = heardMs.takeIf { progressSeen }
         val op = operationId
         watchDeadline(op)
     }
@@ -780,7 +817,7 @@ class DictationController(
         if (text.isBlank()) return false
         ports.timing(mapOf("accepted_by_enter" to write, "taken_by_app" to !write, "accepted_during" to during, "text_length" to text.length) +
             (why?.let { mapOf("taken_why" to it) } ?: emptyMap()))
-        if (write) deliver(text, origin) else { ports.heard(text); discardSpool() }
+        if (write) deliver(text, origin) else { ports.heard(text); discardSpool(); reportLink("taken_by_app") }
         set(DictationState.Idle) // a tidy that answers later finds the state moved on and is dropped
         return true
     }
@@ -815,6 +852,7 @@ class DictationController(
     /** The undo window has passed: nothing is written ([keepCancelled] says what is kept). */
     private fun confirmCancel() {
         keepCancelled()
+        reportLink("cancelled")
         cancelPending = false
         heldText = null
         heldCommand = null
@@ -1021,6 +1059,7 @@ class DictationController(
     }
 
     private fun handleOpen() {
+        if (linkOpenMs == null) linkOpenMs = ports.nowMs() - pressedAtMs
         hasOpenedSession = true
         everOpened = true
         if (releasedWhileConnecting) finish()
@@ -1114,6 +1153,7 @@ class DictationController(
             return onFinished(null, completed = false)
         }
         AppLog.d("dictation", "sending the whole audio: $why (op ${operationId.takeLast(8)})")
+        fileWhy = why
         generation++
         session?.cancel()
         session = null
@@ -1338,6 +1378,7 @@ class DictationController(
     private fun fail(message: String, noCredit: Boolean = false, code: String = "", retry: Boolean = true) {
         if (phase is DictationState.Failed) return
         report("dictation_failed", message)
+        reportLink(code.ifEmpty { "failed" })
         ports.stopMic()
         generation++
         session?.cancel()

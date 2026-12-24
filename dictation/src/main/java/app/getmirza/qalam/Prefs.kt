@@ -313,6 +313,16 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean(KEY_OFFLINE, false)
         set(value) = prefs.edit().putBoolean(KEY_OFFLINE, value).apply()
 
+    /** The developer switch of this account ([DevReport]), as the server last said it. */
+    var developer: Boolean
+        get() = prefs.getBoolean("developer", false)
+        set(value) = prefs.edit().putBoolean("developer", value).apply()
+
+    /** The last dictations' link records, one per line, newest last (developer accounts only). */
+    var devLinks: String
+        get() = prefs.getString("dev_links", "").orEmpty()
+        set(value) = prefs.edit().putString("dev_links", value).apply()
+
     /** Write the diagnostic log to a file. On by default in debug builds, off in releases until the user turns it on. */
     var debugLog: Boolean
         get() = prefs.getBoolean(KEY_DEBUG_LOG, AppIdentity.debug)
