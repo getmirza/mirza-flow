@@ -575,8 +575,12 @@ object MirzaKeysSettings {
     private fun developer(activity: Activity): SettingsSection? {
         val prefs = app.getmirza.qalam.Prefs(activity)
         val api = app.getmirza.qalam.MirzaApi(prefs)
-        // Asked again on each visit, so switching it on shows at the next one.
-        if (api.auth.isSignedIn) kotlin.concurrent.thread { app.getmirza.qalam.DevReport.refresh(api, prefs) }
+        // The list is built once per screen: a switch that turns out to have changed draws the screen again.
+        val was = prefs.developer
+        if (api.auth.isSignedIn) kotlin.concurrent.thread {
+            app.getmirza.qalam.DevReport.refresh(api, prefs)
+            if (prefs.developer != was) activity.runOnUiThread { activity.recreate() }
+        }
         if (!prefs.developer) return null
         return SettingsSection(MirzaDevReportActivity.TITLE, tr("مسیر اتصال به سرورها و گزارش دیکته‌های آخر", "The path to the servers and the last dictations"), null,
             open = { activity.startActivity(android.content.Intent(activity, MirzaDevReportActivity::class.java)) },
