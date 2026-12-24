@@ -1412,12 +1412,15 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** That word and the cursor's place in it: while both hold, a pick replaces the word where it stands. */
     private var cursorWord: Pair<String, Int>? = null
 
-    /** A space, or a mark that takes none before it, already follows the word at the cursor. */
-    private fun cursorWordIsFollowed(): Boolean {
-        val (word, at) = cursorWord ?: return false
-        if (currentComposedWord.typedWord.toString() != word || currentComposedWord.cursorPosition() != at) return false
-        val after = editConnection?.getTextAfterCursor(word.length - at + 1, 0) ?: return false
-        return after.length > word.length - at && after.last().let { it.isWhitespace() || it in "،.؛:؟!,;?)]}»" }
+    /**
+     * A space, or a mark that takes none before it, already follows the word being written: a pick adds no second one.
+     * A new line after it counts only for a word the cursor moved onto ([atCursor]); while writing, the space is wanted.
+     */
+    private fun wordIsFollowed(atCursor: Boolean): Boolean {
+        val rest = currentComposedWord.typedWord.length - currentComposedWord.cursorPosition()
+        val after = editConnection?.getTextAfterCursor(rest + 1, 0) ?: return false
+        val next = after.getOrNull(rest.coerceAtLeast(0)) ?: return false
+        return next in " \u00a0،.؛:؟!,;?)]}»" || (atCursor && next == '\n')
     }
 
     /** The engine restarts suggestions on the word at the cursor: the typed word of a change there joins them. */
@@ -1821,8 +1824,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         ownWordsEditAtCursor()
         val typed = currentComposedWord.typedWord.toString()
         val atCursor = !handlingKey && typed.isNotEmpty() && cursorWord?.first == typed
-        val autoSpace = withAutoSpaceEnabled && !(atCursor && cursorWordIsFollowed())
         val swiped = lastWord.origin == MirzaLastWord.Origin.SWIPE
+        // Any word edited in the middle of a sentence, not only the untouched one (owner, 24 Dec 2026). A swiped word
+        // confirming itself keeps its space: the next swipe counts on it.
+        val autoSpace = withAutoSpaceEnabled &&
+            !(!handlingKey && !(swiped && suggestion.toString() == typed) && wordIsFollowed(atCursor))
         // Read before the engine writes the word: it shows the next strip, which sets [modelOnly] anew (field data,
         // 9 Dec 2026: picks_from_model was always 0).
         val fromModel = suggestion.toString() in modelOnly

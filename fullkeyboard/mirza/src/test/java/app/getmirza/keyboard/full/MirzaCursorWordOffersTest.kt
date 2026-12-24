@@ -99,6 +99,34 @@ class MirzaCursorWordOffersTest {
         assertTrue("asked: $asked", asked.none { it.second.isEmpty() })
     }
 
+    // Owner, 24 Dec 2026: a word edited in the middle of a sentence, then a suggestion, gave two spaces.
+    @Test
+    fun `a pick after a letter was deleted from an earlier word adds no second space`() {
+        tapAt(7)
+        kb.backspace()
+        answer()
+        kb.pick("دوست")
+        assertEquals("من دوست خوبم ", kb.field.value)
+    }
+
+    @Test
+    fun `a pick after letters were typed into an earlier word adds no second space`() {
+        tapAt(7)
+        kb.type("ی")
+        answer()
+        kb.pick("سلامی")
+        assertEquals("من سلامی خوبم ", kb.field.value)
+    }
+
+    @Test
+    fun `a pick after an earlier word was deleted whole adds no second space`() {
+        tapAt(7)
+        repeat(4) { kb.backspace() }
+        answer()
+        kb.pick("دوست")
+        assertEquals("من دوست خوبم ", kb.field.value)
+    }
+
     @Test
     fun `private mode offers nothing`() {
         start()
