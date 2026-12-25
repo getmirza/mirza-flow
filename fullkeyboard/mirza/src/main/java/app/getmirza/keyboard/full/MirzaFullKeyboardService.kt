@@ -4,6 +4,15 @@ import app.getmirza.keyboard.R
 import android.content.ComponentName
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import android.util.Size
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
+import android.widget.inline.InlinePresentationSpec
+import androidx.annotation.RequiresApi
+import androidx.autofill.inline.UiVersions
+import androidx.autofill.inline.v1.InlineSuggestionUi
 import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.view.View
@@ -78,6 +87,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var backPressHandled = false
     private var askShell: FrameLayout? = null
     private var topBar: MirzaTopBar? = null
+    /** The password manager's suggestions, over the top bar; and which answer of the system is on it. */
+    private var autofillRow: MirzaAutofillRow? = null
+    private var autofillAnswer = 0
     private var emojiPanel: MirzaEmojiPanel? = null
     /**
      * Mirza's clipboard (spec ک): its page in the keys' frame and its «ready» chip in the top bar. Its settings and
@@ -570,6 +582,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 ),
             )
             clipSearch?.let { addView(it.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight, Gravity.TOP)) }
+            val autofill = MirzaAutofillRow(context, resolvePalette(), onPick = { ui("autofill_pick") }, onClose = { ui("autofill_close") })
+            autofillRow = autofill
+            addView(autofill.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight, Gravity.TOP))
             // The emoji page covers the strip and the keys; its height is set to theirs when it opens.
             addView(
                 emoji.view,
@@ -795,6 +810,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         lifecycle.finishInputView(finishingInput, SystemClock.elapsedRealtime())
+        closeAutofillRow()
         closeLanguageSheet()
         spaceLanguagePill?.hideNow()
         cursorModeOverlay?.hide()
@@ -3066,6 +3082,44 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         syncTopBarVisibility()
     }
 
+    // Inline autofill: the engine's own handler put an icon in its strip, which Mirza hides, so the suggestions of a
+    // password manager were nowhere. They go to Mirza's own row. The request does not wait for the view: the system
+    // asks at the first focus, before the keyboard is made, and «no view yet» told it we show none.
+    @RequiresApi(Build.VERSION_CODES.R)
+    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest {
+        val height = resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)
+        val width = resources.displayMetrics.widthPixels
+        val least = Size(minOf(resources.getDimensionPixelSize(AskR.dimen.inline_suggestion_min_width), width), minOf(resources.getDimensionPixelSize(AskR.dimen.inline_suggestion_min_height), height))
+        val style = UiVersions.newStylesBuilder().addStyle(InlineSuggestionUi.newStyleBuilder().build()).build()
+        val spec = InlinePresentationSpec.Builder(least, Size(width, height)).setStyle(style).build()
+        return InlineSuggestionsRequest.Builder(listOf(spec)).setMaxSuggestionCount(MAX_AUTOFILL_CHIPS).build()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+        val row = autofillRow ?: return false
+        val answer = ++autofillAnswer
+        row.clear()
+        val suggestions = response.inlineSuggestions.take(MAX_AUTOFILL_CHIPS)
+        if (suggestions.isEmpty()) return false
+        ui("autofill_shown")
+        val height = resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)
+        val size = Size(ViewGroup.LayoutParams.WRAP_CONTENT, height)
+        // The pinned ones (the manager's own button) first, as the system asks.
+        suggestions.sortedByDescending { it.info.isPinned }.forEachIndexed { at, suggestion ->
+            // Chips are inflated later and in any order: each takes its own place. A late one of an old answer is dropped.
+            suggestion.inflate(this, size, mainExecutor) { chip ->
+                if (chip != null && answer == autofillAnswer) row.add(chip, at)
+            }
+        }
+        return true
+    }
+
+    private fun closeAutofillRow() {
+        autofillAnswer++
+        autofillRow?.clear()
+    }
+
     private fun syncTopBarVisibility() {
         val bar = topBar?.view ?: return
         val candidateView = inputViewContainer?.candidateView
@@ -4419,6 +4473,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         view.getTag(AskR.id.keyboard_container_provider_tag_id) != null
 }
 
+/** A password manager rarely has more than a few; the system is asked for no more. */
+private const val MAX_AUTOFILL_CHIPS = 8
 private const val RESTORED_WORDS_FILE = "mirza_restored_words.txt"
 /** How far back the digit shape looks for the last letter or number (ع۱). */
 /** Case 14b: how far before the cursor an open bracket is looked for (the line is counted inside it). */

@@ -20,6 +20,7 @@ object UiTaxonomy {
         "settings_open", "settings_change", "settings_leave",
         "voice_start", "voice_cancel", "voice_result", "voice_insert",
         "rewrite_apply", "rewrite_undo",
+        "autofill_shown", "autofill_pick", "autofill_close",
         "clip_open", "clip_paste", "clip_close",
         "hide_tap",
     )

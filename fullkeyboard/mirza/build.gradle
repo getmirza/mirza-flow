@@ -212,6 +212,7 @@ android {
 }
 
 dependencies {
+    implementation libs.androidx.autofill // the password manager's inline suggestions
     implementation project(':dictation')
     implementation project(':ime:app')
     implementation project(':api')
