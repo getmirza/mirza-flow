@@ -509,16 +509,28 @@ class DictationController(
     private fun reportLink(outcome: String) {
         if (linkReported || onPhoneChosen) return
         linkReported = true
+        // The names and the status words of the event schema (stream_quality_events.py); [outcome] is "ok",
+        // "taken_by_app", "cancelled" or the code of the failure.
+        val status = when (outcome) {
+            "ok" -> if (fileWhy != null) "degraded" else "ok"
+            "taken_by_app" -> "ok"
+            "cancelled" -> "abandoned"
+            else -> "failed"
+        }
+        val reason = when (status) {
+            "failed" -> outcome.takeUnless { it == "failed" } ?: fileWhy
+            else -> fileWhy ?: outcome.takeIf { it == "taken_by_app" }
+        }
         ports.link(
             mapOf(
-                "link_path" to if (fileWhy != null) "file" else if (onPhoneAttempt) "phone" else "live",
-                "link_file_why" to fileWhy,
-                "link_open_ms" to linkOpenMs,
-                "link_recorded_s" to recordedBytes / BYTES_PER_SECOND,
-                "link_unsent_s" to unsentAtRelease / BYTES_PER_SECOND,
-                "link_heard_s" to heardAtRelease?.let { it / 1000 },
-                "link_wait_ms" to (ports.nowMs() - releasedAtMs).takeIf { releasedAtMs > 0 },
-                "link_outcome" to outcome,
+                "path" to if (fileWhy != null) "file" else if (onPhoneAttempt) "phone" else "live",
+                "status" to status,
+                "failure_reason" to reason,
+                "connect_ms" to linkOpenMs,
+                "audio_s" to recordedBytes / BYTES_PER_SECOND,
+                "unsent_s" to unsentAtRelease / BYTES_PER_SECOND,
+                "heard_s" to heardAtRelease?.let { it / 1000 },
+                "finalize_ms" to (ports.nowMs() - releasedAtMs).takeIf { releasedAtMs > 0 },
             ),
         )
     }

@@ -39,38 +39,71 @@ object DevReport {
 
     /** Keeps a dictation's link record when [data] is one and the account is a developer's. */
     fun record(prefs: Prefs, data: Map<String, Any?>, now: Date = Date()) {
-        if (!prefs.developer || "link_path" !in data) return
+        if (!prefs.developer || "path" !in data) return
         val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(now)
-        val line = time + " " + data.entries.filter { it.value != null }
-            .joinToString(" ") { "${it.key.removePrefix("link_")}=${it.value}" }
+        val line = time + " " + data.entries.filter { it.value != null }.joinToString(" ") { "${it.key}=${it.value}" }
         prefs.devLinks = (prefs.devLinks.lines().filter { it.isNotBlank() } + line).takeLast(KEEP).joinToString("\n")
     }
 
-    /** One fresh connection to [url]: the time of each step in ms, or where it failed. Blocking. */
-    fun probe(url: String): String {
+    /**
+     * One test of a server: each step's own time (not the time since the start), under the names of the event schema
+     * (`stream_quality_events.py`, branch feature/adaptive-streaming). [code] is null when no answer came; [failedAt] is
+     * the step it stopped in (`dns`, `tcp`, `tls`, `answer`).
+     */
+    data class Probe(
+        val code: Int? = null,
+        val dnsMs: Long? = null,
+        val tcpMs: Long? = null,
+        val tlsMs: Long? = null,
+        val answerMs: Long? = null,
+        val totalMs: Long = 0,
+        val ip: String? = null,
+        val proxy: Boolean = false,
+        val error: String? = null,
+        val failedAt: String? = null,
+    ) {
+        val ok get() = code != null && code in 200..299
+
+        /** The technical line, as the report sends it. */
+        fun raw(vpn: Boolean): String = listOfNotNull(
+            code?.let { "HTTP $it" } ?: "$error at $failedAt",
+            dnsMs?.let { "dns_ms=$it" },
+            tcpMs?.let { "tcp_ms=$it" },
+            tlsMs?.let { "tls_ms=$it" },
+            answerMs?.let { "app_rtt_ms=$it" },
+            "total_ms=$totalMs",
+            ip?.let { "ip=$it" },
+            "proxy".takeIf { proxy },
+            "vpn_active=$vpn",
+        ).joinToString(" | ")
+    }
+
+    /** One fresh connection to [url]. Blocking. */
+    fun probe(url: String): Probe {
         val start = System.nanoTime()
-        val steps = mutableListOf<String>()
+        fun now() = (System.nanoTime() - start) / 1_000_000
         var last = "dns"
-        fun mark(name: String) { steps += "$name ${(System.nanoTime() - start) / 1_000_000}" }
+        var since = 0L
+        var result = Probe()
+        /** The time of the step that just ended. */
+        fun step(): Long = now().let { at -> (at - since).also { since = at } }
         val listener = object : EventListener() {
             override fun dnsEnd(call: Call, domainName: String, inetAddressList: List<InetAddress>) {
-                mark("dns"); steps += "ip ${inetAddressList.firstOrNull()?.hostAddress}"; last = "tcp"
+                result = result.copy(dnsMs = step(), ip = inetAddressList.firstOrNull()?.hostAddress); last = "tcp"
             }
-            override fun secureConnectStart(call: Call) { mark("tcp"); last = "tls" }
-            override fun secureConnectEnd(call: Call, handshake: Handshake?) { mark("tls"); last = "answer" }
+            override fun secureConnectStart(call: Call) { result = result.copy(tcpMs = step()); last = "tls" }
+            override fun secureConnectEnd(call: Call, handshake: Handshake?) { result = result.copy(tlsMs = step()); last = "answer" }
             override fun connectEnd(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy, protocol: okhttp3.Protocol?) {
-                if (proxy.type() != Proxy.Type.DIRECT) steps += "proxy"
+                if (proxy.type() != Proxy.Type.DIRECT) result = result.copy(proxy = true)
             }
         }
         val client = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).eventListener(listener).build()
         return try {
             client.newCall(Request.Builder().url(url).build()).execute().use { res ->
-                mark("total")
-                "HTTP ${res.code} | " + steps.joinToString(" | ")
+                result.copy(code = res.code, answerMs = step(), totalMs = now())
             }
         } catch (e: Exception) {
-            mark("failed")
-            "${e.javaClass.simpleName} at $last | " + steps.joinToString(" | ")
+            result.copy(error = e.javaClass.simpleName, failedAt = last, totalMs = now())
         } finally {
             client.connectionPool.evictAll()
         }

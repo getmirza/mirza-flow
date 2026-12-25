@@ -29,8 +29,8 @@ class DictationControllerTest {
         controller.release()
         speak(ServerMessage.Final("دنیا"), ServerMessage.Finished("task-7"), ServerMessage.Finished("task-7"))
         val record = ports.links.single()
-        assertEquals("live", record["link_path"])
-        assertTrue("link_open_ms" in record)
+        assertEquals("live", record["path"])
+        assertTrue("connect_ms" in record)
         assertTrue(record.values.none { it.toString().contains("دنیا") })
     }
 

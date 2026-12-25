@@ -2,6 +2,8 @@ package app.getmirza.keyboard.full
 
 import android.app.Activity
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
@@ -25,20 +27,23 @@ import kotlin.concurrent.thread
 /** «گزارش توسعه‌دهنده»: the path to both servers, tested now, and how the last dictations' audio travelled. */
 class MirzaDevReportActivity : Activity() {
     private lateinit var out: TextView
-    private var paths = ""
+    private lateinit var details: TextView
+    private var probes: List<Pair<String, DevReport.Probe>> = emptyList()
+    private var vpn = false
     private var testing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Appearance.apply(this)
         title = TITLE
-        out = TextView(this).apply {
+        fun text() = TextView(this).apply {
             applyType(MirzaTokens.Type.subtitle2)
             setTextColor(MirzaTokens.textPrimary)
             setTextIsSelectable(true)
-            // Numbers and addresses read left to right.
-            textDirection = View.TEXT_DIRECTION_LTR
         }
+        out = text()
+        // Numbers and addresses read left to right.
+        details = text().apply { textDirection = View.TEXT_DIRECTION_LTR; visibility = View.GONE }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -46,6 +51,10 @@ class MirzaDevReportActivity : Activity() {
             addView(primaryButton(tr("آزمایش دوباره‌ی مسیر", "Test the path again")) { test() })
             addView(secondaryButton(tr("فرستادن گزارش", "Send the report")) { send() })
             addView(out)
+            addView(secondaryButton(tr("جزئیات فنی", "Technical details")) {
+                details.visibility = if (details.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            })
+            addView(details)
         }
         val scroll = ScrollView(this).apply {
             setBackgroundColor(MirzaTokens.background)
@@ -56,24 +65,41 @@ class MirzaDevReportActivity : Activity() {
         test()
     }
 
+    private fun kept() = Prefs(this).devLinks.lines().filter { it.isNotBlank() }.asReversed()
+
     private fun show() {
-        val dictations = Prefs(this).devLinks.lines().filter { it.isNotBlank() }.asReversed()
+        val dictations = kept()
+        val none = tr("هنوز دیکته‌ای ثبت نشده است.", "Nothing recorded yet.")
+        val testingNow = tr("در حال آزمایش…", "Testing…")
         out.text = buildString {
-            append(tr("مسیر به سرورها (میلی‌ثانیه از شروع)", "Path to the servers (ms from the start)")).append("\n")
-            append(paths).append("\n\n")
-            append(tr("دیکته‌های آخر، تازه‌ترین بالا", "Last dictations, newest first")).append("\n")
-            append(dictations.joinToString("\n\n").ifEmpty { tr("هنوز دیکته‌ای ثبت نشده است.", "Nothing recorded yet.") })
+            append(tr("سرورها", "Servers")).append("\n")
+            append(if (testing) testingNow else probes.joinToString("\n\n") { (name, probe) -> MirzaDevReportText.server(name, probe, vpn) })
+            append("\n\n").append(tr("دیکته‌های آخر، تازه‌ترین بالا", "Last dictations, newest first")).append("\n")
+            append(dictations.joinToString("\n\n", transform = MirzaDevReportText::dictation).ifEmpty { none })
         }
+        details.text = raw()
+    }
+
+    /** The technical lines: what «جزئیات فنی» shows and what is sent. */
+    private fun raw(): String = buildString {
+        append(tr("مسیر به سرورها (میلی‌ثانیه، هر گام جدا)", "Path to the servers (ms, each step)")).append("\n")
+        append(probes.joinToString("\n\n") { (name, probe) -> "$name: ${probe.raw(vpn)}" })
+        append("\n\n").append(tr("دیکته‌های آخر، تازه‌ترین بالا", "Last dictations, newest first")).append("\n")
+        append(kept().joinToString("\n\n"))
+    }
+
+    private fun vpnActive(): Boolean {
+        val network = getSystemService(ConnectivityManager::class.java) ?: return false
+        return network.getNetworkCapabilities(network.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
     }
 
     private fun test() {
         if (testing) return
         testing = true
-        paths = tr("در حال آزمایش…", "Testing…")
         show()
         thread {
-            val result = DevReport.SERVERS.joinToString("\n\n") { (name, url) -> "$name: ${DevReport.probe(url)}" }
-            runOnUiThread { testing = false; paths = result; show() }
+            val result = DevReport.SERVERS.map { (name, url) -> name to DevReport.probe(url) }
+            runOnUiThread { testing = false; vpn = vpnActive(); probes = result; show() }
         }
     }
 
@@ -82,7 +108,7 @@ class MirzaDevReportActivity : Activity() {
             // The folder AppLog writes to, which the logs provider shares.
             val dir = getExternalFilesDir("logs") ?: File(filesDir, "logs")
             val target = File(dir.apply { mkdirs() }, "mirza-developer.txt")
-            target.writeText(out.text.toString() + "\n\n" + (AppLog.file()?.readText() ?: ""))
+            target.writeText(raw() + "\n\n" + (AppLog.file()?.readText() ?: ""))
             FileProvider.getUriForFile(this, "$packageName.logs", target)
         }.getOrNull() ?: return Snack.show(this, tr("گزارش فرستاده نشد.", "The report couldn't be sent."))
         val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri)
