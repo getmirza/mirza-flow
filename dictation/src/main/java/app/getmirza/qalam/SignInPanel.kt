@@ -364,6 +364,9 @@ class SignInPanel(
         stopWatch()
         Monitoring.event("sign_in_step", mapOf("provider" to provider, "step" to "done", "ok" to true))
         Monitoring.event("sign_in")
+        // On its own thread after the screen has moved on: a slow server must not hold «در حال ورود…».
+        val app = activity.applicationContext
+        kotlin.concurrent.thread { DeviceReport.sendIfChanged(app, prefs, api::reportDevice) }
         if (!activity.isDestroyed) onSignedIn()
     }
 

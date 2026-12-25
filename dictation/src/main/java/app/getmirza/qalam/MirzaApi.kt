@@ -223,6 +223,11 @@ class MirzaApi(private val prefs: Prefs) {
         }
     }.getOrNull()
 
+    /** Blocking. Stores this installation's phone and app (`PUT /dictation/device`); false when it did not take. */
+    fun reportDevice(body: String): Boolean = runCatching {
+        http.newCall(request("/dictation/device").put(body.toRequestBody(json)).build()).execute().use { it.isSuccessful }
+    }.getOrDefault(false)
+
     /** Checks for updates and dynamic config from backend. */
     fun fetchAppConfig(): JSONObject? {
         return try {

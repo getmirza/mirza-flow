@@ -578,6 +578,7 @@ object MirzaKeysSettings {
         // The list is built once per screen: a switch that turns out to have changed draws the screen again.
         val was = prefs.developer
         if (api.auth.isSignedIn) kotlin.concurrent.thread {
+            app.getmirza.qalam.DeviceReport.sendIfChanged(activity.applicationContext, prefs, api::reportDevice)
             app.getmirza.qalam.DevReport.refresh(api, prefs)
             if (prefs.developer != was) activity.runOnUiThread { activity.recreate() }
         }

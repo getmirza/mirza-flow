@@ -318,6 +318,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("developer", false)
         set(value) = prefs.edit().putBoolean("developer", value).apply()
 
+    /** The last device report the server took ([DeviceReport]). */
+    var deviceReported: String
+        get() = prefs.getString("device_reported", "").orEmpty()
+        set(value) = prefs.edit().putString("device_reported", value).apply()
+
     /** The last dictations' link records, one per line, newest last (developer accounts only). */
     var devLinks: String
         get() = prefs.getString("dev_links", "").orEmpty()
