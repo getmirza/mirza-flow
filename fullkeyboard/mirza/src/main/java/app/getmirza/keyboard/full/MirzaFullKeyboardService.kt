@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Size
 import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InlineSuggestionsResponse
 import android.widget.inline.InlinePresentationSpec
 import androidx.annotation.RequiresApi
@@ -93,6 +94,19 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var cardRow: MirzaCardWarningRow? = null
     private var cardWarned = false
     private val cardCheck = Runnable { checkForCard() }
+    private var vaultRow: MirzaVaultRow? = null
+    private val vaultCheck = Runnable { checkForVault() }
+    private val caretCheck = Runnable { caretToEndAfterSpace() }
+    /** Counts the keys, so a late answer about the caret never moves it after the person went on. */
+    private var spaceKeys = 0
+    /** The last one-word thing written outside a password field, per app: the name a kept password goes with. */
+    private var lastName: Pair<String, String>? = null
+    /** Changes only when another field (or another kind of field) takes the keys; a restart of the same one does not. */
+    private var guardSession = 0
+    private var guardedField: List<Any?>? = null
+    /** A warning closed with «×» stays closed for a day, by what and where. */
+    private val dismissedAt = HashMap<String?, Long>()
+    private var warnKey: String? = null
     private var emojiPanel: MirzaEmojiPanel? = null
     /**
      * Mirza's clipboard (spec ک): its page in the keys' frame and its «ready» chip in the top bar. Its settings and
@@ -585,10 +599,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 ),
             )
             clipSearch?.let { addView(it.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight, Gravity.TOP)) }
+            val vault = MirzaVaultRow(context, resolvePalette())
+            vaultRow = vault
+            addView(vault.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight, Gravity.TOP))
             val autofill = MirzaAutofillRow(context, resolvePalette(), onPick = { ui("autofill_pick") }, onClose = { ui("autofill_close") })
             autofillRow = autofill
             addView(autofill.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight, Gravity.TOP))
-            val card = MirzaCardWarningRow(context) { app.getmirza.qalam.Monitoring.event("phishing_warning_closed", emptyMap<String, Any?>()) }
+            val card = MirzaCardWarningRow(context) {
+                warnKey?.let { dismissedAt[it] = SystemClock.elapsedRealtime() }
+                app.getmirza.qalam.Monitoring.event("phishing_warning_closed", emptyMap<String, Any?>())
+            }
             cardRow = card
             addView(card.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight, Gravity.TOP))
             // The emoji page covers the strip and the keys; its height is set to theirs when it opens.
@@ -696,6 +716,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             cardRow?.hide()
             cardWarned = false
         }
+        // Chrome and web views move from one field to the next with a «restart»: that is another field too.
+        val guarded = listOf(attribute.packageName, attribute.fieldId, attribute.inputType, attribute.imeOptions, attribute.hintText?.toString())
+        val anotherField = !restarting || guarded != guardedField
+        if (anotherField) {
+            guardedField = guarded
+            guardSession++
+            mainHandler.removeCallbacks(vaultCheck)
+            cardRow?.hide()
+            cardWarned = false
+            vaultRow?.hide()
+        }
         // Phone evidence, 19 Dec 2026 (Bale): Send empties the field and restarts the input with an empty selection; no
         // selection report with the old text comes. Same field, text was there, now empty, symbols page: letters back.
         val sendCleared = viewField == (attribute.packageName to attribute.fieldId) && attribute.initialSelStart <= 0 &&
@@ -789,6 +820,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         refreshDigitRow()
         syncCodeRow()
         syncModeVisibility()
+        if (anotherField) guardField()
     }
 
     /** The input session moved to a field, shown or not: a copy made now is judged by that field (C1). */
@@ -825,6 +857,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         mainHandler.removeCallbacks(cardCheck)
         cardRow?.hide()
         cardWarned = false
+        mainHandler.removeCallbacks(vaultCheck)
+        vaultRow?.hide()
+        guardedField = null
         closeLanguageSheet()
         spaceLanguagePill?.hideNow()
         cursorModeOverlay?.hide()
@@ -936,7 +971,36 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         fromUI: Boolean,
     ) {
         mirzaCheckComposingLost() // a field that dropped the composing region: before this key changes the word
+        mainHandler.removeCallbacks(caretCheck)
+        spaceKeys++
+        // Only a space into an empty field: anywhere else a caret near the start is the person's own tap.
+        val atStart = lastSelEnd <= 0
         onKeyHandled(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI)
+        if (primaryCode == KeyCodes.SPACE && atStart) CARET_CHECKS_MS.forEach { mainHandler.postDelayed(caretCheck, it) }
+    }
+
+    /**
+     * An app may take a space as «accept my suggestion», put its text in the field and leave the caret after the first
+     * letter (T3 Code before its own fix; owner, 26 Dec 2026). A space just typed cannot itself leave one letter that
+     * is no space before the caret and text after it, so then the caret goes to the end.
+     */
+    private fun caretToEndAfterSpace() {
+        // Only a caret near the start can be this: typing further on costs no read.
+        if (lastSelEnd > 1) return
+        val ic = currentInputConnection ?: return
+        val session = guardSession
+        val key = spaceKeys
+        beforeWordReader().execute {
+            val before = runCatching { ic.getTextBeforeCursor(2, 0) }.getOrNull() ?: return@execute
+            if (before.length != 1 || before[0].isWhitespace()) return@execute
+            val after = runCatching { ic.getTextAfterCursor(CARET_LOOK_AHEAD, 0) }.getOrNull() ?: return@execute
+            if (after.length < MIN_SWAPPED || after.length >= CARET_LOOK_AHEAD) return@execute
+            mainHandler.post {
+                if (session != guardSession || key != spaceKeys) return@post
+                val end = before.length + after.length
+                ic.setSelection(end, end)
+            }
+        }
     }
 
     /**
@@ -2899,6 +2963,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         lastWord.onSelection(newSelStart, newSelEnd, inputSession) { snapshot(lastWord.lookBehind) }
         lastSelEnd = newSelEnd
         // A card number is 16 digits: looked for once typing pauses, off the key path.
+        mainHandler.removeCallbacks(vaultCheck)
+        mainHandler.postDelayed(vaultCheck, CARD_CHECK_MS)
         if (!cardWarned && newSelStart == newSelEnd && newSelEnd >= 16) {
             mainHandler.removeCallbacks(cardCheck)
             mainHandler.postDelayed(cardCheck, CARD_CHECK_MS)
@@ -2935,14 +3001,180 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         beforeWordReader().execute {
             val before = runCatching { ic.getTextBeforeCursor(CARD_LOOK_BEHIND, 0) }.getOrNull() ?: return@execute
             if (!MirzaCardGuard.endsWithCard(before)) return@execute
-            val reason = MirzaCardGuard.reason(this, target) ?: return@execute
+            val reader = MirzaCardGuard.reader(this)
+            val reason = MirzaCardGuard.reason(this, target)
             mainHandler.post {
                 if (session != inputSession || cardWarned) return@post
-                cardWarned = true
-                cardRow?.show(MirzaCardGuard.message(reason))
-                // The reason only: no app, no digit.
-                app.getmirza.qalam.Monitoring.event("phishing_warning_shown", mapOf("reason" to reason.name))
+                warnKey = null // a card number is warned about every time
+                warn(reader, reason)
             }
+        }
+    }
+
+    private fun warn(reader: String?, reason: MirzaCardGuard.Reason?) {
+        val message = reader?.let { MirzaCardGuard.readerMessage(it) } ?: reason?.let { MirzaCardGuard.message(it) } ?: return
+        cardWarned = true
+        cardRow?.show(message)
+        // The reason only: no app, no digit.
+        app.getmirza.qalam.Monitoring.event("phishing_warning_shown", mapOf("reason" to if (reader != null) "READER_APP" else reason!!.name))
+    }
+
+    // ---- What to say or offer as a field opens ---------------------------------------------------------------------
+
+    /** The offers now over the bar (tests read and tap them). */
+    internal val vaultOffers: MirzaVaultRow? get() = vaultRow
+
+    /** A password or card field in a risky place is warned about before a key is typed; else what is kept is offered. */
+    private fun guardField() {
+        val info = currentInputEditorInfo ?: return
+        val target = info.packageName ?: return
+        val kind = fieldDigits.field.kind
+        val session = guardSession
+        val hint = info.hintText
+        val formLike = fieldDigits.field.formLike || MirzaVault.isNameField(hint)
+        val web = isWebField(info.inputType)
+        val secret = isHiddenPassword(info.inputType)
+        val browser = MirzaCardGuard.isBrowser(target)
+        beforeWordReader().execute {
+            var reader: String? = null
+            var reason: MirzaCardGuard.Reason? = null
+            if (kind == FieldKind.PASSWORD || kind == FieldKind.CARD) {
+                reader = MirzaCardGuard.reader(this)
+                reason = when {
+                    browser -> MirzaCardGuard.Reason.BROWSER_PASSWORD.takeIf { kind == FieldKind.PASSWORD }
+                    else -> MirzaCardGuard.reason(this, target)
+                }
+            }
+            // A sign-in is for an app's own fields only: a web page inside any app may be anybody's.
+            val login = if (browser || web) null else MirzaVault.login(this, target)
+            val values = when {
+                kind == FieldKind.PASSWORD || kind == FieldKind.CARD -> emptyList()
+                MirzaVault.isNationalField(hint) -> MirzaVault.values(this, MirzaVault.Kind.NATIONAL)
+                kind == FieldKind.PHONE -> MirzaVault.values(this, MirzaVault.Kind.MOBILE)
+                kind == FieldKind.EMAIL -> (listOfNotNull(login?.user) + MirzaVault.values(this, MirzaVault.Kind.EMAIL)).distinct()
+                kind == FieldKind.TEXT && formLike -> listOfNotNull(login?.user)
+                else -> emptyList()
+            }.filter { it.isNotEmpty() }
+            val password = login?.password?.takeIf { secret }
+            mainHandler.post {
+                if (session != guardSession) return@post
+                // The warning lies over the offer: «×» uncovers it.
+                if (reader != null || reason != null) {
+                    // A browser holds every site: closing the warning on one page does not silence it on the next.
+                    val key = "${reader ?: reason}|$target".takeUnless { browser && reader == null }
+                    if (dismissedAt[key]?.let { SystemClock.elapsedRealtime() - it < WARN_AGAIN_MS } != true) {
+                        warnKey = key
+                        warn(reader, reason)
+                    }
+                }
+                if (password == null && values.isEmpty()) return@post
+                val offers = if (password != null) {
+                    val name = login.user.takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty()
+                    listOf(tr("پر کردن رمز$name", "Fill the password$name") to { fill(session, password, "password") })
+                } else {
+                    // An empty field only: what is already written is not replaced.
+                    if (!fieldIsEmpty()) return@post
+                    values.map { value -> value to { fill(session, value, "value") } }
+                }
+                vaultRow?.show(offers)
+                app.getmirza.qalam.Monitoring.event("vault_offered", mapOf("what" to if (password != null) "password" else "value"))
+            }
+        }
+    }
+
+    /** A field of a web page, in a browser or in a web view inside an app. */
+    private fun isWebField(inputType: Int): Boolean = inputType and EditorInfo.TYPE_MASK_CLASS == EditorInfo.TYPE_CLASS_TEXT &&
+        inputType and EditorInfo.TYPE_MASK_VARIATION in WEB_VARIATIONS
+
+    /** A field the app itself declares a hidden password of its own screen: the only place a password is kept or filled. */
+    private fun isHiddenPassword(inputType: Int): Boolean {
+        val variation = inputType and EditorInfo.TYPE_MASK_VARIATION
+        return when (inputType and EditorInfo.TYPE_MASK_CLASS) {
+            EditorInfo.TYPE_CLASS_TEXT -> variation == EditorInfo.TYPE_TEXT_VARIATION_PASSWORD
+            EditorInfo.TYPE_CLASS_NUMBER -> variation == EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
+    }
+
+    /** The whole field, or null when the app does not answer. */
+    private fun wholeField(ic: InputConnection): String? = runCatching {
+        val before = ic.getTextBeforeCursor(VAULT_LOOK, 0) ?: return null
+        val after = ic.getTextAfterCursor(VAULT_LOOK, 0) ?: return null
+        before.toString() + after.toString()
+    }.getOrNull()
+
+    private fun fill(session: Int, value: String, what: String) {
+        if (session != guardSession) return
+        val ic = currentInputConnection ?: return
+        ic.beginBatchEdit()
+        ic.finishComposingText()
+        val before = ic.getTextBeforeCursor(VAULT_LOOK, 0)?.length ?: 0
+        val after = ic.getTextAfterCursor(VAULT_LOOK, 0)?.length ?: 0
+        ic.deleteSurroundingText(before, after)
+        ic.commitText(value, 1)
+        ic.endBatchEdit()
+        app.getmirza.qalam.Monitoring.event("vault_filled", mapOf("what" to what))
+    }
+
+    /** Once typing pauses: offers to keep what now fills the field. Nothing is kept without that tap. */
+    private fun checkForVault() {
+        val info = currentInputEditorInfo ?: return
+        val target = info.packageName ?: return
+        val ic = currentInputConnection ?: return
+        val kind = fieldDigits.field.kind
+        val session = guardSession
+        val hint = info.hintText
+        val secret = isHiddenPassword(info.inputType)
+        val appOwnSecret = secret && !MirzaCardGuard.isBrowser(target) && !isWebField(info.inputType)
+        // Only a field that looks like part of a sign-in gives the name a password goes with.
+        val namesPerson = kind == FieldKind.EMAIL || kind == FieldKind.PHONE || fieldDigits.field.formLike || MirzaVault.isNameField(hint)
+        if (kind == FieldKind.CARD || kind == FieldKind.ONE_TIME_CODE) return
+        // A password field is always private to the engine; there only the person's own switch stops the offer.
+        if (userPrivate || (kind != FieldKind.PASSWORD && privateNow())) return
+        if (kind == FieldKind.PASSWORD && !appOwnSecret) return
+        // Only a field that may hold one of the things kept is read: a chat or a note is never looked at.
+        if (kind != FieldKind.PASSWORD && !namesPerson && !MirzaVault.isNationalField(hint)) return
+        beforeWordReader().execute {
+            val whole = wholeField(ic) ?: return@execute
+            val text = whole.trim()
+            if (kind == FieldKind.PASSWORD) {
+                if (whole.length < MIN_PASSWORD || whole.length >= VAULT_LOOK) return@execute
+                if (MirzaVault.login(this, target)?.password == whole) return@execute
+                mainHandler.post {
+                    if (session != guardSession) return@post
+                    vaultRow?.show(listOf(tr("ذخیره‌ی رمز برای دفعه‌ی بعد", "Keep this password for next time") to { keepPassword(session, target) }))
+                }
+                return@execute
+            }
+            var what = MirzaVault.kindOf(text)
+            // Ten digits may be many things: a national code is taken only from a field that asks for it.
+            if (what == MirzaVault.Kind.NATIONAL && !MirzaVault.isNationalField(hint)) what = null
+            val known = what != null && Digits.toLatin(text) in MirzaVault.values(this, what)
+            mainHandler.post {
+                if (session != guardSession) return@post
+                if (namesPerson && text.isNotEmpty() && text.length <= MAX_NAME && text.none { it.isWhitespace() }) lastName = target to text
+                if (what == null || known) {
+                    // The field no longer holds what was offered.
+                    if (vaultRow?.shown?.isNotEmpty() == true && text.isNotEmpty()) vaultRow?.hide()
+                } else {
+                    vaultRow?.show(listOf(tr("ذخیره‌ی $text برای دفعه‌ی بعد", "Keep $text for next time") to {
+                        beforeWordReader().execute {
+                            if (MirzaVault.keep(this, what, text)) app.getmirza.qalam.Monitoring.event("vault_saved", mapOf("what" to what.name))
+                        }
+                    }))
+                }
+            }
+        }
+    }
+
+    private fun keepPassword(session: Int, target: String) {
+        if (session != guardSession || currentInputEditorInfo?.packageName != target) return
+        // Read at the tap: what is in the field now, not what was there when the offer came.
+        val password = wholeField(currentInputConnection ?: return) ?: return
+        if (password.length < MIN_PASSWORD || password.length >= VAULT_LOOK) return
+        val user = lastName?.takeIf { it.first == target }?.second.orEmpty()
+        beforeWordReader().execute {
+            if (MirzaVault.keepLogin(this, target, user, password)) app.getmirza.qalam.Monitoring.event("vault_saved", mapOf("what" to "password"))
         }
     }
 
@@ -4537,6 +4769,18 @@ private const val DIGIT_LOOK_BEHIND = 48
 /** The number row is checked against the text this long after the cursor last moved (typing bursts read nothing). */
 private const val CARD_CHECK_MS = 350L
 private const val CARD_LOOK_BEHIND = 32
+private const val VAULT_LOOK = 128
+private const val MIN_PASSWORD = 4
+private const val MAX_NAME = 64
+/** Once the app has had a frame, and once for a slow one. */
+private val CARET_CHECKS_MS = longArrayOf(150, 500)
+private const val CARET_LOOK_AHEAD = 512
+private const val MIN_SWAPPED = 4
+private const val WARN_AGAIN_MS = 24L * 60 * 60 * 1000
+private val WEB_VARIATIONS = setOf(
+    EditorInfo.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT, EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+    EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+)
 private const val DIGIT_REFRESH_MS = 120L
 
 

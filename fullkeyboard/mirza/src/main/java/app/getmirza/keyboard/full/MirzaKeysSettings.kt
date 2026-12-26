@@ -758,6 +758,22 @@ object MirzaKeysSettings {
             addView(activity.text(forget, MirzaTokens.Type.body1))
             addView(activity.text(tr("کیبورد یاد می‌گیرد در هر برنامه عدد فارسی می‌زنید یا لاتین", "The keyboard learns whether you type Persian or Latin digits in each app"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         })
+        // What the person agreed to keep for next time (MirzaVault) can be erased here.
+        val forgetKept = tr("فراموش کردن رمزها و مشخصات", "Forget passwords and details")
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = activity.dp(56)
+            isClickable = true
+            background = pressable(activity)
+            contentDescription = forgetKept
+            setOnClickListener {
+                MirzaVault.clear(activity)
+                Toast.makeText(activity, tr("پاک شد", "Cleared"), Toast.LENGTH_SHORT).show()
+            }
+            addView(activity.text(forgetKept, MirzaTokens.Type.body1))
+            addView(activity.text(tr("آنچه خودتان خواستید نگه داریم، رمزشده و فقط روی همین گوشی", "What you asked to keep, encrypted and on this phone only"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+        })
         // Card 133dcxZR: the words the keyboard learned from this person's writing (the personal layer) can be erased here.
         val clearLearning = tr("پاک کردن یادگیری", "Clear learning")
         addView(LinearLayout(activity).apply {

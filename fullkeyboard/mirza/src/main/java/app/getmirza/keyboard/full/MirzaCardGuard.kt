@@ -1,13 +1,16 @@
 package app.getmirza.keyboard.full
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.os.Build
 import android.view.Gravity
 import android.view.View
+import android.view.accessibility.AccessibilityManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.app.NotificationManagerCompat
 import app.getmirza.qalam.tr
 
 /**
@@ -16,12 +19,16 @@ import app.getmirza.qalam.tr
  * app that no store installed (the fake «ابلاغیه» apps). Looked at on the phone only; nothing is kept or sent.
  */
 object MirzaCardGuard {
-    enum class Reason { BROWSER, OUTSIDE_STORE }
+    enum class Reason { BROWSER, OUTSIDE_STORE, BROWSER_PASSWORD }
+
+    fun isBrowser(app: String) = app in BROWSERS
 
     private val BROWSERS = setOf(
         "com.android.chrome", "com.chrome.beta", "com.sec.android.app.sbrowser", "org.mozilla.firefox",
         "com.microsoft.emmx", "com.opera.browser", "com.opera.mini.native", "com.brave.browser",
         "com.mi.globalbrowser", "com.duckduckgo.mobile.android", "com.kiwibrowser.browser",
+        "org.mozilla.fenix", "org.mozilla.focus", "com.vivaldi.browser", "com.yandex.browser", "com.chrome.dev",
+        "com.chrome.canary", "com.opera.gx", "com.UCMobile.intl", "org.chromium.chrome", "com.mi.browser",
     )
     private val STORES = setOf(
         "com.farsitel.bazaar", "ir.mservices.market", "com.android.vending", "com.sec.android.app.samsungapps",
@@ -49,6 +56,26 @@ object MirzaCardGuard {
         return sum % 10 == 0
     }
 
+    /**
+     * The name of an app that no store installed and that may read the screen (accessibility) or the notifications,
+     * where one-time passwords arrive; null when there is none. Mirza's own apps do not count.
+     */
+    fun reader(context: Context): String? = runCatching {
+        val screen = (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager)
+            .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .mapNotNull { it.resolveInfo?.serviceInfo?.packageName }
+        val notes = NotificationManagerCompat.getEnabledListenerPackages(context)
+        (screen + notes).firstOrNull { !it.startsWith("app.getmirza.") && reason(context, it) == Reason.OUTSIDE_STORE }?.let { app ->
+            context.packageManager.getApplicationInfo(app, 0).loadLabel(context.packageManager).toString()
+        }
+    }.getOrNull()
+
+    /** [name] is what [reader] found. */
+    fun readerMessage(name: String): String = tr(
+        "«$name» از فروشگاه نصب نشده و می‌تواند صفحه یا پیامک رمز تو را بخواند. اگر آن را نمی‌شناسی، حذفش کن.",
+        "No store installed “$name”, and it can read your screen or your password messages. Remove it if you do not know it.",
+    )
+
     /** Why a card number written in [app] is worth a warning, or null. An app Android will not describe gets none. */
     fun reason(context: Context, app: String): Reason? {
         if (app == context.packageName) return null
@@ -71,9 +98,13 @@ object MirzaCardGuard {
             "پیش از رمز دوم، نشانی صفحه را ببین: درگاه بانک به shaparak.ir ختم می‌شود.",
             "Before the second password, check the address: a bank gateway ends in shaparak.ir.",
         )
+        Reason.BROWSER_PASSWORD -> tr(
+            "پیش از نوشتن رمز، نشانی صفحه را ببین. اگر از لینک پیامک آمده‌ای، رمز ننویس.",
+            "Before typing a password, check the address. If a text-message link brought you here, do not type it.",
+        )
         Reason.OUTSIDE_STORE -> tr(
-            "این برنامه از فروشگاه نصب نشده. اگر لینکش با پیامک آمده، رمز کارت را ننویس.",
-            "No store installed this app. If its link came by text message, do not type your card password.",
+            "این برنامه از فروشگاه نصب نشده. اگر لینکش با پیامک آمده، رمز ننویس.",
+            "No store installed this app. If its link came by text message, do not type a password.",
         )
     }
 }
