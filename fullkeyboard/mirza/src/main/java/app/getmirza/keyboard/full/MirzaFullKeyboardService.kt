@@ -90,6 +90,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** The password manager's suggestions, over the top bar; and which answer of the system is on it. */
     private var autofillRow: MirzaAutofillRow? = null
     private var autofillAnswer = 0
+    private var cardRow: MirzaCardWarningRow? = null
+    private var cardWarned = false
+    private val cardCheck = Runnable { checkForCard() }
     private var emojiPanel: MirzaEmojiPanel? = null
     /**
      * Mirza's clipboard (spec ک): its page in the keys' frame and its «ready» chip in the top bar. Its settings and
@@ -585,6 +588,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             val autofill = MirzaAutofillRow(context, resolvePalette(), onPick = { ui("autofill_pick") }, onClose = { ui("autofill_close") })
             autofillRow = autofill
             addView(autofill.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight, Gravity.TOP))
+            val card = MirzaCardWarningRow(context) { app.getmirza.qalam.Monitoring.event("phishing_warning_closed", emptyMap<String, Any?>()) }
+            cardRow = card
+            addView(card.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight, Gravity.TOP))
             // The emoji page covers the strip and the keys; its height is set to theirs when it opens.
             addView(
                 emoji.view,
@@ -685,6 +691,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun onStartInputView(attribute: EditorInfo, restarting: Boolean) {
         lifecycle.startInputView(restarting, SystemClock.elapsedRealtime())
+        if (!restarting) {
+            mainHandler.removeCallbacks(cardCheck)
+            cardRow?.hide()
+            cardWarned = false
+        }
         // Phone evidence, 19 Dec 2026 (Bale): Send empties the field and restarts the input with an empty selection; no
         // selection report with the old text comes. Same field, text was there, now empty, symbols page: letters back.
         val sendCleared = viewField == (attribute.packageName to attribute.fieldId) && attribute.initialSelStart <= 0 &&
@@ -811,6 +822,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onFinishInputView(finishingInput: Boolean) {
         lifecycle.finishInputView(finishingInput, SystemClock.elapsedRealtime())
         closeAutofillRow()
+        mainHandler.removeCallbacks(cardCheck)
+        cardRow?.hide()
+        cardWarned = false
         closeLanguageSheet()
         spaceLanguagePill?.hideNow()
         cursorModeOverlay?.hide()
@@ -2882,6 +2896,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Moving the cursor away from the word ends its whole-word backspace (spec پ۴ب).
         lastWord.onSelection(newSelStart, newSelEnd, inputSession) { snapshot(lastWord.lookBehind) }
         lastSelEnd = newSelEnd
+        // A card number is 16 digits: looked for once typing pauses, off the key path.
+        if (!cardWarned && newSelStart == newSelEnd && newSelEnd >= 16) {
+            mainHandler.removeCallbacks(cardCheck)
+            mainHandler.postDelayed(cardCheck, CARD_CHECK_MS)
+        }
         val atStart = newSelStart <= 0 && newSelEnd <= 0
         // Owner, 24 Nov: with no suggestions the bar shows its buttons. Deleting everything left the last word's
         // suggestions on the strip (emulator: «س سال سه» in an empty field).
@@ -2899,6 +2918,29 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             digitHandler.removeCallbacks(digitRefresh)
             digitAsk++ // an answer read before this report is stale
             digitHandler.postDelayed(digitRefresh, DIGIT_REFRESH_MS)
+        }
+    }
+
+    // ---- A card number about to be given away ----------------------------------------------------------------------
+
+    /** The warning now over the bar, or null (tests read it). */
+    internal val cardWarning: String? get() = cardRow?.message
+
+    private fun checkForCard() {
+        val ic = currentInputConnection ?: return
+        val target = currentInputEditorInfo?.packageName ?: return
+        val session = inputSession
+        beforeWordReader().execute {
+            val before = runCatching { ic.getTextBeforeCursor(CARD_LOOK_BEHIND, 0) }.getOrNull() ?: return@execute
+            if (!MirzaCardGuard.endsWithCard(before)) return@execute
+            val reason = MirzaCardGuard.reason(this, target) ?: return@execute
+            mainHandler.post {
+                if (session != inputSession || cardWarned) return@post
+                cardWarned = true
+                cardRow?.show(MirzaCardGuard.message(reason))
+                // The reason only: no app, no digit.
+                app.getmirza.qalam.Monitoring.event("phishing_warning_shown", mapOf("reason" to reason.name))
+            }
         }
     }
 
@@ -4498,6 +4540,8 @@ private val KEPT_AFTER_TYPED_SPACE = setOf('('.code)
 
 private const val DIGIT_LOOK_BEHIND = 48
 /** The number row is checked against the text this long after the cursor last moved (typing bursts read nothing). */
+private const val CARD_CHECK_MS = 350L
+private const val CARD_LOOK_BEHIND = 32
 private const val DIGIT_REFRESH_MS = 120L
 
 
