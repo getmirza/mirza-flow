@@ -114,7 +114,6 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var guardSession = 0
     private var guardedField: List<Any?>? = null
     /** A warning closed with «×» stays closed for a day, by what and where. */
-    private val dismissedAt = HashMap<String?, Long>()
     private var warnKey: String? = null
     private var emojiPanel: MirzaEmojiPanel? = null
     /**
@@ -616,7 +615,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             autofillRow = autofill
             addView(autofill.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight, Gravity.TOP))
             val card = MirzaCardWarningRow(context) {
-                warnKey?.let { dismissedAt[it] = SystemClock.elapsedRealtime() }
+                warnKey?.let { MirzaCardGuard.close(this@MirzaFullKeyboardService, it) }
                 app.getmirza.qalam.Monitoring.event("phishing_warning_closed", emptyMap<String, Any?>())
             }
             cardRow = card
@@ -3009,6 +3008,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** The warning now over the bar, or null (tests read it). */
     internal val cardWarning: String? get() = cardRow?.message
 
+    /** Taps «×» on the warning (tests). */
+    internal fun cardWarningClose() {
+        cardRow?.view?.findViewWithTag<View>(MirzaCardWarningRow.CLOSE_TAG)?.performClick()
+    }
+
     private fun checkForCard() {
         val ic = currentInputConnection ?: return
         val target = currentInputEditorInfo?.packageName ?: return
@@ -3016,22 +3020,22 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         beforeWordReader().execute {
             val before = runCatching { ic.getTextBeforeCursor(CARD_LOOK_BEHIND, 0) }.getOrNull() ?: return@execute
             if (!MirzaCardGuard.endsWithCard(before)) return@execute
-            val reader = MirzaCardGuard.reader(this)
-            val reason = MirzaCardGuard.reason(this, target)
+            val reason = MirzaCardGuard.reason(this, target) ?: return@execute
+            val key = "card|$reason|$target"
+            if (MirzaCardGuard.isClosed(this, key)) return@execute
             mainHandler.post {
                 if (session != inputSession || cardWarned) return@post
-                warnKey = null // a card number is warned about every time
-                warn(reader, reason)
+                warnKey = key
+                warn(reason)
             }
         }
     }
 
-    private fun warn(reader: String?, reason: MirzaCardGuard.Reason?) {
-        val message = reader?.let { MirzaCardGuard.readerMessage(it) } ?: reason?.let { MirzaCardGuard.message(it) } ?: return
+    private fun warn(reason: MirzaCardGuard.Reason) {
         cardWarned = true
-        cardRow?.show(message)
+        cardRow?.show(MirzaCardGuard.message(reason))
         // The reason only: no app, no digit.
-        app.getmirza.qalam.Monitoring.event("phishing_warning_shown", mapOf("reason" to if (reader != null) "READER_APP" else reason!!.name))
+        app.getmirza.qalam.Monitoring.event("phishing_warning_shown", mapOf("reason" to reason.name))
     }
 
     // ---- What to say or offer as a field opens ---------------------------------------------------------------------
@@ -3056,10 +3060,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val later = kind != FieldKind.PASSWORD && kind != FieldKind.CARD && kind != FieldKind.ONE_TIME_CODE
         val held = heldLogin?.takeIf { it.app == target && later && !secret && !privateNow() }
         beforeWordReader().execute {
-            var reader: String? = null
             var reason: MirzaCardGuard.Reason? = null
             if (kind == FieldKind.PASSWORD || kind == FieldKind.CARD) {
-                reader = MirzaCardGuard.reader(this)
                 reason = when {
                     browser -> MirzaCardGuard.Reason.BROWSER_PASSWORD.takeIf { kind == FieldKind.PASSWORD }
                     else -> MirzaCardGuard.reason(this, target)
@@ -3083,12 +3085,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             mainHandler.post {
                 if (session != guardSession) return@post
                 // The warning lies over the offer: «×» uncovers it.
-                if (reader != null || reason != null) {
-                    // A browser holds every site: closing the warning on one page does not silence it on the next.
-                    val key = "${reader ?: reason}|$target".takeUnless { browser && reader == null }
-                    if (dismissedAt[key]?.let { SystemClock.elapsedRealtime() - it < WARN_AGAIN_MS } != true) {
+                reason?.let {
+                    val key = "field|$it|$target"
+                    if (!MirzaCardGuard.isClosed(this, key)) {
                         warnKey = key
-                        warn(reader, reason)
+                        warn(it)
                     }
                 }
                 val more = listOfNotNull(
@@ -4914,7 +4915,6 @@ private const val MIN_SWAPPED = 4
 /** How long the phone's lock may take before the password is no longer put in. */
 private const val FILL_WAIT_MS = 60_000L
 private const val HELD_LOGIN_MS = 2 * 60_000L
-private const val WARN_AGAIN_MS = 24L * 60 * 60 * 1000
 private val WEB_VARIATIONS = setOf(
     EditorInfo.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT, EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
     EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD,

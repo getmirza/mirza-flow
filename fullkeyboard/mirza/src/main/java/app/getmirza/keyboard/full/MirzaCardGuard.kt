@@ -1,16 +1,14 @@
 package app.getmirza.keyboard.full
 
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.os.Build
 import android.view.Gravity
 import android.view.View
-import android.view.accessibility.AccessibilityManager
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.app.NotificationManagerCompat
+import androidx.core.os.UserManagerCompat
 import app.getmirza.qalam.tr
 
 /**
@@ -19,9 +17,22 @@ import app.getmirza.qalam.tr
  * app that no store installed (the fake «ابلاغیه» apps). Looked at on the phone only; nothing is kept or sent.
  */
 object MirzaCardGuard {
+    // Only ever about the app being typed in (owner, 26 Dec 2026): another app is never named or judged from here.
+
     enum class Reason { BROWSER, OUTSIDE_STORE, BROWSER_PASSWORD }
 
     fun isBrowser(app: String) = app in BROWSERS
+
+    /** A warning closed with «×» stays closed, also after the keyboard restarts (owner, 26 Dec 2026). */
+    fun isClosed(context: Context, key: String): Boolean = closedStore(context)?.getBoolean(key, false) == true
+
+    fun close(context: Context, key: String) {
+        closedStore(context)?.edit()?.putBoolean(key, true)?.apply()
+    }
+
+    /** Null before the first unlock after a start: ordinary preferences cannot be opened there. */
+    private fun closedStore(context: Context) =
+        if (UserManagerCompat.isUserUnlocked(context)) context.getSharedPreferences("mirza_closed_warnings", Context.MODE_PRIVATE) else null
 
     private val BROWSERS = setOf(
         "com.android.chrome", "com.chrome.beta", "com.sec.android.app.sbrowser", "org.mozilla.firefox",
@@ -55,26 +66,6 @@ object MirzaCardGuard {
         }
         return sum % 10 == 0
     }
-
-    /**
-     * The name of an app that no store installed and that may read the screen (accessibility) or the notifications,
-     * where one-time passwords arrive; null when there is none. Mirza's own apps do not count.
-     */
-    fun reader(context: Context): String? = runCatching {
-        val screen = (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager)
-            .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-            .mapNotNull { it.resolveInfo?.serviceInfo?.packageName }
-        val notes = NotificationManagerCompat.getEnabledListenerPackages(context)
-        (screen + notes).firstOrNull { !it.startsWith("app.getmirza.") && reason(context, it) == Reason.OUTSIDE_STORE }?.let { app ->
-            context.packageManager.getApplicationInfo(app, 0).loadLabel(context.packageManager).toString()
-        }
-    }.getOrNull()
-
-    /** [name] is what [reader] found. */
-    fun readerMessage(name: String): String = tr(
-        "«$name» از فروشگاه نصب نشده و می‌تواند صفحه یا پیامک رمز تو را بخواند. اگر آن را نمی‌شناسی، حذفش کن.",
-        "No store installed “$name”, and it can read your screen or your password messages. Remove it if you do not know it.",
-    )
 
     /** Why a card number written in [app] is worth a warning, or null. An app Android will not describe gets none. */
     fun reason(context: Context, app: String): Reason? {

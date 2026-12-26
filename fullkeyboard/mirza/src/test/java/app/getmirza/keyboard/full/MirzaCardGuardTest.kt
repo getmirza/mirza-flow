@@ -79,4 +79,18 @@ class MirzaCardGuardTest {
         writeIn("com.example.sana", card)
         assertEquals(MirzaCardGuard.message(MirzaCardGuard.Reason.OUTSIDE_STORE), kb.service.cardWarning)
     }
+
+    @Test
+    fun `a warning closed once stays closed, after a restart of the keyboard too`() {
+        install("com.example.sana", "com.google.android.packageinstaller")
+        writeIn("com.example.sana", card)
+        kb.service.cardWarningClose()
+        assertNull(kb.service.cardWarning)
+        kb.stop()
+        kb.start()
+        writeIn("com.example.sana", card)
+        assertNull(kb.service.cardWarning)
+        writeIn("com.android.chrome", card)
+        assertEquals("closed for one app only", MirzaCardGuard.message(MirzaCardGuard.Reason.BROWSER), kb.service.cardWarning)
+    }
 }
