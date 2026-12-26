@@ -10,6 +10,7 @@ import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +39,8 @@ class MirzaVaultTest {
         MirzaVault.onKept = {}
         MirzaUnlock.ask = { _, done -> done(unlocks) }
         MirzaVault.clear(context)
+        context.getSharedPreferences("mirza_vault_backup", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        MirzaVaultBackup.remote = { null }
         kb.start()
     }
     @After fun tearDown() = kb.stop()
@@ -81,6 +84,17 @@ class MirzaVaultTest {
         assertNull(MirzaVault.kindOf("0012345678"))
         assertNull(MirzaVault.kindOf("1111111111"))
         assertNull(MirzaVault.kindOf("write to ali@example.com today"))
+    }
+
+    @Test
+    fun `signed out, keeping a password says how to make it survive a new phone`() {
+        install("com.example.shop", "com.farsitel.bazaar", "aa11")
+        open("com.example.shop", password)
+        write("s3cret-pass")
+        kb.service.vaultOffers!!.tap(0)
+        settle()
+        assertEquals(1, offers.size)
+        assertTrue(offers[0].contains("حساب") || offers[0].contains("Sign in"))
     }
 
     @Test

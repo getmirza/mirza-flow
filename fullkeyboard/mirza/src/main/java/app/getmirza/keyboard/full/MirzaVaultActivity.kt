@@ -14,8 +14,17 @@ import android.widget.TextView
 import app.getmirza.keyboard.full.MirzaVaultBackup.Result
 import app.getmirza.qalam.tr
 
-/** Settings → «رمزها و پشتیبان»: keep a sealed copy on the account, get it back on a new phone, or remove it. */
+/**
+ * «رمزها و پشتیبان»: the sealed copy on the account. It turns itself on; here the phrase is shown again after the lock,
+ * a new phone brings the copy back, and it can be turned off. The keyboard's offers open it with [TASK].
+ */
 class MirzaVaultActivity : Activity() {
+    companion object {
+        const val TASK = "do"
+        const val SHOW_PHRASE = "phrase"
+        const val RESTORE = "restore"
+    }
+
     private lateinit var status: TextView
     private lateinit var page: LinearLayout
     private var busy = false
@@ -33,8 +42,15 @@ class MirzaVaultActivity : Activity() {
         setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(page) })
         show()
         // What waited for a connection goes now, and a copy changed or removed elsewhere is said here.
-        if (MirzaVault.backup(this) != null) work { MirzaVaultBackup.push(it) }
+        val task = intent.getStringExtra(TASK).takeIf { savedInstanceState == null }
+        when {
+            task == SHOW_PHRASE -> seePhrase()
+            task == RESTORE -> askPhrase()
+            MirzaVault.backup(this) != null -> work { MirzaVaultBackup.push(it) }
+        }
     }
+
+    private fun seePhrase() = unlocked { MirzaVault.backup(this)?.phrase?.takeIf { it.isNotEmpty() }?.let { showPhrase(it) } }
 
     /** The phrase is in a window of its own: that one is kept from screenshots too. */
     private fun AlertDialog.Builder.showSecure() {
@@ -61,6 +77,11 @@ class MirzaVaultActivity : Activity() {
         }
         page.addView(status)
         if (on) {
+            if (MirzaVault.backup(this)?.phrase.isNullOrEmpty()) {
+                button(tr("ساختن عبارت بازیابی تازه", "Make a new recovery phrase")) { unlocked { work { MirzaVaultBackup.start(it, true) } } }
+            } else {
+                button(tr("دیدن عبارت بازیابی", "Show the recovery phrase")) { seePhrase() }
+            }
             button(tr("خاموش کردن پشتیبان و پاک کردن نسخه‌ی حساب", "Turn backup off and remove the account copy")) {
                 work { MirzaVaultBackup.stop(it) }
             }
@@ -117,9 +138,9 @@ class MirzaVaultActivity : Activity() {
     private fun showPhrase(phrase: String) {
         AlertDialog.Builder(this)
             .setTitle(tr("عبارت بازیابی", "Recovery phrase"))
-            .setMessage(phrase + "\n\n" + tr("همین الان آن را جایی بیرون از گوشی بنویسید. دیگر نشان داده نمی‌شود و اگر گم شود، پشتیبان باز نمی‌شود.", "Write it down now, somewhere off this phone. It is not shown again, and without it the backup cannot be opened."))
-            .setPositiveButton(tr("نوشتم", "I wrote it down"), null)
-            .setCancelable(false)
+            .setMessage(phrase + "\n\n" + tr("آن را جایی بیرون از این گوشی نگه دارید؛ روی گوشی تازه همین را می‌پرسیم و بدون آن پشتیبان باز نمی‌شود. تا وقتی این گوشی را دارید، با اثر انگشت دوباره می‌بینیدش.", "Keep it somewhere off this phone: a new phone asks for it, and without it the backup cannot be opened. While you have this phone you can see it again after unlocking."))
+            .setPositiveButton(tr("نگه داشتم", "I kept it")) { _, _ -> MirzaVaultBackup.io.execute { MirzaVault.markSeen(applicationContext) } }
+            .setNegativeButton(tr("بعداً", "Later"), null)
             .showSecure()
     }
 

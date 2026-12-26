@@ -1,6 +1,7 @@
 package app.getmirza.keyboard.full
 
 import android.content.Context
+import androidx.core.os.UserManagerCompat
 import app.getmirza.qalam.MirzaApi
 import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.Prefs
@@ -18,7 +19,8 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * The vault's copy on the Mirza account (owner, 26 Dec 2026), so a new phone gets it back. It is sealed on this phone
  * with a key made from a recovery phrase only the person holds; the server keeps bytes it cannot open. The phrase is
- * made here (100 random bits), shown once and never stored; lose it and the copy is lost.
+ * made here (100 random bits) and stays sealed on this phone, to be shown after the lock; a new phone needs it.
+ * It turns itself on with the first thing kept (owner, 26 Dec 2026: no switch to go and find).
  */
 object MirzaVaultBackup {
     interface Remote {
@@ -112,7 +114,8 @@ object MirzaVaultBackup {
         val salt = ByteArray(SALT).also { SecureRandom().nextBytes(it) }
         val key = derive(phrase, salt)
         write(remote, seal(content, key, salt), copy.version)
-        if (!MirzaVault.setBackup(context, MirzaVault.Backup(key, salt, remote.account, false))) return@guarded Result.Failed
+        if (!MirzaVault.setBackup(context, MirzaVault.Backup(key, salt, remote.account, false, phrase))) return@guarded Result.Failed
+        state(context).edit().remove(OFF).remove(WAITING).apply()
         Result.Done(phrase)
     }
 
@@ -125,9 +128,11 @@ object MirzaVaultBackup {
         } catch (e: AEADBadTagException) {
             return@guarded Result.Wrong
         }
-        if (!MirzaVault.merge(context, content) || !MirzaVault.setBackup(context, MirzaVault.Backup(key, saltOf(blob), remote.account, true))) {
+        val typed = plain(phrase).chunked(4).joinToString("-")
+        if (!MirzaVault.merge(context, content) || !MirzaVault.setBackup(context, MirzaVault.Backup(key, saltOf(blob), remote.account, true, typed, true))) {
             return@guarded Result.Failed
         }
+        state(context).edit().remove(OFF).remove(WAITING).apply()
         push(context)
         Result.Done()
     }
@@ -159,8 +164,59 @@ object MirzaVaultBackup {
             if (copy.blob != null && saltOf(copy.blob).contentEquals(backup.salt)) write(remote, null, copy.version)
         }
         MirzaVault.setBackup(context, null)
+        state(context).edit().putBoolean(OFF, true).apply() // turned off by the person: it does not turn itself on again
         Result.Done()
     }
+
+    // ---- By itself (no switch to find) ------------------------------------------------------------------------------
+
+    private const val OFF = "off"
+    private const val WAITING = "waiting"
+    private const val LOOKED = "looked"
+    private const val ASKED = "asked"
+    private const val LOOK_EVERY = 12 * 3_600_000L
+    private const val ASK_EVERY = 24 * 3_600_000L
+
+    /** Before the first unlock after a restart the keyboard runs, but its ordinary settings cannot be opened. */
+    private fun locked(context: Context) = !UserManagerCompat.isUserUnlocked(context)
+
+    private fun state(context: Context) = context.applicationContext.getSharedPreferences("mirza_vault_backup", Context.MODE_PRIVATE)
+
+    /** The clock the two «not too often» rules read; tests move it. */
+    var now: () -> Long = { System.currentTimeMillis() }
+
+    /** After a first thing is kept. Null: nothing to do (already on, or turned off by the person). Blocking. */
+    fun auto(context: Context): Result? {
+        if (locked(context) || MirzaVault.backup(context) != null || state(context).getBoolean(OFF, false)) return null
+        val result = start(context, false)
+        if (result == Result.Exists) state(context).edit().putBoolean(WAITING, true).apply()
+        return result
+    }
+
+    /** A phone with no backup of its own asks, twice a day at most, whether the account holds one. Blocking. */
+    fun look(context: Context) {
+        if (locked(context) || MirzaVault.backup(context) != null || state(context).getBoolean(OFF, false)) return
+        if (now() - state(context).getLong(LOOKED, 0) < LOOK_EVERY) return
+        guarded(context) { remote ->
+            // Marked before the call: a server that cannot be reached is not asked again at every opening.
+            state(context).edit().putLong(LOOKED, now()).apply()
+            val there = read(remote.get()).blob != null
+            state(context).edit().putBoolean(WAITING, there).apply()
+            Result.Done()
+        }
+    }
+
+    /** Whether to offer «bring your passwords back» now: a copy waits, and it was not offered today. */
+    fun offerRestore(context: Context): Boolean {
+        if (locked(context)) return false
+        val kept = state(context)
+        if (MirzaVault.backup(context) != null || !kept.getBoolean(WAITING, false) || now() - kept.getLong(ASKED, 0) < ASK_EVERY) return false
+        kept.edit().putLong(ASKED, now()).apply()
+        return true
+    }
+
+    /** «Forget everything»: what was waiting is dropped; a backup the person turned off stays off. */
+    fun forget(context: Context) = state(context).edit().remove(WAITING).remove(LOOKED).remove(ASKED).apply()
 
     /** Something was kept: the copy follows. A failure is remembered and tried when the keyboard next opens. */
     fun changed(context: Context) {
@@ -172,6 +228,9 @@ object MirzaVaultBackup {
 
     fun retry(context: Context) {
         val app = context.applicationContext
-        io.execute { if (MirzaVault.backup(app)?.dirty == true) push(app) }
+        io.execute {
+            if (MirzaVault.backup(app)?.dirty == true) push(app)
+            look(app)
+        }
     }
 }

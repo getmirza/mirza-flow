@@ -40,12 +40,61 @@ class MirzaVaultBackupTest {
         }
         MirzaVault.onKept = {}
         MirzaVault.clear(context)
+        context.getSharedPreferences("mirza_vault_backup", Context.MODE_PRIVATE).edit().clear().commit()
         MirzaVaultBackup.remote = { _: Context -> account }
     }
 
     private fun mails() = MirzaVault.values(context, MirzaVault.Kind.EMAIL)
 
     private fun started(): String = (MirzaVaultBackup.start(context, false) as MirzaVaultBackup.Result.Done).phrase!!
+
+    @Test
+    fun `backup turns itself on with the phrase kept here and never sent`() {
+        MirzaVault.keep(context, MirzaVault.Kind.EMAIL, "ali@example.com")
+        val phrase = (MirzaVaultBackup.auto(context) as MirzaVaultBackup.Result.Done).phrase!!
+        assertEquals(phrase, MirzaVault.backup(context)!!.phrase)
+        assertFalse(MirzaVault.content(context).toString().contains(phrase))
+        assertEquals(null, MirzaVaultBackup.auto(context))
+    }
+
+    @Test
+    fun `before the first unlock nothing is opened or asked`() {
+        val users = org.robolectric.Shadows.shadowOf(context.getSystemService(android.os.UserManager::class.java))
+        users.setUserUnlocked(false)
+        MirzaVaultBackup.look(context)
+        assertFalse(MirzaVaultBackup.offerRestore(context))
+        assertEquals(null, MirzaVaultBackup.auto(context))
+        assertEquals(null, account.vault)
+        users.setUserUnlocked(true)
+    }
+
+    @Test
+    fun `turned off by the person it stays off, also after forgetting`() {
+        started()
+        MirzaVaultBackup.stop(context)
+        MirzaVault.clear(context)
+        MirzaVaultBackup.forget(context)
+        assertEquals(null, MirzaVaultBackup.auto(context))
+        assertEquals(null, account.vault)
+    }
+
+    @Test
+    fun `a new phone is offered its passwords once a day and never writes over them by itself`() {
+        started()
+        val first = account.vault
+        MirzaVault.clear(context)
+        MirzaVaultBackup.forget(context)
+        var clock = 100 * 24 * 3_600_000L
+        MirzaVaultBackup.now = { clock }
+        MirzaVaultBackup.look(context)
+        assertTrue(MirzaVaultBackup.offerRestore(context))
+        assertFalse(MirzaVaultBackup.offerRestore(context))
+        clock += 25 * 3_600_000L
+        assertTrue(MirzaVaultBackup.offerRestore(context))
+        assertEquals(MirzaVaultBackup.Result.Exists, MirzaVaultBackup.auto(context))
+        assertEquals(first, account.vault)
+        MirzaVaultBackup.now = { System.currentTimeMillis() }
+    }
 
     @Test
     fun `a new phone gets everything back with the phrase, and the account holds no plain text`() {

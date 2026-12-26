@@ -39,7 +39,8 @@ object MirzaVault {
     var onKept: (Context) -> Unit = { MirzaVaultBackup.changed(it) }
 
     /** Where the account copy is made from, on this phone only: its key, never the recovery phrase. */
-    data class Backup(val key: ByteArray, val salt: ByteArray, val account: String, val dirty: Boolean)
+    /** [phrase] stays on this phone (sealed with the rest) so it can be shown again after the lock; [seen]: it was. */
+    data class Backup(val key: ByteArray, val salt: ByteArray, val account: String, val dirty: Boolean, val phrase: String = "", val seen: Boolean = false)
 
     private const val FILE = "mirza_vault"
     private const val MAX_VALUES = 3
@@ -125,7 +126,7 @@ object MirzaVault {
         return runCatching {
             Backup(
                 Base64.getDecoder().decode(kept.getString("key")), Base64.getDecoder().decode(kept.getString("salt")),
-                kept.getString("account"), kept.optBoolean("dirty"),
+                kept.getString("account"), kept.optBoolean("dirty"), kept.optString("phrase"), kept.optBoolean("seen"),
             )
         }.getOrNull()
     }
@@ -137,7 +138,7 @@ object MirzaVault {
             all.put(
                 "backup",
                 JSONObject().put("key", Base64.getEncoder().encodeToString(backup.key)).put("salt", Base64.getEncoder().encodeToString(backup.salt))
-                    .put("account", backup.account).put("dirty", backup.dirty),
+                    .put("account", backup.account).put("dirty", backup.dirty).put("phrase", backup.phrase).put("seen", backup.seen),
             )
         }
     }
@@ -146,6 +147,11 @@ object MirzaVault {
     @Synchronized
     fun markDirty(context: Context, dirty: Boolean) {
         backup(context)?.let { if (it.dirty != dirty) setBackup(context, it.copy(dirty = dirty)) }
+    }
+
+    @Synchronized
+    fun markSeen(context: Context) {
+        backup(context)?.let { if (!it.seen) setBackup(context, it.copy(seen = true)) }
     }
 
     @Synchronized

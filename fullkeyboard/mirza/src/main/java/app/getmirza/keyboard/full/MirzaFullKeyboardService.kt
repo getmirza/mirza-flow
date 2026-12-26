@@ -3064,6 +3064,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 else -> emptyList()
             }.filter { it.isNotEmpty() }
             val password = login?.password?.takeIf { secret }
+            // A sign-in field is where a new phone misses its passwords, and where an unkept phrase matters.
+            val signIn = kind == FieldKind.PASSWORD || kind == FieldKind.EMAIL || kind == FieldKind.PHONE || formLike
+            val unseen = kind == FieldKind.PASSWORD && MirzaVault.backup(this)?.let { it.phrase.isNotEmpty() && !it.seen } == true
+            val restore = signIn && !unseen && MirzaVaultBackup.offerRestore(this)
             mainHandler.post {
                 if (session != guardSession) return@post
                 // The warning lies over the offer: «×» uncovers it.
@@ -3075,7 +3079,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                         warn(reader, reason)
                     }
                 }
-                if (password == null && values.isEmpty()) return@post
+                val more = listOfNotNull(
+                    if (unseen) phraseOffer(tr("عبارت بازیابی را نگه دارید", "Keep your recovery phrase")) else null,
+                    if (restore) restoreOffer() else null,
+                )
+                if (password == null && values.isEmpty()) {
+                    if (more.isNotEmpty()) vaultRow?.show(more)
+                    return@post
+                }
                 val offers = if (password != null) {
                     val name = login.user.takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty()
                     // Only into an empty field, so the offer does not stand over a password already there.
@@ -3086,7 +3097,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                     if (!fieldIsEmpty()) return@post
                     values.map { value -> value to { fill(session, value, "value") } }
                 }
-                vaultRow?.show(offers)
+                vaultRow?.show(offers + more)
                 app.getmirza.qalam.Monitoring.event("vault_offered", mapOf("what" to if (password != null) "password" else "value"))
             }
         }
@@ -3210,7 +3221,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 } else {
                     vaultRow?.show(listOf(tr("ذخیره‌ی $text برای دفعه‌ی بعد", "Keep $text for next time") to {
                         beforeWordReader().execute {
-                            if (MirzaVault.keep(this, what, text)) app.getmirza.qalam.Monitoring.event("vault_saved", mapOf("what" to what.name))
+                            if (MirzaVault.keep(this, what, text)) {
+                                app.getmirza.qalam.Monitoring.event("vault_saved", mapOf("what" to what.name))
+                                backUpByItself()
+                            }
                         }
                     }))
                 }
@@ -3225,8 +3239,38 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (password.length < MIN_PASSWORD || password.length >= VAULT_LOOK) return
         val user = lastName?.takeIf { it.first == target }?.second.orEmpty()
         beforeWordReader().execute {
-            if (MirzaVault.keepLogin(this, target, user, password)) app.getmirza.qalam.Monitoring.event("vault_saved", mapOf("what" to "password"))
+            if (MirzaVault.keepLogin(this, target, user, password)) {
+                app.getmirza.qalam.Monitoring.event("vault_saved", mapOf("what" to "password"))
+                backUpByItself()
+            }
         }
+    }
+
+    /** The first thing kept goes to the account by itself (owner, 26 Dec 2026); the row says so and what is left to do. */
+    private fun backUpByItself() {
+        val session = guardSession
+        MirzaVaultBackup.io.execute {
+            val offer = when (val result = MirzaVaultBackup.auto(this)) {
+                is MirzaVaultBackup.Result.Done -> result.phrase?.let { phraseOffer(tr("پشتیبان گرفته شد · عبارت بازیابی را نگه دارید", "Backed up · keep your recovery phrase")) }
+                MirzaVaultBackup.Result.Exists -> restoreOffer()
+                MirzaVaultBackup.Result.SignedOut -> tr("برای ماندن رمزها روی گوشی تازه، وارد حساب شوید", "Sign in so your passwords survive a new phone") to ::openMirza
+                else -> null
+            } ?: return@execute
+            mainHandler.post { if (session == guardSession) vaultRow?.show(listOf(offer)) }
+        }
+    }
+
+    private fun phraseOffer(words: String): Pair<String, () -> Unit> = words to { openVault(MirzaVaultActivity.SHOW_PHRASE) }
+
+    private fun restoreOffer(): Pair<String, () -> Unit> =
+        tr("رمزهای قبلی‌تان را برگردانید", "Bring your passwords back") to { openVault(MirzaVaultActivity.RESTORE) }
+
+    private fun openVault(task: String) {
+        startActivity(Intent(this, MirzaVaultActivity::class.java).putExtra(MirzaVaultActivity.TASK, task).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun openMirza() {
+        packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     // ---- Digits follow the field (spec پ۹, ع۱–ع۵) -------------------------------------------------------------------

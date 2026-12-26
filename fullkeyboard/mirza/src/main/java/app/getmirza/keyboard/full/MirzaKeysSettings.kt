@@ -768,7 +768,7 @@ object MirzaKeysSettings {
             contentDescription = vaultPage
             setOnClickListener { activity.startActivity(android.content.Intent(activity, MirzaVaultActivity::class.java)) }
             addView(activity.text(vaultPage, MirzaTokens.Type.body1))
-            addView(activity.text(tr("رمزها را با عبارت بازیابی به گوشی تازه ببرید", "Take your passwords to a new phone with a recovery phrase"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            addView(activity.text(tr("پشتیبان رمزشده، خودکار؛ عبارت بازیابی و گوشی تازه", "Encrypted backup, automatic; recovery phrase and new phone"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         })
         // What the person agreed to keep for next time (MirzaVault) can be erased here.
         val forgetKept = tr("فراموش کردن رمزها و مشخصات", "Forget passwords and details")
@@ -786,6 +786,7 @@ object MirzaKeysSettings {
                     // The account copy first; the phone is cleared either way.
                     val gone = MirzaVault.backup(app) == null || MirzaVaultBackup.stop(app) is MirzaVaultBackup.Result.Done
                     MirzaVault.clear(app)
+                    MirzaVaultBackup.forget(app)
                     activity.runOnUiThread {
                         val words = if (gone) tr("پاک شد", "Cleared") else tr("از این گوشی پاک شد؛ نسخه‌ی روی حساب ماند", "Cleared on this phone; the account copy remains")
                         Toast.makeText(activity, words, Toast.LENGTH_LONG).show()
@@ -793,7 +794,7 @@ object MirzaKeysSettings {
                 }
             }
             addView(activity.text(forgetKept, MirzaTokens.Type.body1))
-            addView(activity.text(tr("آنچه خودتان خواستید نگه داریم، رمزشده و فقط روی همین گوشی", "What you asked to keep, encrypted and on this phone only"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            addView(activity.text(tr("آنچه خودتان خواستید نگه داریم؛ از این گوشی و از حساب", "What you asked to keep, from this phone and from your account"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         })
         // Card 133dcxZR: the words the keyboard learned from this person's writing (the personal layer) can be erased here.
         val clearLearning = tr("پاک کردن یادگیری", "Clear learning")
