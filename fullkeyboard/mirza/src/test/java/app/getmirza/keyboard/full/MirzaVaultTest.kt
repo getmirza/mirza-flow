@@ -213,6 +213,17 @@ class MirzaVaultTest {
     }
 
     @Test
+    fun `a password corrected while shown is not offered in its old form`() {
+        install("com.example.shop", "com.farsitel.bazaar", "aa11")
+        open("com.example.shop", password)
+        write("MyPass12")
+        open("com.example.shop", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+        write("MyPass123!")
+        open("com.example.shop", InputType.TYPE_CLASS_TEXT)
+        assertEquals(emptyList<String>(), offers)
+    }
+
+    @Test
     fun `no password is kept or filled in a web page or a visible field`() {
         install("com.example.shop", "com.farsitel.bazaar", "aa11")
         MirzaVault.keepLogin(context, "com.example.shop", "ali", "s3cret-pass")

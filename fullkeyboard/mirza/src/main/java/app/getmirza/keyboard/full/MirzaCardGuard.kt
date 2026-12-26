@@ -14,7 +14,7 @@ import app.getmirza.qalam.tr
 /**
  * A warning before a bank card is given away (owner, 26 Dec 2026). The keyboard cannot see a page's address, but it
  * sees that a card number was written, and where: in a browser (a copied gateway behind a text-message link) or in an
- * app that no store installed (the fake «ابلاغیه» apps). Looked at on the phone only; nothing is kept or sent.
+ * app that no store installed (the fake «ابلاغیه» apps). Looked at on the phone only; nothing is sent, and only which warning was closed is kept.
  */
 object MirzaCardGuard {
     // Only ever about the app being typed in (owner, 26 Dec 2026): another app is never named or judged from here.

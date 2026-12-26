@@ -113,7 +113,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** Changes only when another field (or another kind of field) takes the keys; a restart of the same one does not. */
     private var guardSession = 0
     private var guardedField: List<Any?>? = null
-    /** A warning closed with «×» stays closed for a day, by what and where. */
+    /** The warning shown now, by what and where: «×» closes it for good. */
     private var warnKey: String? = null
     private var emojiPanel: MirzaEmojiPanel? = null
     /**
@@ -3256,7 +3256,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val info = currentInputEditorInfo ?: return
         val target = info.packageName ?: return
         if (fieldDigits.field.kind != FieldKind.PASSWORD || userPrivate) return
-        if (!isHiddenPassword(info.inputType) || isWebField(info.inputType) || MirzaCardGuard.isBrowser(target)) return
+        if (!isHiddenPassword(info.inputType) || isWebField(info.inputType) || MirzaCardGuard.isBrowser(target)) {
+            // A password corrected while it is shown (the «eye» button) makes the held one an old one.
+            val held = heldLogin?.takeIf { it.app == target } ?: return
+            val shown = wholeField(currentInputConnection ?: return)
+            if (!shown.isNullOrEmpty() && shown != held.password) heldLogin = null
+            return
+        }
         val whole = wholeField(currentInputConnection ?: return) ?: return
         if (whole.isEmpty()) return
         heldLogin = if (whole.length < MIN_PASSWORD || whole.length >= VAULT_LOOK) null
