@@ -101,6 +101,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var spaceKeys = 0
     /** The last one-word thing written outside a password field, per app: the name a kept password goes with. */
     private var lastName: Pair<String, String>? = null
+    /** A password waiting for the phone's lock: the field it was asked for, and until when it may still go there. */
+    private var waitingFill: WaitingFill? = null
+
+    private class WaitingFill(val field: List<Any?>, val until: Long, var unlocked: Boolean = false)
     /** Changes only when another field (or another kind of field) takes the keys; a restart of the same one does not. */
     private var guardSession = 0
     private var guardedField: List<Any?>? = null
@@ -717,7 +721,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             cardWarned = false
         }
         // Chrome and web views move from one field to the next with a «restart»: that is another field too.
-        val guarded = listOf(attribute.packageName, attribute.fieldId, attribute.inputType, attribute.imeOptions, attribute.hintText?.toString())
+        val guarded = fieldIdentity(attribute)
         val anotherField = !restarting || guarded != guardedField
         if (anotherField) {
             guardedField = guarded
@@ -821,6 +825,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         syncCodeRow()
         syncModeVisibility()
         if (anotherField) guardField()
+        fillWhenUnlocked()
+        if (!restarting) MirzaVaultBackup.retry(this)
     }
 
     /** The input session moved to a field, shown or not: a copy made now is judged by that field (C1). */
@@ -837,6 +843,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.onStartInput(attribute, restarting)
         clip?.onInputSession(attribute)
         voicePanel.onInputRestarted(restarting) // a voice command's undo never crosses an input restart (V5, review 2)
+        // Back from the lock's screen the field can have the keys while the keyboard is not drawn yet.
+        if (waitingFill != null) mainHandler.post(::fillWhenUnlocked)
     }
 
     override fun onFinishInput() {
@@ -3070,7 +3078,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 if (password == null && values.isEmpty()) return@post
                 val offers = if (password != null) {
                     val name = login.user.takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty()
-                    listOf(tr("پر کردن رمز$name", "Fill the password$name") to { fill(session, password, "password") })
+                    // Only into an empty field, so the offer does not stand over a password already there.
+                    if (!fieldIsEmpty()) return@post
+                    listOf(tr("پر کردن رمز$name", "Fill the password$name") to { askThenFill() })
                 } else {
                     // An empty field only: what is already written is not replaced.
                     if (!fieldIsEmpty()) return@post
@@ -3102,6 +3112,47 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val after = ic.getTextAfterCursor(VAULT_LOOK, 0) ?: return null
         before.toString() + after.toString()
     }.getOrNull()
+
+    private fun fieldIdentity(info: EditorInfo): List<Any?> = listOf(info.packageName, info.fieldId, info.inputType, info.imeOptions, info.hintText?.toString())
+
+    private fun askThenFill() {
+        val field = guardedField ?: return
+        val asked = WaitingFill(field, SystemClock.elapsedRealtime() + FILL_WAIT_MS)
+        waitingFill = asked
+        MirzaUnlock.ask(this) { ok ->
+            mainHandler.post {
+                if (!ok) {
+                    if (waitingFill === asked) waitingFill = null
+                    return@post
+                }
+                asked.unlocked = true
+                fillWhenUnlocked()
+            }
+        }
+    }
+
+    /** The lock's screen takes the focus; the password goes in once the field that asked for it has it back. */
+    private fun fillWhenUnlocked() {
+        val waiting = waitingFill ?: return
+        if (SystemClock.elapsedRealtime() > waiting.until) {
+            waitingFill = null
+            return
+        }
+        // The field that has the keys now, not only the last one the keyboard was shown for.
+        if (!waiting.unlocked || currentInputEditorInfo?.let { fieldIdentity(it) } != waiting.field) return
+        val target = currentInputEditorInfo?.packageName ?: return
+        waitingFill = null
+        beforeWordReader().execute {
+            // Read again: the app under that name must still be the one the password was kept for.
+            val password = MirzaVault.login(this, target)?.password ?: return@execute
+            mainHandler.post {
+                // Judged by the field itself: the keyboard may have been drawn again, for this very field, meanwhile.
+                if (currentInputEditorInfo?.let { fieldIdentity(it) } != waiting.field) return@post
+                vaultRow?.hide()
+                fill(guardSession, password, "password")
+            }
+        }
+    }
 
     private fun fill(session: Int, value: String, what: String) {
         if (session != guardSession) return
@@ -4776,6 +4827,8 @@ private const val MAX_NAME = 64
 private val CARET_CHECKS_MS = longArrayOf(150, 500)
 private const val CARET_LOOK_AHEAD = 512
 private const val MIN_SWAPPED = 4
+/** How long the phone's lock may take before the password is no longer put in. */
+private const val FILL_WAIT_MS = 60_000L
 private const val WARN_AGAIN_MS = 24L * 60 * 60 * 1000
 private val WEB_VARIATIONS = setOf(
     EditorInfo.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT, EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,

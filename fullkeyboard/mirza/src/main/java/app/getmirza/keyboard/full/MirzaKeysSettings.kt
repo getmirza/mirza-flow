@@ -758,6 +758,18 @@ object MirzaKeysSettings {
             addView(activity.text(forget, MirzaTokens.Type.body1))
             addView(activity.text(tr("کیبورد یاد می‌گیرد در هر برنامه عدد فارسی می‌زنید یا لاتین", "The keyboard learns whether you type Persian or Latin digits in each app"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         })
+        val vaultPage = tr("رمزها و پشتیبان", "Passwords and backup")
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = activity.dp(56)
+            isClickable = true
+            background = pressable(activity)
+            contentDescription = vaultPage
+            setOnClickListener { activity.startActivity(android.content.Intent(activity, MirzaVaultActivity::class.java)) }
+            addView(activity.text(vaultPage, MirzaTokens.Type.body1))
+            addView(activity.text(tr("رمزها را با عبارت بازیابی به گوشی تازه ببرید", "Take your passwords to a new phone with a recovery phrase"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+        })
         // What the person agreed to keep for next time (MirzaVault) can be erased here.
         val forgetKept = tr("فراموش کردن رمزها و مشخصات", "Forget passwords and details")
         addView(LinearLayout(activity).apply {
@@ -768,8 +780,17 @@ object MirzaKeysSettings {
             background = pressable(activity)
             contentDescription = forgetKept
             setOnClickListener {
-                MirzaVault.clear(activity)
-                Toast.makeText(activity, tr("پاک شد", "Cleared"), Toast.LENGTH_SHORT).show()
+                val app = activity.applicationContext
+                MirzaVaultBackup.io.execute {
+                    // The account copy goes first: clearing the phone alone would leave it behind unseen.
+                    // The account copy first; the phone is cleared either way.
+                    val gone = MirzaVault.backup(app) == null || MirzaVaultBackup.stop(app) is MirzaVaultBackup.Result.Done
+                    MirzaVault.clear(app)
+                    activity.runOnUiThread {
+                        val words = if (gone) tr("پاک شد", "Cleared") else tr("از این گوشی پاک شد؛ نسخه‌ی روی حساب ماند", "Cleared on this phone; the account copy remains")
+                        Toast.makeText(activity, words, Toast.LENGTH_LONG).show()
+                    }
+                }
             }
             addView(activity.text(forgetKept, MirzaTokens.Type.body1))
             addView(activity.text(tr("آنچه خودتان خواستید نگه داریم، رمزشده و فقط روی همین گوشی", "What you asked to keep, encrypted and on this phone only"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))

@@ -10,6 +10,7 @@ import org.json.JSONObject
 import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.util.Base64
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -34,6 +35,11 @@ object MirzaVault {
 
     /** Tests put a plain one here: there is no phone keystore on the JVM. */
     var seal: Seal = KeystoreSeal
+    /** Told after something was kept: the account copy, when there is one, follows ([MirzaVaultBackup]). */
+    var onKept: (Context) -> Unit = { MirzaVaultBackup.changed(it) }
+
+    /** Where the account copy is made from, on this phone only: its key, never the recovery phrase. */
+    data class Backup(val key: ByteArray, val salt: ByteArray, val account: String, val dirty: Boolean)
 
     private const val FILE = "mirza_vault"
     private const val MAX_VALUES = 3
@@ -70,10 +76,10 @@ object MirzaVault {
         return (0 until list.length()).map { list.getString(it) }
     }
 
-    fun keep(context: Context, kind: Kind, value: String) = change(context) { all ->
+    fun keep(context: Context, kind: Kind, value: String): Boolean = change(context) { all ->
         val v = Digits.toLatin(value.trim())
         all.put(kind.name, JSONArray((listOf(v) + values(context, kind).filter { it != v }).take(MAX_VALUES)))
-    }
+    }.also { if (it) onKept(context) }
 
     /** The sign-in kept for [app], only if the app of that name is still signed by the same certificate. */
     fun login(context: Context, app: String): Login? {
@@ -87,11 +93,62 @@ object MirzaVault {
         val signer = signer(context, app) ?: return false
         return change(context) { all ->
             val logins = all.optJSONObject("logins") ?: JSONObject()
-            logins.put(app, JSONObject().put("user", user).put("password", password).put("signer", signer))
+            logins.put(app, JSONObject().put("user", user).put("password", password).put("signer", signer).put("at", System.currentTimeMillis()))
             all.put("logins", logins)
+        }.also { if (it) onKept(context) }
+    }
+
+    /** What the account copy holds: everything kept, without this phone's backup key. Null when it cannot be opened. */
+    fun content(context: Context): JSONObject? = read(context)?.apply { remove("backup") }
+
+    /** Takes in what another phone kept: what is here wins, what is only there is added. */
+    fun merge(context: Context, other: JSONObject): Boolean = change(context) { all ->
+        for (kind in Kind.entries) {
+            val here = values(context, kind)
+            val there = other.optJSONArray(kind.name)?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+            val both = (here + there).distinct().take(MAX_VALUES)
+            if (both.isNotEmpty()) all.put(kind.name, JSONArray(both))
+        }
+        val logins = all.optJSONObject("logins") ?: JSONObject()
+        other.optJSONObject("logins")?.let { there ->
+            // The newer sign-in wins: a password changed on another phone is not replaced by the old one.
+            for (app in there.keys()) {
+                val theirs = there.getJSONObject(app)
+                if (!logins.has(app) || theirs.optLong("at") > logins.getJSONObject(app).optLong("at")) logins.put(app, theirs)
+            }
+        }
+        if (logins.length() > 0) all.put("logins", logins)
+    }
+
+    fun backup(context: Context): Backup? {
+        val kept = read(context)?.optJSONObject("backup") ?: return null
+        return runCatching {
+            Backup(
+                Base64.getDecoder().decode(kept.getString("key")), Base64.getDecoder().decode(kept.getString("salt")),
+                kept.getString("account"), kept.optBoolean("dirty"),
+            )
+        }.getOrNull()
+    }
+
+    fun setBackup(context: Context, backup: Backup?): Boolean = change(context) { all ->
+        if (backup == null) {
+            all.remove("backup")
+        } else {
+            all.put(
+                "backup",
+                JSONObject().put("key", Base64.getEncoder().encodeToString(backup.key)).put("salt", Base64.getEncoder().encodeToString(backup.salt))
+                    .put("account", backup.account).put("dirty", backup.dirty),
+            )
         }
     }
 
+    /** Marks whether the account copy is behind; nothing happens when there is no copy (any more). */
+    @Synchronized
+    fun markDirty(context: Context, dirty: Boolean) {
+        backup(context)?.let { if (it.dirty != dirty) setBackup(context, it.copy(dirty = dirty)) }
+    }
+
+    @Synchronized
     fun clear(context: Context) {
         File(context.filesDir, FILE).delete()
         File(context.filesDir, "$FILE.new").delete()

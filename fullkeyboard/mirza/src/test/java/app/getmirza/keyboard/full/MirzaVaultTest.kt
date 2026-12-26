@@ -24,6 +24,7 @@ import org.robolectric.shadows.ShadowSigningInfo
 @Config(sdk = [36], application = MirzaBackspaceTest.TestApp::class, shadows = [ShadowTestWordList::class])
 class MirzaVaultTest {
     private val kb = KeyboardHarness()
+    private var unlocks = true
     private val context get() = RuntimeEnvironment.getApplication()
     private val password = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
     private val mail = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
@@ -34,6 +35,8 @@ class MirzaVaultTest {
             override fun seal(plain: ByteArray) = plain.reversedArray()
             override fun open(sealed: ByteArray) = sealed.reversedArray()
         }
+        MirzaVault.onKept = {}
+        MirzaUnlock.ask = { _, done -> done(unlocks) }
         MirzaVault.clear(context)
         kb.start()
     }
@@ -81,6 +84,27 @@ class MirzaVaultTest {
     }
 
     @Test
+    fun `after the lock screen the password goes in even before the keyboard is drawn again`() {
+        install("com.example.shop", "com.farsitel.bazaar", "aa11")
+        open("com.example.shop", password)
+        write("s3cret-pass")
+        kb.service.vaultOffers!!.tap(0)
+        settle()
+        open("com.example.shop", password)
+        var answer: ((Boolean) -> Unit)? = null
+        MirzaUnlock.ask = { _, done -> answer = done }
+        kb.service.vaultOffers!!.tap(0)
+        kb.service.onFinishInputView(true) // the lock's screen covers the app
+        answer!!(true)
+        kb.service.onFinishInputView(true)
+        val back = EditorInfo().apply { packageName = "com.example.shop"; inputType = password }
+        kb.im.restartInput(kb.field, back)
+        kb.service.onStartInput(back, false)
+        settle()
+        assertEquals("s3cret-pass", kb.field.value)
+    }
+
+    @Test
     fun `an email is kept only after a tap, then offered in an empty email field`() {
         install("com.example.shop", "com.farsitel.bazaar", "aa11")
         open("com.example.shop", mail)
@@ -104,9 +128,15 @@ class MirzaVaultTest {
         kb.service.vaultOffers!!.tap(0)
         settle()
         assertEquals("s3cret-pass", MirzaVault.login(context, "com.example.shop")!!.password)
+        unlocks = false
         open("com.example.shop", password)
         kb.service.vaultOffers!!.tap(0)
-        kb.idle()
+        settle()
+        assertEquals("a refused lock fills nothing", "", kb.field.value)
+        unlocks = true
+        open("com.example.shop", password)
+        kb.service.vaultOffers!!.tap(0)
+        settle()
         assertEquals("s3cret-pass", kb.field.value)
         install("com.example.shop", "com.farsitel.bazaar", "bb22")
         assertNull(MirzaVault.login(context, "com.example.shop"))
