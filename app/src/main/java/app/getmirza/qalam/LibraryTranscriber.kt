@@ -218,7 +218,7 @@ class LibraryTranscriber private constructor(context: Context) {
      * (or of the writing on the phone). [isStopped] turns true when Android takes the job's turn away.
      */
     fun work(id: Long, isStopped: () -> Boolean = { false }, onPercent: (Int) -> Unit): Outcome {
-        val item = library.get(id) ?: run {
+        val item = library.get(id)?.let(library::withSizeOnDisk) ?: run {
             // The recording was deleted meanwhile: nothing to do.
             jobs.delete(id)
             return Outcome.STOPPED
