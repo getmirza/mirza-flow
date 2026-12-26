@@ -69,8 +69,8 @@ class MirzaComposingLostTest {
         }
     }
 
-    private fun webField() = EditorInfo().apply {
-        packageName = "ir.bmi.bam.nativeweb"
+    private fun webField(app: String = "com.example.web") = EditorInfo().apply {
+        packageName = app
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
     }
 
@@ -151,6 +151,28 @@ class MirzaComposingLostTest {
         broken(restart = true)
         kb.type("hello"); kb.space()
         assertEquals("hello ", kb.field.value)
+    }
+
+    // ---- Owner, 26 Dec 2026: the same app still doubled, and the loss was never detected on a real phone
+
+    /** The page adds each composing update to its own text and says nothing the keyboard could notice. */
+    private inner class AddsEachUpdate(val target: FakeField) : InputConnectionWrapper(target, true) {
+        override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
+            target.holdReports = true
+            return target.commitText(text, newCursorPosition)
+        }
+    }
+
+    @Test
+    fun `the bank app gets single letters from the first key, without any sign from the field`() {
+        val info = webField("ir.bmi.bam.nativeweb")
+        kb.im.restartInput(AddsEachUpdate(kb.field), info)
+        kb.idle()
+        english()
+        "moham".forEach { kb.press(it.code, waitForApp = false) }
+        kb.idle()
+        assertEquals("moham", kb.field.value)
+        assertFalse(kb.service.isPredictionOnForTests())
     }
 
     // ---- Fields that compose as they should: nothing changes

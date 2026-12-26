@@ -4326,6 +4326,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         )
     }
 
+    /**
+     * Owner, 22 and 26 Dec 2026: Bank Melli's app writes the whole composing word again on every key, and the check
+     * above never saw it on a real phone ([onMirzaComposingLost] was never reported). Here nothing is composed at all.
+     */
+    override fun mirzaWritesLetterByLetter(attribute: EditorInfo): Boolean =
+        attribute.packageName == "ir.bmi.bam.nativeweb"
+
     override fun mirzaAllowCancelSuggestionsAction(): Boolean = false
 
     override fun mirzaAllowClearGestureStripAction(): Boolean = false
