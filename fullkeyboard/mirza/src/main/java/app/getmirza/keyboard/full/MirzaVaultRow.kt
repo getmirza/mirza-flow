@@ -31,11 +31,14 @@ class MirzaVaultRow(context: Context, private val palette: TopBarPalette) {
                 setTextColor(palette.icon)
                 contentDescription = tr("بستن پیشنهاد", "Close the suggestion")
                 tag = CLOSE_TAG
-                setOnClickListener { hide() }
+                setOnClickListener { hide(); closed() }
             },
             LinearLayout.LayoutParams((40 * density).toInt(), LinearLayout.LayoutParams.MATCH_PARENT),
         )
     }
+
+    /** Told when the person closes the row with «×»: an offer closed is not made again. */
+    var closed: () -> Unit = {}
 
     /** The words on the chips now shown (tests read them). */
     val shown: List<String>

@@ -101,6 +101,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var spaceKeys = 0
     /** The last one-word thing written outside a password field, per app: the name a kept password goes with. */
     private var lastName: Pair<String, String>? = null
+
+    /** A password typed and not yet kept: offered again on the screen after the sign-in. In memory only. */
+    private var heldLogin: HeldLogin? = null
+
+    private class HeldLogin(val app: String, val user: String, val password: String, val until: Long)
     /** A password waiting for the phone's lock: the field it was asked for, and until when it may still go there. */
     private var waitingFill: WaitingFill? = null
 
@@ -605,6 +610,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             clipSearch?.let { addView(it.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight, Gravity.TOP)) }
             val vault = MirzaVaultRow(context, resolvePalette())
             vaultRow = vault
+            vault.closed = { heldLogin = null }
             addView(vault.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripHeight, Gravity.TOP))
             val autofill = MirzaAutofillRow(context, resolvePalette(), onPick = { ui("autofill_pick") }, onClose = { ui("autofill_close") })
             autofillRow = autofill
@@ -2970,6 +2976,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Moving the cursor away from the word ends its whole-word backspace (spec پ۴ب).
         lastWord.onSelection(newSelStart, newSelEnd, inputSession) { snapshot(lastWord.lookBehind) }
         lastSelEnd = newSelEnd
+        holdPassword()
         // A card number is 16 digits: looked for once typing pauses, off the key path.
         mainHandler.removeCallbacks(vaultCheck)
         mainHandler.postDelayed(vaultCheck, CARD_CHECK_MS)
@@ -3043,6 +3050,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val web = isWebField(info.inputType)
         val secret = isHiddenPassword(info.inputType)
         val browser = MirzaCardGuard.isBrowser(target)
+        // Left the password field: a tap on «sign in» takes it away before most people look at the bar.
+        if (heldLogin?.let { SystemClock.elapsedRealtime() >= it.until } == true) heldLogin = null
+        // Not on a password field, a shown one included: there the field itself is what would be kept.
+        val later = kind != FieldKind.PASSWORD && kind != FieldKind.CARD && kind != FieldKind.ONE_TIME_CODE
+        val held = heldLogin?.takeIf { it.app == target && later && !secret && !privateNow() }
         beforeWordReader().execute {
             var reader: String? = null
             var reason: MirzaCardGuard.Reason? = null
@@ -3080,6 +3092,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                     }
                 }
                 val more = listOfNotNull(
+                    // Not what is already kept.
+                    held?.takeIf { it.password != login?.password }?.let { keepOffer { saveLogin(it.app, it.user, it.password) } },
                     if (unseen) phraseOffer(tr("عبارت بازیابی را نگه دارید", "Keep your recovery phrase")) else null,
                     if (restore) restoreOffer() else null,
                 )
@@ -3204,7 +3218,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 if (MirzaVault.login(this, target)?.password == whole) return@execute
                 mainHandler.post {
                     if (session != guardSession) return@post
-                    vaultRow?.show(listOf(tr("ذخیره‌ی رمز برای دفعه‌ی بعد", "Keep this password for next time") to { keepPassword(session, target) }))
+                    vaultRow?.show(listOf(keepOffer { keepPassword(session, target) }))
                 }
                 return@execute
             }
@@ -3232,12 +3246,38 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
     }
 
+    /**
+     * Read at every change of an app's own password field, not at the typing pause: a quick tap on «sign in» takes the
+     * field away, and a copy from the last pause could be a cut-off password. An emptied field keeps the last one: apps
+     * clear it as they sign in.
+     */
+    private fun holdPassword() {
+        val info = currentInputEditorInfo ?: return
+        val target = info.packageName ?: return
+        if (fieldDigits.field.kind != FieldKind.PASSWORD || userPrivate) return
+        if (!isHiddenPassword(info.inputType) || isWebField(info.inputType) || MirzaCardGuard.isBrowser(target)) return
+        val whole = wholeField(currentInputConnection ?: return) ?: return
+        if (whole.isEmpty()) return
+        heldLogin = if (whole.length < MIN_PASSWORD || whole.length >= VAULT_LOOK) null
+        else HeldLogin(target, nameFor(target), whole, SystemClock.elapsedRealtime() + HELD_LOGIN_MS)
+    }
+
     private fun keepPassword(session: Int, target: String) {
         if (session != guardSession || currentInputEditorInfo?.packageName != target) return
         // Read at the tap: what is in the field now, not what was there when the offer came.
         val password = wholeField(currentInputConnection ?: return) ?: return
         if (password.length < MIN_PASSWORD || password.length >= VAULT_LOOK) return
-        val user = lastName?.takeIf { it.first == target }?.second.orEmpty()
+        saveLogin(target, nameFor(target), password)
+    }
+
+    private fun nameFor(target: String) = lastName?.takeIf { it.first == target }?.second.orEmpty()
+
+    private fun keepOffer(keep: () -> Unit): Pair<String, () -> Unit> =
+        tr("ذخیره‌ی رمز برای دفعه‌ی بعد", "Keep this password for next time") to keep
+
+    private fun saveLogin(target: String, user: String, password: String) {
+        heldLogin = null
+        vaultRow?.hide()
         beforeWordReader().execute {
             if (MirzaVault.keepLogin(this, target, user, password)) {
                 app.getmirza.qalam.Monitoring.event("vault_saved", mapOf("what" to "password"))
@@ -4873,6 +4913,7 @@ private const val CARET_LOOK_AHEAD = 512
 private const val MIN_SWAPPED = 4
 /** How long the phone's lock may take before the password is no longer put in. */
 private const val FILL_WAIT_MS = 60_000L
+private const val HELD_LOGIN_MS = 2 * 60_000L
 private const val WARN_AGAIN_MS = 24L * 60 * 60 * 1000
 private val WEB_VARIATIONS = setOf(
     EditorInfo.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT, EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,

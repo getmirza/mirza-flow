@@ -177,6 +177,42 @@ class MirzaVaultTest {
     }
 
     @Test
+    fun `the offer to keep a password follows to the screen after the sign-in, and to no other app`() {
+        install("com.example.shop", "com.farsitel.bazaar", "aa11")
+        open("com.example.shop", password)
+        write("s3cret-pass")
+        open("com.example.other", InputType.TYPE_CLASS_TEXT)
+        assertEquals(emptyList<String>(), offers)
+        open("com.example.shop", InputType.TYPE_CLASS_TEXT)
+        assertEquals(1, offers.size)
+        assertNull("nothing is kept without the tap", MirzaVault.login(context, "com.example.shop"))
+        kb.service.vaultOffers!!.tap(0)
+        settle()
+        assertEquals("s3cret-pass", MirzaVault.login(context, "com.example.shop")!!.password)
+    }
+
+    @Test
+    fun `what is offered later is the whole password, never a cut-off or a shown one`() {
+        install("com.example.shop", "com.farsitel.bazaar", "aa11")
+        open("com.example.shop", password)
+        write("MyPass12")
+        // The last letters and «sign in», faster than the typing pause.
+        kb.field.appReplace("MyPass123!")
+        kb.service.onUpdateSelection(0, 0, 10, 10, -1, -1)
+        open("com.example.shop", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+        assertEquals(emptyList<String>(), offers)
+        open("com.example.shop", InputType.TYPE_CLASS_TEXT)
+        kb.service.vaultOffers!!.tap(0)
+        settle()
+        assertEquals("MyPass123!", MirzaVault.login(context, "com.example.shop")!!.password)
+        open("com.example.shop", password)
+        write("abcdef")
+        write("ab")
+        open("com.example.shop", InputType.TYPE_CLASS_TEXT)
+        assertEquals("a password taken back is not offered", emptyList<String>(), offers)
+    }
+
+    @Test
     fun `no password is kept or filled in a web page or a visible field`() {
         install("com.example.shop", "com.farsitel.bazaar", "aa11")
         MirzaVault.keepLogin(context, "com.example.shop", "ali", "s3cret-pass")
