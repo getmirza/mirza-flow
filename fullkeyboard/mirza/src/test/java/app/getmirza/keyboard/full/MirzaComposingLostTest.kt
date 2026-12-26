@@ -155,24 +155,43 @@ class MirzaComposingLostTest {
 
     // ---- Owner, 26 Dec 2026: the same app still doubled, and the loss was never detected on a real phone
 
-    /** The page adds each composing update to its own text and says nothing the keyboard could notice. */
+    /** The page adds each composing update to what it holds and gives no sign of it. */
     private inner class AddsEachUpdate(val target: FakeField) : InputConnectionWrapper(target, true) {
-        override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
-            target.holdReports = true
-            return target.commitText(text, newCursorPosition)
-        }
+        override fun setComposingText(text: CharSequence, newCursorPosition: Int) = target.commitText(text, newCursorPosition)
+        override fun setComposingRegion(start: Int, end: Int) = true
     }
 
-    @Test
-    fun `the bank app gets single letters from the first key, without any sign from the field`() {
+    private fun bank() {
         val info = webField("ir.bmi.bam.nativeweb")
         kb.im.restartInput(AddsEachUpdate(kb.field), info)
         kb.idle()
+    }
+
+    @Test
+    fun `the bank app gets each letter once, and a correction replaces the word`() {
+        bank()
         english()
-        "moham".forEach { kb.press(it.code, waitForApp = false) }
-        kb.idle()
-        assertEquals("moham", kb.field.value)
-        assertFalse(kb.service.isPredictionOnForTests())
+        kb.type("teh"); kb.space(); kb.type("moham")
+        assertEquals("the moham", kb.field.value)
+        assertTrue("suggestions stay on", kb.service.isPredictionOnForTests())
+    }
+
+    @Test
+    fun `the bank app takes a backspace into a word and goes on`() {
+        bank()
+        english()
+        kb.type("hel"); kb.backspace(); kb.type("p"); kb.space(); kb.backspace(); kb.type("s")
+        assertEquals("heps", kb.field.value)
+    }
+
+    @Test
+    fun `swipe works in the bank app and the word is written once`() {
+        bank()
+        kb.swipeReady()
+        kb.swipe("سلام")
+        assertEquals("سلام", kb.field.value)
+        kb.space(); kb.type("من")
+        assertEquals("سلام من", kb.field.value)
     }
 
     // ---- Fields that compose as they should: nothing changes

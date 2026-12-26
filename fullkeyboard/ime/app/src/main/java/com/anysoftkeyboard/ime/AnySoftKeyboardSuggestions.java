@@ -451,13 +451,6 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     clearSuggestions();
     mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
     mSkipNextSpaceTimeStamp = false;
-
-    if (mirzaWritesLetterByLetter(attribute)) {
-      mMirzaComposingLost = true;
-      mPredictionOn = false;
-      final KeyboardViewContainerView container = getInputViewContainer();
-      if (container != null) container.setActionsStripVisibility(false);
-    }
   }
 
   @Override
@@ -1778,14 +1771,6 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     abortCorrectionAndResetPredictionState(false);
     mPredictionOn = false;
     onMirzaComposingLost(verified);
-  }
-
-  /**
-   * Mirza (owner, 26 Dec 2026): a field known to double a composing word, whatever it reports. It is
-   * written letter by letter from the first key.
-   */
-  protected boolean mirzaWritesLetterByLetter(EditorInfo attribute) {
-    return false;
   }
 
   /** Mirza: the field in use lost the composing region and is now written letter by letter (once per start of input). */
