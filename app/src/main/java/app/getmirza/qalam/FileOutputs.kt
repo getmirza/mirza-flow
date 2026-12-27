@@ -12,7 +12,7 @@ import java.util.concurrent.CopyOnWriteArraySet
  * An output asked for and not saved yet. [error] set: it stopped, and the page shows why with a retry. [asked]: when
  * it was asked for, so an older run never clears or fails a newer ask. [notBefore] («از نو»): the server must not hand
  * back a result it made before this time. [waitingText]: asked before the file had its text; it starts once the text
- * arrives ([WaitForText]).
+ * arrives ([WaitForText]). [task]: the server's task for it; from then on the app only asks how that one stands.
  */
 data class PendingOutput(
     val key: String,
@@ -20,6 +20,7 @@ data class PendingOutput(
     val asked: Long = 0,
     val notBefore: Long = 0,
     val waitingText: Boolean = false,
+    val task: String? = null,
 )
 
 /**
@@ -43,6 +44,7 @@ class OutputJobStore(private val dir: File) {
             PendingOutput(
                 k, p?.optString("error")?.ifEmpty { null }, p?.optLong("asked") ?: 0, p?.optLong("not_before") ?: 0,
                 waitingText = p?.optBoolean("wait_text", false) ?: false,
+                task = p?.optString("task")?.ifEmpty { null },
             )
         }.toList()
     }.getOrDefault(emptyList())
@@ -54,6 +56,10 @@ class OutputJobStore(private val dir: File) {
     /** Removes [key] only while it is still the ask made at [asked]; a newer ask stays. */
     @Synchronized fun removeIfAsked(id: Long, key: String, asked: Long) =
         save(id, load(id).filterNot { it.key == key && it.asked == asked })
+
+    /** Keeps the server's [task] for [key] (null: forgets it), only while it is still the ask made at [asked]. */
+    @Synchronized fun setTask(id: Long, key: String, asked: Long, task: String?) =
+        save(id, load(id).map { if (it.key == key && it.asked == asked) it.copy(task = task) else it })
 
     /** Marks [key] stopped with [error], only while it is still the ask made at [asked]. */
     @Synchronized fun failIfAsked(id: Long, key: String, asked: Long, error: String) =
@@ -76,6 +82,9 @@ class OutputJobStore(private val dir: File) {
     @Synchronized fun waiting(): List<Pair<Long, String>> =
         ids().flatMap { id -> load(id).filter { it.error == null && !it.waitingText }.map { id to it.key } }
 
+    /** Of [waiting], those not in [running] (`id/key`): the ones to try again when the user comes back to the app. */
+    fun idle(running: Set<String>): List<Pair<Long, String>> = waiting().filter { (id, key) -> "$id/$key" !in running }
+
     /** File ids with asks waiting for their text. */
     @Synchronized fun waitingForText(): List<Long> = ids().filter { id -> WaitForText.waiting(load(id)).isNotEmpty() }
 
@@ -92,6 +101,7 @@ class OutputJobStore(private val dir: File) {
                 put("asked", p.asked)
                 if (p.notBefore > 0) put("not_before", p.notBefore)
                 if (p.waitingText) put("wait_text", true)
+                p.task?.let { put("task", it) }
             })
         }
         val tmp = File(dir, "$id.json.tmp")
@@ -206,8 +216,16 @@ class FileOutputs private constructor(context: Context) {
         store.waitingForText().forEach { textArrived(it) }
     }
 
+    /**
+     * The user is back in the app: an output whose connection was cut is tried now, not at its next turn (the server
+     * keeps a finished one and hands it back, so it is not paid for twice). One being made is left alone.
+     */
+    fun appOpened() {
+        store.idle(running).forEach { (id, key) -> OutputWorker.enqueue(app, id, key, now = true) }
+    }
+
     /** One attempt at output [key] of recording [id]; called by [OutputWorker]. */
-    fun work(id: Long, key: String): LibraryTranscriber.Outcome {
+    fun work(id: Long, key: String, isStopped: () -> Boolean = { false }): LibraryTranscriber.Outcome {
         if (!exists(id)) { store.forget(id); return LibraryTranscriber.Outcome.STOPPED }
         val request = OutputRequest.fromKey(key) ?: run { store.remove(id, key); return LibraryTranscriber.Outcome.STOPPED }
         // Dismissed or already made meanwhile.
@@ -216,7 +234,7 @@ class FileOutputs private constructor(context: Context) {
         running.add(tag)
         notifyChanged()
         return try {
-            make(id, request, pending)
+            make(id, request, pending, isStopped)
         } catch (e: Exception) {
             Report.problem("output_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to tag, "kind" to request.kind.id))
             stop(id, request, pending, tr("ساخته نشد. دوباره امتحان کنید.", "Not made. Try again."), "crash")
@@ -233,7 +251,7 @@ class FileOutputs private constructor(context: Context) {
         stop(id, request, pending, tr("ساخته نشد؛ اتصال را بررسی کنید و دوباره بزنید.", "Not made; check the connection and tap again."), "gave_up")
     }
 
-    private fun make(id: Long, request: OutputRequest, pending: PendingOutput): LibraryTranscriber.Outcome {
+    private fun make(id: Long, request: OutputRequest, pending: PendingOutput, isStopped: () -> Boolean): LibraryTranscriber.Outcome {
         val api = MirzaApi(Prefs(app))
         if (!api.auth.isSignedIn) return stop(id, request, pending, LibraryTranscriber.SIGN_IN_ERROR, "signed_out")
         val uri = textUri(id) ?: return stop(id, request, pending, tr("این فایل هنوز متن ندارد.", "This file has no text yet."), "no_text")
@@ -242,10 +260,17 @@ class FileOutputs private constructor(context: Context) {
         if (text.isBlank()) return stop(id, request, pending, tr("متن این فایل خالی است.", "This file's text is empty."), "empty")
         // Marks and notes exist only for recordings; a source has none.
         val notes = if (request.kind.usesNotes) ProcessNotes.format(reviews.load(id)) else null
+        // Replaced by a newer run: that one asks, so the same thing is not asked (and paid) for twice.
+        if (isStopped()) return LibraryTranscriber.Outcome.LATER
         val started = System.currentTimeMillis()
-        val result = try {
-            api.processMeeting(text, request.kind.template, request.target?.server, notes, pending.notBefore.takeIf { it > 0 }).first
+        val task = try {
+            val first = pending.task?.let { api.meetingTask(it) }
+                ?: api.startMeeting(text, request.kind.template, request.target?.server, notes, pending.notBefore.takeIf { it > 0 })
+                    .also { store.setTask(id, request.key, pending.asked, it.uid) }
+            MeetingWait.forEnd(first, isStopped) { api.meetingTask(it) }
         } catch (e: ApiException) {
+            // The server no longer has that task: the next try asks for a new one.
+            if (e.code == 404) store.setTask(id, request.key, pending.asked, null)
             return when (e.code) {
                 401, 403 -> stop(id, request, pending, LibraryTranscriber.SIGN_IN_ERROR, e.code)
                 402 -> stop(id, request, pending, tr("اعتبار کافی نیست", "Not enough credit"), e.code)
@@ -257,6 +282,14 @@ class FileOutputs private constructor(context: Context) {
         } catch (e: IOException) {
             return LibraryTranscriber.Outcome.LATER
         }
+        if (task.state == MeetingTask.State.RUNNING) return LibraryTranscriber.Outcome.LATER
+        if (task.state == MeetingTask.State.FAILED) {
+            store.setTask(id, request.key, pending.asked, null)
+            if (task.lost) return LibraryTranscriber.Outcome.LATER
+            val why = if (task.error == "insufficient_quota") tr("اعتبار کافی نیست", "Not enough credit") else tr("ساخته نشد", "Not made")
+            return stop(id, request, pending, why, task.error ?: "failed")
+        }
+        val result = task.result.orEmpty()
         // Into the file as it is now: the user may have edited the text meanwhile.
         TextFiles.update(app, uri) { doc ->
             if (request.kind == OutputKind.SUMMARY) TranscriptDoc.withSummary(doc, result)

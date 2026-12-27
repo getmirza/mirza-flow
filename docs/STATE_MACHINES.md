@@ -36,7 +36,7 @@ removals and conversations kept only on the phone are dropped with the reset.
 | 3 | Auth session | prefs tokens | empty refresh token with an access token: 401s without sign-out | treat it as signed out |
 | 4 | Link / document | `SourceItem` JSON | `addLink` saves before `start`: a crash leaves it "working" forever | save it as queued |
 | 5 | Recorder | `RecorderService`, memory | stop-then-start race in `finishWith`; resume-failure notice lost | explicit STOPPING phase |
-| 6 | Outputs (minutes, booklet) | `PendingOutput` | sign-in stops are not resumed after sign-in | resume in `SignedInTasks` |
+| 6 | Outputs (minutes, booklet) | `PendingOutput` (with the server's task id), `MeetingTask` on the server | sign-in stops are not resumed after sign-in | resume in `SignedInTasks` |
 | 7 | «بپرس» | `ask.db` | PENDING questions not sent right after sign-in | flush in `SignedInTasks` |
 | 8 | App update | prefs `UpdateDownloads.Phase` | READY while the APK was cleared from cache | check the file before READY |
 | 9 | Offline model (manual chooser) | file existence + memory (`OfflineCard` / `ModelDownloads`); post-first-dictation fallback queue & errors persisted via WorkManager (`OfflineFallbackDownloads`) | manual chooser download and errors in `OfflineCard` still live in memory only | persist manual `OfflineCard` queue too if needed |
