@@ -22,6 +22,7 @@ import app.getmirza.qalam.MirzaSheet
 import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.SheetItem
+import app.getmirza.qalam.SignIn
 import app.getmirza.qalam.Snack
 import app.getmirza.qalam.WRAP
 import app.getmirza.qalam.appLayoutDirection
@@ -104,7 +105,8 @@ class AskActivity : Activity() {
         val p = AgentPanel(this, h, chat, onFile = { id, ms ->
             Monitoring.event("agent_link_open", mapOf("timed" to (ms != null)))
             openFile(id, ms) { Snack.show(this, tr("این پرونده در کتابخانه‌ی این گوشی نیست.", "This file is not in this phone's library.")) }
-        }, onAdded = { scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } })
+        }, onAdded = { scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } },
+            signedOut = { !h.api().auth.isSignedIn }, onSignIn = { SignIn.start(this, h.api()) })
         scroll = ScrollView(this).apply {
             isFillViewport = true
             addView(LinearLayout(this@AskActivity).apply {

@@ -11,6 +11,7 @@ object SignedInTasks {
         Thread({
             // First: another account's library record and conversations must not reach this one.
             runCatching { AccountData.claim(context) }
+            runCatching { app.getmirza.library.AgentRunner.resume(context, MirzaApi(Prefs(context))) }
             runCatching { LibraryTranscriber.get(context).catchUp() }
             runCatching { Sources.get(context).resumeUnfinished() }
             LibrarySyncing.kick(context)

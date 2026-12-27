@@ -124,6 +124,22 @@ class AgentPanelTest {
         assertTrue(words.any { "در حال ساخت ویدئوی زیرنویس‌دار از «درس اول»" in it && "دارد کار می‌کند" in it })
     }
 
+    @Test fun `signed out, the page asks to sign in and says the message is kept`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val chat = AgentChat(File.createTempFile("chat", ".json"), Account(AgentFeed(emptyList(), 1, false, emptyList())))
+        chat.ask("خلاصه کن")
+        var out = true
+        var asked = 0
+        val panel = AgentPanel(activity, Host, chat, { _, _ -> }, signedOut = { out }, onSignIn = { asked++ })
+        panel.render()
+        assertTrue(panel.messagesView.words().any { "بعد از ورود فرستاده می‌شود" in it })
+        panel.messagesView.all().first { it is TextView && it.text.toString() == "ورود" }.performClick()
+        assertEquals(1, asked)
+        out = false
+        panel.render()
+        assertTrue("ورود" !in panel.messagesView.words())
+    }
+
     @Test fun `a file only the bot keeps is named without a link`() {
         val (_, panel) = show("agent-plain", listOf(mirza(Kind.TEXT, "از [قرارداد](file:doc-12) و [خلاصه](file:o3) و [لحظه](file:a-1@01:24)")))
         val view = panel.messagesView.all().filterIsInstance<TextView>().first { "قرارداد" in it.text }

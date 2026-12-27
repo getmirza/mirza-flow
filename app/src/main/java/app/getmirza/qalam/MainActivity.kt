@@ -355,6 +355,7 @@ class MainActivity : Activity() {
                 restoreText(item)
                 return
             }
+            if (LibraryTranscriber.get(this).isLookedFor(item.id)) return Snack.show(this, tr("در حساب شما دنبال متن این ضبط می‌گردیم…", "Looking for this recording's text in your account…"))
             LibraryTranscriber.get(this).start(item)
             Monitoring.event("text_asked", mapOf("from" to "row", "retry" to (entry.status == FileStatus.FAILED)))
             Snack.show(this, tr("متن در راه است؛ خودش می‌آید.", "The text is on its way; it will come by itself."))
@@ -705,9 +706,8 @@ class MainActivity : Activity() {
             finishSignInPage()
             Snack.show(this, tr("وارد شدید", "You're signed in"))
         }
-        SignedInTasks.run(this)
         // Signed in through the browser from a file's page: that page is gone, so its text starts and it opens again.
-        AppLibraryHost.continueAsked(this)
+        AppLibraryHost.continueAsked(this) { SignedInTasks.run(this) }
         accountPage.refresh { filesPage.showAccount() }
         loadFiles()
     }

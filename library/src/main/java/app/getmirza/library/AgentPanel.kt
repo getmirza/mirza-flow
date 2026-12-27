@@ -51,6 +51,9 @@ class AgentPanel(
     private val onFile: (String, Long?) -> Unit,
     /** Something was added at the end. */
     private val onAdded: () -> Unit = {},
+    /** The account's session ended while the talk is open; [onSignIn] opens the sign-in. */
+    private val signedOut: () -> Boolean = { false },
+    private val onSignIn: () -> Unit = {},
 ) {
     val messagesView: LinearLayout = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -102,7 +105,7 @@ class AgentPanel(
     /** Draws the conversation as it is now. */
     fun render() {
         val all = chat.messages
-        val now: List<Any> = listOf(all, chat.jobs, chat.offline, chat.down, limit, answering.toSet(), opened.toSet())
+        val now: List<Any> = listOf(all, chat.jobs, chat.offline, chat.down, limit, answering.toSet(), opened.toSet(), signedOut())
         if (now == shown) return
         val last = (shown.firstOrNull() as? List<*>)?.lastOrNull()
         shown = now
@@ -122,6 +125,11 @@ class AgentPanel(
 
     /** What the user is waiting for, in words: the step, or why nothing moves. */
     private fun status(): View? {
+        if (signedOut()) return activity.card {
+            addView(line(if (chat.messages.any { it.state == AgentMessage.State.LOCAL }) tr("از حسابتان بیرون آمده‌اید. پیام نگه داشته شد و بعد از ورود فرستاده می‌شود.", "You are signed out. The message is kept and sent after you sign in.")
+                else tr("از حسابتان بیرون آمده‌اید. برای ادامه‌ی گفت‌وگو وارد شوید.", "You are signed out. Sign in to go on.")))
+            addView(activity.primaryButton(tr("ورود", "Sign in")) { onSignIn() }, LinearLayout.LayoutParams(MATCH, activity.dp(48)).apply { topMargin = activity.dp(8) })
+        }
         val waits = chat.messages.any { it.state == AgentMessage.State.LOCAL }
         val lines = chat.jobs.map { tr("در حال ساخت ${it.label} از «${it.title}»…", "Making ${it.label} of “${it.title}”…") } +
             when {

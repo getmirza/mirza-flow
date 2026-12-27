@@ -67,6 +67,16 @@ class TextAsksTest {
         assertEquals(TextAsks.Do.SIGN_IN, of(TextAsks.Now(TextJob(mdUri = "content://x", mdName = "x.md"), lost = true))!!.primary)
     }
 
+    /** Nobody pays twice: while the account is looked through, and after it could not be reached, no button makes a new text. */
+    @Test
+    fun `a text that may be in the account is not made again`() {
+        for (lost in listOf(true, false)) of(TextAsks.Now(TextJob(), lookedFor = true, lost = lost, signedIn = true))!!.let {
+            assertTrue(it.ask.progress); assertNull(it.primary); assertNull(it.secondary)
+        }
+        assertEquals(TextAsks.Do.RESTORE, of(TextAsks.Now(TextJob(), lookFailed = true, signedIn = true))!!.primary)
+        assertEquals(TextAsks.Do.START, of(TextAsks.Now(TextJob(), signedIn = true))!!.primary)
+    }
+
     @Test
     fun `a made text needs nothing`() = assertNull(of(TextAsks.Now(TextJob(mdUri = "content://x", mdName = "x.md"), signedIn = true)))
 

@@ -44,11 +44,11 @@ object AgentRunner {
         AgentChat(store(context), AccountAgentServer(api)).also { chat = it; watchNetwork(context) }
     }
 
-    /** App start: a question left waiting when the app was closed is sent now, without opening the page. */
+    /** App start, or just signed in: a question left waiting is sent now, and an open page looks for news again. */
     fun resume(context: Context, api: MirzaApi) {
         if (AppIdentity.agentUrl.isEmpty() || !api.auth.isSignedIn) return
         start(context, api)
-        sendWaiting()
+        if (listeners.isEmpty()) sendWaiting() else sync()
     }
 
     private fun sendWaiting() {

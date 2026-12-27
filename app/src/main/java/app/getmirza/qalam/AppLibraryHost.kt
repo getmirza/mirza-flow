@@ -81,6 +81,8 @@ class AppLibraryHost(context: Context) : LibraryHost {
             uploadPercent = texts.uploadPercent(item),
             phonePercent = texts.phonePercent(item.id),
             waitsForPhone = texts.waitsForPhone(item),
+            lookedFor = texts.isLookedFor(item.id),
+            lookFailed = texts.lookFailed(item.id),
             lost = read == RecordingTexts.Result.Lost,
             signedIn = api.auth.isSignedIn,
             phoneReady = texts.phoneReady(),
@@ -122,11 +124,10 @@ class AppLibraryHost(context: Context) : LibraryHost {
                         askedAt(app).edit().clear().putString("key", key).putLong("at", System.currentTimeMillis()).apply()
                         SignIn.start(activity, api, onClosed = { askedAt(app).edit().clear().apply() }) {
                             askedAt(app).edit().clear().apply()
-                            SignIn.signedInTasks(activity)
-                            afterSignIn(activity, key, changed)
+                            afterSignIn(activity, key, tasks = { SignIn.signedInTasks(activity) }, changed)
                         }
                     }
-                    TextAsks.Do.RESTORE -> item?.let { restore(activity, it, changed = changed) }
+                    TextAsks.Do.RESTORE -> item?.let { restore(activity, it, changed) }
                     TextAsks.Do.SOURCE_PAGE -> openEditor(activity, key)
                     else -> changed()
                 }
@@ -145,31 +146,37 @@ class AppLibraryHost(context: Context) : LibraryHost {
 
     /**
      * The text that was asked for by signing in. A lost text, and an older recording (after a reinstall its text may
-     * well be in the account), is looked for there first, so nobody pays twice; only the account's own «not here» makes it.
+     * well be in the account), is only looked for there: a look can miss (another name, too far back), so a text that
+     * costs credit is made by the user's next tap, never by itself. [tasks]: what every sign-in starts; it begins
+     * once the recording is held, so it cannot pay for the same text meanwhile.
      */
-    private fun afterSignIn(activity: Activity, key: String, changed: () -> Unit) {
+    private fun afterSignIn(activity: Activity, key: String, tasks: () -> Unit, changed: () -> Unit) {
+        val texts = LibraryTranscriber.get(app)
+        val held = key.removePrefix("media:").toLongOrNull()
+        held?.let(texts::lookBegins)
+        tasks()
         Thread({
             val look = recordingOf(key)?.takeIf { readText(it) == RecordingTexts.Result.Lost || it.createdSec < prefs.autoTextSinceSec }
-            if (look == null) startText(key)
-            activity.runOnUiThread { if (!activity.isDestroyed) { if (look != null) restore(activity, look, thenMake = true, changed) else changed() } }
+            if (look == null) { held?.let { texts.lookEnds(it) }; startText(key) }
+            activity.runOnUiThread { changed() }
+            if (look != null) restore(activity, look, changed)
         }, "mirza-text-after-sign-in").start()
     }
 
-    /** A lost text comes back from the account at no cost; only the account's own «not here» lets it be made again. */
-    private fun restore(activity: Activity, item: LibraryItem, thenMake: Boolean = false, changed: () -> Unit) {
-        if (activity.isDestroyed) return
-        Snack.show(activity, tr("در حال برگرداندن متن از حساب شما…", "Bringing the text back from your account…"))
-        TextRecovery.runInBackground(activity, force = true) { outcome ->
+    /** A text comes back from the account at no cost; only the account's own «not here» lets it be made again. Any thread. */
+    private fun restore(activity: Activity, item: LibraryItem, changed: () -> Unit) {
+        val texts = LibraryTranscriber.get(app)
+        fun say(words: String, long: Boolean = false) = activity.runOnUiThread { if (!activity.isDestroyed) Snack.show(activity, words, long = long) }
+        texts.lookBegins(item.id)
+        say(tr("در حال برگرداندن متن از حساب شما…", "Bringing the text back from your account…"))
+        TextRecovery.runInBackground(app, force = true) { outcome ->
             val back = RecordingTexts.get(app).read(item) is RecordingTexts.Result.Found
-            val notThere = !back && outcome != null
-            if (notThere) LibraryTranscriber.get(app).forgetLostText(item)
-            if (notThere && thenMake) LibraryTranscriber.get(app).start(item)
-            activity.runOnUiThread {
-                if (activity.isDestroyed) return@runOnUiThread
-                if (!back && !(notThere && thenMake)) Snack.show(activity, if (notThere) tr("این متن در حساب شما پیدا نشد. با «گرفتن متن» دوباره ساخته می‌شود.", "This text was not found in your account. «Get text» makes it again.")
-                    else tr("حساب شما در دسترس نبود. کمی بعد دوباره امتحان کنید.", "Your account couldn't be reached. Try again a little later."), long = true)
-                changed()
-            }
+            if (!back && outcome != null) texts.forgetLostText(item)
+            texts.lookEnds(item.id, reached = back || outcome != null)
+            Monitoring.event("text_look", mapOf("result" to if (back) "found" else if (outcome != null) "not_there" else "unreachable"))
+            if (!back) say(if (outcome != null) tr("متن این ضبط در حساب شما پیدا نشد. با «گرفتن متن» ساخته می‌شود.", "This recording's text was not found in your account. «Get text» makes it.")
+                else tr("حساب شما در دسترس نبود. کمی بعد دوباره امتحان کنید.", "Your account couldn't be reached. Try again a little later."), long = true)
+            activity.runOnUiThread { if (!activity.isDestroyed) changed() }
         }
     }
 
@@ -329,13 +336,15 @@ class AppLibraryHost(context: Context) : LibraryHost {
         /** The page whose text waits for a sign-in; the browser's answer comes to [MainActivity], after that page is gone. */
         private fun askedAt(context: Context) = context.getSharedPreferences("text_after_sign_in", Context.MODE_PRIVATE)
 
-        fun continueAsked(activity: Activity) {
+        /** [tasks]: what every sign-in starts; it always runs, after the waiting recording is held (see [afterSignIn]). */
+        fun continueAsked(activity: Activity, tasks: () -> Unit) {
             val asked = askedAt(activity)
-            val key = asked.getString("key", null) ?: return
+            val key = asked.getString("key", null) ?: return tasks()
             val fresh = System.currentTimeMillis() - asked.getLong("at", 0) in 0..ASKED_MS
             asked.edit().clear().apply()
-            if (!fresh) return
-            (LibraryHost.get() as? AppLibraryHost)?.afterSignIn(activity, key) {}
+            val host = LibraryHost.get() as? AppLibraryHost
+            if (!fresh || host == null) return tasks()
+            host.afterSignIn(activity, key, tasks) {}
             activity.startActivity(app.getmirza.library.LibraryFileActivity.intent(activity, key))
         }
 

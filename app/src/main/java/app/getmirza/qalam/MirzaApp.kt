@@ -31,7 +31,7 @@ class MirzaApp : Application() {
         ))
         AppIdentity.agentUrl = BuildConfig.AGENT_URL
         // Owner, 27 Dec: the name stays, and says what the app does.
-        AppIdentity.tagline = AppName(QALAM_TAGLINE_FA, QALAM_TAGLINE_EN)
+        AppIdentity.tagline = QALAM_TAGLINE
         SignIn.signedInTasks = { SignedInTasks.run(it) }
         ProcessCatalogStore.start(this)
         LegacyRecordings.moveInBackground(this)
@@ -89,5 +89,4 @@ class MirzaApp : Application() {
     }
 }
 
-internal const val QALAM_TAGLINE_FA = "ضبط جلسه و تبدیل به متن"
-internal const val QALAM_TAGLINE_EN = "Record meetings, get the text"
+internal val QALAM_TAGLINE = AppName("ضبط جلسه و تبدیل به متن", "Record meetings, get the text")

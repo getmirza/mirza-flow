@@ -36,6 +36,10 @@ class LibraryTranscriber private constructor(context: Context) {
     /** One recording at a time is written on the phone: the model is large and the phone has other work. */
     private val phoneLock = java.util.concurrent.locks.ReentrantLock()
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
+    /** Recordings whose text is being looked for in the account now: nothing starts a paid one meanwhile. */
+    private val lookedFor = ConcurrentHashMap.newKeySet<Long>()
+    /** The last look could not reach the account: whether the text is there is still not known. */
+    private val lookFailed = ConcurrentHashMap.newKeySet<Long>()
 
     enum class Outcome {
         /** The text is ready. */
@@ -150,6 +154,7 @@ class LibraryTranscriber private constructor(context: Context) {
     }
 
     fun start(item: LibraryItem) {
+        if (item.id in lookedFor) return
         val job = jobs.load(item.id)
         if (job.done) return
         // A new try after an error may ask the phone again; a text that is only waiting keeps what it learned.
@@ -663,6 +668,13 @@ class LibraryTranscriber private constructor(context: Context) {
         jobs.delete(item.id)
         notifyChanged()
     }
+
+    fun isLookedFor(id: Long) = id in lookedFor
+    fun lookFailed(id: Long) = id in lookFailed
+
+    /** From here to [lookEnds] no tap and no background step can pay for a text the account may already have. */
+    fun lookBegins(id: Long) { lookFailed -= id; lookedFor += id; notifyChanged() }
+    fun lookEnds(id: Long, reached: Boolean = true) { if (!reached) lookFailed += id; lookedFor -= id; notifyChanged() }
 
     /** Lets the lists redraw after a change made outside this class (a text brought back from the account). */
     fun changed() = notifyChanged()

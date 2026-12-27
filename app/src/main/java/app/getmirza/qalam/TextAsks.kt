@@ -20,6 +20,10 @@ object TextAsks {
         val uploadPercent: Int? = null,
         val phonePercent: Int? = null,
         val waitsForPhone: Boolean = false,
+        /** The account is being looked through for its text. */
+        val lookedFor: Boolean = false,
+        /** The account could not be reached for that look. */
+        val lookFailed: Boolean = false,
         /** The text was made once and this phone cannot read it any more. */
         val lost: Boolean = false,
         val signedIn: Boolean = false,
@@ -38,6 +42,7 @@ object TextAsks {
         fun percent(p: Int) = Dates.persianDigits(p.toString()) + tr("٪", "%")
         val close = tr("می‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "You can close this page; the text will come by itself.")
         fun coming(words: String) = Plan(TextAsk("$words\n$close", progress = true))
+        if (n.lookedFor) return Plan(TextAsk(tr("در حساب شما دنبال متن این ضبط می‌گردیم…", "Looking for this recording's text in your account…"), progress = true))
         if (n.lost) {
             val words = tr("متن این ضبط روی این گوشی پیدا نشد. می‌شود آن را از حسابتان برگرداند.", "This recording's text wasn't found on this phone. It can be brought back from your account.")
             return if (n.signedIn) Plan(TextAsk(words, tr("برگرداندن متن", "Bring the text back")), Do.RESTORE)
@@ -59,6 +64,8 @@ object TextAsks {
                 else -> coming(tr("در حال نوشتن متن", "Writing the text"))
             }
         }
+        // It may be in the account: looking again is free, so that comes before a new text.
+        if (n.lookFailed && n.signedIn) return Plan(TextAsk(tr("حساب شما در دسترس نبود. شاید متن این ضبط آنجا باشد.", "Your account couldn't be reached. This recording's text may be there."), tr("دوباره بگرد", "Look again"), error = true), Do.RESTORE)
         val failedDownload = n.downloadError?.takeIf { waitsForModel }
         if (!n.signedIn && !n.phoneReady) return Plan(
             TextAsk(

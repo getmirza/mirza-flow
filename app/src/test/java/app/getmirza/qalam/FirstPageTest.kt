@@ -30,7 +30,7 @@ import java.io.File
 class FirstPageTest {
     private val line = "میرزا قلم: ضبط جلسه و تبدیل به متن"
 
-    @Before fun qalam() { AppIdentity.tagline = AppName(QALAM_TAGLINE_FA, QALAM_TAGLINE_EN) }
+    @Before fun qalam() { AppIdentity.tagline = QALAM_TAGLINE }
     @After fun reset() { AppIdentity.tagline = null }
 
     private fun View.all(): List<View> = listOf(this) + ((this as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { g.getChildAt(it).all() } } ?: emptyList())
@@ -72,7 +72,7 @@ class FirstPageTest {
 
     @Config(qualifiers = "fa-w411dp-h891dp-xhdpi") @Test fun `the end of the settings says it, and the keyboard has none`() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        assertTrue(QALAM_TAGLINE_FA in activity.versionBlock("0.30.0", null).texts().map { it.text.toString() })
+        assertTrue(QALAM_TAGLINE.fa in activity.versionBlock("0.30.0", null).texts().map { it.text.toString() })
         AppIdentity.tagline = null
         assertEquals(1, activity.versionBlock("0.30.0", null).texts().size)
     }
