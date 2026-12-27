@@ -51,6 +51,7 @@ class AskActivity : Activity() {
     private var panel: AskPanel? = null
     private lateinit var scroll: ScrollView
     private var list: LinearLayout? = null
+    private var onAgentChanged: (() -> Unit)? = null
     private var loadingOlder = false
     private var olderMore = true
     private val onStoreChanged: () -> Unit = { if (!isDestroyed) list?.let(::fillList) }
@@ -63,6 +64,9 @@ class AskActivity : Activity() {
         window.navigationBarColor = MirzaTokens.background
         val h = LibraryHost.get() ?: return finish()
         host = h
+        // Questions to one library, and conversations from before, stay on the old page.
+        val old = intent.hasExtra(EXTRA_THREAD) || intent.getBooleanExtra(EXTRA_LIST, false) || intent.getStringExtra(EXTRA_LIBRARY) != null
+        if (!old && AgentRunner.offered(this, h.api())) return showAgent(h, fresh = savedInstanceState == null)
         AskSyncRunner.start(this, h.api())
         // Rebuilt by the system: the conversation that was open, not a new empty one.
         val threadRef = savedInstanceState?.getString(EXTRA_THREAD) ?: intent.getStringExtra(EXTRA_THREAD)
@@ -86,9 +90,53 @@ class AskActivity : Activity() {
 
     override fun onDestroy() {
         AskSyncRunner.unlisten(onStoreChanged)
+        onAgentChanged?.let(AgentRunner::unlisten)
         panel?.release()
         io.shutdown()
         super.onDestroy()
+    }
+
+    // ---- the talk with Mirza's agent
+
+    private fun showAgent(h: LibraryHost, fresh: Boolean) {
+        val chat = AgentRunner.start(this, h.api())
+        val p = AgentPanel(this, h, chat, onFile = { id, ms ->
+            Monitoring.event("agent_link_open", mapOf("timed" to (ms != null)))
+            openFile(id, ms) { Snack.show(this, tr("این پرونده در کتابخانه‌ی این گوشی نیست.", "This file is not in this phone's library.")) }
+        }, onAdded = { scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } })
+        scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(LinearLayout(this@AskActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(8), dp(16), dp(16))
+                addView(p.messagesView, LinearLayout.LayoutParams(MATCH, WRAP))
+            })
+        }
+        val earlier = iconButton(Icon.HISTORY, tr("گفت‌وگوهای قبلی", "Earlier conversations")) { startActivity(Intent(this, AskActivity::class.java).putExtra(EXTRA_LIST, true)) }
+        setContentView(page(bar(tr("میرزا", "Mirza"), earlier), scroll, p.inputView))
+        var asked = ""
+        val changed = {
+            chat.messages.lastOrNull { it.state == AgentMessage.State.LOCAL }?.let { asked = it.text }
+            if (isDestroyed || isFinishing) Unit
+            // This account has no agent: the old page, with what was just asked.
+            else if (!chat.offered) { startActivity(intent(this).apply { if (asked.isNotEmpty()) putExtra(EXTRA_NEW, true).putExtra(EXTRA_QUESTION, asked) }); finish() }
+            else p.render()
+        }
+        onAgentChanged = changed
+        p.render()
+        if (fresh) intent.getStringExtra(EXTRA_QUESTION)?.let(p::ask)
+        Monitoring.screen("agent")
+        Monitoring.event("agent_open", mapOf("messages" to chat.messages.size))
+    }
+
+    override fun onStart() {
+        super.onStart()
+        onAgentChanged?.let(AgentRunner::listen)
+    }
+
+    override fun onStop() {
+        onAgentChanged?.let(AgentRunner::unlisten)
+        super.onStop()
     }
 
     // ---- the list of conversations
@@ -244,18 +292,19 @@ class AskActivity : Activity() {
 
     /** A citation: that file's page, playing from the cited moment. A file no longer in the list says so. */
     private fun openCitation(c: AskCitation) {
-        val sourceId = c.sourceId ?: return showQuote(c)
+        openFile(c.sourceId ?: return showQuote(c), c.startMs) {
+            Snack.show(this, tr("این پرونده دیگر در کتابخانه نیست.", "This file is no longer in the library."))
+            showQuote(c)
+        }
+    }
+
+    private fun openFile(sourceId: String, startMs: Long?, missing: () -> Unit) {
         val h = host ?: return
         io.execute {
             val key = h.keyForServerId(sourceId)
             main.post {
                 if (isDestroyed) return@post
-                if (key == null) {
-                    Snack.show(this, tr("این پرونده دیگر در کتابخانه نیست.", "This file is no longer in the library."))
-                    showQuote(c)
-                } else {
-                    startActivity(LibraryFileActivity.intent(this, key, startMs = c.startMs))
-                }
+                if (key == null) missing() else startActivity(LibraryFileActivity.intent(this, key, startMs = startMs))
             }
         }
     }

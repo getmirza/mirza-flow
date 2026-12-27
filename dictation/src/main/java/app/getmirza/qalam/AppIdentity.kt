@@ -17,6 +17,8 @@ object AppIdentity {
     var source: String = "mirza-qalam"
     /** The app's name at the sign-in server (its OAuth client). */
     var clientId: String = "mirza-flow"
+    /** Where Mirza's agent answers this app («بپرس» becomes a talk with it); empty: this build has none. */
+    var agentUrl: String = ""
     /** The app's name for the user (support email), Persian and English. */
     var displayName: AppName = AppName("میرزا قلم", "Mirza Qalam")
     var versionName: String = "unknown"

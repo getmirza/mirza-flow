@@ -1,6 +1,7 @@
 package app.getmirza.qalam
 
 import android.content.Context
+import app.getmirza.library.AgentRunner
 import app.getmirza.library.AskSyncRunner
 
 /**
@@ -40,6 +41,7 @@ object AccountData {
                 Sources.get(context).keepOffAccount()
                 LibraryDb.get(context).forgetAccount()
                 AskSyncRunner.forgetAccount(context)
+                AgentRunner.forgetAccount(context)
                 prefs.activeLibrary = "main"
             }
             ok.onFailure { Report.problem("account_data_reset_failed", it.message ?: it::class.java.simpleName, it) }

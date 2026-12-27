@@ -21,8 +21,8 @@ android {
         applicationId = "app.getmirza.qalam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 157
-        versionName = "0.27.3"
+        versionCode = 170
+        versionName = "0.29.0"
         // Offline model download URL; supply with -PofflineModelUrl=... (empty disables the download).
         buildConfigField("String", "OFFLINE_MODEL_URL", "\"${providers.gradleProperty("offlineModelUrl").getOrElse("")}\"")
         // Crash reports go to the self-hosted GlitchTip (project mirza-qalam) via getmirza.ir. Public DSN, not a secret;
@@ -34,6 +34,8 @@ android {
         // Which releases the in-app update looks at: "stable" (everyone) or "beta" (test builds; -PupdateChannel=beta),
         // which also sees getmirza.ir/app/beta/. See AppUpdater.
         buildConfigField("String", "UPDATE_CHANNEL", "\"${providers.gradleProperty("updateChannel").getOrElse("stable")}\"")
+        // Mirza's agent for «بپرس»: test builds only for now (-PagentUrl=...). Empty keeps the old page.
+        buildConfigField("String", "AGENT_URL", "\"${providers.gradleProperty("agentUrl").getOrElse("")}\"")
         buildConfigField("String", "USAGE_SITE_ID", "\"${providers.gradleProperty("usageSiteId").getOrElse("")}\"")
         // Telegram sign-in returns to this App Link host, the one BotFather gave this app (Native Login, bound to the release
         // signing key). -PtelegramLoginHost= (empty) falls back to the browser sign-in.

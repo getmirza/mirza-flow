@@ -242,6 +242,29 @@ class MirzaApi(private val prefs: Prefs) {
         }
     }
 
+    /** Blocking. One call to Mirza's agent ([AppIdentity.agentUrl]); errors are [ApiException] with the server's code. */
+    fun agentCall(method: String, path: String, body: String? = null, traceId: String? = null): String {
+        val req = agentRequest(path).method(method, body?.toRequestBody(json))
+        Tracing.sanitize(traceId)?.let { req.header(Tracing.HEADER, it) }
+        slowHttp.newCall(req.build()).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return raw
+        }
+    }
+
+    /** Blocking. A file the agent made, written to [to]. */
+    fun agentFile(path: String, to: java.io.File) {
+        slowHttp.newCall(agentRequest(path).get().build()).execute().use { res ->
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, ""))
+            val body = res.body ?: throw ApiException(502, "empty file")
+            to.outputStream().use { body.byteStream().copyTo(it) }
+        }
+    }
+
+    private fun agentRequest(path: String) = Request.Builder().url(AppIdentity.agentUrl + path)
+        .header("Authorization", "Bearer ${auth.accessToken()}").header("X-App-Version", AppIdentity.versionName)
+
     /**
      * Blocking. The photo on the account's profile, or null. Read through Mirza's server: the account service refuses
      * the app's sign-in on its own routes (owner, 17 Nov).

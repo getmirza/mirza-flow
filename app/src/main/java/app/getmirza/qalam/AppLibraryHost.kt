@@ -144,6 +144,12 @@ class AppLibraryHost(context: Context) : LibraryHost {
     override fun keyForServerId(serverId: String): String? =
         db.syncRows().firstOrNull { it.serverId == serverId && !it.tombstone }?.let { row -> row.localKey ?: "remote:${row.uid}" }
 
+    override fun openMade(activity: Activity, file: java.io.File, share: Boolean) {
+        val uri = androidx.core.content.FileProvider.getUriForFile(activity, "${activity.packageName}.recordings", file)
+        val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
+        if (share) OriginalFile.share(activity, listOf(uri), mime, file.nameWithoutExtension) else OriginalFile.open(activity, uri, mime)
+    }
+
     override fun moved(key: String, libraryId: String) {
         val row = if (key.startsWith("remote:")) db.syncRows().firstOrNull { it.uid == key.removePrefix("remote:") } else db.syncRowByKey(key)
         if (row != null) db.setServerLibrary(row.uid, libraryId)

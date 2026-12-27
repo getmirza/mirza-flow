@@ -29,6 +29,7 @@ class MirzaApp : Application() {
             hasPublicRelease = true,
             telegramLoginHost = BuildConfig.TELEGRAM_LOGIN_HOST,
         ))
+        AppIdentity.agentUrl = BuildConfig.AGENT_URL
         SignIn.signedInTasks = { SignedInTasks.run(it) }
         ProcessCatalogStore.start(this)
         LegacyRecordings.moveInBackground(this)

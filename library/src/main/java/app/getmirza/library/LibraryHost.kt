@@ -119,6 +119,9 @@ interface LibraryHost {
      */
     fun keyForServerId(serverId: String): String? = null
 
+    /** Opens [file] (made by the agent, kept in the app's folder of made files) in another app, or shares it. */
+    fun openMade(activity: Activity, file: java.io.File, share: Boolean) {}
+
     companion object {
         @Volatile private var installed: LibraryHost? = null
 
