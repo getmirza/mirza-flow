@@ -81,4 +81,15 @@ class WaitForTextTest {
         s.put(10, PendingOutput("minutes", asked = 4, waitingText = true))
         assertEquals(listOf(7L to "minutes"), s.idle(running = setOf("8/minutes")))
     }
+
+    @Test
+    fun `the server's task is kept for its own ask only, and a new ask starts without it`() {
+        val s = store()
+        s.put(7, PendingOutput("minutes", asked = 1))
+        s.setTask(7, "minutes", asked = 1, task = "t1")
+        assertEquals("t1", s.load(7).single().task)
+        s.put(7, PendingOutput("minutes", asked = 2))
+        s.setTask(7, "minutes", asked = 1, task = "t1")
+        assertEquals(null, s.load(7).single().task)
+    }
 }

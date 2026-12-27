@@ -23,8 +23,8 @@ import java.util.concurrent.TimeUnit
  * internet, kept after the app closes or the phone restarts, tried again with growing waits. The steps are in
  * [FileOutputs.work].
  *
- * While it runs, a quiet notification shows it, like [TextWorker]: the minutes of a long meeting take over a minute,
- * and without it Android cut the app's connection a few seconds after the user left the app (26 and 27 Dec).
+ * The server makes it as a task of its own; this only asks how it stands, so a cut connection loses nothing. While it
+ * runs, a quiet notification shows it, like [TextWorker], so the result also arrives while the user is elsewhere.
  */
 class OutputWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
 
@@ -35,7 +35,7 @@ class OutputWorker(context: Context, params: WorkerParameters) : Worker(context,
         val outputs = FileOutputs.get(applicationContext)
         // Android may refuse a notification for work that started in the background; the work then runs anyway.
         runCatching { setForegroundAsync(foregroundInfo(id, key)).get() }
-        val outcome = outputs.work(id, key)
+        val outcome = outputs.work(id, key) { isStopped }
         // Android took this turn away: it starts the job again itself, and this is not a failed try.
         if (isStopped) return Result.retry()
         return when (outcome) {

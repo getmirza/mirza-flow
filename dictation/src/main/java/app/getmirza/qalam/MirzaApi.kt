@@ -44,7 +44,7 @@ class MirzaApi(private val prefs: Prefs) {
         .pingInterval(20, TimeUnit.SECONDS)
         .addInterceptor(TraceInterceptor())
         .build()
-    /** For answers a model writes from a whole text (summary, minutes): they can take minutes. */
+    /** For [startMeeting] on a server from before `wait: false`: its answer comes only with the result. */
     private val slowHttp by lazy { http.newBuilder().readTimeout(5, TimeUnit.MINUTES).build() }
 
     val auth = AuthManager(prefs, http)
@@ -113,37 +113,40 @@ class MirzaApi(private val prefs: Prefs) {
     }
 
     /**
-     * Blocking. Turns a text into a summary, minutes (`meeting_minutes`) or a booklet (`framework`), written in the
-     * text's own language (the server decides it from the text), or a translation (`translate`) into [language].
-     * [notes]: the user's marks and notes with their times, which the minutes give weight to. Returns the Markdown and
-     * the server's task id. A long text takes minutes, hence the long wait; asking again for the same thing does not
-     * make (or charge for) it twice, the server hands back the first result.
+     * Blocking, but short. Asks for a summary, minutes (`meeting_minutes`) or a booklet (`framework`) of a text, written
+     * in the text's own language (the server decides it from the text), or a translation (`translate`) into [language].
+     * [notes]: the user's marks and notes with their times, which the minutes give weight to. The server only takes the
+     * task and answers with where it stands; [meetingTask] asks again until it is done. Asking for the same thing again
+     * does not make (or charge for) it twice: the server answers with the task it already has.
      */
-    fun processMeeting(
+    fun startMeeting(
         text: String,
         template: String = "meeting_minutes",
         language: String? = null,
         notes: String? = null,
         notBeforeMs: Long? = null,
-    ): Pair<String, String> {
+    ): MeetingTask {
         val body = JSONObject().apply {
             put("text", text)
             put("template", template)
+            put("wait", false)
             language?.let { put("language", it) }
             notes?.let { put("notes", it) }
             // «از نو»: a result the server made before this moment is not handed back.
             notBeforeMs?.let { put("not_before_ms", it) }
         }
-        val req = request("/dictation/meeting/process")
-            .post(body.toString().toRequestBody(json))
-            .build()
-        slowHttp.newCall(req).execute().use { res ->
+        return meetingTask(slowHttp, request("/dictation/meeting/process").post(body.toString().toRequestBody(json)).build())
+    }
+
+    /** Blocking, but short. Where the task [uid] of [startMeeting] stands; its result once it is done. */
+    fun meetingTask(uid: String): MeetingTask = meetingTask(http, request("/dictation/meeting/process/$uid").get().build())
+
+    private fun meetingTask(client: OkHttpClient, req: Request): MeetingTask =
+        client.newCall(req).execute().use { res ->
             val raw = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
-            val out = JSONObject(raw)
-            return out.getString("result") to out.getString("uid")
+            MeetingTask.parse(JSONObject(raw))
         }
-    }
 
     /**
      * Blocking. A short title for a file from its text, in the text's language, or null when the server could not
