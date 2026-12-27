@@ -202,7 +202,7 @@ class AgentChat(private val file: File, private val server: AgentServer, private
     fun answer(ref: String, yes: Boolean): Boolean = try {
         put(listOf(server.answer(ref, yes)))
         true
-    } catch (e: IOException) {
+    } catch (e: Exception) { // no internet, a refusal, or a reply that cannot be read
         false
     }
 
@@ -211,7 +211,7 @@ class AgentChat(private val file: File, private val server: AgentServer, private
         val all = server.switch(order, on)
         synchronized(this) { orders = all; switched++ }
         true
-    } catch (e: IOException) {
+    } catch (e: Exception) {
         false
     }
 
@@ -294,6 +294,11 @@ class AgentChat(private val file: File, private val server: AgentServer, private
 
         private val LINK = Regex("file:([A-Za-z0-9-]+)(?:@(\\d+))?")
 
+        private val NAMED = Regex("\\[([^\\]\\n]+)]\\(file:[^)\\s]+\\)")
+
+        /** A file the user handed over in their words, on the web too, is shown by its name. */
+        fun plainLinks(text: String): String = NAMED.replace(text) { "«${it.groupValues[1]}»" }
+
         /** «file:ID» or «file:ID@SECOND» in an answer: the library file, and the moment in milliseconds. */
         fun fileLink(url: String): Pair<String, Long?>? =
             LINK.matchEntire(url)?.let { it.groupValues[1] to it.groupValues[2].toLongOrNull()?.times(1000) }
@@ -368,7 +373,7 @@ class AccountAgentServer(private val api: MirzaApi) : AgentServer {
         AgentJson.message(JSONObject(api.agentCall("POST", "/messages/$ref/answer", JSONObject().put("yes", yes).toString())))
 
     override fun switch(order: String, on: Boolean) =
-        AgentJson.orders(JSONObject(api.agentCall("POST", "/orders/$order", JSONObject().put("on", on).toString())).optJSONArray("orders"))
+        AgentJson.orders(JSONObject(api.agentCall("POST", "/orders/$order", JSONObject().put("on", on).toString(), quick = true)).optJSONArray("orders"))
 
     override fun file(ref: String, to: File) = api.agentFile("/files/$ref", to)
 }

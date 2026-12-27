@@ -93,7 +93,8 @@ object AgentRunner {
     fun switch(order: AgentOrder, on: Boolean, done: (Boolean) -> Unit) {
         val c = chat ?: return
         hands.execute {
-            val ok = c.switch(order.id, on)
+            // Orders are named the same in every account: a tap on the old account's list is not sent into the new one.
+            val ok = mine() && c.switch(order.id, on)
             Monitoring.event("agent_order_switch", mapOf("on" to on, "ok" to ok, "why" to order.why.orEmpty()))
             main.post { done(ok) }
             changed()
@@ -128,7 +129,7 @@ object AgentRunner {
         val c = chat ?: return
         main.removeCallbacks(look)
         io.execute {
-            if (!mine()) return@execute
+            if (!mine()) { changed(); return@execute }
             runCatching { c.sync() }
                 .onSuccess { list -> list.forEach { (name, data) -> Monitoring.event(name, data) } }
                 .onFailure { Monitoring.event("agent_sync_failed", mapOf("error" to it::class.java.simpleName)) }

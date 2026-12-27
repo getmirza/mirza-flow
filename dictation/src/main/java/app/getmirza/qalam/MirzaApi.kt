@@ -243,10 +243,10 @@ class MirzaApi(private val prefs: Prefs) {
     }
 
     /** Blocking. One call to Mirza's agent ([AppIdentity.agentUrl]); errors are [ApiException] with the server's code. */
-    fun agentCall(method: String, path: String, body: String? = null, traceId: String? = null): String {
+    fun agentCall(method: String, path: String, body: String? = null, traceId: String? = null, quick: Boolean = false): String {
         val req = agentRequest(path).method(method, body?.toRequestBody(json))
         Tracing.sanitize(traceId)?.let { req.header(Tracing.HEADER, it) }
-        slowHttp.newCall(req.build()).execute().use { res ->
+        (if (quick) http else slowHttp).newCall(req.build()).execute().use { res ->
             val raw = res.body?.string().orEmpty()
             // Only the agent itself can say «no agent here». Any other 404 is a server on its way up (the proxy says it
             // while there is nothing behind it), and must not cost the user the conversation.

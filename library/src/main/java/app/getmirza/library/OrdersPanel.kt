@@ -13,6 +13,7 @@ import app.getmirza.qalam.WRAP
 import app.getmirza.qalam.appLayoutDirection
 import app.getmirza.qalam.card
 import app.getmirza.qalam.dp
+import app.getmirza.qalam.primaryButton
 import app.getmirza.qalam.text
 import app.getmirza.qalam.textButton
 import app.getmirza.qalam.tr
@@ -25,6 +26,8 @@ class OrdersPanel(
     private val chat: AgentChat,
     /** Says this to Mirza, on the page of the talk. */
     private val onAsk: (String) -> Unit,
+    private val signedOut: () -> Boolean = { false },
+    private val onSignIn: () -> Unit = {},
     private val switch: (AgentOrder, Boolean, (Boolean) -> Unit) -> Unit = AgentRunner::switch,
 ) {
     val view: LinearLayout = LinearLayout(activity).apply {
@@ -37,12 +40,16 @@ class OrdersPanel(
     private val moving = HashMap<String, Boolean>()
 
     fun render() {
-        val now = listOf(chat.orders, chat.ordersLeft, chat.offline, chat.down, moving.toMap())
+        val now = listOf(chat.orders, chat.ordersLeft, chat.offline, chat.down, moving.toMap(), signedOut())
         if (now == shown) return
         shown = now
         view.removeAllViews()
         val orders = chat.orders
         when {
+            signedOut() -> {
+                say(tr("از حسابتان بیرون آمده‌اید. برای دیدن دستورها وارد شوید.", "You are signed out. Sign in to see the orders."))
+                view.addView(activity.primaryButton(tr("ورود", "Sign in")) { onSignIn() }, LinearLayout.LayoutParams(MATCH, activity.dp(48)))
+            }
             orders == null -> say(when {
                 chat.offline -> tr("اینترنت نیست؛ دستورها بعد از وصل شدن دیده می‌شوند.", "No internet; the orders are shown once you are online.")
                 chat.down -> tr("میرزا الان در دسترس نیست. کمی بعد دوباره ببینید.", "Mirza cannot be reached now. Look again in a while.")
@@ -54,7 +61,7 @@ class OrdersPanel(
                 chat.ordersLeft?.let { left ->
                     val n = Dates.persianDigits(left.toString())
                     say(if (left > 0) tr("امروز همه‌ی دستورها با هم تا $n بار دیگر اجرا می‌شوند. هر بار از سکه‌های حسابتان کم می‌شود.", "Today all orders together can run $left more times. Each run uses coins of your account.")
-                        else tr("سقف امروز پر شد؛ بقیه فردا انجام می‌شود.", "Today's limit is reached; the rest is done tomorrow."))
+                        else tr("سقف امروز پر شد؛ دستورها فردا ادامه پیدا می‌کنند.", "Today's limit is reached; the orders go on tomorrow."))
                 }
                 say(tr("برای دستور تازه یا عوض کردن یکی، در گفت‌وگو به میرزا بگویید.", "To add or change an order, tell Mirza in the talk."))
             }
@@ -78,7 +85,8 @@ class OrdersPanel(
             isChecked = moving[o.id] ?: o.on
             onChange = { on -> tap(o, on) }
         })
-        if (!o.on && o.why == "no_credit") addView(line(tr("سکه‌ی حسابتان تمام شد و این دستور خاموش شد. بعد از گرفتن سکه دوباره روشنش کنید.", "Your coins ran out and this order was switched off. Switch it on again after you get coins."), MirzaTokens.Accent.error))
+        if (o.id in moving) addView(line(tr("در حال فرستادن…", "Sending…")))
+        else if (!o.on && o.why == "no_credit") addView(line(tr("سکه‌ی حسابتان تمام شد و این دستور خاموش شد. بعد از گرفتن سکه دوباره روشنش کنید.", "Your coins ran out and this order was switched off. Switch it on again after you get coins."), MirzaTokens.Accent.error))
         if (o.inBot) addView(line(tr("نتیجه در بات می‌آید.", "The results come in the bot.")))
         o.last?.let { addView(line(last(it))) }
     }
@@ -87,7 +95,7 @@ class OrdersPanel(
         val at = runCatching { Dates.whenLabel(Instant.parse(r.at).epochSecond, Dates.now(), jalali) }.getOrDefault("")
         val how = when (r.state) {
             "done" -> tr("انجام شد", "done")
-            "skipped" -> tr("مربوط نبود", "not what the order means")
+            "skipped" -> if (r.reason == "switched_off") tr("پیش از اجرا خاموش شد", "switched off before it ran") else tr("مربوط نبود", "not what the order means")
             "failed" -> tr("نشد", "did not work")
             else -> tr("در حال انجام", "going on")
         }
@@ -97,13 +105,18 @@ class OrdersPanel(
     private fun tap(o: AgentOrder, on: Boolean) {
         if (o.id in moving) { shown = null; return render() } // one at a time; put it back
         moving[o.id] = on
+        render()
         switch(o, on) { ok ->
             moving -= o.id
-            if (activity.isDestroyed) return@switch
+            if (activity.isDestroyed || activity.isFinishing) {
+                // Gone from the page believing it is off, while it still runs and is paid for.
+                if (!ok) Snack.show(activity.applicationContext, tr("دستور «${o.whenText}» عوض نشد؛ دوباره امتحان کنید.", "The order “${o.whenText}” was not changed; try again."), long = true)
+                return@switch
+            }
             shown = null
             render()
             Snack.show(activity, when {
-                !ok -> tr("نشد؛ اینترنت را ببینید و دوباره بزنید.", "It did not work; check the internet and tap again.")
+                !ok -> tr("نرسید و عوض نشد؛ دوباره بزنید.", "It did not arrive and nothing changed; tap again.")
                 on -> tr("روشن شد؛ از این به بعد انجام می‌شود.", "On; it is done from now on.")
                 else -> tr("خاموش شد.", "Off.")
             })

@@ -18,7 +18,7 @@ object AgentWords {
             "chat_history" -> tr("مرور گفت‌وگوهای قبلی", "Going over earlier talk")
             "web_search" -> tr("گشتن در وب", "Searching the web")
             "standing_order" -> tr("دستور همیشگی", "Standing order")
-            "bot" -> tr("بررسی حساب و تنظیمات", "Checking the account and settings")
+            "bot" -> tr("کار با حساب، تنظیمات یا یادداشت‌ها", "Account, settings or notes")
             else -> tr("یک کار دیگر", "Another task")
         }
         return if (s.about.isBlank()) work else tr("$work: «${s.about}»", "$work: “${s.about}”")

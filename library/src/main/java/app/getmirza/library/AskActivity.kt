@@ -106,7 +106,7 @@ class AskActivity : Activity() {
         val p = AgentPanel(this, h, chat, onFile = { id, ms ->
             Monitoring.event("agent_link_open", mapOf("timed" to (ms != null)))
             openFile(id, ms) { Snack.show(this, tr("این پرونده در کتابخانه‌ی این گوشی نیست.", "This file is not in this phone's library.")) }
-        }, onAdded = { scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } },
+        }, onAdded = ::toEnd,
             signedOut = { !h.api().auth.isSignedIn }, onSignIn = { SignIn.start(this, h.api()) },
             onOrders = { startActivity(intent(this).putExtra(EXTRA_ORDERS, true)) })
         scroll = ScrollView(this).apply {
@@ -128,7 +128,12 @@ class AskActivity : Activity() {
             if (isDestroyed || isFinishing) Unit
             // This account has no agent: the old page, with what was not taken here.
             else if (!chat.offered) { startActivity(intent(this).apply { chat.untaken.ifEmpty { null }?.let { putExtra(EXTRA_NEW, true).putExtra(EXTRA_QUESTION, it) } }); finish() }
-            else p.render()
+            else {
+                // Who is at the end stays there while steps are added; who reads above is not moved.
+                val atEnd = !scroll.canScrollVertically(1)
+                p.render()
+                if (atEnd) toEnd()
+            }
         }
         onAgentChanged = changed
         p.render()
@@ -137,10 +142,14 @@ class AskActivity : Activity() {
         Monitoring.event("agent_open", mapOf("messages" to chat.messages.size))
     }
 
+    /** Without taking the cursor out of the box the user types in, as fullScroll does. */
+    private fun toEnd() { scroll.post { scroll.scrollTo(0, scroll.getChildAt(0).height) } }
+
     /** What Mirza does by itself for this user, each with its switch. */
     private fun showOrders(h: LibraryHost) {
         val chat = AgentRunner.start(this, h.api())
-        val p = OrdersPanel(this, h.jalali(), chat, onAsk = { AgentRunner.ask(it); finish() })
+        val p = OrdersPanel(this, h.jalali(), chat, onAsk = { AgentRunner.ask(it); finish() },
+            signedOut = { !h.api().auth.isSignedIn }, onSignIn = { SignIn.start(this, h.api()) })
         val body = ScrollView(this).apply { addView(p.view) }
         setContentView(page(bar(tr("دستورهای همیشگی", "Standing orders"), null), body, View(this)))
         val changed = { if (isDestroyed || isFinishing) Unit else if (!chat.offered) finish() else p.render() }
@@ -152,7 +161,7 @@ class AskActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        onAgentChanged?.let(AgentRunner::listen)
+        onAgentChanged?.let { it(); AgentRunner.listen(it) } // what was said or switched on another page is there at once
     }
 
     override fun onStop() {

@@ -145,6 +145,9 @@ class AgentPanelTest {
             mirza(Kind.FILE, "", "صورت‌جلسه - جلسه‌ی فروش.pdf"),
             user("از متن آن صورت‌جلسه بساز و پی‌دی‌اف کن\n«یادداشت صوتی»").copy(order = "s1", reason = "not_meant"),
             user("از متن آن صورت‌جلسه بساز\n«جلسه‌ی تیم»", State.FAILED, "no_credit").copy(order = "s1"),
+            user("کارهای امروز را بگو").copy(order = "s2", reason = "not_meant"),
+            user("از متن آن صورت‌جلسه بساز\n«جلسه‌ی انبار»").copy(order = "s1", reason = "switched_off"),
+            user("[قرارداد](file:a-1)\nخلاصه کن"),
             user("ترجمه‌اش کن", State.WORKING),
         ), now = listOf(step("library_read", "جلسه‌ی فروش"), step("make_translation", "جلسه‌ی فروش", AgentStep.State.RUNNING)), orders = listOf(each, nightly))
         val words = panel.messagesView.words()
@@ -152,6 +155,9 @@ class AgentPanelTest {
         assertTrue("دستور همیشگی شما برای «جلسه‌ی فروش»" in words)
         assertTrue(words.any { "«یادداشت صوتی» به این دستور مربوط نبود" in it })
         assertTrue(words.any { "این دستور خاموش شد" in it })
+        assertTrue("دستور همیشگی شما این بار کاری نداشت." in words)
+        assertTrue(words.any { "«جلسه‌ی انبار»: پیش از اجرا خاموش شد" in it })
+        assertTrue("«قرارداد»\nخلاصه کن" in words)
         assertTrue("۱ روشن" in panel.ordersRow.words())
         val fold = panel.messagesView.all().filterIsInstance<TextView>().first { it.text.toString() == "چه کرد؟ ۳ گام" }
         val failed = panel.messagesView.all().filterIsInstance<TextView>().first { it.text.toString() == "گشتن در وب: «نرخ تورم» — نشد" }
@@ -164,7 +170,7 @@ class AgentPanelTest {
     private fun orders(name: String, feed: AgentFeed, asked: (String) -> Unit = {}, switch: (AgentOrder, Boolean, (Boolean) -> Unit) -> Unit = { _, _, _ -> }): OrdersPanel {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val chat = AgentChat(File.createTempFile("chat", ".json"), Account(feed)).apply { sync() }
-        return OrdersPanel(activity, true, chat, asked, switch).apply { render(); draw(activity, name, view) }
+        return OrdersPanel(activity, true, chat, asked, switch = switch).apply { render(); draw(activity, name, view) }
     }
 
     @Test fun `each order has its switch, and one that did not arrive goes back`() {
@@ -180,8 +186,23 @@ class AgentPanelTest {
         first().performClick()
         assertEquals(listOf("s1" to false), taps)
         assertTrue(!first().isChecked)
+        assertTrue("در حال فرستادن…" in panel.view.words())
+        first().performClick() // again, before the first is known
+        assertEquals(1, taps.size)
+        assertTrue(!first().isChecked)
         answer(false)
+        assertTrue("در حال فرستادن…" !in panel.view.words())
         assertTrue(first().isChecked)
+    }
+
+    @Test fun `signed out, the orders page asks to sign in`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val chat = AgentChat(File.createTempFile("chat", ".json"), Account(AgentFeed(emptyList(), 1, false, emptyList(), orders = listOf(each)))).apply { sync() }
+        var asked = 0
+        val panel = OrdersPanel(activity, true, chat, {}, signedOut = { true }, onSignIn = { asked++ }).apply { render() }
+        assertEquals(0, panel.view.all().filterIsInstance<ToggleRow>().size)
+        panel.view.all().first { it is TextView && it.text.toString() == "ورود" }.performClick()
+        assertEquals(1, asked)
     }
 
     @Test fun `without orders the page says what can be asked`() {

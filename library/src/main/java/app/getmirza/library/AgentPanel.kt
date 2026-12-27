@@ -90,6 +90,15 @@ class AgentPanel(
     private val drawn = HashMap<AgentMessage, View>()
     private var shown: List<Any> = emptyList()
     private var limit = PAGE
+    private val talk = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    /** By itself, so a new step does not touch the text the user reads or selects above it. */
+    private val doing = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private var doingShown: List<Any> = emptyList()
+
+    init {
+        messagesView.addView(talk)
+        messagesView.addView(doing)
+    }
     private val answering = HashSet<String>()
     private val opened = HashSet<String>()
 
@@ -109,21 +118,26 @@ class AgentPanel(
     fun render() {
         renderOrders()
         val all = chat.messages
-        val now: List<Any> = listOf(all, chat.jobs, chat.offline, chat.down, chat.steps, limit, answering.toSet(), opened.toSet(), signedOut())
+        val waiting: List<Any> = listOf(all, chat.jobs, chat.offline, chat.down, chat.steps, signedOut())
+        if (waiting != doingShown) {
+            doingShown = waiting
+            doing.removeAllViews()
+            status()?.let { doing.addView(it) }
+        }
+        val now: List<Any> = listOf(all, limit, answering.toSet(), opened.toSet())
         if (now == shown) return
         val last = (shown.firstOrNull() as? List<*>)?.lastOrNull()
         shown = now
-        messagesView.removeAllViews()
-        if (all.isEmpty()) messagesView.addView(intro())
-        if (all.size > limit) messagesView.addView(activity.textButton(tr("پیام‌های قبلی", "Earlier messages")) { limit += PAGE; render() })
+        talk.removeAllViews()
+        if (all.isEmpty()) talk.addView(intro())
+        if (all.size > limit) talk.addView(activity.textButton(tr("پیام‌های قبلی", "Earlier messages")) { limit += PAGE; render() })
         val visible = all.takeLast(limit)
         drawn.keys.retainAll(visible.toSet())
         visible.forEach { m ->
             // A question or a long text changes with what the user does here, not only with the message.
             val view = if (m.state == AgentMessage.State.OPEN || m.kind == AgentMessage.Kind.RESULT) draw(m) else drawn.getOrPut(m) { draw(m) }
-            messagesView.addView(view, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = activity.dp(10) })
+            talk.addView(view, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = activity.dp(10) })
         }
-        status()?.let { messagesView.addView(it) }
         if (all.lastOrNull() != last) onAdded()
     }
 
@@ -232,7 +246,7 @@ class AgentPanel(
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.START
         addView(box(MirzaTokens.alpha(MirzaTokens.primary.main, MirzaTokens.SOFT_BG)) {
-            addView(activity.text(m.text, MirzaTokens.Type.body1).apply { textDirection = View.TEXT_DIRECTION_ANY_RTL; setTextIsSelectable(true) })
+            addView(activity.text(AgentChat.plainLinks(m.text), MirzaTokens.Type.body1).apply { textDirection = View.TEXT_DIRECTION_ANY_RTL; setTextIsSelectable(true) })
         }, LinearLayout.LayoutParams(WRAP, WRAP))
         ending(m)
     }
@@ -272,7 +286,13 @@ class AgentPanel(
         val file = m.text.substringAfterLast('\n', "").takeIf { it.startsWith("«") }.orEmpty()
         val task = if (file.isEmpty()) m.text else m.text.substringBeforeLast('\n')
         if (m.reason == "not_meant") {
-            addView(line(tr("دستور همیشگی: $file به این دستور مربوط نبود؛ کاری نشد.", "Standing order: $file was not what the order means; nothing was done.")))
+            addView(line(if (file.isEmpty()) tr("دستور همیشگی شما این بار کاری نداشت.", "Your standing order had nothing to do this time.")
+                else tr("دستور همیشگی: $file به این دستور مربوط نبود؛ کاری نشد.", "Standing order: $file was not what the order means; nothing was done.")))
+            return@apply
+        }
+        if (m.reason == "switched_off") {
+            addView(line(if (file.isEmpty()) tr("دستور همیشگی پیش از اجرا خاموش شد؛ کاری نشد.", "The standing order was switched off before it ran; nothing was done.")
+                else tr("دستور همیشگی برای $file: پیش از اجرا خاموش شد؛ کاری نشد.", "Standing order for $file: switched off before it ran; nothing was done.")))
             return@apply
         }
         addView(line(if (file.isEmpty()) tr("دستور همیشگی شما", "Your standing order") else tr("دستور همیشگی شما برای $file", "Your standing order for $file")).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
@@ -281,7 +301,7 @@ class AgentPanel(
     }
 
     private fun why(reason: String?, order: Boolean) = if (order && reason == "no_credit")
-        tr("سکه‌ی حسابتان کافی نبود و این دستور خاموش شد. از «حساب» سکه بگیرید، بعد آن را در «دستورهای همیشگی» روشن کنید.", "Your account had too few coins and this order was switched off. Get coins under “Account”, then switch it on under “Standing orders”.")
+        tr("سکه‌ی حسابتان کافی نبود و این دستور خاموش شد. از «حساب» سکه بگیرید؛ بعد برای همین کار «دوباره بفرست» را بزنید و دستور را در «دستورهای همیشگی» روشن کنید.", "Your account had too few coins and this order was switched off. Get coins under “Account”; then tap “Send again” for this one, and switch the order on under “Standing orders”.")
     else when (reason) {
         "no_credit" -> tr("سکه‌ی حسابتان برای این کار کافی نیست. از «حساب» سکه بگیرید و دوباره بفرستید.", "Your account has too few coins for this. Get coins under “Account”, then send again.")
         "interrupted" -> tr("کار وسط راه قطع شد.", "This was cut off half-way.")
