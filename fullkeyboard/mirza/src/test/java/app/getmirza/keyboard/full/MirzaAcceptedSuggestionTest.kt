@@ -20,6 +20,12 @@ class MirzaAcceptedSuggestionTest {
         shadowOf(RuntimeEnvironment.getApplication())
             .grantPermissions("app.getmirza.keyboard.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
         kb.start()
+        openIn("com.t3tools.t3code")
+    }
+
+    private fun openIn(app: String) {
+        kb.open(kb.textField().apply { packageName = app })
+        kb.idle()
     }
     @After fun tearDown() = kb.stop()
 
@@ -38,6 +44,15 @@ class MirzaAcceptedSuggestionTest {
         kb.field.appReplace("hello world", cursor = 0)
         kb.idle()
         kb.space()
+        settle()
+        assertEquals(1, kb.field.cursor)
+    }
+
+    @Test
+    fun `in another app the caret is left where the app put it`() {
+        openIn("com.example.notes")
+        kb.space()
+        kb.field.appReplace("tell me a joke", cursor = 1)
         settle()
         assertEquals(1, kb.field.cursor)
     }

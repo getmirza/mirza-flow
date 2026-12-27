@@ -1005,11 +1005,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     /**
-     * An app may take a space as «accept my suggestion», put its text in the field and leave the caret after the first
-     * letter (T3 Code before its own fix; owner, 26 Dec 2026). A space just typed cannot itself leave one letter that
+     * T3 Code takes a space as «accept my suggestion», puts its text in the field and may leave the caret after the first
+     * letter (before its own fix; owner, 26 Dec 2026). A space just typed cannot itself leave one letter that
      * is no space before the caret and text after it, so then the caret goes to the end.
      */
     private fun caretToEndAfterSpace() {
+        // Only where it was asked for (owner, 27 Dec 2026): T3 Code and its preview and dev builds.
+        if (currentInputEditorInfo?.packageName?.startsWith(T3_CODE_PACKAGE) != true) return
         // Only a caret near the start can be this: typing further on costs no read.
         if (lastSelEnd > 1) return
         val ic = currentInputConnection ?: return
@@ -4954,6 +4956,7 @@ private const val MAX_NAME = 64
 /** Once the app has had a frame, and once for a slow one. */
 private val CARET_CHECKS_MS = longArrayOf(150, 500)
 private const val CARET_LOOK_AHEAD = 512
+private const val T3_CODE_PACKAGE = "com.t3tools.t3code"
 private const val MIN_SWAPPED = 4
 /** How long the phone's lock may take before the password is no longer put in. */
 private const val FILL_WAIT_MS = 60_000L
