@@ -1274,7 +1274,8 @@ class DictationController(
             }
             is ServerMessage.Finished -> onFinished(message.taskUid, completed = true)
             is ServerMessage.Error -> {
-                report("dictation_server_error", message.detail)
+                // No credit is the server answering as it should, not a server error (MIRZA-QALAM-16).
+                if (!message.noCredit) report("dictation_server_error", message.detail)
                 // If Soniox reports 408 / timeout or closes, never lose whatever text was already recognized
                 val raw = stable.shown.trim()
                 if (!message.noCredit && raw.isEmpty() && ports.hintsSent() && !hintsRetried && retryWithoutHints()) return
@@ -1389,7 +1390,13 @@ class DictationController(
     /** [retry]: nothing was written, so «دوباره» is offered; false when the raw text was inserted or the audio is kept. */
     private fun fail(message: String, noCredit: Boolean = false, code: String = "", retry: Boolean = true) {
         if (phase is DictationState.Failed) return
-        report("dictation_failed", message)
+        // GlitchTip is for faults (MIRZA-QALAM-9): silence, no credit, signed out and no network are expected ends,
+        // counted as an event only.
+        if (noCredit || code in EXPECTED_FAILURES) {
+            Monitoring.event("dictation_not_written", mapOf("reason" to if (noCredit) "no_credit" else code, "operation_id" to operationId))
+        } else {
+            report("dictation_failed", message)
+        }
         reportLink(code.ifEmpty { "failed" })
         ports.stopMic()
         generation++
@@ -1431,6 +1438,7 @@ class DictationController(
         val SENDING_AUDIO: String get() = tr("در حال ارسال صدا…", "Sending audio…")
 
         /** Connection failures allowed in total before the recording is sent for batch transcription. */
+        private val EXPECTED_FAILURES = setOf("no_speech", "nothing_recorded", "no_internet", "http_401", "http_402")
         const val MAX_RETRIES = 3
         const val REPLAY_LIMIT_BYTES = 4L * 1024 * 1024
         /** Half a second of 16 kHz mono 16-bit audio: less than that holds no words. */

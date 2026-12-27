@@ -70,13 +70,23 @@ object DictationRecovery {
                 Monitoring.event("dictation_recovered", mapOf("operation_id" to id, "chars" to raw.length))
             } catch (e: Exception) {
                 left++
-                Report.problem("dictation_recovery_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to id))
+                reportFailure(id, e)
                 // Signed out: keep the audio until the user signs in.
                 if (e is ApiException && e.code == 401) return Outcome(recovered, left, signedOut = true).also { if (recovered > 0) notify(context, recovered) }
             }
         }
         if (recovered > 0) notify(context, recovered)
         return Outcome(recovered, left, signedOut = false)
+    }
+
+    /** The phone's network, not a fault: the audio stays and a later try sends it. */
+    fun isNetwork(e: Throwable) = e is java.io.IOException && e !is ApiException && e !is java.io.FileNotFoundException
+
+    /** GlitchTip is for faults (MIRZA-QALAM-B): a try lost to the network is an event; [DictationRecoveryWorker] reports when it gives up. */
+    internal fun reportFailure(id: String, e: Exception) {
+        val why = e.message ?: e::class.java.simpleName
+        if (isNetwork(e)) Monitoring.event("dictation_recovery_deferred", mapOf("operation_id" to id, "reason" to e::class.java.simpleName))
+        else Report.problem("dictation_recovery_failed", why, e, mapOf("operation_id" to id))
     }
 
     private fun notify(context: Context, count: Int) {
@@ -107,7 +117,10 @@ class DictationRecoveryWorker(context: Context, params: androidx.work.WorkerPara
         val prefs = Prefs(applicationContext)
         if (prefs.accessToken.isBlank() && prefs.refreshToken.isBlank()) return Result.success() // after sign-in, app start tries again
         val outcome = DictationRecovery.run(applicationContext, MirzaApi(prefs), prefs)
-        return if (outcome.left > 0 && !outcome.signedOut && runAttemptCount + 1 < MAX_ATTEMPTS) Result.retry() else Result.success()
+        if (outcome.left == 0 || outcome.signedOut) return Result.success()
+        if (runAttemptCount + 1 < MAX_ATTEMPTS) return Result.retry()
+        Report.problem("dictation_recovery_gave_up", "${outcome.left} recordings still without text after $MAX_ATTEMPTS tries")
+        return Result.success()
     }
 
     companion object {
