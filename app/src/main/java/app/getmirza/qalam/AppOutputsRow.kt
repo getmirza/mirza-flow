@@ -40,7 +40,7 @@ class AppOutputsRow(private val activity: Activity, private val id: Long, privat
             val item = RecordingLibrary(activity).get(id)
             if (source == null && item == null) return@execute
             val job = item?.let { texts.job(it) }
-            val now = if (item == null || job == null) listOf(source?.done, source?.queued, source?.error, source?.title).toString() else listOf(job.done, job.queued, job.error, job.renamedFrom, texts.isWorking(item), texts.uploadPercent(item), texts.phonePercent(id),
+            val now = if (item == null || job == null) listOf(source?.done, source?.queued, source?.error, source?.title).toString() else listOf(job.done, job.queued, job.error, job.renamedFrom, texts.isWorking(item), texts.isLookedFor(id), texts.lookFailed(id), texts.uploadPercent(item), texts.phonePercent(id),
                 if (job.done) null else ModelDownloads.state?.let { d -> d.fraction?.let { (it * 100).toInt() } ?: -1 }).toString()
             val moved = seen != null && seen != now
             seen = now

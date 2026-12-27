@@ -674,7 +674,14 @@ class LibraryTranscriber private constructor(context: Context) {
 
     /** From here to [lookEnds] no tap and no background step can pay for a text the account may already have. */
     fun lookBegins(id: Long) { lookFailed -= id; lookedFor += id; notifyChanged() }
-    fun lookEnds(id: Long, reached: Boolean = true) { if (!reached) lookFailed += id; lookedFor -= id; notifyChanged() }
+    fun lookEnds(id: Long, reached: Boolean = true) {
+        // «Sign in first» is answered now; left on the job, the next sign-in would pay for this text without a tap ([catchUp]).
+        val job = jobs.load(id)
+        if (FileStates.isSignInError(job.error)) jobs.save(id, job.copy(error = null))
+        if (!reached) lookFailed += id
+        lookedFor -= id
+        notifyChanged()
+    }
 
     /** Lets the lists redraw after a change made outside this class (a text brought back from the account). */
     fun changed() = notifyChanged()
