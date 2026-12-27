@@ -137,6 +137,13 @@ class LibraryFileActivity : Activity() {
         Monitoring.screen("library_file")
     }
 
+    /** Back from the editor, a renamed or deleted recording, or another app: the page reads the file again. */
+    override fun onRestart() {
+        super.onRestart()
+        polls = 0
+        load()
+    }
+
     override fun onPause() {
         if (player?.isPlaying == true) togglePlay()
         super.onPause()
@@ -518,6 +525,12 @@ class LibraryFileActivity : Activity() {
     }
 
     private fun loadText(file: FileInfo) {
+        // The text is being made on this phone or by its own request: nothing to look for in the account.
+        if (file.textAsk?.progress == true) return showOutcome(file, TextOutcome.Missing)
+        if (file.textAsk != null && file.serverId != null && stateBox.visibility != View.VISIBLE) {
+            showParts(bare = true, coming = false)
+            state(tr("در حال نگاه کردن به حساب شما…", "Looking in your account…"), progress = true)
+        }
         io.execute {
             val local = file.localText?.takeIf { it.segments.isNotEmpty() }
             val outcome: TextOutcome = when {
@@ -538,7 +551,7 @@ class LibraryFileActivity : Activity() {
         activeSentence = -1
         shown = null
         stateBox.visibility = View.GONE
-        val ask = file.textAsk?.takeIf { outcome !is TextOutcome.Found && outcome !is TextOutcome.Unreachable }
+        val ask = file.textAsk?.takeIf { outcome !is TextOutcome.Found }
         // Minutes need the account; a text the phone writes for someone without one promises none.
         showParts(bare = ask != null, coming = ask?.progress == true && host?.api()?.auth?.isSignedIn == true)
         if (ask != null) {

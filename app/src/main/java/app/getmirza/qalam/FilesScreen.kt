@@ -66,6 +66,8 @@ fun fileRow(
 private fun getTextButton(context: Context, entry: FileEntry, onTap: () -> Unit): View? {
     if (entry.kind == FileKind.DICTATION || entry.remote != null) return null
     val (label, color) = when {
+        // Stopped only for want of an account: that is a first try, not a failure.
+        FileStates.isSignInError(entry.source?.error) -> tr("گرفتن متن", "Get text") to MirzaTokens.Accent.primary
         entry.status == FileStatus.FAILED -> tr("دوباره", "Retry") to MirzaTokens.Accent.error
         entry.status == FileStatus.NONE && entry.recording != null -> tr("گرفتن متن", "Get text") to MirzaTokens.Accent.primary
         else -> return null
@@ -156,6 +158,7 @@ class FilesScreen(
     private fun drawOlder() {
         olderCard.visibility = if (older && signedIn() && !(loaded && all.isEmpty())) View.VISIBLE else View.GONE
         olderLine.visibility = if (older) View.VISIBLE else View.GONE
+        olderFoot.visibility = if (older && !signedIn() && all.isNotEmpty()) View.VISIBLE else View.GONE
     }
 
     private var all: List<FileEntry> = emptyList()
@@ -186,7 +189,11 @@ class FilesScreen(
 
     private val listCard: View = context.card(padV = 4) { addView(list) }
 
-    private val olderLine = context.textButton(tr("قبلاً میرزا داشتید؟ ضبط‌های قبلی را پیدا کنید", "Used Mirza before? Find your earlier recordings")) { onOlder(true) }.apply {
+    private val olderLine = olderButton()
+    /** The same line under the list, for someone without an account who has recorded already. */
+    private val olderFoot = olderButton()
+
+    private fun olderButton() = context.textButton(tr("قبلاً میرزا داشتید؟ ضبط‌های قبلی را پیدا کنید", "Used Mirza before? Find your earlier recordings")) { onOlder(true) }.apply {
         gravity = Gravity.CENTER
         minHeight = context.dp(48)
         visibility = View.GONE
@@ -273,6 +280,7 @@ class FilesScreen(
         addView(olderCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(chips, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(listCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
+        addView(olderFoot, LinearLayout.LayoutParams(MATCH, WRAP))
         addView(View(context), LinearLayout.LayoutParams(MATCH, context.dp(CaptureDock.ROOM_DP)))
     }
 

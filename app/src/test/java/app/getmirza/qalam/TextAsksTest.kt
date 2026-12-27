@@ -69,4 +69,32 @@ class TextAsksTest {
 
     @Test
     fun `a made text needs nothing`() = assertNull(of(TextAsks.Now(TextJob(mdUri = "content://x", mdName = "x.md"), signedIn = true)))
+
+    @Test
+    fun `a recording that did not ask is not promised a text by another one's download`() {
+        val plan = of(TextAsks.Now(TextJob(), downloading = true, modelMb = 37))!!
+        assertFalse(plan.ask.progress)
+        assertEquals(TextAsks.Do.PHONE_MODEL, plan.secondary)
+    }
+
+    @Test
+    fun `a failed model download says why and keeps both ways`() {
+        val plan = of(TextAsks.Now(TextJob(error = FileStates.SIGN_IN_TEXTS[0]), modelMb = 37, downloadError = "اینترنت قطع شد"))!!
+        assertEquals("اینترنت قطع شد", plan.ask.words)
+        assertEquals(TextAsks.Do.PHONE_MODEL, plan.secondary)
+    }
+
+    @Test
+    fun `a link or document without a text has a next step too`() {
+        val signIn = FileStates.SIGN_IN_TEXTS[0]
+        fun plan(error: String?, signedIn: Boolean = false, reads: Boolean = false, can: Boolean = false) = TextAsks.ofSource(false, error, signedIn, reads, can)!!
+        assertEquals(TextAsks.Do.SIGN_IN, plan(signIn).primary)
+        assertNull(plan(signIn).secondary)
+        assertEquals(TextAsks.Do.SOURCE_PAGE, plan(signIn, can = true).secondary)
+        assertEquals(TextAsks.Do.START, plan(signIn, signedIn = true).primary)
+        assertEquals(TextAsks.Do.START, plan(signIn, reads = true, can = true).primary)
+        assertEquals(TextAsks.Do.START, plan("باز نشد").primary)
+        assertTrue(plan(null).ask.progress)
+        assertNull(TextAsks.ofSource(true, null, false, false, false))
+    }
 }

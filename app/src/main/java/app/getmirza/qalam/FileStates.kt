@@ -18,7 +18,8 @@ object FileStates {
         // Made once, unreadable now: «دوباره» brings it back, like a text that failed.
         read == RecordingTexts.Result.Lost -> FileStatus.FAILED
         running -> FileStatus.WORKING
-        error != null -> FileStatus.FAILED
+        // Nothing went wrong: it waits for an account, or for the model on the phone.
+        error != null && !isSignInError(error) -> FileStatus.FAILED
         else -> FileStatus.NONE
     }
 

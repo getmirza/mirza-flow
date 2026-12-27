@@ -567,6 +567,7 @@ class MainActivity : Activity() {
         override fun openRecording() = starter.tap()
         override fun stopRecording() {
             openWhenSaved = true
+            savedJoins = RecorderHub.state.edit != null
             RecorderService.stop(this@MainActivity)
         }
         override fun signIn() = this@MainActivity.signIn()
@@ -618,13 +619,16 @@ class MainActivity : Activity() {
         // Ended from the library's recording bar: open the new file, the same as ending on the recording page.
         if (openWhenSaved && state.phase == RecorderHub.Phase.IDLE && state.lastSaved != null) {
             openWhenSaved = false
-            startActivity(AppLibraryHost.recordingPage(this, state.lastSaved.id, "recorded"))
+            // A clip for an earlier recording goes back to that recording's editor.
+            startActivity(if (savedJoins) Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, state.lastSaved.id)
+                else AppLibraryHost.recordingPage(this, state.lastSaved.id, "recorded"))
         }
         lastPhase = state.phase
     }
 
     /** Set when the user ended the recording from the recording bar; cleared once the saved file is opened. */
     private var openWhenSaved = false
+    private var savedJoins = false
 
     /** A text changed (percent, ready, title): the recordings are read again, at most once a second. */
     private var recordingsReloadPending = false
@@ -702,6 +706,8 @@ class MainActivity : Activity() {
             Snack.show(this, tr("وارد شدید", "You're signed in"))
         }
         SignedInTasks.run(this)
+        // Signed in through the browser from a file's page: that page is gone, so its text starts and it opens again.
+        AppLibraryHost.continueAsked(this)
         accountPage.refresh { filesPage.showAccount() }
         loadFiles()
     }

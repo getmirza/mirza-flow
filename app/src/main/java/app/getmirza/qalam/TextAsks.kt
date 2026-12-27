@@ -8,8 +8,8 @@ import app.getmirza.library.TextAsk
  * page, and never a pointer to a menu (owner, 27 Dec: the first recording ended on an empty page). Pure.
  */
 object TextAsks {
-    /** What a button of the page does; PHONE_MODEL brings the free model to the phone. */
-    enum class Do { SIGN_IN, START, RESTORE, PHONE_MODEL }
+    /** What a button of the page does; PHONE_MODEL brings the free model to the phone, SOURCE_PAGE opens the page that reads a document on the phone. */
+    enum class Do { SIGN_IN, START, RESTORE, PHONE_MODEL, SOURCE_PAGE }
 
     data class Now(
         val job: TextJob,
@@ -28,6 +28,8 @@ object TextAsks {
         val modelMb: Int? = null,
         val downloading: Boolean = false,
         val downloadPercent: Int? = null,
+        /** Why the last download of the model failed. */
+        val downloadError: String? = null,
     )
 
     data class Plan(val ask: TextAsk, val primary: Do? = null, val secondary: Do? = null)
@@ -42,7 +44,9 @@ object TextAsks {
             else Plan(TextAsk(words, tr("ورود و برگرداندن متن", "Sign in and bring it back")), Do.SIGN_IN)
         }
         if (n.job.done) return null
-        if (n.downloading && !n.phoneReady && !n.signedIn) {
+        // Only a recording that asked for its text gets it when the model arrives ([LibraryTranscriber.recheckWaiting]).
+        val waitsForModel = n.running || FileStates.isSignInError(n.job.error)
+        if (n.downloading && waitsForModel && !n.phoneReady && !n.signedIn) {
             return coming(tr("مدل نوشتن روی گوشی دانلود می‌شود", "The on-phone model is downloading") + n.downloadPercent?.let { " · ${percent(it)}" }.orEmpty())
         }
         if (n.running) {
@@ -55,11 +59,13 @@ object TextAsks {
                 else -> coming(tr("در حال نوشتن متن", "Writing the text"))
             }
         }
+        val failedDownload = n.downloadError?.takeIf { waitsForModel }
         if (!n.signedIn && !n.phoneReady) return Plan(
             TextAsk(
-                tr("ضبط ذخیره شد. برای متن، خلاصه و صورت‌جلسه وارد شوید.", "The recording is saved. Sign in for its text, summary and minutes."),
+                failedDownload ?: tr("ضبط ذخیره شد. برای متن، خلاصه و صورت‌جلسه وارد شوید.", "The recording is saved. Sign in for its text, summary and minutes."),
                 action = tr("ورود و گرفتن متن", "Sign in and get the text"),
                 second = n.modelMb?.let { mb -> tr("بدون ورود: فقط متن، روی گوشی (${Dates.persianDigits(mb.toString())} مگابایت دانلود)", "Without signing in: text only, on the phone ($mb MB download)") },
+                error = failedDownload != null,
             ),
             Do.SIGN_IN, Do.PHONE_MODEL.takeIf { n.modelMb != null },
         )
@@ -69,5 +75,18 @@ object TextAsks {
         val account = tr("ورود و گرفتن متن با حساب", "Sign in and get it with your account").takeIf { !n.signedIn }
         return if (error != null) Plan(TextAsk(error, tr("دوباره امتحان کنید", "Try again"), account, error = true), Do.START, Do.SIGN_IN.takeIf { account != null })
         else Plan(TextAsk(tr("هنوز متنی برای این ضبط گرفته نشده.", "No text has been made for this recording yet."), tr("گرفتن متن", "Get the text")), Do.START)
+    }
+
+    /** The same for a link or a document: [phoneCanRead] when the phone can read it once its free model is here. */
+    fun ofSource(done: Boolean, error: String?, signedIn: Boolean, phoneReads: Boolean, phoneCanRead: Boolean): Plan? = when {
+        done -> null
+        error == null -> Plan(TextAsk(tr("در حال آماده شدن. می‌توانید صفحه را ببندید؛ متن خودش می‌آید.", "Being prepared. You can close this page; the text will come by itself."), progress = true))
+        FileStates.isSignInError(error) && !signedIn && !phoneReads -> Plan(
+            TextAsk(tr("این مورد ذخیره شد. برای متن و خلاصه‌اش وارد شوید.", "It is saved. Sign in for its text and summary."), tr("ورود و گرفتن متن", "Sign in and get the text"),
+                tr("خواندن روی گوشی، بدون ورود", "Read it on the phone, without signing in").takeIf { phoneCanRead }),
+            Do.SIGN_IN, Do.SOURCE_PAGE.takeIf { phoneCanRead },
+        )
+        FileStates.isSignInError(error) -> Plan(TextAsk(tr("هنوز متنی برای این مورد گرفته نشده.", "No text has been made for this yet."), tr("گرفتن متن", "Get the text")), Do.START)
+        else -> Plan(TextAsk(error, tr("دوباره امتحان کنید", "Try again"), error = true), Do.START)
     }
 }

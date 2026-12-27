@@ -66,7 +66,8 @@ class AppLibraryHost(context: Context) : LibraryHost {
             editLabel = tr("ویرایش صدا، یادداشت‌ها و پردازش", "Edit audio, notes and processing"),
             summary = markdown?.let { TranscriptDoc.summary(it) },
             original = OriginalFile.recordingLabel(item),
-            textAsk = if (body.isNotBlank()) null else textPlan(item, read)?.ask,
+            // A text that is ready in the account is read from there, never asked (and paid) for again.
+            textAsk = if (body.isNotBlank() || row?.remoteState == SyncState.TEXT_READY) null else textPlan(item, read)?.ask,
         )
     }
 
@@ -86,43 +87,69 @@ class AppLibraryHost(context: Context) : LibraryHost {
             modelMb = if (OfflineSetup.isSupported()) OfflineModels.downloadMb(app, OfflineModels.current(app)) else null,
             downloading = download != null,
             downloadPercent = download?.fraction?.let { (it * 100).toInt() },
+            downloadError = ModelDownloads.errors[OfflineModels.current(app).id],
         ))
+    }
+
+    private fun sourcePlan(item: SourceItem): TextAsks.Plan? {
+        val phone = Sources.get(app).isPhoneReadable(item)
+        return TextAsks.ofSource(item.done, item.error, api.auth.isSignedIn, phoneReads = phone && OcrModel.isReady(app), phoneCanRead = phone && OcrModel.isSupported())
     }
 
     /** The page's «گرفتن متن»: the tap is the user's yes to the credit it costs, as on a row of the library. */
     override fun getText(activity: Activity, key: String, second: Boolean, changed: () -> Unit) {
-        val id = key.removePrefix("media:").toLongOrNull() ?: return
         Thread({
-            val item = RecordingLibrary(app).get(id) ?: return@Thread
-            val texts = LibraryTranscriber.get(app)
-            val read = if (texts.job(item).done) RecordingTexts.get(app).read(item) else RecordingTexts.Result.None
-            val todo = textPlan(item, read)?.let { if (second) it.secondary else it.primary }
-            Monitoring.event("text_asked", mapOf("from" to "file", "action" to (todo?.name?.lowercase() ?: "none"), "retry" to (texts.job(item).error != null)))
-            if (todo == TextAsks.Do.PHONE_MODEL) {
-                // Queued now; when the model has arrived, [LibraryTranscriber.recheckWaiting] writes it on the phone.
-                val started = ModelDownloads.start(app, OfflineModels.current(app))
-                texts.start(item)
-                activity.runOnUiThread {
-                    if (activity.isDestroyed) return@runOnUiThread
-                    if (!started) Snack.show(activity, tr("یک دانلود دیگر در جریان است.", "Another download is in progress."))
-                    changed()
-                }
-                return@Thread
-            }
+            val item = recordingOf(key)
+            val source = sourceOf(key)
+            val plan = item?.let { textPlan(it, readText(it)) } ?: source?.let { sourcePlan(it) }
+            val todo = if (second) plan?.secondary else plan?.primary
+            val error = item?.let { LibraryTranscriber.get(app).job(it).error } ?: source?.error
+            Monitoring.event("text_asked", mapOf("from" to "file", "action" to (todo?.name?.lowercase() ?: "none"), "retry" to (error != null)))
             when (todo) {
-                TextAsks.Do.START -> { texts.start(item); activity.runOnUiThread { if (!activity.isDestroyed) changed() } }
-                TextAsks.Do.SIGN_IN -> activity.runOnUiThread {
-                    if (activity.isDestroyed) return@runOnUiThread
-                    SignIn.start(activity, api) {
-                        SignIn.signedInTasks(activity)
-                        // An older recording too: its text was asked for right here.
-                        Thread({ if (read != RecordingTexts.Result.Lost) texts.start(item); activity.runOnUiThread { if (!activity.isDestroyed) changed() } }, "mirza-text-after-sign-in").start()
-                    }
+                TextAsks.Do.START -> startText(key)
+                TextAsks.Do.PHONE_MODEL -> item?.let {
+                    val model = OfflineModels.current(app)
+                    // The one already on its way serves this recording too.
+                    if (ModelDownloads.start(app, model) || ModelDownloads.state?.modelId == model.id) LibraryTranscriber.get(app).awaitModel(it)
+                    else activity.runOnUiThread { if (!activity.isDestroyed) Snack.show(activity, tr("یک دانلود دیگر در جریان است.", "Another download is in progress.")) }
                 }
-                TextAsks.Do.RESTORE -> activity.runOnUiThread { restore(activity, item, changed) }
-                TextAsks.Do.PHONE_MODEL, null -> Unit
+                else -> Unit
+            }
+            activity.runOnUiThread {
+                if (activity.isDestroyed) return@runOnUiThread
+                when (todo) {
+                    TextAsks.Do.SIGN_IN -> {
+                        askedAt(app).edit().clear().putString("key", key).putLong("at", System.currentTimeMillis()).apply()
+                        SignIn.start(activity, api) {
+                            askedAt(app).edit().clear().apply()
+                            SignIn.signedInTasks(activity)
+                            afterSignIn(activity, key, changed)
+                        }
+                    }
+                    TextAsks.Do.RESTORE -> item?.let { restore(activity, it, changed) }
+                    TextAsks.Do.SOURCE_PAGE -> openEditor(activity, key)
+                    else -> changed()
+                }
             }
         }, "mirza-get-text").start()
+    }
+
+    private fun recordingOf(key: String) = key.removePrefix("media:").toLongOrNull()?.let { RecordingLibrary(app).get(it) }
+    private fun sourceOf(key: String) = key.removePrefix("source:").toLongOrNull()?.let { Sources.get(app).get(it) }
+    private fun readText(item: LibraryItem) = if (LibraryTranscriber.get(app).job(item).done) RecordingTexts.get(app).read(item) else RecordingTexts.Result.None
+
+    private fun startText(key: String) {
+        recordingOf(key)?.let { LibraryTranscriber.get(app).start(it) }
+        sourceOf(key)?.let { Sources.get(app).start(it.id) }
+    }
+
+    /** The text that was asked for by signing in: an older recording too, and a lost text is brought back, not made again. */
+    private fun afterSignIn(activity: Activity, key: String, changed: () -> Unit) {
+        Thread({
+            val lost = recordingOf(key)?.takeIf { readText(it) == RecordingTexts.Result.Lost }
+            if (lost == null) startText(key)
+            activity.runOnUiThread { if (!activity.isDestroyed) { if (lost != null) restore(activity, lost, changed) else changed() } }
+        }, "mirza-text-after-sign-in").start()
     }
 
     /** A lost text comes back from the account at no cost; only the account's own «not here» lets it be made again. */
@@ -164,6 +191,7 @@ class AppLibraryHost(context: Context) : LibraryHost {
             editLabel = tr("پردازش و خروجی‌ها", "Processing and outputs"),
             summary = markdown?.let { TranscriptDoc.summary(it) },
             original = OriginalFile.sourceLabel(item),
+            textAsk = if (body.isNotBlank() || row?.remoteState == SyncState.TEXT_READY) null else sourcePlan(item)?.ask,
         )
     }
 
@@ -285,6 +313,21 @@ class AppLibraryHost(context: Context) : LibraryHost {
     }
 
     companion object {
+        private const val ASKED_MS = 15 * 60_000L
+
+        /** The page whose text waits for a sign-in; the browser's answer comes to [MainActivity], after that page is gone. */
+        private fun askedAt(context: Context) = context.getSharedPreferences("text_after_sign_in", Context.MODE_PRIVATE)
+
+        fun continueAsked(activity: Activity) {
+            val asked = askedAt(activity)
+            val key = asked.getString("key", null) ?: return
+            val fresh = System.currentTimeMillis() - asked.getLong("at", 0) in 0..ASKED_MS
+            asked.edit().clear().apply()
+            if (!fresh) return
+            (LibraryHost.get() as? AppLibraryHost)?.afterSignIn(activity, key) {}
+            activity.startActivity(app.getmirza.library.LibraryFileActivity.intent(activity, key))
+        }
+
         /** A recording's page: the same one after recording, from a shared file and from the library. */
         fun recordingPage(context: Context, id: Long, from: String): Intent {
             Monitoring.event("file_open", mapOf("kind" to "meeting", "from" to from))

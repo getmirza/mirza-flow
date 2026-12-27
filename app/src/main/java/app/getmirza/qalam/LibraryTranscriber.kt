@@ -162,6 +162,15 @@ class LibraryTranscriber private constructor(context: Context) {
         notifyChanged()
     }
 
+    /** The user chose the free model for this recording and it is on its way: [recheckWaiting] writes the text when it is here. */
+    fun awaitModel(item: LibraryItem) {
+        val job = jobs.load(item.id)
+        if (job.done) return
+        if (phoneReady()) return start(item)
+        jobs.save(item.id, job.copy(queued = false, error = SIGN_IN_ERROR))
+        notifyChanged()
+    }
+
     /**
      * The speech model just arrived, or the app is on screen again: a waiting text whose job is of the wrong kind
      * now (internet lost with the model on the phone, or internet back while the phone's job waits for the battery)

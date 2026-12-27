@@ -25,6 +25,7 @@ class AppOutputsRow(private val activity: Activity, private val id: Long, privat
 
     /** The recording's text moved (sent, being written, here): the page reads the file again, at most once a second. */
     private val texts = LibraryTranscriber.get(activity)
+    private val sources = Sources.get(activity)
     private val actions by lazy { RecordingActions(activity, io) }
     private var seen: String? = null
     private var looking = false
@@ -35,10 +36,12 @@ class AppOutputsRow(private val activity: Activity, private val id: Long, privat
     private fun look() {
         if (io.isShutdown || activity.isDestroyed) return
         io.execute {
-            val item = RecordingLibrary(activity).get(id) ?: return@execute
-            val job = texts.job(item)
-            val now = listOf(job.done, job.queued, job.error, job.renamedFrom, texts.isWorking(item), texts.uploadPercent(item), texts.phonePercent(id),
-                if (job.done) null else ModelDownloads.state?.fraction?.let { (it * 100).toInt() }).toString()
+            val source = sources.get(id)
+            val item = RecordingLibrary(activity).get(id)
+            if (source == null && item == null) return@execute
+            val job = item?.let { texts.job(it) }
+            val now = if (item == null || job == null) listOf(source?.done, source?.queued, source?.error, source?.title).toString() else listOf(job.done, job.queued, job.error, job.renamedFrom, texts.isWorking(item), texts.uploadPercent(item), texts.phonePercent(id),
+                if (job.done) null else ModelDownloads.state?.let { d -> d.fraction?.let { (it * 100).toInt() } ?: -1 }).toString()
             val moved = seen != null && seen != now
             seen = now
             if (moved) main.post { if (!activity.isDestroyed) changed() }
@@ -61,6 +64,7 @@ class AppOutputsRow(private val activity: Activity, private val id: Long, privat
     init {
         outputs.addListener(listener)
         texts.addListener(textListener)
+        sources.addListener(textListener)
         ModelDownloads.listen(modelListener)
         look()
         // An entry only in the account has no file name here to change.
@@ -107,6 +111,7 @@ class AppOutputsRow(private val activity: Activity, private val id: Long, privat
     override fun release() {
         outputs.removeListener(listener)
         texts.removeListener(textListener)
+        sources.removeListener(textListener)
         ModelDownloads.unlisten(modelListener)
         io.shutdown()
     }
