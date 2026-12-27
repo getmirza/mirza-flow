@@ -1,11 +1,14 @@
 package app.getmirza.library
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Handler
 import android.os.Looper
 import app.getmirza.qalam.AppIdentity
 import app.getmirza.qalam.MirzaApi
 import app.getmirza.qalam.Monitoring
+import app.getmirza.qalam.Prefs
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArraySet
@@ -24,13 +27,43 @@ object AgentRunner {
     private val look = Runnable { sync() }
     private var busySince = 0L
     @Volatile private var chat: AgentChat? = null
+    @Volatile private var prefs: Prefs? = null
 
     /** This build has an agent to talk to (test builds only, for now), and the account did not say no. */
-    fun offered(context: Context, api: MirzaApi) = AppIdentity.agentUrl.isNotEmpty() && start(context, api).offered
+    fun offered(context: Context, api: MirzaApi) = AppIdentity.agentUrl.isNotEmpty() && start(context, api).offered && mine()
+
+    /**
+     * What is kept here belongs to who is signed in now. Between another account's sign-in and [forgetAccount] it does
+     * not: nothing is shown, and no waiting question is sent into the new account.
+     */
+    private fun mine(): Boolean = prefs?.let { it.userId.isNotBlank() && (it.dataOwner.isBlank() || it.dataOwner == it.userId) } == true
 
     @Synchronized
-    fun start(context: Context, api: MirzaApi): AgentChat =
-        chat ?: AgentChat(store(context), AccountAgentServer(api)).also { chat = it }
+    fun start(context: Context, api: MirzaApi): AgentChat = chat ?: run {
+        prefs = Prefs(context.applicationContext)
+        AgentChat(store(context), AccountAgentServer(api)).also { chat = it; watchNetwork(context) }
+    }
+
+    /** App start: a question left waiting when the app was closed is sent now, without opening the page. */
+    fun resume(context: Context, api: MirzaApi) {
+        if (AppIdentity.agentUrl.isEmpty() || !api.auth.isSignedIn) return
+        start(context, api)
+        sendWaiting()
+    }
+
+    private fun sendWaiting() {
+        if (chat?.messages?.any { it.state == AgentMessage.State.LOCAL } == true) sync()
+    }
+
+    /** The internet came back: send what waits. Watched once for the app's life. */
+    private fun watchNetwork(context: Context) {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+        runCatching {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = sendWaiting()
+            })
+        }
+    }
 
     fun listen(listener: () -> Unit) { listeners += listener; sync() }
     fun unlisten(listener: () -> Unit) { listeners -= listener; if (listeners.isEmpty()) main.removeCallbacks(look) }
@@ -66,10 +99,13 @@ object AgentRunner {
         }
     }
 
-    /** Blocking. Another account signed in: nothing of the old one stays on this phone. */
+    /** Blocking. Signed out, or another account signed in: nothing of the old one stays on this phone. */
     fun forgetAccount(context: Context) {
-        files(context).deleteRecursively()
-        io.submit { chat?.forget() ?: store(context).delete() }.get()
+        // Behind what is running in both threads, so a late answer or download cannot write the old account's back.
+        hands.submit {
+            io.submit { chat?.forget() ?: store(context).delete() }.get()
+            files(context).deleteRecursively()
+        }.get()
         changed()
     }
 
@@ -81,6 +117,7 @@ object AgentRunner {
         val c = chat ?: return
         main.removeCallbacks(look)
         io.execute {
+            if (!mine()) return@execute
             runCatching { c.sync() }
                 .onSuccess { list -> list.forEach { (name, data) -> Monitoring.event(name, data) } }
                 .onFailure { Monitoring.event("agent_sync_failed", mapOf("error" to it::class.java.simpleName)) }
@@ -95,7 +132,7 @@ object AgentRunner {
         val now = System.currentTimeMillis()
         if (!c.working) busySince = 0 else if (busySince == 0L) busySince = now
         main.postDelayed(look, when {
-            c.offline -> 10_000L
+            c.offline || c.down -> 10_000L
             !c.working -> 20_000L
             now - busySince < 60_000 -> 2_000L
             else -> 5_000L

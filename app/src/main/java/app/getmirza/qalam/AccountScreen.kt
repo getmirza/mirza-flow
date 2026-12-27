@@ -198,6 +198,7 @@ class AccountScreen(
                 OfflineDictations.clear(activity) // the history's on-phone dictations leave with the account (owner, 4 Dec)
                 OfflineFallbackDownloads.onSignOut(activity)
                 RemoteDocs.clear(activity)
+                Thread({ app.getmirza.library.AgentRunner.forgetAccount(activity.applicationContext) }, "mirza-agent-forget").start()
                 Monitoring.event("sign_out")
                 credit = null
                 drawProfile()

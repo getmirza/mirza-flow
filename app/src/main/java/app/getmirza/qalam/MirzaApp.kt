@@ -40,6 +40,7 @@ class MirzaApp : Application() {
             // before the app was closed are asked now.
             runCatching { AccountData.claim(this) }
             app.getmirza.library.AskSyncRunner.resume(this, libraryHost.api())
+            app.getmirza.library.AgentRunner.resume(this, libraryHost.api())
         }, "mirza-account-start").start()
         startAutomaticText(prefs)
         registerActivityLifecycleCallbacks(BackInApp())

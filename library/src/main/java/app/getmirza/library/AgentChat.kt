@@ -72,8 +72,15 @@ class AgentChat(private val file: File, private val server: AgentServer, private
     /** The last try found no internet: waiting questions say so. */
     @Volatile var offline = false
         private set
+    /** The last try reached the account, which could not serve it now. */
+    @Volatile var down = false
+        private set
+    /** The question that was not taken when the account said it has no agent: the old page asks it. Taken ones never are. */
+    @Volatile var untaken = ""
+        private set
     private var cursor = 0L
     private var refusedAt = 0L
+    private var saved: Triple<List<AgentMessage>, Long, Long>? = null
 
     /** False for a day after the account said it has no agent: the old «بپرس» is shown. */
     val offered: Boolean get() = now() - refusedAt > DAY_MS
@@ -93,7 +100,7 @@ class AgentChat(private val file: File, private val server: AgentServer, private
     /** Kept at once, so it survives no internet and closing the page. Returns the question's id, also its trace. */
     @Synchronized
     fun ask(text: String): List<AgentEvent> {
-        val q = text.trim()
+        val q = text.trim().take(MAX_CHARS)
         val before = messages.lastOrNull { it.fromUser }
         val m = AgentMessage("app" + Tracing.newTraceId().replace("-", ""), true, AgentMessage.Kind.TEXT, q, now(), AgentMessage.State.LOCAL)
         put(listOf(m))
@@ -123,21 +130,28 @@ class AgentChat(private val file: File, private val server: AgentServer, private
                 }
             }
             do {
-                val page = server.feed(cursor)
+                val from = cursor
+                val page = server.feed(from)
                 if (cursor > 0) events += news(page.items)
                 synchronized(this) {
                     jobs = page.jobs
                     cursor = page.cursor
                     refusedAt = 0
-                    put(page.items)
+                    // «Send again» tapped while this page was on its way: the older failure in it must not undo the tap.
+                    val waits = messages.filter { it.state == AgentMessage.State.LOCAL }.mapTo(HashSet()) { it.ref }
+                    put(page.items.filter { it.ref !in waits })
                 }
-            } while (page.more)
-            offline = false
+            } while (page.more && page.cursor > from)
+            offline = false; down = false
         } catch (e: ApiException) {
-            offline = e.code != 404
-            if (e.code == 404) synchronized(this) { forget(); refusedAt = now(); save() }
+            offline = false; down = e.code != 404
+            if (e.code == 404) synchronized(this) {
+                val left = messages.lastOrNull { it.state == AgentMessage.State.LOCAL }?.text.orEmpty()
+                forget()
+                untaken = left; refusedAt = now(); save()
+            }
         } catch (e: IOException) {
-            offline = true
+            offline = true; down = false
         }
         return events
     }
@@ -169,7 +183,7 @@ class AgentChat(private val file: File, private val server: AgentServer, private
     /** Another account signed in. */
     @Synchronized
     fun forget() {
-        messages = emptyList(); jobs = emptyList(); cursor = 0; refusedAt = 0
+        messages = emptyList(); jobs = emptyList(); cursor = 0; refusedAt = 0; untaken = ""
         save()
     }
 
@@ -197,18 +211,24 @@ class AgentChat(private val file: File, private val server: AgentServer, private
         save()
     }
 
+    /** Every look at the account ends here, most with nothing new. */
     private fun save() {
+        val now = Triple(messages, cursor, refusedAt)
+        if (now == saved) return
         runCatching {
             file.parentFile?.mkdirs()
             val tmp = File(file.path + ".tmp")
             tmp.writeText(JSONObject().put("cursor", cursor).put("refused_at", refusedAt)
                 .put("messages", JSONArray().apply { messages.forEach { put(AgentJson.toJson(it)) } }).toString())
             if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+            saved = now
         }
     }
 
     companion object {
         const val KEEP = 300
+        /** The account takes no longer question. */
+        const val MAX_CHARS = 20_000
         const val DAY_MS = 24 * 60 * 60_000L
         private const val REPEAT_MS = 10 * 60_000L
 

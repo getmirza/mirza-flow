@@ -248,7 +248,10 @@ class MirzaApi(private val prefs: Prefs) {
         Tracing.sanitize(traceId)?.let { req.header(Tracing.HEADER, it) }
         slowHttp.newCall(req.build()).execute().use { res ->
             val raw = res.body?.string().orEmpty()
-            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            // Only the agent itself can say «no agent here». Any other 404 is a server on its way up (the proxy says it
+            // while there is nothing behind it), and must not cost the user the conversation.
+            val code = if (res.code == 404 && NO_AGENT !in raw) 503 else res.code
+            if (!res.isSuccessful) throw ApiException(code, errorMessage(code, raw))
             return raw
         }
     }
@@ -261,6 +264,8 @@ class MirzaApi(private val prefs: Prefs) {
             to.outputStream().use { body.byteStream().copyTo(it) }
         }
     }
+
+    private val NO_AGENT = "No agent for this account"
 
     private fun agentRequest(path: String) = Request.Builder().url(AppIdentity.agentUrl + path)
         .header("Authorization", "Bearer ${auth.accessToken()}").header("X-App-Version", AppIdentity.versionName)

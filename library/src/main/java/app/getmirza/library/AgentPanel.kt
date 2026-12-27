@@ -3,6 +3,7 @@ package app.getmirza.library
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.text.InputFilter
 import android.text.InputType
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -65,6 +66,7 @@ class AgentPanel(
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         imeOptions = EditorInfo.IME_ACTION_SEND
         maxLines = 5
+        filters = arrayOf(InputFilter.LengthFilter(AgentChat.MAX_CHARS))
         hint = tr("به میرزا بگویید…", "Tell Mirza…")
         setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_SEND) { send(); true } else false }
     }
@@ -100,7 +102,7 @@ class AgentPanel(
     /** Draws the conversation as it is now. */
     fun render() {
         val all = chat.messages
-        val now: List<Any> = listOf(all, chat.jobs, chat.offline, limit, answering.toSet(), opened.toSet())
+        val now: List<Any> = listOf(all, chat.jobs, chat.offline, chat.down, limit, answering.toSet(), opened.toSet())
         if (now == shown) return
         val last = (shown.firstOrNull() as? List<*>)?.lastOrNull()
         shown = now
@@ -124,6 +126,7 @@ class AgentPanel(
         val lines = chat.jobs.map { tr("در حال ساخت ${it.label} از «${it.title}»…", "Making ${it.label} of “${it.title}”…") } +
             when {
                 waits && chat.offline -> listOf(tr("اینترنت نیست. پیام نگه داشته شد و با وصل شدن فرستاده می‌شود.", "No internet. The message is kept and sent once you are online."))
+                waits && chat.down -> listOf(tr("میرزا الان در دسترس نیست. پیام نگه داشته شد و دوباره فرستاده می‌شود.", "Mirza cannot be reached now. The message is kept and will be sent again."))
                 waits || chat.messages.any { it.state == AgentMessage.State.WORKING } -> listOf(tr("میرزا دارد کار می‌کند…", "Mirza is working on it…"))
                 else -> emptyList()
             }
@@ -132,7 +135,7 @@ class AgentPanel(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, activity.dp(4), 0, activity.dp(8))
-            if (!(waits && chat.offline)) addView(ProgressBar(activity).apply { isIndeterminate = true; styleMirza() },
+            if (!(waits && (chat.offline || chat.down))) addView(ProgressBar(activity).apply { isIndeterminate = true; styleMirza() },
                 LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)).apply { marginEnd = activity.dp(8) })
             addView(line(lines.joinToString("\n")), LinearLayout.LayoutParams(0, WRAP, 1f))
         }
@@ -277,9 +280,11 @@ class AgentPanel(
         val links = text.getSpans(0, text.length, URLSpan::class.java)
         if (links.isEmpty()) return
         links.forEach { link ->
-            val file = AgentChat.fileLink(link.url) ?: return@forEach
+            if (!link.url.startsWith("file:")) return@forEach
             val from = text.getSpanStart(link); val to = text.getSpanEnd(link)
             text.removeSpan(link)
+            // Not a link we know (a slip of the model): plain text. Android stops an app that opens a «file:» address.
+            val file = AgentChat.fileLink(link.url) ?: return@forEach
             // A file only the bot keeps has no page here: its name stays plain text.
             if (file.first.startsWith("doc-") || BOT_MADE.matches(file.first)) return@forEach
             val clock = file.second?.let { " (" + Dates.persianDigits(TextLogic.clock(it)) + ")" }.orEmpty()

@@ -64,8 +64,9 @@ class AskActivity : Activity() {
         window.navigationBarColor = MirzaTokens.background
         val h = LibraryHost.get() ?: return finish()
         host = h
-        // Questions to one library, and conversations from before, stay on the old page.
-        val old = intent.hasExtra(EXTRA_THREAD) || intent.getBooleanExtra(EXTRA_LIST, false) || intent.getStringExtra(EXTRA_LIBRARY) != null
+        // Conversations from before stay on the old page. A question typed over one library goes to Mirza too, who
+        // knows every file of the user.
+        val old = intent.hasExtra(EXTRA_THREAD) || intent.getBooleanExtra(EXTRA_LIST, false)
         if (!old && AgentRunner.offered(this, h.api())) return showAgent(h, fresh = savedInstanceState == null)
         AskSyncRunner.start(this, h.api())
         // Rebuilt by the system: the conversation that was open, not a new empty one.
@@ -114,12 +115,10 @@ class AskActivity : Activity() {
         }
         val earlier = iconButton(Icon.HISTORY, tr("گفت‌وگوهای قبلی", "Earlier conversations")) { startActivity(Intent(this, AskActivity::class.java).putExtra(EXTRA_LIST, true)) }
         setContentView(page(bar(tr("میرزا", "Mirza"), earlier), scroll, p.inputView))
-        var asked = ""
         val changed = {
-            chat.messages.lastOrNull { it.state == AgentMessage.State.LOCAL }?.let { asked = it.text }
             if (isDestroyed || isFinishing) Unit
-            // This account has no agent: the old page, with what was just asked.
-            else if (!chat.offered) { startActivity(intent(this).apply { if (asked.isNotEmpty()) putExtra(EXTRA_NEW, true).putExtra(EXTRA_QUESTION, asked) }); finish() }
+            // This account has no agent: the old page, with what was not taken here.
+            else if (!chat.offered) { startActivity(intent(this).apply { chat.untaken.ifEmpty { null }?.let { putExtra(EXTRA_NEW, true).putExtra(EXTRA_QUESTION, it) } }); finish() }
             else p.render()
         }
         onAgentChanged = changed

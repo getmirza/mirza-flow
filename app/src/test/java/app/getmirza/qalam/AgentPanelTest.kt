@@ -125,10 +125,10 @@ class AgentPanelTest {
     }
 
     @Test fun `a file only the bot keeps is named without a link`() {
-        val (_, panel) = show("agent-plain", listOf(mirza(Kind.TEXT, "از [قرارداد](file:doc-12) و [خلاصه](file:o3)")))
+        val (_, panel) = show("agent-plain", listOf(mirza(Kind.TEXT, "از [قرارداد](file:doc-12) و [خلاصه](file:o3) و [لحظه](file:a-1@01:24)")))
         val view = panel.messagesView.all().filterIsInstance<TextView>().first { "قرارداد" in it.text }
-        assertEquals("از قرارداد و خلاصه", view.text.toString().trim())
-        assertEquals(0, (view.text as? Spanned)?.getSpans(0, view.text.length, ClickableSpan::class.java)?.size ?: 0)
+        assertEquals("از قرارداد و خلاصه و لحظه", view.text.toString().trim())
+        assertEquals(0, (view.text as? Spanned)?.getSpans(0, view.text.length, ClickableSpan::class.java)?.size ?: 0) // a tap on «file:» would stop the app
     }
 
     @Test fun `an empty talk shows what can be asked`() {

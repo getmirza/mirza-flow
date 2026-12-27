@@ -34,8 +34,11 @@ class AgentChatTest {
             put(kept.getValue(ref).second.copy(state = state, reason = reason))
             answer?.let { put(AgentMessage("$ref-a", false, Kind.TEXT, it, clock)) }
         }
+        /** What the user does while a page of news is on its way. */
+        var during: () -> Unit = {}
         override fun feed(since: Long): AgentFeed {
             reach()
+            during()
             return AgentFeed(kept.values.filter { it.first > since }.map { it.second }, rev, false, jobs)
         }
         override fun say(message: AgentMessage): AgentMessage {
@@ -129,6 +132,39 @@ class AgentChatTest {
         assertTrue(chat.offered)
     }
 
+    @Test fun `only a question that was not taken is left for the old page`() {
+        chat.ask("گرفته شد"); chat.sync()
+        account.refuse = 404; chat.sync()
+        assertEquals("", chat.untaken) // it was taken and paid here: never asked a second time
+        clock += AgentChat.DAY_MS + 1
+        chat.ask("نگرفت"); chat.sync()
+        assertEquals("نگرفت", chat.untaken)
+    }
+
+    @Test fun `a server that is restarting costs nothing, and is not called no internet`() {
+        chat.ask("یک"); chat.sync()
+        account.refuse = 503
+        chat.ask("دو"); chat.sync()
+        assertTrue(chat.offered); assertTrue(chat.down); assertFalse(chat.offline)
+        assertEquals(listOf("یک", "دو"), texts())
+        account.refuse = null; chat.sync()
+        assertFalse(chat.down)
+        assertEquals(listOf("یک", "دو"), account.asked)
+    }
+
+    @Test fun `send again tapped while news is on its way is not lost`() {
+        chat.ask("ترجمه کن"); chat.sync()
+        val ref = chat.messages.single().ref
+        account.finish(ref, State.FAILED, reason = "timeout"); chat.sync()
+        account.put(account.kept.getValue(ref).second) // read again, as the overlap does
+        account.during = { chat.retry(ref) }
+        chat.sync()
+        assertEquals(State.LOCAL, chat.messages.single().state)
+        account.during = {}
+        chat.sync()
+        assertEquals(2, account.asked.size)
+    }
+
     @Test fun `a yes that did not arrive leaves the question open`() {
         account.put(AgentMessage("c1", false, Kind.CONFIRM, "پاک شود؟", clock, State.OPEN)); chat.sync()
         account.online = false
@@ -180,6 +216,7 @@ class AgentChatTest {
         assertEquals("a-1" to null, AgentChat.fileLink("file:a-1"))
         assertEquals("a-1" to 95_000L, AgentChat.fileLink("file:a-1@95"))
         assertNull(AgentChat.fileLink("https://x.ir"))
+        assertNull(AgentChat.fileLink("file:a-1@01:24"))
         assertEquals("019b5f2c-aaaa-7bbb-8ccc-0123456789ab", AgentChat.trace("app019b5f2caaaa7bbb8ccc0123456789ab"))
     }
 }
