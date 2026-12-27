@@ -119,4 +119,35 @@ class EndOfSpeechTest {
         assertEquals((2_900 + 2_100) * 32, first)
         assertTrue("odd pieces: the end is told in the piece that holds it", endAt(1_000)!! in first until first + 1_000)
     }
+
+    @Test
+    fun `a closed sentence ends sooner and an open one waits longer`() {
+        fun wait(ending: EndOfSpeech.Ending): Int? {
+            val ear = EndOfSpeech()
+            ear.hear(speech(2_000))
+            ear.ending = ending
+            return ear.endsAfter(10_000)
+        }
+        assertEquals(1_880, wait(EndOfSpeech.Ending.CLOSED))
+        assertEquals(3_760, wait(EndOfSpeech.Ending.OPEN))
+    }
+
+    @Test
+    fun `how the words stop is read from the last mark or word`() {
+        assertEquals(EndOfSpeech.Ending.CLOSED, EndOfSpeech.endingOf("فردا می‌آیم. "))
+        assertEquals(EndOfSpeech.Ending.CLOSED, EndOfSpeech.endingOf("می‌آیی؟"))
+        assertEquals(EndOfSpeech.Ending.OPEN, EndOfSpeech.endingOf("فکر می‌کنم که"))
+        assertEquals(EndOfSpeech.Ending.OPEN, EndOfSpeech.endingOf("اول،"))
+        assertEquals(EndOfSpeech.Ending.UNKNOWN, EndOfSpeech.endingOf("سلام دنیا"))
+    }
+
+    @Test
+    fun `a loud room is learned and no longer counts as speech`() {
+        val ear = EndOfSpeech()
+        ear.hear(sound(4_000, 800))
+        ear.hear(speech(2_000))
+        var ended = false
+        for (i in 0 until 500) if (ear.hear(sound(20, 800))) { ended = true; break }
+        assertTrue(ended)
+    }
 }

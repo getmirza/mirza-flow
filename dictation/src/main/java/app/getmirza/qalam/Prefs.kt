@@ -110,6 +110,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getString(KEY_API_BASE, DEFAULT_API_BASE).orEmpty().ifEmpty { DEFAULT_API_BASE }
         set(value) = prefs.edit().putString(KEY_API_BASE, value.trim()).apply()
 
+    /** Developer's choice (owner, 27 Dec 2026): the live dictation link goes through the server in Iran. */
+    var dictationViaIran: Boolean
+        get() = prefs.getBoolean("dictation_via_iran", false)
+        set(value) = prefs.edit().putBoolean("dictation_via_iran", value).apply()
+
     /** When false, raw transcript is inserted without the LLM cleanup step. */
     var cleanupEnabled: Boolean
         get() = prefs.getBoolean(KEY_CLEANUP, true)

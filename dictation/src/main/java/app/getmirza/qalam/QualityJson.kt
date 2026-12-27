@@ -61,7 +61,9 @@ object QualityJson {
     val TYPING_CAUSE_COUNTS = listOf(
         "del_after_letter", "del_after_space", "del_after_swipe", "del_after_suggest", "del_after_voice",
         "del_after_paste", "del_after_other", "quick_fixes", "suggest_picked",
-    )
+    ) + listOf("swipe", "auto", "typed").flatMap { origin ->
+        listOf("same", "own", "first", "second", "later", "affix", "none").map { "redo_${origin}_$it" }
+    }
 
     val TYPING_COUNTS = listOf(
         "typed_chars", "deleted_chars", "active_ms", "long_pauses", "swipe_chars", "paste_chars", "voice_chars",

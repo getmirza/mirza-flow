@@ -273,7 +273,8 @@ class DictationController(
      */
     @Volatile var fingerHeld = false
     /** When the live text last changed in this recording; 0: not yet. */
-    private var textAtMs = 0L
+    @Volatile private var textAtMs = 0L
+    @Volatile private var endEar: EndOfSpeech? = null
     /** When silence ended the last recording; 0: it did not. */
     private var silenceEndAtMs = 0L
 
@@ -609,6 +610,7 @@ class DictationController(
         // Audio frames also go to asyncAudioBuffer for fallback.
         val micToken = ++micGeneration
         val ear = if (RemoteFlags.on(RemoteFlags.DICTATION_END_ON_SILENCE)) EndOfSpeech() else null
+        endEar = ear
         val silencePosted = java.util.concurrent.atomic.AtomicBoolean(false)
         val micStarted = ports.startMic({ buf, len ->
             val copy = buf.copyOf(len)
@@ -619,7 +621,7 @@ class DictationController(
                 if (!inAsyncMode) session?.sendAudio(copy, len)
             }
             // The speaker has finished (card 141): asked on the main thread, once at a time; a refusal is asked again.
-            if (ear != null && ear.feed(copy, len) && !fingerHeld && silencePosted.compareAndSet(false, true)) {
+            if (ear != null && (ear.feed(copy, len) || wordsStopped()) && !fingerHeld && silencePosted.compareAndSet(false, true)) {
                 ports.post { if (micToken == micGeneration && !endBySilence(ear)) silencePosted.set(false) }
             }
         }, { error -> ports.post { if (micToken == micGeneration) micFailed(error) } })
@@ -641,6 +643,13 @@ class DictationController(
     }
 
     /**
+     * No new word for [WORDS_QUIET_END_MS] on a live link that keeps up: the person has stopped, whatever the room
+     * sounds like (owner, 27 Dec 2026). A link that lags says nothing about the speaker.
+     */
+    private fun wordsStopped(): Boolean = textAtMs != 0L && ports.nowMs() - textAtMs >= WORDS_QUIET_END_MS && !inAsyncMode &&
+        phase is DictationState.Recording && runCatching { (session?.queuedBytes() ?: 0L) < LAGGING_LINK_BYTES }.getOrDefault(false)
+
+    /**
      * The speaker has finished ([EndOfSpeech], card 141; owner, 21 Dec 2026): the recording ends as at [release], but
      * not as the person's own stop, so what was said is never run as a voice command. False: not now (the button is
      * held, or words were still coming [TEXT_QUIET_MS] ago, so the sound may be speech too quiet for the energy rule);
@@ -652,7 +661,8 @@ class DictationController(
         if (fingerHeld || (textAtMs != 0L && now - textAtMs < TEXT_QUIET_MS)) return false
         silenceEndAtMs = now
         // Durations only, never the sound or the words.
-        ports.timing(mapOf("ended_by" to "silence", "end_silence_ms" to ear.silenceMs, "recorded_s" to recordedBytes / BYTES_PER_SECOND))
+        ports.timing(mapOf("ended_by" to if (ear.silenceMs >= ear.needMs()) "silence" else "words_quiet",
+            "end_silence_ms" to ear.silenceMs, "ending" to ear.ending.name.lowercase(), "recorded_s" to recordedBytes / BYTES_PER_SECOND))
         stopListening()
         return true
     }
@@ -1268,7 +1278,10 @@ class DictationController(
             is ServerMessage.Partial, is ServerMessage.Final -> {
                 val before = transcript.liveText
                 transcript.apply(message)
-                if (transcript.liveText != before) textAtMs = ports.nowMs()
+                if (transcript.liveText != before) {
+                    textAtMs = ports.nowMs()
+                    endEar?.ending = EndOfSpeech.endingOf(transcript.liveText)
+                }
                 stable.offer(transcript.liveText, message is ServerMessage.Partial, ports.nowMs())
                 showLive()
             }
@@ -1458,6 +1471,7 @@ class DictationController(
         const val SILENCE_END_TAP_MS = 1_000L
         /** Silence does not end a recording whose live text changed less than this ago ([endBySilence]). */
         const val TEXT_QUIET_MS = 1_000L
+        const val WORDS_QUIET_END_MS = 6_000L
         /** A new recording within this of a silence end is counted (`restart_after_silence_end_ms`). */
         const val RESTART_WATCH_MS = 10_000L
 

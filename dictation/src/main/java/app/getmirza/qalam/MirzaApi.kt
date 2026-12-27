@@ -70,7 +70,7 @@ class MirzaApi(private val prefs: Prefs) {
     private val socketHttp by lazy { http.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build() }
     private val realtimeWarmer = ConnectionWarmer(Executors.newSingleThreadExecutor()) {
         auth.accessToken()
-        socketHttp.newCall(Request.Builder().url(prefs.apiBase.trimEnd('/') + "/health").get().build()).execute().close()
+        socketHttp.newCall(Request.Builder().url(realtimeBase().trimEnd('/') + "/health").get().build()).execute().close()
     }
     @Volatile private var preparedAtMs = 0L
 
@@ -80,6 +80,14 @@ class MirzaApi(private val prefs: Prefs) {
         preparedAtMs = nowMs
         realtimeWarmer.warm()
     }
+
+    /** When the Iran route last failed to connect: the next links go straight to the main server for a while. */
+    @Volatile private var iranFailedAtMs = -IRAN_RETRY_MS
+
+    /** The base address of the live link: the Iran relay when the developer chose it and it last answered. */
+    private fun realtimeBase(): String = RouteChoice.base(
+        prefs.apiBase, prefs.developer && prefs.dictationViaIran, System.nanoTime() / 1_000_000 - iranFailedAtMs,
+    )
 
     private val json = "application/json".toMediaType()
 
@@ -694,7 +702,7 @@ class MirzaApi(private val prefs: Prefs) {
             connectGuarded(listener) {
                 val token = auth.accessToken()
                 val req = Request.Builder()
-                    .url(realtimeUrl(prefs.apiBase))
+                    .url(realtimeUrl(realtimeBase()))
                     .header("Authorization", "Bearer $token")
                     .build()
                 session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId, attemptMode, purpose, terms, cleanup, linkId)))
@@ -739,6 +747,7 @@ class MirzaApi(private val prefs: Prefs) {
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (webSocket.request().url.host == RouteChoice.IRAN_HOST) iranFailedAtMs = System.nanoTime() / 1_000_000
                 listener.onFailure(t)
             }
         }

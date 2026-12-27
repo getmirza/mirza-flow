@@ -56,6 +56,9 @@ class QualityAccumulator(
 
     fun returnToKeys() { begin(); actions?.returnToKeys() }
 
+    /** An erased word was replaced: how it had got in, and what the new word was to it. Names only. */
+    fun redo(origin: String, outcome: String) { begin(); add("redo_${origin}_$outcome") }
+
     // The IME has already checked the recorded edit and the host replacement.
     fun confirmedRestore() {
         begin()

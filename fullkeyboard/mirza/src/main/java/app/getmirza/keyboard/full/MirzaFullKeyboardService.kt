@@ -314,7 +314,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         voicePanel.reviewEnglishTranscript = { startAiEdit(MirzaRewrite.ENGLISH, it) }
         voicePanel.privateNow = ::privateNow
         voicePanel.sensitiveField = { fieldDigits.field.sensitive }
+        // The voice screen's space, and spoken words, can be taken by an app as «accept my suggestion» too
+        // (owner, 27 Dec 2026).
+        voicePanel.aroundSpace = { write -> watchCaret(space = true, write) }
         voicePanel.dictationWritten = { written ->
+            mainHandler.removeCallbacks(caretCheck)
+            spaceKeys++
+            CARET_CHECKS_MS.forEach { mainHandler.postDelayed(caretCheck, it) }
             MirzaStats.voiceWritten(written) // م۹, memory only
             if (!keepsNothing()) MirzaRatingStore.recordDictationWritten(this, MirzaStats.countWords(written))
         }
@@ -719,6 +725,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var appliedSpaceLanguage = MirzaSpaceLanguage.on
 
     override fun onStartInputView(attribute: EditorInfo, restarting: Boolean) {
+        redo.reset()
         lifecycle.startInputView(restarting, SystemClock.elapsedRealtime())
         if (!restarting) {
             mainHandler.removeCallbacks(cardCheck)
@@ -984,12 +991,17 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         fromUI: Boolean,
     ) {
         mirzaCheckComposingLost() // a field that dropped the composing region: before this key changes the word
+        watchCaret(space = primaryCode == KeyCodes.SPACE) { onKeyHandled(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI) }
+    }
+
+    /** Runs [write]; after a space into an empty field, looks where the app left the caret. */
+    private fun watchCaret(space: Boolean, write: () -> Unit) {
         mainHandler.removeCallbacks(caretCheck)
         spaceKeys++
         // Only a space into an empty field: anywhere else a caret near the start is the person's own tap.
         val atStart = lastSelEnd <= 0
-        onKeyHandled(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI)
-        if (primaryCode == KeyCodes.SPACE && atStart) CARET_CHECKS_MS.forEach { mainHandler.postDelayed(caretCheck, it) }
+        write()
+        if (space && atStart) CARET_CHECKS_MS.forEach { mainHandler.postDelayed(caretCheck, it) }
     }
 
     /**
@@ -1099,6 +1111,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         digitUndo = null
         if (afterDot != null && primaryCode > 0 && Character.isLetter(primaryCode)) restoreDotCorrected(afterDot)
         if (primaryCode > 0 || primaryCode in DELETE_KEYS) ownWordsEditAtCursor() else if (primaryCode !in NON_EDITING_KEYS) clearOwnWords()
+        // Before any delete: a swiped or picked word goes whole on this key (the branches below return early).
+        if (primaryCode == KeyCodes.DELETE || primaryCode == KeyCodes.DELETE_WORD) {
+            if (keepsNothing()) redo.reset() else redo.erasing(currentComposedWord.typedWord.toString(), SystemClock.elapsedRealtime(),
+                wholeWord = primaryCode == KeyCodes.DELETE_WORD) { editConnection?.getTextBeforeCursor(64, 0) }
+        }
         when (primaryCode) {
             KeyCodes.VOICE_INPUT -> {
                 switchToVoice()
@@ -1898,6 +1915,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (written && ic != null) {
             val word = currentComposedWord.typedWord.toString()
             quality?.swipeInserted(QualityAccumulator.clusterCount(word))
+            wordFinished(MirzaRedoProbe.Origin.SWIPE, word, word)
             lastWord.swiped(word, charBefore, inputSession, snapshot(word.length + 1))
             if (!keepsNothing()) {
                 MirzaStats.swiped(word) // م۹
@@ -1948,7 +1966,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             else -> null
         }
         val fromPersonal = fromModel && suggestion.toString() in layerOnStrip
+        val offeredAtPick = offered
         super.pickSuggestionManually(index, suggestion, autoSpace)
+        if (!handlingKey) wordFinished(MirzaRedoProbe.Origin.TYPED, suggestion.toString(), typed, offeredAtPick)
         // A picked word: read now with the words before it; the personal layer learns it at the next question.
         if (!handlingKey) layerWord = layerCapture(suggestion)
         if (!handlingKey) spaceTyped = false // a space the bar added: a closing bracket still goes before it
@@ -1989,6 +2009,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         mixedHeld = null
         val committed = if (inSeparator && unchanged) spellChecked(written) else written
         super.commitWordToInput(committed, typedWord)
+        val changed = handlingKey && typedWord.isNotEmpty() && !committed.contentEquals(typedWord)
+        wordFinished(if (changed) MirzaRedoProbe.Origin.AUTO else MirzaRedoProbe.Origin.TYPED, committed.toString(), typedWord.toString())
         if (handlingKey && typedWord.isNotEmpty() && !committed.contentEquals(typedWord)) quality?.autoApplied()
         // Space or punctuation wrote another word than the one typed: an auto-correction.
         if (handlingKey) lastWord.corrected(typedWord.toString(), written.toString(), fromKeys = words?.typingFromKeys == true && !privacyFence)
@@ -2058,6 +2080,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (restoring) revertedAtMs = SystemClock.elapsedRealtime()
         if (restoring) quality?.apply { suggestionRejected(); textChangedElsewhere() } // the person undid an auto-correction
         if (restoring) logAutoCorrect("autocorrect_undone", throttled = false)
+        if (restoring) redo.reverted(SystemClock.elapsedRealtime())
         val typed = lastWord.typed
         val written = lastWord.text
         val typedFromKeys = lastWord.typedFromKeys
@@ -2802,13 +2825,22 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun typingDaily() = MirzaTypingDaily.get(this)
     /** The keyboard quality counters (keyboard/QUALITY_TELEMETRY.md); null when the build flag or the switch is off. */
     private val quality get() = QualityHub.telemetry
+
+    private val redo = MirzaRedoProbe()
+    private var offered: List<String> = emptyList()
+
+    /** Counts what replaced an erased word; only the two names leave the phone, never a word. */
+    private fun wordFinished(origin: MirzaRedoProbe.Origin, written: String, typed: String, offers: List<String> = offered) {
+        if (keepsNothing()) return redo.reset()
+        redo.finished(origin, written, typed, offers, SystemClock.elapsedRealtime())?.let { quality?.redo(it.origin.name.lowercase(), it.outcome.name.lowercase()) }
+    }
     /** A key that is not a whole-word delete: a character is typed, a backspace deletes one, a cursor key moves the caret. */
     private fun countKey(primaryCode: Int) {
         val q = quality ?: return
         when {
             primaryCode == KeyCodes.DELETE -> q.deleted(1)
             primaryCode == KeyCodes.ARROW_LEFT || primaryCode == KeyCodes.ARROW_RIGHT || primaryCode == KeyCodes.ARROW_UP ||
-                primaryCode == KeyCodes.ARROW_DOWN || primaryCode == KeyCodes.MOVE_HOME || primaryCode == KeyCodes.MOVE_END -> q.caretMoved()
+                primaryCode == KeyCodes.ARROW_DOWN || primaryCode == KeyCodes.MOVE_HOME || primaryCode == KeyCodes.MOVE_END -> { redo.reset(); q.caretMoved() }
             primaryCode > 0 && primaryCode != KeyCodes.ENTER && primaryCode != KeyCodes.TAB && Character.isValidCodePoint(primaryCode) ->
                 q.typed(String(Character.toChars(primaryCode)))
             else -> q.keyEvent()
@@ -2831,6 +2863,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val merged = MirzaSavedTexts.merge(MirzaNextWordLm.merge(list, highlighted, typedNow, lmWords), highlighted, savedOffers)
         savedOffersAt = merged.offersAt
         val trimmed = MirzaSuggestionsPolicy.trim(merged.list, merged.highlighted)
+        // What the person sees: the places a replacement word is looked up in.
+        offered = trimmed.suggestions.map { it.toString() }
+        redo.reoffered(offered)
         // full_typing_daily: which words on the strip only the next-word model gave.
         modelOnly = lmWords.filter { w -> list.none { it.toString() == w } }.toSet()
         layerOnStrip = modelOnly intersect fromLayer
@@ -2955,6 +2990,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // The digit run goes on only through the echo of the digit itself: one character on, nothing selected (D-4).
         val appEdit = !ownEditSinceReport // the app or a tap changed the field, not this keyboard
         if (!ownEditSinceReport || newSelStart != newSelEnd || newSelEnd - oldSelEnd !in 0..1) digitRunOpen = false
+        // A tap, or text the app or voice put in: what follows does not replace the erased word.
+        if (appEdit && kotlin.math.abs(newSelEnd - oldSelEnd) > 1) redo.reset()
         if (!ownEditSinceReport) {
             touchWordStart = false // A6: the app or a tap moved the cursor
             layerWord = null // nothing the cursor walks over is learned

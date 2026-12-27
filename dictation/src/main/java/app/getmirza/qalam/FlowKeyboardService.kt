@@ -110,6 +110,8 @@ class VoicePanel(
     var offlineWritten: () -> Unit = {}
     /** Called with each dictation's text right after it is written (the full keyboard's «آمار من», spec م۹). */
     var dictationWritten: (String) -> Unit = {}
+    /** Around the space key of the voice screen: the full keyboard watches where the app leaves the caret. */
+    var aroundSpace: (write: () -> Unit) -> Unit = { it() }
     /** Non-blocking store rating offer shown in the fixed status slot when idle after a clean win. */
     class RatingOffer(
         val text: String,
@@ -334,9 +336,16 @@ class VoicePanel(
                     io.execute { done(runCatching { api.cleanup(raw, taskUid, prefs.cleanupMode).first }) }
                 }
 
-                override fun timing(data: Map<String, Any?>) = sendTiming(data)
+                /** How often the link stalled, from the dictation's timing, for its record in the developer report. */
+                private var linkStalls: Int? = null
+
+                override fun timing(data: Map<String, Any?>) {
+                    (data["link_stalls"] as? Int)?.let { linkStalls = it }
+                    sendTiming(data)
+                }
                 override fun link(data: Map<String, Any?>) {
-                    DevReport.record(prefs, data)
+                    DevReport.record(prefs, data + DevReport.more(this@VoicePanel, prefs, data, linkStalls))
+                    linkStalls = null
                     sendTiming(data)
                 }
                 override fun notice(message: String) = Snack.show(this@VoicePanel, message, long = true)
@@ -1490,7 +1499,7 @@ class VoicePanel(
             typeface = Typeface.DEFAULT_BOLD
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                commit(" ")
+                aroundSpace { commit(" ") }
             }
         }
         val rowDelete = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)

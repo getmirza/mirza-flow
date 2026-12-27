@@ -91,6 +91,18 @@ class DictationEndOfSpeechTest {
     }
 
     @Test
+    fun `no new word for long ends the recording in a room that never goes quiet`() {
+        start()
+        speech(2_000)
+        ports.listener!!.onMessage(ServerMessage.Partial("سلام دنیا"))
+        speech(DictationController.WORDS_QUIET_END_MS.toInt() - 200)
+        assertTrue(controller.state is DictationState.Recording)
+        speech(400)
+        assertTrue(controller.state is DictationState.Finishing)
+        assertEquals("words_quiet", ports.timings.single { it["ended_by"] != null }["ended_by"])
+    }
+
+    @Test
     fun `a held button is never ended by silence`() {
         start()
         controller.fingerHeld = true
