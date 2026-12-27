@@ -97,7 +97,8 @@ object AgentRunner {
             val ok = mine() && c.switch(order.id, on)
             Monitoring.event("agent_order_switch", mapOf("on" to on, "ok" to ok, "why" to order.why.orEmpty()))
             main.post { done(ok) }
-            changed()
+            // The account may have done it although its reply was lost: ask it.
+            if (ok) changed() else sync()
         }
     }
 

@@ -129,7 +129,7 @@ class AskActivity : Activity() {
             // This account has no agent: the old page, with what was not taken here.
             else if (!chat.offered) { startActivity(intent(this).apply { chat.untaken.ifEmpty { null }?.let { putExtra(EXTRA_NEW, true).putExtra(EXTRA_QUESTION, it) } }); finish() }
             else {
-                // Who is at the end stays there while steps are added; who reads above is not moved.
+                // Who is at the end stays there while steps and answers are added; who reads above is not moved.
                 val atEnd = !scroll.canScrollVertically(1)
                 p.render()
                 if (atEnd) toEnd()

@@ -51,7 +51,7 @@ class AgentPanel(
     private val chat: AgentChat,
     /** A file an answer names, and the moment in it (milliseconds). */
     private val onFile: (String, Long?) -> Unit,
-    /** Something was added at the end. */
+    /** The end is to be shown: the page just opened, or the user said something. */
     private val onAdded: () -> Unit = {},
     /** The account's session ended while the talk is open; [onSignIn] opens the sign-in. */
     private val signedOut: () -> Boolean = { false },
@@ -138,7 +138,9 @@ class AgentPanel(
             val view = if (m.state == AgentMessage.State.OPEN || m.kind == AgentMessage.Kind.RESULT) draw(m) else drawn.getOrPut(m) { draw(m) }
             talk.addView(view, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = activity.dp(10) })
         }
-        if (all.lastOrNull() != last) onAdded()
+        // The first drawing, or what the user just said. An answer or an order's work does not move who reads above.
+        val end = all.lastOrNull()
+        if (end != last && (last == null || (end?.fromUser == true && end.order.isEmpty()))) onAdded()
     }
 
     /** What the user is waiting for, in words: the step, or why nothing moves. */

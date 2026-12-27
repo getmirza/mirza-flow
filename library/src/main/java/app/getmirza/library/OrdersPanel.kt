@@ -110,13 +110,13 @@ class OrdersPanel(
             moving -= o.id
             if (activity.isDestroyed || activity.isFinishing) {
                 // Gone from the page believing it is off, while it still runs and is paid for.
-                if (!ok) Snack.show(activity.applicationContext, tr("دستور «${o.whenText}» عوض نشد؛ دوباره امتحان کنید.", "The order “${o.whenText}” was not changed; try again."), long = true)
+                if (!ok) Snack.show(activity.applicationContext, tr("دستور «${o.whenText}» شاید عوض نشده باشد؛ دوباره نگاه کنید.", "The order “${o.whenText}” may not have changed; look again."), long = true)
                 return@switch
             }
             shown = null
             render()
             Snack.show(activity, when {
-                !ok -> tr("نرسید و عوض نشد؛ دوباره بزنید.", "It did not arrive and nothing changed; tap again.")
+                !ok -> tr("تأیید نشد؛ کلید را دوباره ببینید.", "Not confirmed; look at the switch again.")
                 on -> tr("روشن شد؛ از این به بعد انجام می‌شود.", "On; it is done from now on.")
                 else -> tr("خاموش شد.", "Off.")
             })

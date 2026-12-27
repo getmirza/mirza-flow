@@ -235,6 +235,29 @@ class AgentPanelTest {
         assertEquals(0, (view.text as? Spanned)?.getSpans(0, view.text.length, ClickableSpan::class.java)?.size ?: 0) // a tap on «file:» would stop the app
     }
 
+    @Test fun `only what the user says moves the page to its end`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        var items = listOf(user("یک"))
+        val account = object : AgentServer {
+            override fun feed(since: Long) = AgentFeed(items, 1, false, emptyList())
+            override fun say(message: AgentMessage) = message
+            override fun answer(ref: String, yes: Boolean) = items.first()
+            override fun file(ref: String, to: File) {}
+            override fun switch(order: String, on: Boolean) = emptyList<AgentOrder>()
+        }
+        val chat = AgentChat(File.createTempFile("chat", ".json"), account)
+        var moved = 0
+        val panel = AgentPanel(activity, Host, chat, { _, _ -> }, onAdded = { moved++ })
+        fun comes(m: AgentMessage) { items = items + m; chat.sync(); panel.render() }
+        chat.sync(); panel.render()
+        assertEquals("the page opened", 1, moved)
+        comes(mirza(Kind.TEXT, "جواب"))
+        comes(user("صورت‌جلسه کن\n«جلسه»").copy(order = "s1"))
+        assertEquals(1, moved)
+        comes(user("دو"))
+        assertEquals(2, moved)
+    }
+
     @Test fun `an empty talk shows what can be asked`() {
         val (_, panel) = show("agent-empty", emptyList())
         assertTrue(panel.messagesView.words().any { "صورت‌جلسه‌ی پی‌دی‌اف" in it })
