@@ -13,6 +13,7 @@ plugins {
 val testBuild = providers.gradleProperty("updateChannel").getOrNull() == "beta"
 
 android {
+    testOptions { unitTests { isIncludeAndroidResources = true } }
     namespace = "app.getmirza.qalam"
     compileSdk = 36
 
@@ -121,6 +122,8 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.4.2")
     implementation("androidx.camera:camera-view:1.4.2")
     testImplementation("junit:junit:4.13.2")
+    // Real Android text layout on the JVM, for the export layout test.
+    testImplementation("org.robolectric:robolectric:4.16")
     // The same engine for the desktop, so the OCR can be checked against the reference code (OcrParityTest).
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.29.0")
     androidTestImplementation("androidx.test:runner:1.6.2")

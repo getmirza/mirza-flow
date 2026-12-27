@@ -45,7 +45,7 @@ class MarkdownActivity : Activity() {
         appliedDark = Appearance.apply(this)
         super.onCreate(savedInstanceState)
         Appearance.styleBars(window, appliedDark)
-        markwon = Markwon.create(this)
+        markwon = ReadingMarkdown.create(this)
         buildUi()
         registerBack()
         val incoming = intent?.data ?: intent?.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)

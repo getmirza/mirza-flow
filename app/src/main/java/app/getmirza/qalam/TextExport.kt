@@ -2,10 +2,12 @@ package app.getmirza.qalam
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Picture
 import android.graphics.pdf.PdfDocument
 import android.os.Handler
 import android.os.Looper
@@ -16,7 +18,8 @@ import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import androidx.core.content.FileProvider
-import io.noties.markwon.Markwon
+import io.noties.markwon.core.spans.TextLayoutSpan
+import io.noties.markwon.ext.tables.TableTheme
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -130,7 +133,7 @@ class TextExport(private val activity: Activity) {
 
     private fun pdf(title: String, markdown: String): (AtomicBoolean, (String) -> Unit) -> List<File> = { cancelled, _ ->
         val page = PageSpec(width = 595, height = 842, margin = 48, textPx = 11f, titlePx = 16f)
-        val layout = layoutOf(title, markdown, page)
+        val layout = layoutOf(activity, title, markdown, page)
         val breaks = pageBreaks(layout, page.height - 2 * page.margin)
         val doc = PdfDocument()
         try {
@@ -150,7 +153,7 @@ class TextExport(private val activity: Activity) {
 
     private fun images(title: String, markdown: String): (AtomicBoolean, (String) -> Unit) -> List<File> = { cancelled, step ->
         val page = PageSpec(width = 1080, height = 1528, margin = 80, textPx = 30f, titlePx = 44f)
-        val layout = layoutOf(title, markdown, page)
+        val layout = layoutOf(activity, title, markdown, page)
         val all = pageBreaks(layout, page.height - 2 * page.margin)
         if (all.size > MAX_PICTURES) main.post {
             Snack.show(activity, tr("فقط ${Dates.persianDigits(MAX_PICTURES.toString())} صفحهٔ اول عکس شد؛ برای همهٔ متن «فایل PDF» را بزنید.", "Only the first $MAX_PICTURES pages became pictures; use “PDF file” for the whole text."), long = true)
@@ -171,28 +174,7 @@ class TextExport(private val activity: Activity) {
         }
     }
 
-    private class PageSpec(val width: Int, val height: Int, val margin: Int, val textPx: Float, val titlePx: Float)
-
-    /** The title in bold, then the text with its headings, bold words and lists, laid out right to left. */
-    private fun layoutOf(title: String, markdown: String, page: PageSpec): StaticLayout {
-        val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(0x1F, 0x1F, 0x1F)
-            textSize = page.textPx
-            typeface = UiStyle.typeface(400)
-        }
-        val body: Spanned = Markwon.create(activity).toMarkdown(markdown)
-        val all = SpannableStringBuilder()
-        all.append(title, android.text.style.AbsoluteSizeSpan(page.titlePx.toInt()), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        all.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, all.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        all.append("\n\n").append(body)
-        val width = page.width - 2 * page.margin
-        return StaticLayout.Builder.obtain(all, 0, all.length, paint, width)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL)
-            .setLineSpacing(page.textPx * 0.45f, 1f)
-            .setIncludePad(true)
-            .build()
-    }
+    internal class PageSpec(val width: Int, val height: Int, val margin: Int, val textPx: Float, val titlePx: Float)
 
     /** Which lines go on which page: a page ends before the first line that would not fit. */
     private fun pageBreaks(layout: StaticLayout, room: Int): List<IntRange> {
@@ -280,6 +262,40 @@ class TextExport(private val activity: Activity) {
         const val PART_CHARS = 1_500
         const val MAX_NAME_CHARS = 60
         private val KNOWN_EXTENSIONS = setOf("txt", "md", "pdf", "png", "jpg", "jpeg", "mp3", "m4a", "ogg", "wav", "docx", "pptx")
+
+        /** The title in bold, then the text with its headings, bold words and lists, laid out right to left. */
+        internal fun layoutOf(context: Context, title: String, markdown: String, page: PageSpec): StaticLayout {
+            val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(0x1F, 0x1F, 0x1F)
+                textSize = page.textPx
+                typeface = UiStyle.typeface(400)
+            }
+            // Table lines and padding follow the page's text size, not the phone screen's density.
+            val table = TableTheme.Builder()
+                .tableCellPadding((page.textPx * 0.4f).toInt())
+                .tableBorderWidth(maxOf(1, (page.textPx / 16f).toInt()))
+                .build()
+            val body: Spanned = ReadingMarkdown.create(context, table).toMarkdown(RtlTables.mirror(markdown))
+            val all = SpannableStringBuilder()
+            all.append(title, android.text.style.AbsoluteSizeSpan(page.titlePx.toInt()), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            all.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, all.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            all.append("\n\n").append(body)
+            val width = page.width - 2 * page.margin
+            fun build() = StaticLayout.Builder.obtain(all, 0, all.length, paint, width)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL)
+                .setLineSpacing(page.textPx * 0.45f, 1f)
+                .setIncludePad(true)
+                .build()
+            // A table learns its width only while it is drawn, and its row heights follow: draw once, then lay out again.
+            val first = build()
+            // Without this a table takes the width of the whole page, margins included, and runs off it.
+            TextLayoutSpan.applyTo(all, first)
+            val picture = Picture()
+            first.draw(picture.beginRecording(width, maxOf(1, first.height)))
+            picture.endRecording()
+            return build()
+        }
 
         /** One worker for every export: exports are rare and run one at a time. */
         private val worker = Executors.newSingleThreadExecutor()

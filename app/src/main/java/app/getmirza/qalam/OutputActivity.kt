@@ -19,10 +19,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import app.getmirza.qalam.UiStyle.applyType
-import io.noties.markwon.AbstractMarkwonPlugin
-import io.noties.markwon.Markwon
-import io.noties.markwon.core.MarkwonTheme
-import io.noties.markwon.ext.tables.TablePlugin
 import java.util.concurrent.Executors
 
 /**
@@ -51,16 +47,7 @@ class OutputActivity : Activity() {
 
     private val isSummary get() = key == OutputKind.SUMMARY.id
 
-    private val markwon by lazy {
-        Markwon.builder(this)
-            .usePlugin(TablePlugin.create(this))
-            .usePlugin(object : AbstractMarkwonPlugin() {
-                override fun configureTheme(builder: MarkwonTheme.Builder) {
-                    // Headings a little larger than the text, not poster-sized, and no line under them.
-                    builder.headingBreakHeight(0).headingTextSizeMultipliers(floatArrayOf(1.3f, 1.18f, 1.08f, 1f, 1f, 1f))
-                }
-            }).build()
-    }
+    private val markwon by lazy { ReadingMarkdown.create(this) }
 
     /** A new version arrived (made again): show it, unless the user is in the middle of editing. */
     private val changed: () -> Unit = { main.post { if (!isDestroyed && !editing) load() } }
