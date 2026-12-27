@@ -144,7 +144,7 @@ class ReadingTables(private val rtl: () -> Boolean) : AbstractMarkwonPlugin() {
                 }
             }
             val widths = share(natural, room)
-            placed = if (columns > 1 && widths.indices.any { widths[it] < least[it] }) stacked(plain) else {
+            placed = if (columns > 1 && rows.size > (if (hasHeader) 1 else 0) && widths.indices.any { widths[it] < least[it] }) stacked(plain) else {
                 rows.mapIndexed { r, cells ->
                     var edge = if (rtl) room else 0
                     cells.mapIndexed { c, cell ->
@@ -208,7 +208,8 @@ class ReadingTables(private val rtl: () -> Boolean) : AbstractMarkwonPlugin() {
 
         internal fun cut(row: Int, from: Int, room: Int): Int? {
             val height = height(row)
-            if (height - from <= room) return height
+            // The empty strip and the line under the last text do not go to a page of their own.
+            if (height - padBottom - from <= room) return height
             val tallest = placed[row].flatMap { p -> (0 until p.layout.lineCount).map { p.y + p.layout.getLineBottom(it) } }
             return tallest.filter { it > from && it - from <= room }.maxOrNull()
         }

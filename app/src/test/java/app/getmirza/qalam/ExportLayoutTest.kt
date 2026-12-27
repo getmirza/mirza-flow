@@ -48,7 +48,7 @@ class ExportLayoutTest {
         val slices = TextExport.slices(layout, of.height - 2 * of.margin)
         slices.forEachIndexed { i, slice ->
             val bitmap = Bitmap.createBitmap(of.width, of.height, Bitmap.Config.ARGB_8888)
-            TextExport.draw(Canvas(bitmap), layout, slice, of, i, slices.size)
+            TextExport.draw(Canvas(bitmap), layout, slice, of, i, slices.size, ReadingMarkdown.isRtl(markdown))
             System.getenv("QALAM_RENDER_DIR")?.let { dir -> File(dir, "$name-${i + 1}.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
             for (x in listOf(of.margin / 2, of.width - of.margin / 2)) {
                 val column = IntArray(of.height).also { bitmap.getPixels(it, 0, 1, x, 0, 1, of.height) }
@@ -128,6 +128,19 @@ class ExportLayoutTest {
         assertTrue(slices.size > 2)
         slices.zipWithNext { a, b -> assertEquals(a.bottom, b.top) }
         slices.dropLast(1).forEach { assertTrue("a page is left half empty", it.bottom - it.top > room / 2) }
+    }
+
+    @Test
+    fun aTallHeaderIsNotRepeatedOverTheRows() {
+        val table = "| ${"سرستون خیلی بلند. ".repeat(260)} |\n|---|\n" + (1..30).joinToString("\n") { "| ${"ردیف $it ادامه دارد. ".repeat(12)} |" }
+        val slices = pages("tall-header", "شرح", table)
+        slices.zipWithNext { a, b -> assertEquals("nothing is lost between pages", a.bottom, b.top) }
+    }
+
+    @Test
+    fun aTableWithOnlyAHeaderIsDrawn() {
+        val narrow = TextExport.PageSpec(width = 500, height = 1200, margin = 40, textPx = 30f, titlePx = 40f)
+        assertTrue(rows(layout("کارها", "| وظیفه | مسئول | مهلت | وضعیت | یادداشت |\n|---|---|---|---|---|", narrow).text)[0].height() > 0)
     }
 
     @Test

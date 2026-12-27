@@ -138,7 +138,7 @@ class TextExport(private val activity: Activity) {
             breaks.forEachIndexed { i, range ->
                 if (cancelled.get()) return@forEachIndexed
                 val p = doc.startPage(PdfDocument.PageInfo.Builder(page.width, page.height, i + 1).create())
-                draw(p.canvas, layout, range, page, i, breaks.size)
+                draw(p.canvas, layout, range, page, i, breaks.size, ReadingMarkdown.isRtl(markdown))
                 doc.finishPage(p)
             }
             val out = fileName(title, "pdf")
@@ -163,7 +163,7 @@ class TextExport(private val activity: Activity) {
             if (breaks.size > 1) step(tr("صفحهٔ ${i + 1} از ${breaks.size}", "Page ${i + 1} of ${breaks.size}"))
             val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
             try {
-                draw(Canvas(bitmap), layout, range, page, i, breaks.size)
+                draw(Canvas(bitmap), layout, range, page, i, breaks.size, ReadingMarkdown.isRtl(markdown))
                 val name = if (breaks.size == 1) "$base.png" else "$base - ${i + 1}.png"
                 File(folder ?: dir(), name).also { f -> f.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
             } finally {
@@ -278,7 +278,8 @@ class TextExport(private val activity: Activity) {
             var from = 0 // how much of this line, a tall row, is already on the pages before
             while (line < layout.lineCount) {
                 if (from == 0 && pages.isNotEmpty() && blank(line)) { line++; continue }
-                val header = row(line)?.header
+                // A header that would take the page from its own rows is said once.
+                val header = row(line)?.header?.takeIf { it.heightAsHeader() <= room / 3 }
                 val free = maxOf(1, room - (header?.heightAsHeader() ?: 0))
                 val top = layout.getLineTop(line) + from
                 var next = line
@@ -288,7 +289,7 @@ class TextExport(private val activity: Activity) {
                 val tall = row(next)?.takeIf { it.height() - start > room / 3 }
                 val cut = tall?.cut(start, free - (layout.getLineTop(next) + start - top))
                 if (cut != null) {
-                    pages += Slice(top, layout.getLineTop(next) + cut, header)
+                    pages += Slice(top, minOf(top + free, layout.getLineTop(next) + cut), header)
                     val done = cut >= tall.height()
                     line = if (done) next + 1 else next
                     from = if (done) 0 else cut
@@ -304,7 +305,7 @@ class TextExport(private val activity: Activity) {
             return pages.ifEmpty { listOf(Slice(0, layout.height, null)) }
         }
 
-        internal fun draw(canvas: Canvas, layout: StaticLayout, part: Slice, page: PageSpec, index: Int, count: Int) {
+        internal fun draw(canvas: Canvas, layout: StaticLayout, part: Slice, page: PageSpec, index: Int, count: Int, rtl: Boolean) {
             canvas.drawColor(Color.WHITE)
             val headed = part.header?.heightAsHeader() ?: 0
             part.header?.drawAt(canvas, page.margin.toFloat(), page.margin.toFloat(), layout.paint.color)
@@ -317,7 +318,6 @@ class TextExport(private val activity: Activity) {
                 val foot = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
                     color = Color.GRAY; textSize = page.textPx * 0.8f; typeface = UiStyle.typeface(400); textAlign = android.graphics.Paint.Align.CENTER
                 }
-                val rtl = ReadingMarkdown.isRtl(layout.text.toString())
                 val plain = "${index + 1} ${ReadingMarkdown.inTextLanguage(rtl, "از", "of")} $count"
                 val number = if (rtl) "\u200F" + Dates.persianDigits(plain) else plain
                 canvas.drawText(number, page.width / 2f, page.height - page.margin / 2f, foot)

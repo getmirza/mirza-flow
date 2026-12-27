@@ -23,8 +23,14 @@ class NumberedLinesTest {
     }
 
     @Test
+    fun aSecondListStartsAtOneAgain() {
+        assertEquals("1. a\n2. b\n\n1) c\n2) d", NumberedLines.asLists("۱. a\n۲. b\n\n۱. c\n۲. d"))
+        assertEquals("1. a\n2. b\n**ج**\n1) c\n2) d", NumberedLines.asLists("۱. a\n۲. b\n**ج**\n۱. c\n۲. d"))
+    }
+
+    @Test
     fun otherNumbersStay() {
-        for (same in listOf("۱۴۰۵. سال بعد", "۵ - ۶ نفر", "۱۲.۵ درصد", "۲. ", "- ۳ نفر", "```\n۱. کد\n```", "| ۱. | ۲. |")) {
+        for (same in listOf("۱۴۰۵. سال بعد", "۵ - ۶ نفر", "۲۰- ۳۰ درصد", "۱۲.۵ درصد", "۲. ", "- ۳ نفر", "```\n۱. کد\n```", "| ۱. | ۲. |")) {
             assertEquals(same, NumberedLines.asLists(same))
         }
     }

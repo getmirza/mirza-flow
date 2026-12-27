@@ -98,7 +98,7 @@ object ReadingMarkdown {
  * has its own line and its second line starts under its text; the numbers are drawn in Persian again.
  */
 object NumberedLines {
-    private val item = Regex("""^(\s*)([0-9\u06F0-\u06F9\u0660-\u0669]{1,3})[.)-][ \t]+(?=\S)""")
+    private val item = Regex("""^(\s*)([0-9\u06F0-\u06F9\u0660-\u0669]{1,3})(?:[.)][ \t]+(?=\S)|-[ \t]+(?=[^\s0-9\u06F0-\u06F9\u0660-\u0669]))""")
     private val fence = Regex("""^\s*(```|~~~)""")
 
     fun asLists(markdown: String): String {
@@ -107,6 +107,7 @@ object NumberedLines {
         var inList = false
         var mark = '.'
         val last = HashMap<Int, Int>() // by how far the item is indented
+        val onlyOnes = HashSet<Int>()
         for (line in markdown.lines()) {
             if (fence.containsMatchIn(line)) code = !code
             val found = if (code) null else item.find(line)
@@ -119,15 +120,18 @@ object NumberedLines {
             val number = found.groupValues[2].map { it.digitToInt() }.joinToString("").toInt()
             val indent = found.groupValues[1].length
             if (!inList) last.clear() else last.keys.removeAll { it > indent }
+            onlyOnes.retainAll(last.keys)
             // Markdown counts on from the first number of a list. A number out of turn starts a new list (another mark
-            // does that), so it is drawn as written; «1. 1. 1.» is one list, as everywhere.
+            // does that), so it is drawn as written. «1. 1. 1.» is one list, as everywhere.
             val before = last[indent]
-            val jumps = before != null && number != 1 && number != before + 1
+            val countsOn = number == 1 && indent in onlyOnes
+            val jumps = before != null && !countsOn && number != before + 1
+            if (number != 1) onlyOnes -= indent else onlyOnes += indent
             if (jumps) mark = if (mark == '.') ')' else '.'
             // Only «1.» may start a list right under a line of text.
             if ((before == null || jumps) && number != 1 && !out.lastOrNull().isNullOrBlank()) out += ""
             out += "${found.groupValues[1]}$number$mark ${line.substring(found.range.last + 1)}"
-            last[indent] = if (number == 1 && before != null) before + 1 else number
+            last[indent] = if (countsOn && before != null) before + 1 else number
             inList = true
         }
         return out.joinToString("\n")
