@@ -66,8 +66,8 @@ class AppLibraryHost(context: Context) : LibraryHost {
             editLabel = tr("ویرایش صدا، یادداشت‌ها و پردازش", "Edit audio, notes and processing"),
             summary = markdown?.let { TranscriptDoc.summary(it) },
             original = OriginalFile.recordingLabel(item),
-            // A text that is ready in the account is read from there, never asked (and paid) for again.
-            textAsk = if (body.isNotBlank() || row?.remoteState == SyncState.TEXT_READY) null else textPlan(item, read)?.ask,
+            textAsk = if (body.isNotBlank()) null else textPlan(item, read)?.ask,
+            textInAccount = row?.remoteState == SyncState.TEXT_READY,
         )
     }
 
@@ -120,13 +120,13 @@ class AppLibraryHost(context: Context) : LibraryHost {
                 when (todo) {
                     TextAsks.Do.SIGN_IN -> {
                         askedAt(app).edit().clear().putString("key", key).putLong("at", System.currentTimeMillis()).apply()
-                        SignIn.start(activity, api) {
+                        SignIn.start(activity, api, onClosed = { askedAt(app).edit().clear().apply() }) {
                             askedAt(app).edit().clear().apply()
                             SignIn.signedInTasks(activity)
                             afterSignIn(activity, key, changed)
                         }
                     }
-                    TextAsks.Do.RESTORE -> item?.let { restore(activity, it, changed) }
+                    TextAsks.Do.RESTORE -> item?.let { restore(activity, it, changed = changed) }
                     TextAsks.Do.SOURCE_PAGE -> openEditor(activity, key)
                     else -> changed()
                 }
@@ -143,26 +143,30 @@ class AppLibraryHost(context: Context) : LibraryHost {
         sourceOf(key)?.let { Sources.get(app).start(it.id) }
     }
 
-    /** The text that was asked for by signing in: an older recording too, and a lost text is brought back, not made again. */
+    /**
+     * The text that was asked for by signing in. A lost text, and an older recording (after a reinstall its text may
+     * well be in the account), is looked for there first, so nobody pays twice; only the account's own «not here» makes it.
+     */
     private fun afterSignIn(activity: Activity, key: String, changed: () -> Unit) {
         Thread({
-            val lost = recordingOf(key)?.takeIf { readText(it) == RecordingTexts.Result.Lost }
-            if (lost == null) startText(key)
-            activity.runOnUiThread { if (!activity.isDestroyed) { if (lost != null) restore(activity, lost, changed) else changed() } }
+            val look = recordingOf(key)?.takeIf { readText(it) == RecordingTexts.Result.Lost || it.createdSec < prefs.autoTextSinceSec }
+            if (look == null) startText(key)
+            activity.runOnUiThread { if (!activity.isDestroyed) { if (look != null) restore(activity, look, thenMake = true, changed) else changed() } }
         }, "mirza-text-after-sign-in").start()
     }
 
     /** A lost text comes back from the account at no cost; only the account's own «not here» lets it be made again. */
-    private fun restore(activity: Activity, item: LibraryItem, changed: () -> Unit) {
+    private fun restore(activity: Activity, item: LibraryItem, thenMake: Boolean = false, changed: () -> Unit) {
         if (activity.isDestroyed) return
         Snack.show(activity, tr("در حال برگرداندن متن از حساب شما…", "Bringing the text back from your account…"))
         TextRecovery.runInBackground(activity, force = true) { outcome ->
             val back = RecordingTexts.get(app).read(item) is RecordingTexts.Result.Found
             val notThere = !back && outcome != null
             if (notThere) LibraryTranscriber.get(app).forgetLostText(item)
+            if (notThere && thenMake) LibraryTranscriber.get(app).start(item)
             activity.runOnUiThread {
                 if (activity.isDestroyed) return@runOnUiThread
-                if (!back) Snack.show(activity, if (notThere) tr("این متن در حساب شما پیدا نشد. با «گرفتن متن» دوباره ساخته می‌شود.", "This text was not found in your account. «Get text» makes it again.")
+                if (!back && !(notThere && thenMake)) Snack.show(activity, if (notThere) tr("این متن در حساب شما پیدا نشد. با «گرفتن متن» دوباره ساخته می‌شود.", "This text was not found in your account. «Get text» makes it again.")
                     else tr("حساب شما در دسترس نبود. کمی بعد دوباره امتحان کنید.", "Your account couldn't be reached. Try again a little later."), long = true)
                 changed()
             }
@@ -191,7 +195,8 @@ class AppLibraryHost(context: Context) : LibraryHost {
             editLabel = tr("پردازش و خروجی‌ها", "Processing and outputs"),
             summary = markdown?.let { TranscriptDoc.summary(it) },
             original = OriginalFile.sourceLabel(item),
-            textAsk = if (body.isNotBlank() || row?.remoteState == SyncState.TEXT_READY) null else sourcePlan(item)?.ask,
+            textAsk = if (body.isNotBlank()) null else sourcePlan(item)?.ask,
+            textInAccount = row?.remoteState == SyncState.TEXT_READY,
         )
     }
 

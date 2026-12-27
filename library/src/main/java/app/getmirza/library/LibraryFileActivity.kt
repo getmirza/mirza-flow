@@ -140,6 +140,7 @@ class LibraryFileActivity : Activity() {
     /** Back from the editor, a renamed or deleted recording, or another app: the page reads the file again. */
     override fun onRestart() {
         super.onRestart()
+        stopped = false
         polls = 0
         load()
     }
@@ -147,6 +148,15 @@ class LibraryFileActivity : Activity() {
     override fun onPause() {
         if (player?.isPlaying == true) togglePlay()
         super.onPause()
+    }
+
+    /** The editor may write this recording again meanwhile, so the player opens the file afresh, at the same place. */
+    override fun onStop() {
+        player?.let { mp -> if (prepared) keptMs = mp.currentPosition; runCatching { mp.release() } }
+        player = null
+        prepared = false
+        stopped = true
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -513,7 +523,7 @@ class LibraryFileActivity : Activity() {
         metaBox.removeAllViews()
         val parts = ArrayList<Pair<String, Tone>>()
         // Without a text the card below says where it stands, with the button for it; a second word could disagree.
-        if (file.textAsk == null) parts += file.state.word to file.state.tone
+        if (file.textAsk == null || file.textInAccount) parts += file.state.word to file.state.tone
         if (file.durationMs > 0) parts += Dates.duration(file.durationMs) to Tone.MUTED
         parts.forEach { (label, tone) -> metaBox.addView(chip(label, tone), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) }) }
         editBox.removeAllViews()
@@ -527,7 +537,7 @@ class LibraryFileActivity : Activity() {
     private fun loadText(file: FileInfo) {
         // The text is being made on this phone or by its own request: nothing to look for in the account.
         if (file.textAsk?.progress == true) return showOutcome(file, TextOutcome.Missing)
-        if (file.textAsk != null && file.serverId != null && stateBox.visibility != View.VISIBLE) {
+        if (file.textAsk != null && file.serverId != null && shown == null && stateBox.visibility != View.VISIBLE) {
             showParts(bare = true, coming = false)
             state(tr("در حال نگاه کردن به حساب شما…", "Looking in your account…"), progress = true)
         }
@@ -551,7 +561,7 @@ class LibraryFileActivity : Activity() {
         activeSentence = -1
         shown = null
         stateBox.visibility = View.GONE
-        val ask = file.textAsk?.takeIf { outcome !is TextOutcome.Found }
+        val ask = file.textAsk?.takeIf { outcome !is TextOutcome.Found && !(file.textInAccount && (outcome is TextOutcome.Unreachable || outcome is TextOutcome.SignedOut)) }
         // Minutes need the account; a text the phone writes for someone without one promises none.
         showParts(bare = ask != null, coming = ask?.progress == true && host?.api()?.auth?.isSignedIn == true)
         if (ask != null) {
@@ -623,7 +633,7 @@ class LibraryFileActivity : Activity() {
         stateAction.visibility = if (retry || signIn) View.VISIBLE else View.GONE
         stateAction.text = if (signIn) tr("ورود", "Sign in") else tr("دوباره", "Try again")
         stateAction.setOnClickListener {
-            if (signIn) host?.api()?.let { SignIn.start(this, it) } else info?.let { loadText(it) }
+            if (signIn) host?.api()?.let { SignIn.start(this, it) { SignIn.signedInTasks(this); if (!isDestroyed) load() } } else info?.let { loadText(it) }
         }
     }
 
@@ -708,16 +718,19 @@ class LibraryFileActivity : Activity() {
 
     // ---------------------------------------------------------------- the player
 
+    private var keptMs = 0
+    private var stopped = false
+
     private fun preparePlayer(file: FileInfo) {
         val uri = file.audio ?: return
         playerBox.visibility = View.VISIBLE
-        if (player != null) return
+        if (player != null || stopped) return
         val mp = MediaPlayer()
         player = mp
         runCatching {
             mp.setAudioAttributes(AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).setUsage(AudioAttributes.USAGE_MEDIA).build())
             mp.setDataSource(this, uri)
-            mp.setOnPreparedListener { prepared = true; updatePlayer(); playStartAt() }
+            mp.setOnPreparedListener { prepared = true; if (keptMs in 1 until mp.duration) mp.seekTo(keptMs); keptMs = 0; updatePlayer(); playStartAt() }
             mp.setOnCompletionListener { setPlayIcon(false); updatePlayer() }
             mp.setOnErrorListener { _, _, _ -> prepared = false; playerBox.visibility = View.GONE; true }
             mp.prepareAsync()

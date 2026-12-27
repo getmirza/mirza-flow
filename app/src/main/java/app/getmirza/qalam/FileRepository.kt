@@ -26,7 +26,7 @@ class FileRepository(context: Context, private val api: MirzaApi) {
             val read = if (withText && job.done) reader.read(item) else RecordingTexts.Result.None
             val running = texts.isRunning(item)
             // Without reading the text, the job's own record says whether there is one.
-            val status = if (withText) FileStates.recording(read, running, job.error) else FileStates.recordingForAccount(job.done, running, job.error)
+            val status = if (withText) FileStates.recording(read, running, job.error) else FileStates.recordingForAccount(job.done, running, job.error?.takeUnless { FileStates.isSignInError(it) })
             FileEntry(
                 kind = FileKind.RECORDING,
                 title = FileMeta.title(item.name, jalali, madeSec = item.createdSec),

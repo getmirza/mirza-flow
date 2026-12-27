@@ -25,22 +25,23 @@ object SignIn {
 
     /**
      * Opens the sign-in card. [onSignedIn] runs when the account is signed in (not when the person closes the card); by default
-     * it runs [signedInTasks].
+     * it runs [signedInTasks]. [onClosed] runs when the person closes the card without signing in or going on in another app.
      */
-    fun start(activity: Activity, api: MirzaApi, onSignedIn: () -> Unit = { signedInTasks(activity) }) {
+    fun start(activity: Activity, api: MirzaApi, onClosed: () -> Unit = {}, onSignedIn: () -> Unit = { signedInTasks(activity) }) {
         if (activity.isFinishing) return
         lateinit var dialog: Dialog
+        var goesOn = false
         val panel = SignInPanel(
             activity, Prefs(activity), api,
-            onSignedIn = { dialog.dismiss(); onSignedIn() },
-            onLeave = { dialog.dismiss() },
+            onSignedIn = { goesOn = true; dialog.dismiss(); onSignedIn() },
+            onLeave = { goesOn = true; dialog.dismiss() },
         )
         dialog = MirzaDialog.show(
             activity, tr("ورود به حساب میرزا", "Sign in to Mirza"), null,
             listOf(DialogButton(tr("بستن", "Close"))),
             content = ScrollView(activity).apply { addView(panel.view) },
         )
-        dialog.setOnDismissListener { panel.destroy() }
+        dialog.setOnDismissListener { panel.destroy(); if (!goesOn) onClosed() }
     }
 
     /** The browser sign-in: Chrome first, so a person already signed in to Mirza there stays signed in; then any browser. */

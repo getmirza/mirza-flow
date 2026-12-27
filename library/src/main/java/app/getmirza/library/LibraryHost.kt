@@ -31,6 +31,8 @@ data class FileInfo(
     val editLabel: String? = null,
     /** Set while a recording on this phone has no text: what the page says and offers instead. */
     val textAsk: TextAsk? = null,
+    /** The account says it has the text: until it answers, the text is never offered to be made (and paid for) again. */
+    val textInAccount: Boolean = false,
     /** A summary already made and saved for the file, or null. The summary tab shows it; with none it says «به‌زودی». */
     val summary: String? = null,
     /** True when "remove from library" is offered: a file the app can leave out without deleting anything. */
