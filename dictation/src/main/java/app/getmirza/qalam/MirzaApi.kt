@@ -72,19 +72,52 @@ class MirzaApi(private val prefs: Prefs) {
     private val socketHttp by lazy { http.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build() }
     private val realtimeWarmer = ConnectionWarmer(Executors.newSingleThreadExecutor()) {
         auth.accessToken()
-        // The way the link will take is tried now; when it does badly, the other one is made ready instead.
-        val relay = useRelay()
-        val start = System.nanoTime()
-        val answered = runCatching { openLiveConnection(relay) }.isSuccess
-        val slow = (System.nanoTime() - start) / 1_000_000 > SLOW_OPEN_MS
-        if (routing && (!answered || slow)) {
-            routePoor(relay, if (answered) "slow_open" else "no_open")
-            if (useRelay() != relay) openLiveConnection(!relay)
+        // The way the link will take is tried now; when it does badly, the next one is made ready instead.
+        repeat(2) {
+            val way = ways().first()
+            if (way.packets) return@ConnectionWarmer // every packet opens its own connection
+            val start = System.nanoTime()
+            val answered = runCatching { openLiveConnection(way.relay) }.isSuccess
+            if (!routing) return@ConnectionWarmer
+            if (answered && (System.nanoTime() - start) / 1_000_000 <= SLOW_OPEN_MS) return@ConnectionWarmer
+            // A server that does not answer at all will not take packets either.
+            if (!answered) poorWay(Way.entries.first { it.packets && it.relay == way.relay }, "no_open")
+            poorWay(way, if (answered) "slow_open" else "no_open")
         }
     }
 
     private fun openLiveConnection(relay: Boolean) =
         socketHttp.newCall(Request.Builder().url(base(relay).trimEnd('/') + "/health").get().build()).execute().close()
+
+    /** Each packet has a connection of its own: where a line stops one connection after some tens of kilobytes, the next is fresh. */
+    private val packetHttp by lazy {
+        http.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).connectionPool(okhttp3.ConnectionPool(0, 1, TimeUnit.SECONDS))
+            .connectTimeout(5, TimeUnit.SECONDS).writeTimeout(6, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).callTimeout(12, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private inner class HttpPackets(relay: Boolean) : PacketWire {
+        private val root = base(relay).trimEnd('/') + "/dictation/packets/" + java.util.UUID.randomUUID().toString().replace("-", "")
+        /** One sign-in for the whole session: the gateway keeps a session to the one that opened it. */
+        private val token by lazy { auth.accessToken() }
+
+        override fun send(seq: Int, body: ByteArray, end: Boolean, ack: Int) = call("$seq?ack=$ack${if (end) "&end=1" else ""}", body)
+        override fun poll(ack: Int) = call("poll?ack=$ack&wait=2500", ByteArray(0))
+        override fun close() { call("close", ByteArray(0)) }
+
+        private fun call(path: String, body: ByteArray): PacketAnswer {
+            val req = Request.Builder().url("$root/$path").header("Authorization", "Bearer $token").header("Connection", "close")
+                .post(body.toRequestBody("application/octet-stream".toMediaType())).build()
+            packetHttp.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+                val o = try { JSONObject(raw) } catch (e: org.json.JSONException) { throw IOException("not the gateway's answer") }
+                val messages = o.getJSONArray("messages")
+                return PacketAnswer(o.getInt("from"), List(messages.length()) { messages.getString(it) }, if (o.isNull("closed")) null else o.getInt("closed"))
+            }
+        }
+    }
+
     @Volatile private var preparedAtMs = 0L
 
     /** Readies the live link (token and connection) at most once in [PREPARE_EVERY_MS]; signed-in only. */
@@ -100,23 +133,28 @@ class MirzaApi(private val prefs: Prefs) {
     /** Two ways are in use: a developer's test build chooses by itself; every other build goes straight to the server. */
     private val routing get() = prefs.developer && (DevReport.testBuild || prefs.dictationViaIran)
 
-    private fun useRelay() = RouteMemory.shared.relay(relayForced, routing)
+    private fun ways() = RouteMemory.shared.order(Way.all(relayForced, routing && DevReport.testBuild))
     private fun base(relay: Boolean) = RouteChoice.base(prefs.apiBase, relay)
 
-    /** The way the last dictation audio took, for its record (`direct` or `relay`). */
-    @Volatile var lastRoute: String = DevReportData.DIRECT
+    /** How many ways a dictation can try before the phone's own engine. */
+    val wayCount: Int get() = Way.all(relayForced, routing && DevReport.testBuild).size
+
+    /** The way the last dictation audio took, for its record. */
+    @Volatile var lastWay: Way = Way.DIRECT_LIVE
         private set
 
-    private fun routePoor(relay: Boolean, why: String) {
-        RouteMemory.shared.poor(relay)
-        AppLog.d("route", "${RouteChoice.name(relay)} did badly: $why; next ${RouteChoice.name(useRelay())}")
-        if (routing) logTelemetry("dictation_route_poor", mapOf("route" to RouteChoice.name(relay), "failure_reason" to why, "next_route" to RouteChoice.name(useRelay())))
+    private fun poorWay(way: Way, why: String) {
+        RouteMemory.shared.poor(way)
+        val next = ways().first()
+        AppLog.d("route", "$way did badly: $why; next $next")
+        if (routing) logTelemetry("dictation_route_poor", mapOf("route" to way.route, "transport" to way.transport, "failure_reason" to why,
+            "next_route" to next.route, "next_transport" to next.transport))
     }
 
-    @Volatile private var liveRelay = false
+    @Volatile private var liveWay = Way.DIRECT_LIVE
 
-    /** The live link opened but the server does not hear, or it does not open: the next link and the file take the other way. */
-    fun livePoor(why: String) = routePoor(liveRelay, why)
+    /** The server does not hear the live link, or it does not open: the next link takes the next way. */
+    fun livePoor(why: String) = poorWay(liveWay, why)
 
     private val json = "application/json".toMediaType()
 
@@ -538,27 +576,28 @@ class MirzaApi(private val prefs: Prefs) {
      */
     fun transcribeBatch(audio: ByteArray, maxWaitMs: Long = 180_000, attemptId: String? = null): String {
         val wav = wavHeader(audio.size.toLong()) + audio
-        val poor = { relay: Boolean, e: Exception -> routePoor(relay, "file_${e.javaClass.simpleName}") }
-        var relay = useRelay()
-        val url = overRoutes(relay, routing, poor) { way, last ->
-            relay = way
-            lastRoute = RouteChoice.name(way)
+        val poor = { way: Way, e: Exception -> poorWay(way, "file_${e.javaClass.simpleName}") }
+        val sides = RouteMemory.shared.order(Way.all(relayForced, routing).map { it.live }.distinct())
+        var used = sides.first()
+        val url = overWays(sides, poor) { way, last ->
+            used = way
+            lastWay = way
             val client = if (routing) http.givingUpOnStall(if (last) LAST_STALL_S else STALL_S) else uploadHttp
-            uploadMedia(wav.toRequestBody("audio/wav".toMediaType()), "dictation.wav", RouteChoice.base(siteRoot + "/", way).trimEnd('/'), client)
+            uploadMedia(wav.toRequestBody("audio/wav".toMediaType()), "dictation.wav", RouteChoice.base(siteRoot + "/", way.relay).trimEnd('/'), client)
         }
         // 16 kHz mono, 2 bytes a sample. Asked twice, the same attempt is still charged once.
-        val uid = overRoutes(relay, routing, poor) { way, _ ->
-            relay = way
-            createTranscribe(url, audio.size / (MicRecorder.SAMPLE_RATE * 2.0), attemptId = attemptId, base = base(way))
+        val uid = overWays(listOf(used) + (sides - used), poor) { way, _ ->
+            used = way
+            createTranscribe(url, audio.size / (MicRecorder.SAMPLE_RATE * 2.0), attemptId = attemptId, base = base(way.relay))
         }
         val deadline = System.currentTimeMillis() + maxWaitMs
         while (true) {
             // One question with no answer does not lose a text the server is already writing.
             val s = try {
-                transcribeStatus(uid, base(relay))
+                transcribeStatus(uid, base(used.relay))
             } catch (e: Exception) {
-                if (!routing || Thread.currentThread().isInterrupted || !RouteChoice.otherMayHelp(e, relay) || System.currentTimeMillis() > deadline) throw e
-                relay = !relay
+                if (!routing || Thread.currentThread().isInterrupted || !RouteChoice.otherMayHelp(e, used) || System.currentTimeMillis() > deadline) throw e
+                used = sides.first { it != used }
                 Thread.sleep(1_500)
                 continue
             }
@@ -569,6 +608,59 @@ class MirzaApi(private val prefs: Prefs) {
                     if (System.currentTimeMillis() > deadline) throw ApiException(408, tr("رونویسی طول کشید؛ دوباره تلاش کنید", "Transcription took too long; try again"))
             }
             Thread.sleep(1_500)
+        }
+    }
+
+    /**
+     * Blocking. The whole sound of a dictation after its live links gave out: as packets, straight and then through Iran;
+     * then [onPhone] (the phone's own engine, null when it has none); last as one file. Without the other ways, the file.
+     */
+    fun transcribeWhole(audio: ByteArray, maxWaitMs: Long = 180_000, attemptId: String? = null, onPhone: () -> String? = { null }): String {
+        val packets = ways().filter { it.packets }
+        if (packets.isEmpty()) return transcribeBatch(audio, maxWaitMs, attemptId)
+        try {
+            return overWays(packets, { way, e -> poorWay(way, "whole_${e.javaClass.simpleName}") }) { way, _ -> packetText(audio, way, attemptId) }
+        } catch (e: Exception) {
+            if (Thread.currentThread().isInterrupted || (e is ApiException && e.code in listOf(401, 402, 403))) throw e
+            AppLog.d("route", "no packets way took the whole sound: ${e.javaClass.simpleName}")
+        }
+        return onPhone() ?: transcribeBatch(audio, maxWaitMs, attemptId)
+    }
+
+    private fun packetText(audio: ByteArray, way: Way, attemptId: String?): String {
+        lastWay = way
+        val text = TranscriptAccumulator()
+        val result = java.util.concurrent.CompletableFuture<String>()
+        val listener = object : RealtimeListener {
+            override fun onOpen() = Unit
+            override fun onMessage(message: ServerMessage) {
+                text.apply(message)
+                if (message is ServerMessage.Finished) result.complete(text.liveText)
+                if (message is ServerMessage.Error) result.completeExceptionally(ApiException(if (message.noCredit) 402 else 0, message.detail))
+            }
+            override fun onFailure(error: Throwable) { result.completeExceptionally(error) }
+            override fun onClosed() { result.completeExceptionally(IOException("closed before the end")) }
+        }
+        val link = PacketLink(listener, { realtimeConfigJson(MicRecorder.SAMPLE_RATE, emptyList(), attemptId, purpose = PURPOSE_DICTATION) }, HttpPackets(way.relay))
+        val start = PacketLink.nowMs()
+        val limitMs = PACKETS_LIMIT_MS + audio.size / 64 // and half the length of the recording
+        try {
+            link.sendAudio(audio, audio.size)
+            link.start().end()
+            while (true) {
+                try {
+                    return result.get(250, TimeUnit.MILLISECONDS)
+                } catch (e: java.util.concurrent.TimeoutException) {
+                    val now = PacketLink.nowMs()
+                    if (now - link.answeredAtMs > PACKETS_SILENT_MS || now - start > limitMs) throw java.net.SocketTimeoutException("packets got no answer")
+                } catch (e: java.util.concurrent.ExecutionException) {
+                    throw (e.cause as? Exception) ?: e
+                }
+            }
+        } catch (e: Exception) {
+            link.cancel()
+            if (e is InterruptedException) Thread.currentThread().interrupt()
+            throw e
         }
     }
 
@@ -744,19 +836,31 @@ class MirzaApi(private val prefs: Prefs) {
         /** See [realtimeConfigJson]; meetings only. */
         linkId: String? = null,
     ): RealtimeSession {
+        val way = ways().firstOrNull { !it.packets || purpose == PURPOSE_DICTATION } ?: Way.DIRECT_LIVE
+        liveWay = way
+        lastWay = way
+        if (way.packets) {
+            val marking = object : RealtimeListener by listener {
+                override fun onFailure(error: Throwable) {
+                    if (RouteChoice.otherMayHelp(error, way)) poorWay(way, "link_${error.javaClass.simpleName}")
+                    listener.onFailure(error)
+                }
+                override fun onClosed() = listener.onClosed()
+            }
+            val config = { realtimeConfigJson(sampleRate, languageHints, attemptId, attemptMode, purpose, terms(), cleanup = cleanup, linkId = linkId) }
+            warmer.warm()
+            return PacketLink(marking, config, HttpPackets(way.relay)).start().also { it.onEnd = { warmer.warm() } }
+        }
         val session = RealtimeSession()
         connector.execute {
             // Any exception here would otherwise end the process on this thread.
             connectGuarded(listener) {
                 val token = auth.accessToken()
-                val relay = useRelay()
-                liveRelay = relay
-                lastRoute = RouteChoice.name(relay)
                 val req = Request.Builder()
-                    .url(realtimeUrl(base(relay)))
+                    .url(realtimeUrl(base(way.relay)))
                     .header("Authorization", "Bearer $token")
                     .build()
-                session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId, attemptMode, purpose, terms, cleanup, linkId)))
+                session.attach(http.newWebSocket(req, socketListener(way, session, sampleRate, listener, languageHints, attemptId, attemptMode, purpose, terms, cleanup, linkId)))
             }
             warmer.warm()
         }
@@ -765,6 +869,7 @@ class MirzaApi(private val prefs: Prefs) {
     }
 
     private fun socketListener(
+        way: Way,
         session: RealtimeSession,
         sampleRate: Int,
         listener: RealtimeListener,
@@ -800,7 +905,7 @@ class MirzaApi(private val prefs: Prefs) {
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 // A link the app itself ended, or one the server refused, says nothing about the way.
                 if (!session.givenUp && response?.code !in listOf(401, 402, 403)) {
-                    routePoor(webSocket.request().url.host == RouteChoice.IRAN_HOST, "link_${t.javaClass.simpleName}")
+                    poorWay(way, "link_${t.javaClass.simpleName}")
                 }
                 listener.onFailure(t)
             }
@@ -825,6 +930,9 @@ class MirzaApi(private val prefs: Prefs) {
         /** A new connection that takes longer than this will not carry live speech well. */
         const val SLOW_OPEN_MS = 3_000L
         /** No byte moved for this long: the file goes the other way; with no other way left, it is given longer. */
+        /** Packets with no answer for this long: the next way. */
+        const val PACKETS_SILENT_MS = 7_000L
+        const val PACKETS_LIMIT_MS = 25_000L
         const val STALL_S = 12L
         const val LAST_STALL_S = 45L
         /** The server reads only the opening of a text for its title; no need to send more. */
@@ -904,6 +1012,9 @@ open class RealtimeSession {
 
     /** How long, after the user stops, to wait for the last words before inserting what is already there. */
     open val finishGraceMs: Long get() = 1500
+
+    /** Silence of the server for this long while the person speaks: the link has stalled. */
+    open val stallMs: Long get() = DictationController.STALL_MS
 
     /** True when the words come from recognition on the phone, not over the network. */
     open val onDevice: Boolean get() = false

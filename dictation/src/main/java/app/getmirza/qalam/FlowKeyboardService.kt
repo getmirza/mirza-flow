@@ -344,7 +344,7 @@ class VoicePanel(
                     sendTiming(data)
                 }
                 override fun link(data: Map<String, Any?>) {
-                    val routed = if (data["path"] == "phone") data else data + ("route" to api.lastRoute)
+                    val routed = if (data["path"] == "phone") data else data + mapOf("route" to api.lastWay.route, "transport" to api.lastWay.transport)
                     DevReport.record(prefs, routed + DevReport.more(this@VoicePanel, prefs, data, linkStalls))
                     linkStalls = null
                     sendTiming(routed)
@@ -390,9 +390,10 @@ class VoicePanel(
                 override fun online() = DictationEngines.serverUsable(this@VoicePanel)
 
                 override fun linkPoor(why: String) = api.livePoor(why)
+                override fun linkWays() = api.wayCount
 
                 override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
-                    io.execute { done(runCatching { api.transcribeBatch(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId) }) }
+                    io.execute { done(runCatching { api.transcribeWhole(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId) { DictationEngines.phoneText(this@VoicePanel, audio)?.let { (text, language) -> offlineText(text, language) } } }) }
                 }
             },
             cleanupEnabled = { englishRecordSession == null && prefs.cleanupEnabled && !DictationEngines.lastWasOffline },

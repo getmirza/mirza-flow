@@ -143,6 +143,7 @@ object MirzaDevReportText {
         }
         val details = listOfNotNull(
             data["route"]?.let { tr("سرور ${routeName(it)}", "${routeName(it)} server") },
+            tr("با بسته‌های کوچک", "in small packets").takeIf { data["transport"] == "packets" },
             data["link_stalls"]?.toIntOrNull()?.takeIf { it > 0 }?.let { tr("ارتباط ${num(it)} بار گیر کرد", "the link stalled $it times") },
             data["audio_s"]?.let { tr("ضبط ${num(it)} ثانیه", "recorded $it s") },
             data["heard_s"]?.let { tr("سرور ${num(it)} ثانیه را شنیده بود", "the server had heard $it s") },

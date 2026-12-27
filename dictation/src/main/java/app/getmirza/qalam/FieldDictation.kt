@@ -131,9 +131,10 @@ class FieldDictation(
             override fun onPhoneByChoice() = prefs.useOfflineModel
 
             override fun linkPoor(why: String) = api.livePoor(why)
+            override fun linkWays() = api.wayCount
 
             override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
-                io.execute { done(runCatching { api.transcribeBatch(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId) }) }
+                io.execute { done(runCatching { api.transcribeWhole(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId) { DictationEngines.phoneText(activity, audio)?.first } }) }
             }
         },
         cleanupEnabled = { prefs.cleanupEnabled && !DictationEngines.lastWasOffline },

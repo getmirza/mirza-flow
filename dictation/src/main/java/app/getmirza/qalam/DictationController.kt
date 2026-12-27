@@ -159,6 +159,9 @@ interface DictationPorts {
     /** The server hears the live link late or not at all ([why]): the next link and the whole audio should go another way. */
     fun linkPoor(why: String) {}
 
+    /** How many ways the live link can take; each is tried once before the phone's own engine. */
+    fun linkWays(): Int = 1
+
     /** A short message that does not stop the dictation (e.g. the subscription's session limit). */
     fun notice(message: String) {}
 
@@ -983,12 +986,12 @@ class DictationController(
 
         retryCount++
         // Every retry failed to open: the phone's engine takes the recording, as with no internet.
-        if (retryCount >= MAX_RETRIES && !everOpened && !onPhoneAttempt && fallBackToPhone()) return
+        if (retryCount >= maxTries() && !everOpened && !onPhoneAttempt && fallBackToPhone()) return
         // A long recording cannot be replayed over a new socket (OkHttp drops a send queue past 16 MiB).
         val tooLongToReplay = synchronized(audioLock) { asyncAudioBuffer.sumOf { it.size.toLong() } } > REPLAY_LIMIT_BYTES
-        if (staysOnPhone() && (retryCount >= MAX_RETRIES || tooLongToReplay)) {
+        if (staysOnPhone() && (retryCount >= maxTries() || tooLongToReplay)) {
             fail(errorText(error), code = UserErrors.code(error)) // no whole-audio send for an attempt that stays on the phone
-        } else if (retryCount < MAX_RETRIES && !tooLongToReplay) {
+        } else if (retryCount < maxTries() && !tooLongToReplay) {
             // Retry: the mic keeps running and the new session gets everything recorded so
             // far, so frames queued on the dead socket are not lost. Its transcript starts
             // over because the replay covers the whole recording.
@@ -1009,11 +1012,14 @@ class DictationController(
 
     private fun recordedMs() = recordedBytes * 1000 / BYTES_PER_SECOND
 
+    private fun maxTries() = maxOf(MAX_RETRIES, ports.linkWays())
+    private fun stallMs() = session?.stallMs ?: STALL_MS
+
     /** While recording, checks every second that the server still hears the audio ([progressSeen]). */
     private fun watchStall(op: String) {
         ports.postDelayed(STALL_CHECK_MS) {
             if (op != operationId || phase !is DictationState.Recording || inAsyncMode) return@postDelayed
-            if (session?.onDevice == false && ports.nowMs() - linkAliveAtMs > STALL_MS && recordedMs() - heardMs > STALL_MS - STALL_CHECK_MS) onStall()
+            if (session?.onDevice == false && ports.nowMs() - linkAliveAtMs > stallMs() && recordedMs() - heardMs > stallMs() - STALL_CHECK_MS) onStall()
             if (op == operationId && phase is DictationState.Recording && !inAsyncMode && session?.onDevice == false) watchStall(op)
         }
     }
@@ -1029,7 +1035,7 @@ class DictationController(
         report("dictation_link_stalled", "the server heard ${heardMs} ms of ${recordedMs()} ms; no answer for ${ports.nowMs() - linkAliveAtMs} ms (stall $stalls)")
         ports.linkPoor("stalled")
         val tooLongToReplay = synchronized(audioLock) { asyncAudioBuffer.sumOf { it.size.toLong() } } > REPLAY_LIMIT_BYTES
-        if (stalls == 1 && !tooLongToReplay && retryCount < MAX_RETRIES) {
+        if (stalls < maxOf(2, ports.linkWays()) && !tooLongToReplay && retryCount < maxTries()) {
             retryCount++
             reopenWithReplay()
             return

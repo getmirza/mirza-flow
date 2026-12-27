@@ -71,7 +71,7 @@ object DictationRecovery {
             val id = file.nameWithoutExtension
             try {
                 // The kept audio is named by its dictation's id: the same attempt, charged once in total.
-                val raw = cleanTranscript(api.transcribeBatch(file.readBytes(), attemptId = id)).trim()
+                val raw = cleanTranscript(api.transcribeWhole(file.readBytes(), attemptId = id)).trim()
                 if (raw.isNotEmpty()) {
                     val text = if (prefs?.cleanupEnabled == true) {
                         runCatching { cleanTranscript(api.cleanup(raw, null, prefs.cleanupMode).first).trim() }.getOrNull()?.ifEmpty { null } ?: raw

@@ -11,7 +11,6 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,8 +18,9 @@ import org.junit.Test
 class RouteChoiceTest {
     private var now = 1_000_000L
     private val routes = RouteMemory { now }
-    private val poor = mutableListOf<Boolean>()
-    private val hear = { relay: Boolean, _: Exception -> poor.add(relay); Unit }
+    private val poor = mutableListOf<Way>()
+    private val hear = { way: Way, _: Exception -> poor.add(way); Unit }
+    private val all = Way.all(forced = false, auto = true)
 
     @Test
     fun `only the main host is swapped for the relay`() {
@@ -30,61 +30,51 @@ class RouteChoiceTest {
     }
 
     @Test
-    fun `the direct way is used until it does badly, then the relay, and later the direct way again`() {
-        assertFalse(routes.relay(forced = false, auto = true))
-        routes.poor(relay = false)
-        assertTrue(routes.relay(forced = false, auto = true))
+    fun `the owner's order, the switch's order, and the one way of other builds`() {
+        assertEquals(listOf(Way.DIRECT_LIVE, Way.DIRECT_PACKETS, Way.RELAY_LIVE, Way.RELAY_PACKETS), all)
+        assertEquals(listOf(Way.RELAY_LIVE, Way.RELAY_PACKETS, Way.DIRECT_LIVE, Way.DIRECT_PACKETS), Way.all(forced = true, auto = true))
+        assertEquals(listOf(Way.RELAY_LIVE, Way.DIRECT_LIVE), Way.all(forced = true, auto = false))
+        assertEquals(listOf(Way.DIRECT_LIVE), Way.all(forced = false, auto = false))
+    }
+
+    @Test
+    fun `each way that does badly gives its place to the next, and gets it back later`() {
+        for (way in all) {
+            assertEquals(way, routes.order(all).first())
+            routes.poor(way); now += 1000
+        }
+        assertEquals("all bad: the one that failed longest ago", Way.DIRECT_LIVE, routes.order(all).first())
         now += DIRECT_RETRY_MS
-        assertFalse(routes.relay(forced = false, auto = true))
+        assertEquals(all, routes.order(all))
     }
 
     @Test
-    fun `with both bad the one that failed longer ago is tried`() {
-        routes.poor(relay = false); now += 1000
-        routes.poor(relay = true); now += 1000
-        assertFalse(routes.relay(forced = false, auto = true))
-        routes.poor(relay = false)
-        assertTrue(routes.relay(forced = false, auto = true))
-    }
-
-    @Test
-    fun `the switch puts the relay first, and other builds never leave the direct way`() {
-        assertTrue(routes.relay(forced = true, auto = false))
-        routes.poor(relay = true)
-        assertFalse(routes.relay(forced = true, auto = false))
-        now += IRAN_RETRY_MS
-        assertTrue(routes.relay(forced = true, auto = false))
-        routes.poor(relay = false)
-        assertFalse(routes.relay(forced = false, auto = false))
-    }
-
-    @Test
-    fun `a file that stops on one way goes the other way`() {
-        val tried = mutableListOf<Pair<Boolean, Boolean>>()
-        val sent = overRoutes(first = false, other = true, hear) { relay, last ->
-            tried += relay to last
-            if (!relay) throw SocketTimeoutException("timeout")
+    fun `a sound that stops on one way goes the next way`() {
+        val tried = mutableListOf<Pair<Way, Boolean>>()
+        val sent = overWays(listOf(Way.DIRECT_PACKETS, Way.RELAY_PACKETS), hear) { way, last ->
+            tried += way to last
+            if (!way.relay) throw SocketTimeoutException("timeout")
             "sent"
         }
         assertEquals("sent", sent)
-        assertEquals(listOf(false to false, true to true), tried)
-        assertEquals(listOf(false), poor)
+        assertEquals(listOf(Way.DIRECT_PACKETS to false, Way.RELAY_PACKETS to true), tried)
+        assertEquals(listOf(Way.DIRECT_PACKETS), poor)
     }
 
     @Test
-    fun `an answer of the server itself is not tried again, a missing relay page is`() {
+    fun `an answer of the server itself is not tried again, a missing relay or gateway is`() {
         var tries = 0
-        assertThrows(ApiException::class.java) { overRoutes(false, true, hear) { _, _ -> tries++; throw ApiException(402, "") } }
+        assertThrows(ApiException::class.java) { overWays(all, hear) { _, _ -> tries++; throw ApiException(402, "") } }
         assertEquals(1, tries)
-        assertEquals(emptyList<Boolean>(), poor)
-        assertEquals("ok", overRoutes(true, true, hear) { relay, _ -> if (relay) throw ApiException(404, "") else "ok" })
-        assertEquals(listOf(true), poor)
+        assertEquals(emptyList<Way>(), poor)
+        assertEquals("ok", overWays(listOf(Way.DIRECT_PACKETS, Way.RELAY_LIVE, Way.DIRECT_LIVE), hear) { way, last -> if (!last) throw ApiException(404, "") else "ok" })
+        assertEquals(listOf(Way.DIRECT_PACKETS, Way.RELAY_LIVE), poor)
     }
 
     @Test
     fun `with one way there is one try`() {
         var tries = 0
-        assertThrows(IOException::class.java) { overRoutes(false, false, hear) { _, _ -> tries++; throw IOException("reset") } }
+        assertThrows(IOException::class.java) { overWays(listOf(Way.DIRECT_LIVE), hear) { _, _ -> tries++; throw IOException("reset") } }
         assertEquals(1, tries)
     }
 

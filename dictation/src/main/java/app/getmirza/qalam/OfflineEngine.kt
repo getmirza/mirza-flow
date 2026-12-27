@@ -220,6 +220,33 @@ object DictationEngines {
         return if (offline.isLive()) LiveOfflineSession(offline, listener, gate = gate) else OfflineSession(offline, listener, gate = gate)
     }
 
+    /**
+     * Blocking. A whole recording read by the phone's own engine, with its model's language; null when the phone has no
+     * model or it wrote nothing. The last way of a dictation no server way took (owner, 28 Dec 2026).
+     */
+    fun phoneText(context: Context, audio: ByteArray, waitMs: Long = 30_000 + audio.size / 32L): Pair<String, String?>? {
+        val text = TranscriptAccumulator()
+        val done = java.util.concurrent.CountDownLatch(1)
+        val session = openOnPhone(context, object : RealtimeListener {
+            override fun onOpen() = Unit
+            override fun onMessage(message: ServerMessage) {
+                synchronized(text) { text.apply(message) }
+                if (message is ServerMessage.Finished) done.countDown()
+            }
+            override fun onFailure(error: Throwable) = done.countDown()
+        }) ?: return null
+        for (at in audio.indices step PHONE_PIECE) {
+            val piece = audio.copyOfRange(at, minOf(at + PHONE_PIECE, audio.size))
+            session.sendAudio(piece, piece.size)
+        }
+        session.end()
+        val ended = try { done.await(waitMs, java.util.concurrent.TimeUnit.MILLISECONDS) } finally { if (done.count > 0) session.cancel() }
+        val words = synchronized(text) { text.liveText.trim() }
+        if (!ended || words.isEmpty()) { lastWasOffline = false; return null }
+        return words to session.model?.language
+    }
+    private const val PHONE_PIECE = 6_400
+
     fun open(
         context: Context,
         prefs: Prefs,

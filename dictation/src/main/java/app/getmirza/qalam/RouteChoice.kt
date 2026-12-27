@@ -19,12 +19,33 @@ object RouteChoice {
     fun base(base: String, relay: Boolean): String =
         if (relay) base.replaceFirst("://$MAIN_HOST/", "://$IRAN_HOST/") else base
 
-    fun name(relay: Boolean) = if (relay) DevReportData.RELAY else DevReportData.DIRECT
-
     /** The other way may still work: no answer at all, or an answer that is the gateway's or the relay's own. */
-    fun otherMayHelp(error: Exception, relay: Boolean): Boolean = when {
-        error is ApiException -> error.code in 502..504 || (relay && error.code in listOf(404, 413))
+    fun otherMayHelp(error: Throwable, way: Way): Boolean = when {
+        error is ApiException -> error.code in 502..504 || (way.relay && error.code in listOf(404, 413)) ||
+            (way.packets && error.code in listOf(404, 410, 413, 429))
         else -> error is IOException
+    }
+}
+
+/**
+ * The ways of a dictation in the owner's order (28 Dec 2026): one live link, small packets over many connections, and
+ * both again through the relay in Iran. The phone's own engine comes after the last of them ([DictationController]).
+ */
+enum class Way(val relay: Boolean, val packets: Boolean) {
+    DIRECT_LIVE(false, false), DIRECT_PACKETS(false, true), RELAY_LIVE(true, false), RELAY_PACKETS(true, true);
+
+    val route get() = if (relay) DevReportData.RELAY else DevReportData.DIRECT
+    val transport get() = if (packets) "packets" else "live"
+    /** A sound file goes over one long connection too, so it does as well or as badly as the live link of its side. */
+    val live get() = if (relay) RELAY_LIVE else DIRECT_LIVE
+
+    companion object {
+        /** [forced]: the relay first. Not [auto]: no packets, and without [forced] only the straight link, as before. */
+        fun all(forced: Boolean, auto: Boolean): List<Way> = when {
+            auto -> if (forced) entries.sortedByDescending { it.relay } else entries
+            forced -> listOf(RELAY_LIVE, DIRECT_LIVE)
+            else -> listOf(DIRECT_LIVE)
+        }
     }
 }
 
@@ -34,24 +55,19 @@ object RouteChoice {
  * One for the whole process ([shared]): the keyboard and the later send of kept audio learn from each other.
  */
 class RouteMemory(private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 }) {
-    private val poorAt = arrayOfNulls<Long>(2)
+    private val poorAt = HashMap<Way, Long>()
 
     @Synchronized
-    fun poor(relay: Boolean) { poorAt[index(relay)] = nowMs() }
+    fun poor(way: Way) { poorAt[way] = nowMs() }
 
-    /** The person's choice of the relay ([forced]) or the direct way goes first, unless it did badly and the other did not since. */
+    /** [ways] with those that did badly lately last, the one that failed longest ago before the others. */
     @Synchronized
-    fun relay(forced: Boolean, auto: Boolean): Boolean {
-        if (!forced && !auto) return false
-        val first = recent(forced) ?: return forced
-        val second = recent(!forced) ?: return !forced
-        return if (second < first) !forced else forced
+    fun order(ways: List<Way>): List<Way> {
+        val (bad, good) = ways.partition { way ->
+            poorAt[way]?.let { nowMs() - it < if (way.relay) IRAN_RETRY_MS else DIRECT_RETRY_MS } == true
+        }
+        return good + bad.sortedBy { poorAt[it] }
     }
-
-    private fun recent(relay: Boolean): Long? =
-        poorAt[index(relay)]?.takeIf { nowMs() - it < if (relay) IRAN_RETRY_MS else DIRECT_RETRY_MS }
-
-    private fun index(relay: Boolean) = if (relay) 1 else 0
 
     companion object {
         val shared = RouteMemory()
@@ -59,24 +75,21 @@ class RouteMemory(private val nowMs: () -> Long = { System.nanoTime() / 1_000_00
 }
 
 /**
- * Runs [send] over [first], and once over the other way when the first gives out and [other] may be used. [poor] hears
- * of every way that gave out. [send]'s second argument is true when no other way is left.
+ * Runs [send] over the first of [ways], and over the next when one gives out. [poor] hears of every way that gave out.
+ * [send]'s second argument is true when no other way is left.
  */
-fun <T> overRoutes(first: Boolean, other: Boolean, poor: (relay: Boolean, error: Exception) -> Unit, send: (relay: Boolean, last: Boolean) -> T): T {
-    try {
-        return send(first, !other)
-    } catch (e: Exception) {
-        // A cancelled job is not a bad way.
-        if (Thread.currentThread().isInterrupted || !RouteChoice.otherMayHelp(e, first)) throw e
-        poor(first, e)
-        if (!other) throw e
+fun <T> overWays(ways: List<Way>, poor: (way: Way, error: Exception) -> Unit, send: (way: Way, last: Boolean) -> T): T {
+    ways.forEachIndexed { i, way ->
+        try {
+            return send(way, i == ways.lastIndex)
+        } catch (e: Exception) {
+            // A cancelled job is not a bad way.
+            if (Thread.currentThread().isInterrupted || !RouteChoice.otherMayHelp(e, way)) throw e
+            poor(way, e)
+            if (i == ways.lastIndex) throw e
+        }
     }
-    try {
-        return send(!first, true)
-    } catch (e: Exception) {
-        if (!Thread.currentThread().isInterrupted && RouteChoice.otherMayHelp(e, !first)) poor(!first, e)
-        throw e
-    }
+    throw IllegalArgumentException("no way")
 }
 
 /** An upload that gives up when nothing moves for [stallS] seconds, however long the whole of it takes. */

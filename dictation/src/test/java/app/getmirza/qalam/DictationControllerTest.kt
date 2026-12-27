@@ -1773,6 +1773,21 @@ class DictationStallTest {
         assertEquals(opened + 1, ports.openCount)
     }
 
+    @Test
+    fun `four ways that all stall are each tried once, then the phone's engine takes all the audio`() {
+        ports.ways = 4
+        ports.phoneAvailable = true
+        start()
+        repeat(4) { i ->
+            assertEquals(i + 1, ports.openCount)
+            assertEquals(0, ports.phoneOpened)
+            talk(4, heard = false)
+        }
+        assertEquals(1, ports.phoneOpened)
+        assertEquals(4, ports.openCount)
+        assertEquals("all the audio, from the start", 16 * 32_000, ports.phoneSession.audio.size())
+    }
+
     private fun speak(vararg messages: ServerMessage) = messages.forEach { ports.listener!!.onMessage(it) }
 
     /** [seconds] more of speech at one second each; the server hears it only while [heard]. */
@@ -1902,6 +1917,8 @@ class DictationStallTest {
 internal class FakePorts : DictationPorts {
     val poorLinks = mutableListOf<String>()
     override fun linkPoor(why: String) { poorLinks.add(why) }
+    var ways = 1
+    override fun linkWays() = ways
     val links = mutableListOf<Map<String, Any?>>()
     override fun link(data: Map<String, Any?>) { links.add(data) }
     var listener: RealtimeListener? = null
