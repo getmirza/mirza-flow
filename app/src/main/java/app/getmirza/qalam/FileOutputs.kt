@@ -76,6 +76,9 @@ class OutputJobStore(private val dir: File) {
     @Synchronized fun waiting(): List<Pair<Long, String>> =
         ids().flatMap { id -> load(id).filter { it.error == null && !it.waitingText }.map { id to it.key } }
 
+    /** Of [waiting], those not in [running] (`id/key`): the ones to try again when the user comes back to the app. */
+    fun idle(running: Set<String>): List<Pair<Long, String>> = waiting().filter { (id, key) -> "$id/$key" !in running }
+
     /** File ids with asks waiting for their text. */
     @Synchronized fun waitingForText(): List<Long> = ids().filter { id -> WaitForText.waiting(load(id)).isNotEmpty() }
 
@@ -204,6 +207,14 @@ class FileOutputs private constructor(context: Context) {
     fun resumeUnfinished() {
         store.waiting().forEach { (id, key) -> OutputWorker.enqueue(app, id, key) }
         store.waitingForText().forEach { textArrived(it) }
+    }
+
+    /**
+     * The user is back in the app: an output whose connection was cut is tried now, not at its next turn (the server
+     * keeps a finished one and hands it back, so it is not paid for twice). One being made is left alone.
+     */
+    fun appOpened() {
+        store.idle(running).forEach { (id, key) -> OutputWorker.enqueue(app, id, key, now = true) }
     }
 
     /** One attempt at output [key] of recording [id]; called by [OutputWorker]. */

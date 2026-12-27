@@ -71,4 +71,14 @@ class WaitForTextTest {
         assertEquals(listOf(PendingOutput("minutes", asked = 3)), store().load(9))
         assertEquals(listOf(9L to "minutes"), store().waiting())
     }
+
+    @Test
+    fun `back in the app, a cut-off output is tried again but not one being made or stopped`() {
+        val s = store()
+        s.put(7, PendingOutput("minutes", asked = 1))
+        s.put(8, PendingOutput("minutes", asked = 2))
+        s.put(9, PendingOutput("minutes", asked = 3, error = "no credit"))
+        s.put(10, PendingOutput("minutes", asked = 4, waitingText = true))
+        assertEquals(listOf(7L to "minutes"), s.idle(running = setOf("8/minutes")))
+    }
 }
