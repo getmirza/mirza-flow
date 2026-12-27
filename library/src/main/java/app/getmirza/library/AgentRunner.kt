@@ -89,6 +89,17 @@ object AgentRunner {
         }
     }
 
+    /** The user's switch of a standing order. */
+    fun switch(order: AgentOrder, on: Boolean, done: (Boolean) -> Unit) {
+        val c = chat ?: return
+        hands.execute {
+            val ok = c.switch(order.id, on)
+            Monitoring.event("agent_order_switch", mapOf("on" to on, "ok" to ok, "why" to order.why.orEmpty()))
+            main.post { done(ok) }
+            changed()
+        }
+    }
+
     /** [done] gets the file on this phone, or null when it could not be brought. */
     fun open(context: Context, m: AgentMessage, done: (File?) -> Unit) {
         val c = chat ?: return

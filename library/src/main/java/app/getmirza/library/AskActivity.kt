@@ -68,6 +68,7 @@ class AskActivity : Activity() {
         // Conversations from before stay on the old page. A question typed over one library goes to Mirza too, who
         // knows every file of the user.
         val old = intent.hasExtra(EXTRA_THREAD) || intent.getBooleanExtra(EXTRA_LIST, false)
+        if (intent.getBooleanExtra(EXTRA_ORDERS, false)) return showOrders(h)
         if (!old && AgentRunner.offered(this, h.api())) return showAgent(h, fresh = savedInstanceState == null)
         AskSyncRunner.start(this, h.api())
         // Rebuilt by the system: the conversation that was open, not a new empty one.
@@ -106,7 +107,8 @@ class AskActivity : Activity() {
             Monitoring.event("agent_link_open", mapOf("timed" to (ms != null)))
             openFile(id, ms) { Snack.show(this, tr("این پرونده در کتابخانه‌ی این گوشی نیست.", "This file is not in this phone's library.")) }
         }, onAdded = { scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } },
-            signedOut = { !h.api().auth.isSignedIn }, onSignIn = { SignIn.start(this, h.api()) })
+            signedOut = { !h.api().auth.isSignedIn }, onSignIn = { SignIn.start(this, h.api()) },
+            onOrders = { startActivity(intent(this).putExtra(EXTRA_ORDERS, true)) })
         scroll = ScrollView(this).apply {
             isFillViewport = true
             addView(LinearLayout(this@AskActivity).apply {
@@ -116,7 +118,12 @@ class AskActivity : Activity() {
             })
         }
         val earlier = iconButton(Icon.HISTORY, tr("گفت‌وگوهای قبلی", "Earlier conversations")) { startActivity(Intent(this, AskActivity::class.java).putExtra(EXTRA_LIST, true)) }
-        setContentView(page(bar(tr("میرزا", "Mirza"), earlier), scroll, p.inputView))
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(bar(tr("میرزا", "Mirza"), earlier))
+            addView(p.ordersRow)
+        }
+        setContentView(page(top, scroll, p.inputView))
         val changed = {
             if (isDestroyed || isFinishing) Unit
             // This account has no agent: the old page, with what was not taken here.
@@ -128,6 +135,19 @@ class AskActivity : Activity() {
         if (fresh) intent.getStringExtra(EXTRA_QUESTION)?.let(p::ask)
         Monitoring.screen("agent")
         Monitoring.event("agent_open", mapOf("messages" to chat.messages.size))
+    }
+
+    /** What Mirza does by itself for this user, each with its switch. */
+    private fun showOrders(h: LibraryHost) {
+        val chat = AgentRunner.start(this, h.api())
+        val p = OrdersPanel(this, h.jalali(), chat, onAsk = { AgentRunner.ask(it); finish() })
+        val body = ScrollView(this).apply { addView(p.view) }
+        setContentView(page(bar(tr("دستورهای همیشگی", "Standing orders"), null), body, View(this)))
+        val changed = { if (isDestroyed || isFinishing) Unit else if (!chat.offered) finish() else p.render() }
+        onAgentChanged = changed
+        p.render()
+        Monitoring.screen("agent_orders")
+        Monitoring.event("agent_orders_open", mapOf("orders" to (chat.orders?.size ?: -1), "on" to (chat.orders?.count { it.on } ?: -1)))
     }
 
     override fun onStart() {
@@ -318,6 +338,7 @@ class AskActivity : Activity() {
         private const val EXTRA_THREAD = "thread"
         private const val EXTRA_NEW = "new"
         private const val EXTRA_LIST = "list"
+        private const val EXTRA_ORDERS = "orders"
         private const val EXTRA_QUESTION = "question"
         private const val EXTRA_LIBRARY = "library"
         private const val EXTRA_LIBRARY_NAME = "library_name"

@@ -23,6 +23,8 @@ class AgentChatTest {
         var jobs = emptyList<AgentJob>()
         val asked = ArrayList<String>()
         var downloads = 0
+        var now = emptyList<AgentStep>()
+        var orders: List<AgentOrder>? = null
         private var rev = 0L
 
         private fun reach() {
@@ -39,7 +41,7 @@ class AgentChatTest {
         override fun feed(since: Long): AgentFeed {
             reach()
             during()
-            return AgentFeed(kept.values.filter { it.first > since }.map { it.second }, rev, false, jobs)
+            return AgentFeed(kept.values.filter { it.first > since }.map { it.second }, rev, false, jobs, now, orders, orders?.let { 7 })
         }
         override fun say(message: AgentMessage): AgentMessage {
             reach()
@@ -54,6 +56,10 @@ class AgentChatTest {
             reach()
             put(kept.getValue(ref).second.copy(state = State.DONE, text = if (yes) "شد" else "نشد"))
             return kept.getValue(ref).second
+        }
+        override fun switch(order: String, on: Boolean): List<AgentOrder> {
+            reach()
+            return orders.orEmpty().map { if (it.id == order) it.copy(on = on) else it }.also { orders = it }
         }
         override fun file(ref: String, to: File) { reach(); downloads++; to.writeText("PDF") }
     }
@@ -210,6 +216,70 @@ class AgentChatTest {
         assertEquals(12L, feed.items[1].fileBytes)
         assertEquals("", feed.items[0].title)
         assertEquals(AgentJob("پی‌دی‌اف", "جلسه"), feed.jobs.single())
+    }
+
+    @Test fun `steps, order rows and orders are read, and steps stay on the phone`() {
+        val feed = AgentJson.feed("""{"items":[{"ref":"app1","role":"user","kind":"text","state":"done","reason":"not_meant","rev":5,"text":"صورت‌جلسه کن","at":7,"order":"s1",
+            "steps":[{"tool":"library_read","about":"جلسه","file":"a-1","state":"done"},{"tool":"make_minutes","about":"جلسه","state":"failed"}]}],
+            "cursor":5,"more":false,"jobs":[],"now":{"ref":"app2","steps":[{"tool":"web_search","about":"نرخ","state":"running"}]},
+            "orders":[{"id":"s1","when":"هر ضبط تازه","task":"صورت‌جلسه کن","place":"chat","state":"off","why":"no_credit","runs":3,
+              "last":{"at":"2026-12-27T10:00:00.000Z","title":"جلسه","state":"failed","reason":"no_credit"}}],"orders_left_today":4}""")
+        assertEquals("s1", feed.items.single().order)
+        assertEquals(listOf(AgentStep("web_search", "نرخ", AgentStep.State.RUNNING)), feed.now)
+        assertEquals(AgentOrder("s1", "هر ضبط تازه", "صورت‌جلسه کن", on = false, inBot = true, why = "no_credit",
+            last = AgentOrder.Run("2026-12-27T10:00:00.000Z", "جلسه", "failed", "no_credit")), feed.orders!!.single())
+        assertEquals(4, feed.ordersLeft)
+        assertEquals(feed.items.single(), AgentJson.message(AgentJson.toJson(feed.items.single())))
+        // An account from before steps and orders, and an agent that could not be asked just now.
+        val old = AgentJson.feed("""{"items":[{"ref":"app1","role":"user","text":"س","at":7}],"cursor":5,"more":false,"jobs":[],"now":null,"orders":null,"orders_left_today":null}""")
+        assertNull(old.orders); assertNull(old.ordersLeft)
+        assertEquals("", old.items.single().order)
+    }
+
+    private val order = AgentOrder("s1", "هر ضبط تازه", "صورت‌جلسه کن", on = true)
+
+    @Test fun `an order is switched only when the account did it`() {
+        account.orders = listOf(order); chat.sync()
+        account.online = false
+        assertFalse(chat.switch("s1", false))
+        assertTrue(chat.orders!!.single().on)
+        account.online = true
+        assertTrue(chat.switch("s1", false))
+        assertFalse(chat.orders!!.single().on)
+    }
+
+    @Test fun `orders not known just now stay as they were, and an older page does not undo a switch`() {
+        account.orders = listOf(order); chat.sync()
+        account.orders = null; chat.sync()
+        assertEquals(listOf(order), chat.orders)
+        assertEquals(7, chat.ordersLeft)
+        account.orders = listOf(order)
+        account.during = { chat.switch("s1", false); account.orders = listOf(order) } // the page was read before the tap
+        chat.sync()
+        assertFalse(chat.orders!!.single().on)
+        chat.forget()
+        assertNull(chat.orders)
+    }
+
+    @Test fun `a run of a standing order is counted by itself, and is not a question of the user`() {
+        chat.sync(); chat.ask("خلاصه کن"); chat.sync()
+        val words = "صورت‌جلسه کن\n«جلسه»"
+        account.put(AgentMessage("app9", true, Kind.TEXT, words, clock, State.WORKING, order = "s1"))
+        assertEquals(emptyList<String>(), chat.sync().map { it.first })
+        account.put(AgentMessage("app9", true, Kind.TEXT, words, clock, State.DONE, order = "s1", steps = listOf(AgentStep("library_read", "جلسه", AgentStep.State.DONE))))
+        val run = chat.sync().single()
+        assertEquals("agent_order_run", run.first)
+        assertEquals(1, run.second["steps"])
+        assertFalse(run.toString().contains("جلسه")) // no names in statistics
+        clock += 1_000
+        assertEquals(true, chat.ask("خلاصه کن").single().second["again"]) // the order's row is not what the user said last
+    }
+
+    @Test fun `steps are named, and the same work in a row is one line`() {
+        val done = AgentStep.State.DONE
+        assertEquals(listOf("گشتن در پرونده‌ها: «بودجه»" to done, "خواندن پرونده: «جلسه»" to AgentStep.State.FAILED, "سفارش ساخت صورت‌جلسه: «جلسه»" to done, "یک کار دیگر" to done),
+            AgentWords.lines(listOf(AgentStep("library_search", "بودجه", done), AgentStep("library_read", "جلسه", done),
+                AgentStep("library_read", "جلسه", AgentStep.State.FAILED), AgentStep("make_minutes", "جلسه", done), AgentStep("new_tool", "", done))))
     }
 
     @Test fun `links to files and moments, and the question's trace`() {

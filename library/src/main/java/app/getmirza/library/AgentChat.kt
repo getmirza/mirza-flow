@@ -33,6 +33,10 @@ data class AgentMessage(
     val reason: String? = null,
     /** A question that failed there and is to be asked again; a plain repeat is never asked twice. */
     val retry: Boolean = false,
+    /** What Mirza did for this question, in order. */
+    val steps: List<AgentStep> = emptyList(),
+    /** Not typed by the user: a standing order of theirs started it. */
+    val order: String = "",
 ) {
     enum class Kind { TEXT, RESULT, FILE, CONFIRM }
     enum class State {
@@ -50,7 +54,30 @@ data class AgentMessage(
 /** Something being made for the user now: «پی‌دی‌اف» of «جلسه‌ی بودجه». */
 data class AgentJob(val label: String, val title: String)
 
-data class AgentFeed(val items: List<AgentMessage>, val cursor: Long, val more: Boolean, val jobs: List<AgentJob>)
+/** What the user told Mirza to do from now on. It is made by saying so and a «بله»; here it is only switched. */
+data class AgentOrder(
+    val id: String,
+    /** «هر ضبط تازه، از ۵ دقیقه به بالا», in the account's words. */
+    val whenText: String,
+    val task: String,
+    val on: Boolean,
+    /** Its results come to the messenger, not here. */
+    val inBot: Boolean = false,
+    /** Mirza switched it off itself: «no_credit». */
+    val why: String? = null,
+    val last: Run? = null,
+) {
+    data class Run(val at: String, val title: String, val state: String, val reason: String?)
+}
+
+data class AgentFeed(
+    val items: List<AgentMessage>, val cursor: Long, val more: Boolean, val jobs: List<AgentJob>,
+    /** What is being done now for a question asked here, so far. */
+    val now: List<AgentStep> = emptyList(),
+    /** Null: not known just now. */
+    val orders: List<AgentOrder>? = null,
+    val ordersLeft: Int? = null,
+)
 
 /** The account's side. Blocking; throws [IOException] when it cannot be reached and [ApiException] when it refuses. */
 interface AgentServer {
@@ -58,6 +85,8 @@ interface AgentServer {
     fun say(message: AgentMessage): AgentMessage
     fun answer(ref: String, yes: Boolean): AgentMessage
     fun file(ref: String, to: File)
+    /** Switches a standing order; returns them all. */
+    fun switch(order: String, on: Boolean): List<AgentOrder>
 }
 
 /** What happened, for the usage statistics: counts and kinds, never what was written. */
@@ -69,6 +98,15 @@ class AgentChat(private val file: File, private val server: AgentServer, private
         private set
     @Volatile var jobs: List<AgentJob> = emptyList()
         private set
+    @Volatile var steps: List<AgentStep> = emptyList()
+        private set
+    /** Null until the account told them once. */
+    @Volatile var orders: List<AgentOrder>? = null
+        private set
+    /** How many times all orders together may still run today. */
+    @Volatile var ordersLeft: Int? = null
+        private set
+    private var switched = 0
     /** The last try found no internet: waiting questions say so. */
     @Volatile var offline = false
         private set
@@ -101,7 +139,7 @@ class AgentChat(private val file: File, private val server: AgentServer, private
     @Synchronized
     fun ask(text: String): List<AgentEvent> {
         val q = text.trim().take(MAX_CHARS)
-        val before = messages.lastOrNull { it.fromUser }
+        val before = messages.lastOrNull { it.fromUser && it.order.isEmpty() }
         val m = AgentMessage("app" + Tracing.newTraceId().replace("-", ""), true, AgentMessage.Kind.TEXT, q, now(), AgentMessage.State.LOCAL)
         put(listOf(m))
         // The same words again soon after: the answer was not what the user wanted.
@@ -131,10 +169,14 @@ class AgentChat(private val file: File, private val server: AgentServer, private
             }
             do {
                 val from = cursor
+                val taps = switched
                 val page = server.feed(from)
                 if (cursor > 0) events += news(page.items)
                 synchronized(this) {
                     jobs = page.jobs
+                    steps = page.now
+                    // A switch tapped while this page was on its way is newer than what it says.
+                    if (taps == switched) page.orders?.let { orders = it; ordersLeft = page.ordersLeft }
                     cursor = page.cursor
                     refusedAt = 0
                     // «Send again» tapped while this page was on its way: the older failure in it must not undo the tap.
@@ -164,6 +206,15 @@ class AgentChat(private val file: File, private val server: AgentServer, private
         false
     }
 
+    /** The user's switch of a standing order. False when it did not reach the account: nothing changed. */
+    fun switch(order: String, on: Boolean): Boolean = try {
+        val all = server.switch(order, on)
+        synchronized(this) { orders = all; switched++ }
+        true
+    } catch (e: IOException) {
+        false
+    }
+
     /** The made file on this phone, brought from the account the first time. Throws [IOException]. */
     fun open(m: AgentMessage, dir: File): File {
         val name = m.title.replace(Regex("[\\\\/:*?\"<>|\\n]"), " ").trim().trimStart('.').ifEmpty { "file" }
@@ -183,7 +234,7 @@ class AgentChat(private val file: File, private val server: AgentServer, private
     /** Another account signed in. */
     @Synchronized
     fun forget() {
-        messages = emptyList(); jobs = emptyList(); cursor = 0; refusedAt = 0; untaken = ""
+        messages = emptyList(); jobs = emptyList(); steps = emptyList(); orders = null; ordersLeft = null; cursor = 0; refusedAt = 0; untaken = ""
         save()
     }
 
@@ -192,9 +243,12 @@ class AgentChat(private val file: File, private val server: AgentServer, private
         val have = messages.associateBy { it.ref }
         return items.mapNotNull { m ->
             val old = have[m.ref]
+            val over = m.state == AgentMessage.State.DONE || m.state == AgentMessage.State.FAILED
             when {
+                m.order.isNotEmpty() -> if (!over || old?.state == m.state) null else
+                    "agent_order_run" to mapOf("ok" to (m.state == AgentMessage.State.DONE), "reason" to m.reason.orEmpty(), "steps" to m.steps.size, "trace" to trace(m.ref))
                 m.fromUser && old?.state == AgentMessage.State.WORKING && m.state != AgentMessage.State.WORKING ->
-                    "agent_answered" to mapOf("ok" to (m.state == AgentMessage.State.DONE), "reason" to m.reason.orEmpty(), "ms" to now() - old.atMs, "trace" to trace(m.ref))
+                    "agent_answered" to mapOf("ok" to (m.state == AgentMessage.State.DONE), "reason" to m.reason.orEmpty(), "ms" to now() - old.atMs, "steps" to m.steps.size, "steps_failed" to m.steps.count { it.state == AgentStep.State.FAILED }, "trace" to trace(m.ref))
                 old == null && !m.fromUser && m.kind != AgentMessage.Kind.TEXT -> "agent_got" to mapOf("kind" to m.kind.name.lowercase(), "file" to m.fileKind)
                 else -> null
             }
@@ -271,18 +325,35 @@ object AgentJson {
             fileBytes = file?.optLong("bytes") ?: 0,
             reason = if (o.isNull("reason")) null else o.optString("reason"),
             retry = o.optBoolean("retry"),
+            steps = steps(o),
+            order = if (o.isNull("order")) "" else o.optString("order"),
         )
+    }
+
+    private fun steps(o: JSONObject?): List<AgentStep> = list(o?.optJSONArray("steps")) {
+        AgentStep(it.optString("tool"), it.optString("about"),
+            AgentStep.State.entries.firstOrNull { s -> s.name.equals(it.optString("state"), true) } ?: AgentStep.State.DONE)
+    }
+
+    fun orders(a: JSONArray?): List<AgentOrder> = list(a) { o ->
+        AgentOrder(o.optString("id"), o.optString("when"), o.optString("task"), on = o.optString("state") == "on", inBot = o.optString("place") == "chat",
+            why = if (o.isNull("why")) null else o.optString("why"),
+            last = o.optJSONObject("last")?.let {
+                AgentOrder.Run(it.optString("at"), if (it.isNull("title")) "" else it.optString("title"), it.optString("state"), if (it.isNull("reason")) null else it.optString("reason"))
+            })
     }
 
     fun toJson(m: AgentMessage): JSONObject = JSONObject().put("ref", m.ref).put("role", if (m.fromUser) "user" else "assistant")
         .put("kind", m.kind.name.lowercase()).put("text", m.text).put("at", m.atMs).put("state", m.state.name.lowercase())
         .put("title", m.title).put("reason", m.reason ?: JSONObject.NULL).put("retry", m.retry)
+        .put("order", m.order).put("steps", JSONArray().apply { m.steps.forEach { put(JSONObject().put("tool", it.tool).put("about", it.about).put("state", it.state.name.lowercase())) } })
         .apply { if (m.kind == AgentMessage.Kind.FILE) put("file", JSONObject().put("kind", m.fileKind).put("bytes", m.fileBytes)) }
 
     fun feed(raw: String): AgentFeed {
         val o = JSONObject(raw)
         return AgentFeed(list(o.optJSONArray("items"), ::message), o.optLong("cursor"), o.optBoolean("more"),
-            list(o.optJSONArray("jobs")) { AgentJob(it.optString("label"), it.optString("title")) })
+            list(o.optJSONArray("jobs")) { AgentJob(it.optString("label"), it.optString("title")) },
+            steps(o.optJSONObject("now")), o.optJSONArray("orders")?.let(::orders), if (o.isNull("orders_left_today")) null else o.optInt("orders_left_today"))
     }
 }
 
@@ -295,6 +366,9 @@ class AccountAgentServer(private val api: MirzaApi) : AgentServer {
 
     override fun answer(ref: String, yes: Boolean) =
         AgentJson.message(JSONObject(api.agentCall("POST", "/messages/$ref/answer", JSONObject().put("yes", yes).toString())))
+
+    override fun switch(order: String, on: Boolean) =
+        AgentJson.orders(JSONObject(api.agentCall("POST", "/orders/$order", JSONObject().put("on", on).toString())).optJSONArray("orders"))
 
     override fun file(ref: String, to: File) = api.agentFile("/files/$ref", to)
 }

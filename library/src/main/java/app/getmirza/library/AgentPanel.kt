@@ -20,6 +20,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import app.getmirza.qalam.Dates
 import app.getmirza.qalam.Icon
+import app.getmirza.qalam.IconView
 import app.getmirza.qalam.MATCH
 import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.Monitoring
@@ -31,6 +32,7 @@ import app.getmirza.qalam.appLayoutDirection
 import app.getmirza.qalam.card
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.iconTile
+import app.getmirza.qalam.navRow
 import app.getmirza.qalam.primaryButton
 import app.getmirza.qalam.secondaryButton
 import app.getmirza.qalam.singleLine
@@ -54,6 +56,7 @@ class AgentPanel(
     /** The account's session ended while the talk is open; [onSignIn] opens the sign-in. */
     private val signedOut: () -> Boolean = { false },
     private val onSignIn: () -> Unit = {},
+    private val onOrders: () -> Unit = {},
 ) {
     val messagesView: LinearLayout = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -104,8 +107,9 @@ class AgentPanel(
 
     /** Draws the conversation as it is now. */
     fun render() {
+        renderOrders()
         val all = chat.messages
-        val now: List<Any> = listOf(all, chat.jobs, chat.offline, chat.down, limit, answering.toSet(), opened.toSet(), signedOut())
+        val now: List<Any> = listOf(all, chat.jobs, chat.offline, chat.down, chat.steps, limit, answering.toSet(), opened.toSet(), signedOut())
         if (now == shown) return
         val last = (shown.firstOrNull() as? List<*>)?.lastOrNull()
         shown = now
@@ -131,6 +135,7 @@ class AgentPanel(
             addView(activity.primaryButton(tr("ورود", "Sign in")) { onSignIn() }, LinearLayout.LayoutParams(MATCH, activity.dp(48)).apply { topMargin = activity.dp(8) })
         }
         val waits = chat.messages.any { it.state == AgentMessage.State.LOCAL }
+        val doing = AgentWords.lines(chat.steps)
         val lines = chat.jobs.map { tr("در حال ساخت ${it.label} از «${it.title}»…", "Making ${it.label} of “${it.title}”…") } +
             when {
                 waits && chat.offline -> listOf(tr("اینترنت نیست. پیام نگه داشته شد و با وصل شدن فرستاده می‌شود.", "No internet. The message is kept and sent once you are online."))
@@ -139,7 +144,7 @@ class AgentPanel(
                 else -> emptyList()
             }
         if (lines.isEmpty()) return null
-        return LinearLayout(activity).apply {
+        val wait = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, activity.dp(4), 0, activity.dp(8))
@@ -147,6 +152,53 @@ class AgentPanel(
                 LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)).apply { marginEnd = activity.dp(8) })
             addView(line(lines.joinToString("\n")), LinearLayout.LayoutParams(0, WRAP, 1f))
         }
+        if (doing.isEmpty() || waits) return wait
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(steps(doing.takeLast(LIVE_STEPS)))
+            addView(wait)
+        }
+    }
+
+    /** What was done, line by line: done, failed, or going on. */
+    private fun steps(lines: List<Pair<String, AgentStep.State>>): View = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        lines.forEach { (words, state) ->
+            val (icon, said) = when (state) {
+                AgentStep.State.DONE -> Icon.CHECK to words
+                AgentStep.State.FAILED -> Icon.CLOSE to tr("$words — نشد", "$words — did not work")
+                AgentStep.State.RUNNING -> Icon.MORE to words
+            }
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, activity.dp(3), 0, activity.dp(3))
+                addView(IconView(activity, icon, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(activity.dp(14), activity.dp(14)).apply { marginEnd = activity.dp(8) })
+                addView(line(said).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            })
+        }
+    }
+
+    /** The way to what Mirza does by itself; empty until the account told it. */
+    val ordersRow: LinearLayout = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutDirection = appLayoutDirection
+        setPadding(activity.dp(16), 0, activity.dp(16), 0)
+    }
+    private var ordersShown: String? = null
+
+    private fun renderOrders() {
+        val orders = chat.orders ?: return ordersRow.run { removeAllViews(); ordersShown = null }
+        val on = orders.count { it.on }
+        val value = when {
+            orders.isEmpty() -> tr("ندارید", "None")
+            on == 0 -> tr("خاموش", "Off")
+            else -> tr("${Dates.persianDigits(on.toString())} روشن", "$on on")
+        }
+        if (value == ordersShown) return
+        ordersShown = value
+        ordersRow.removeAllViews()
+        ordersRow.addView(navRow(activity, Icon.REFRESH, tr("دستورهای همیشگی", "Standing orders"), value) { onOrders() })
     }
 
     private fun intro(): View = LinearLayout(activity).apply {
@@ -159,7 +211,7 @@ class AgentPanel(
         listOf(
             tr("آخرین جلسه‌ام درباره‌ی چه بود؟", "What was my last meeting about?"),
             tr("از آخرین ضبطم صورت‌جلسه‌ی پی‌دی‌اف بساز", "Make PDF minutes of my last recording"),
-            tr("این هفته چه چیزهایی ضبط کردم؟", "What did I record this week?"),
+            tr("از این به بعد هر جلسه‌ی تازه را صورت‌جلسه کن", "From now on, write minutes of every new meeting"),
         ).forEach { q ->
             addView(activity.textButton(q) { ask(q) }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL; textDirection = View.TEXT_DIRECTION_ANY_RTL },
                 LinearLayout.LayoutParams(MATCH, activity.dp(48)).apply { topMargin = activity.dp(4) })
@@ -168,6 +220,7 @@ class AgentPanel(
     }
 
     private fun draw(m: AgentMessage): View = when {
+        m.order.isNotEmpty() -> order(m)
         m.fromUser -> question(m)
         m.kind == AgentMessage.Kind.FILE -> file(m)
         m.kind == AgentMessage.Kind.RESULT -> result(m)
@@ -181,13 +234,55 @@ class AgentPanel(
         addView(box(MirzaTokens.alpha(MirzaTokens.primary.main, MirzaTokens.SOFT_BG)) {
             addView(activity.text(m.text, MirzaTokens.Type.body1).apply { textDirection = View.TEXT_DIRECTION_ANY_RTL; setTextIsSelectable(true) })
         }, LinearLayout.LayoutParams(WRAP, WRAP))
+        ending(m)
+    }
+
+    /** What follows a question once it is over: what was done for it, or why it failed. */
+    private fun LinearLayout.ending(m: AgentMessage) {
+        if (m.steps.isNotEmpty() && m.state != AgentMessage.State.WORKING) stepsOf(m)
         if (m.state == AgentMessage.State.FAILED) {
-            addView(line(why(m.reason), MirzaTokens.Accent.error), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+            addView(line(why(m.reason, m.order.isNotEmpty()), MirzaTokens.Accent.error), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
             addView(activity.textButton(tr("دوباره بفرست", "Send again")) { AgentRunner.retry(m.ref) }, LinearLayout.LayoutParams(WRAP, activity.dp(48)))
         }
     }
 
-    private fun why(reason: String?) = when (reason) {
+    /** Folded: «۳ کار انجام شد»; a tap shows them. */
+    private fun LinearLayout.stepsOf(m: AgentMessage) {
+        val lines = AgentWords.lines(m.steps)
+        val list = steps(lines).apply { visibility = if (m.ref in opened) View.VISIBLE else View.GONE }
+        val n = Dates.persianDigits(lines.size.toString())
+        fun label() = if (list.visibility == View.VISIBLE) tr("بستن گام‌ها", "Hide steps") else tr("چه کرد؟ $n گام", if (lines.size == 1) "What it did: 1 step" else "What it did: ${lines.size} steps")
+        val button = activity.textButton(label()) {}
+        button.applyType(MirzaTokens.Type.caption)
+        button.setTextColor(MirzaTokens.textSecondary)
+        button.setOnClickListener {
+            val open = list.visibility != View.VISIBLE
+            if (open) { opened += m.ref; Monitoring.event("agent_steps_open", mapOf("steps" to lines.size, "failed" to m.steps.count { it.state == AgentStep.State.FAILED })) } else opened -= m.ref
+            list.visibility = if (open) View.VISIBLE else View.GONE
+            button.text = label()
+        }
+        addView(button, LinearLayout.LayoutParams(WRAP, activity.dp(40)))
+        addView(list, LinearLayout.LayoutParams(MATCH, WRAP))
+    }
+
+    /** Started by a standing order: says so, and is not drawn as something the user said. */
+    private fun order(m: AgentMessage): View = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        // The account writes the work, then the file in its own line.
+        val file = m.text.substringAfterLast('\n', "").takeIf { it.startsWith("«") }.orEmpty()
+        val task = if (file.isEmpty()) m.text else m.text.substringBeforeLast('\n')
+        if (m.reason == "not_meant") {
+            addView(line(tr("دستور همیشگی: $file به این دستور مربوط نبود؛ کاری نشد.", "Standing order: $file was not what the order means; nothing was done.")))
+            return@apply
+        }
+        addView(line(if (file.isEmpty()) tr("دستور همیشگی شما", "Your standing order") else tr("دستور همیشگی شما برای $file", "Your standing order for $file")).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+        addView(activity.text(task, MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply { textDirection = View.TEXT_DIRECTION_ANY_RTL; maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+        ending(m)
+    }
+
+    private fun why(reason: String?, order: Boolean) = if (order && reason == "no_credit")
+        tr("سکه‌ی حسابتان کافی نبود و این دستور خاموش شد. از «حساب» سکه بگیرید، بعد آن را در «دستورهای همیشگی» روشن کنید.", "Your account had too few coins and this order was switched off. Get coins under “Account”, then switch it on under “Standing orders”.")
+    else when (reason) {
         "no_credit" -> tr("سکه‌ی حسابتان برای این کار کافی نیست. از «حساب» سکه بگیرید و دوباره بفرستید.", "Your account has too few coins for this. Get coins under “Account”, then send again.")
         "interrupted" -> tr("کار وسط راه قطع شد.", "This was cut off half-way.")
         "timeout" -> tr("جواب بیش از اندازه طول کشید.", "The answer took too long.")
@@ -326,6 +421,8 @@ class AgentPanel(
 
     companion object {
         private const val PAGE = 60
+        /** Only the latest are shown while Mirza works. */
+        private const val LIVE_STEPS = 4
         /** A result longer than this starts folded. */
         private const val LONG = 900
         private val BOT_MADE = Regex("[om]\\d+")
