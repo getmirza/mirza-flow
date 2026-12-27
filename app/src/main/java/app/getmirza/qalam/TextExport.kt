@@ -7,7 +7,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Picture
 import android.graphics.pdf.PdfDocument
 import android.os.Handler
 import android.os.Looper
@@ -18,8 +17,7 @@ import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import androidx.core.content.FileProvider
-import io.noties.markwon.core.spans.TextLayoutSpan
-import io.noties.markwon.ext.tables.TableTheme
+import io.noties.markwon.core.spans.HeadingSpan
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -134,7 +132,7 @@ class TextExport(private val activity: Activity) {
     private fun pdf(title: String, markdown: String): (AtomicBoolean, (String) -> Unit) -> List<File> = { cancelled, _ ->
         val page = PageSpec(width = 595, height = 842, margin = 48, textPx = 11f, titlePx = 16f)
         val layout = layoutOf(activity, title, markdown, page)
-        val breaks = pageBreaks(layout, page.height - 2 * page.margin)
+        val breaks = slices(layout, page.height - 2 * page.margin)
         val doc = PdfDocument()
         try {
             breaks.forEachIndexed { i, range ->
@@ -154,7 +152,7 @@ class TextExport(private val activity: Activity) {
     private fun images(title: String, markdown: String): (AtomicBoolean, (String) -> Unit) -> List<File> = { cancelled, step ->
         val page = PageSpec(width = 1080, height = 1528, margin = 80, textPx = 30f, titlePx = 44f)
         val layout = layoutOf(activity, title, markdown, page)
-        val all = pageBreaks(layout, page.height - 2 * page.margin)
+        val all = slices(layout, page.height - 2 * page.margin)
         if (all.size > MAX_PICTURES) main.post {
             Snack.show(activity, tr("فقط ${Dates.persianDigits(MAX_PICTURES.toString())} صفحهٔ اول عکس شد؛ برای همهٔ متن «فایل PDF» را بزنید.", "Only the first $MAX_PICTURES pages became pictures; use “PDF file” for the whole text."), long = true)
         }
@@ -175,37 +173,6 @@ class TextExport(private val activity: Activity) {
     }
 
     internal class PageSpec(val width: Int, val height: Int, val margin: Int, val textPx: Float, val titlePx: Float)
-
-    /** Which lines go on which page: a page ends before the first line that would not fit. */
-    private fun pageBreaks(layout: StaticLayout, room: Int): List<IntRange> {
-        val pages = ArrayList<IntRange>()
-        var first = 0
-        while (first < layout.lineCount) {
-            val top = layout.getLineTop(first)
-            var last = first
-            while (last + 1 < layout.lineCount && layout.getLineBottom(last + 1) - top <= room) last++
-            pages += first..last
-            first = last + 1
-        }
-        return pages.ifEmpty { listOf(0..0) }
-    }
-
-    private fun draw(canvas: Canvas, layout: StaticLayout, lines: IntRange, page: PageSpec, index: Int, count: Int) {
-        canvas.drawColor(Color.WHITE)
-        val top = layout.getLineTop(lines.first)
-        val bottom = layout.getLineBottom(lines.last)
-        canvas.save()
-        canvas.translate(page.margin.toFloat(), (page.margin - top).toFloat())
-        canvas.clipRect(0, top, layout.width, bottom)
-        layout.draw(canvas)
-        canvas.restore()
-        if (count > 1) {
-            val foot = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
-                color = Color.GRAY; textSize = page.textPx * 0.8f; typeface = UiStyle.typeface(400); textAlign = android.graphics.Paint.Align.CENTER
-            }
-            canvas.drawText(Dates.persianDigits("${index + 1} / $count"), page.width / 2f, page.height - page.margin / 2f, foot)
-        }
-    }
 
     // ---- Reading aloud ------------------------------------------------------------------------------------------
 
@@ -270,31 +237,91 @@ class TextExport(private val activity: Activity) {
                 textSize = page.textPx
                 typeface = UiStyle.typeface(400)
             }
-            // Table lines and padding follow the page's text size, not the phone screen's density.
-            val table = TableTheme.Builder()
-                .tableCellPadding((page.textPx * 0.4f).toInt())
-                .tableBorderWidth(maxOf(1, (page.textPx / 16f).toInt()))
-                .build()
-            val body: Spanned = ReadingMarkdown.create(context, table).toMarkdown(RtlTables.mirror(markdown))
+            val body = ReadingMarkdown.create(context, page.textPx).toMarkdown(withoutTitle(title, markdown))
             val all = SpannableStringBuilder()
             all.append(title, android.text.style.AbsoluteSizeSpan(page.titlePx.toInt()), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             all.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, all.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             all.append("\n\n").append(body)
             val width = page.width - 2 * page.margin
-            fun build() = StaticLayout.Builder.obtain(all, 0, all.length, paint, width)
+            ReadingTables.fit(all, width, (page.textPx * 0.45f).toInt())
+            return StaticLayout.Builder.obtain(all, 0, all.length, paint, width)
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL)
+                .setTextDirection(if (ReadingMarkdown.isRtl(markdown)) TextDirectionHeuristics.FIRSTSTRONG_RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR)
                 .setLineSpacing(page.textPx * 0.45f, 1f)
                 .setIncludePad(true)
                 .build()
-            // A table learns its width only while it is drawn, and its row heights follow: draw once, then lay out again.
-            val first = build()
-            // Without this a table takes the width of the whole page, margins included, and runs off it.
-            TextLayoutSpan.applyTo(all, first)
-            val picture = Picture()
-            first.draw(picture.beginRecording(width, maxOf(1, first.height)))
-            picture.endRecording()
-            return build()
+        }
+
+        /** The text without a first heading that only says the title again («صورت جلسه» under «صورت‌جلسه»). */
+        internal fun withoutTitle(title: String, markdown: String): String {
+            fun plain(s: String) = s.filter { it.isLetterOrDigit() }
+            val text = markdown.trimStart()
+            val first = text.lineSequence().first()
+            return if (first.startsWith("#") && plain(first) == plain(title)) text.removePrefix(first) else markdown
+        }
+
+        /** What goes on one page: the layout from [top] to [bottom], under a table's [header] when the page starts inside it. */
+        internal class Slice(val top: Int, val bottom: Int, val header: ReadingTables.RowSpan?)
+
+        /**
+         * Cuts the layout into pages of [room]. A heading never ends a page, a table that goes on starts the new page
+         * with its header, and a row taller than a page is cut between two lines of its text.
+         */
+        internal fun slices(layout: Layout, room: Int): List<Slice> {
+            val text = layout.text as Spanned
+            fun <T> at(line: Int, type: Class<T>) = text.getSpans(layout.getLineStart(line), layout.getLineStart(line) + 1, type).firstOrNull()
+            fun row(line: Int) = at(line, ReadingTables.RowSpan::class.java)
+            fun blank(line: Int) = row(line) == null && text.substring(layout.getLineStart(line), layout.getLineEnd(line)).isBlank()
+            fun leads(line: Int) = blank(line) || row(line)?.isHeader == true || at(line, HeadingSpan::class.java) != null
+            val pages = ArrayList<Slice>()
+            var line = 0
+            var from = 0 // how much of this line, a tall row, is already on the pages before
+            while (line < layout.lineCount) {
+                if (from == 0 && pages.isNotEmpty() && blank(line)) { line++; continue }
+                val header = row(line)?.header
+                val free = maxOf(1, room - (header?.heightAsHeader() ?: 0))
+                val top = layout.getLineTop(line) + from
+                var next = line
+                while (next < layout.lineCount && layout.getLineBottom(next) - top <= free) next++
+                if (next == layout.lineCount) { pages += Slice(top, layout.getLineBottom(next - 1), header); break }
+                val start = if (next == line) from else 0
+                val tall = row(next)?.takeIf { it.height() - start > room / 3 }
+                val cut = tall?.cut(start, free - (layout.getLineTop(next) + start - top))
+                if (cut != null) {
+                    pages += Slice(top, layout.getLineTop(next) + cut, header)
+                    val done = cut >= tall.height()
+                    line = if (done) next + 1 else next
+                    from = if (done) 0 else cut
+                    continue
+                }
+                var last = maxOf(line, next - 1)
+                while (last > line && leads(last)) last--
+                if (leads(last)) last = maxOf(line, next - 1)
+                pages += Slice(top, minOf(top + free, layout.getLineBottom(last)), header)
+                line = last + 1
+                from = 0
+            }
+            return pages.ifEmpty { listOf(Slice(0, layout.height, null)) }
+        }
+
+        internal fun draw(canvas: Canvas, layout: StaticLayout, part: Slice, page: PageSpec, index: Int, count: Int) {
+            canvas.drawColor(Color.WHITE)
+            val headed = part.header?.heightAsHeader() ?: 0
+            part.header?.drawAt(canvas, page.margin.toFloat(), page.margin.toFloat(), layout.paint.color)
+            canvas.save()
+            canvas.translate(page.margin.toFloat(), (page.margin + headed - part.top).toFloat())
+            canvas.clipRect(0, part.top, layout.width, part.bottom)
+            layout.draw(canvas)
+            canvas.restore()
+            if (count > 1) {
+                val foot = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.GRAY; textSize = page.textPx * 0.8f; typeface = UiStyle.typeface(400); textAlign = android.graphics.Paint.Align.CENTER
+                }
+                val rtl = ReadingMarkdown.isRtl(layout.text.toString())
+                val plain = "${index + 1} ${ReadingMarkdown.inTextLanguage(rtl, "از", "of")} $count"
+                val number = if (rtl) "\u200F" + Dates.persianDigits(plain) else plain
+                canvas.drawText(number, page.width / 2f, page.height - page.margin / 2f, foot)
+            }
         }
 
         /** One worker for every export: exports are rare and run one at a time. */

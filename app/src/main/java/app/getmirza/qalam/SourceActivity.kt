@@ -193,7 +193,7 @@ class SourceActivity : Activity() {
         panel.update(item.id, markdown)
         bodyView.visibility = if (body.isBlank()) View.GONE else View.VISIBLE
         (bodyView.parent as? View)?.visibility = bodyView.visibility
-        if (body.isNotBlank()) markwon.setMarkdown(bodyView, RtlTables.mirror(body))
+        if (body.isNotBlank()) markwon.setMarkdown(bodyView, body)
     }
 
     private fun retry() {

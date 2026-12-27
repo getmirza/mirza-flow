@@ -141,34 +141,3 @@ object ProcessNotes {
         return out.toString().ifEmpty { null }
     }
 }
-
-/**
- * The table drawer always lays columns out left to right, so a Persian table would start at the left. For a text
- * that is mostly right-to-left, each table row is written in reverse order, so the first column lands on the right.
- */
-object RtlTables {
-    fun mirror(markdown: String): String {
-        val sample = markdown.take(3000)
-        val rtl = sample.count { it in '؀'..'ۿ' }
-        val ltr = sample.count { it in 'a'..'z' || it in 'A'..'Z' }
-        if (rtl <= ltr) return markdown
-        return markdown.lines().joinToString("\n") { line -> mirrorRow(line) ?: line }
-    }
-
-    private fun mirrorRow(line: String): String? {
-        val t = line.trim()
-        if (!t.startsWith("|") || !t.endsWith("|") || t.length < 3) return null
-        val cells = t.substring(1, t.length - 1).split("|").map { it.trim() }
-        if (cells.size < 2) return null
-        return "| " + cells.reversed().joinToString(" | ") { flipAlign(it) } + " |"
-    }
-
-    /** A separator cell's alignment turns with the table: ":---" (start) becomes "---:" and back. */
-    private fun flipAlign(cell: String): String {
-        if (!cell.matches(Regex(":?-{3,}:?"))) return cell
-        val left = cell.startsWith(":")
-        val right = cell.endsWith(":")
-        if (left == right) return cell
-        return if (left) cell.removePrefix(":") + ":" else ":" + cell.removeSuffix(":")
-    }
-}
