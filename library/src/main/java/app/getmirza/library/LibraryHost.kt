@@ -29,6 +29,8 @@ data class FileInfo(
     val localText: SourceText? = null,
     /** The name of the app's own page for this file (audio cutting, notes, processing), or null when it has none. */
     val editLabel: String? = null,
+    /** Set while a recording on this phone has no text: what the page says and offers instead. */
+    val textAsk: TextAsk? = null,
     /** A summary already made and saved for the file, or null. The summary tab shows it; with none it says «به‌زودی». */
     val summary: String? = null,
     /** True when "remove from library" is offered: a file the app can leave out without deleting anything. */
@@ -103,6 +105,9 @@ interface LibraryHost {
     /** Shows [markdown] in [view]. An app with a Markdown reader draws headings, lists and tables; else as written. */
     fun showMarkdown(view: android.widget.TextView, markdown: String) { view.text = markdown }
 
+    /** A button of [FileInfo.textAsk] was pressed ([second]: the second one). [changed] runs when the page should read the file again. */
+    fun getText(activity: Activity, key: String, second: Boolean, changed: () -> Unit) {}
+
     /** Whether dates are written in the Jalali calendar. */
     fun jalali(): Boolean
 
@@ -130,6 +135,12 @@ interface LibraryHost {
     }
 }
 
+/**
+ * A file that has no text yet: what to say, and the buttons that get it ([LibraryHost.getText]). [progress]: it is
+ * being made, there is nothing to press.
+ */
+data class TextAsk(val words: String, val action: String? = null, val second: String? = null, val progress: Boolean = false, val error: Boolean = false)
+
 /** Where a file's summary stands when there is none yet. */
 data class SummaryAsk(val making: Boolean = false, val error: String? = null)
 
@@ -148,6 +159,12 @@ interface OutputsRow {
 
     /** The «خلاصه» tab's button. */
     fun makeSummary() {}
+
+    /** Rows for the page's «⋯» menu that act on the file itself (rename, delete); [gone] runs after a delete. */
+    fun menuItems(gone: () -> Unit): List<app.getmirza.qalam.SheetItem> = emptyList()
+
+    /** Android's answer to a question a menu row asked (may the app change this file?). True when it was this row's. */
+    fun onActivityResult(requestCode: Int, resultCode: Int): Boolean = false
 
     /** The page is closing: stop listening for outputs. */
     fun release()

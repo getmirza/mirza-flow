@@ -70,14 +70,14 @@ class RecordingActions(private val activity: Activity, private val io: Executor)
         afterWriteAccess = null
         Monitoring.event("write_access_answer", mapOf("allowed" to (resultCode == Activity.RESULT_OK)))
         if (resultCode == Activity.RESULT_OK) retry?.invoke()
-        else Snack.show(activity, tr("بدون اجازهٔ اندروید، این فایل عوض نمی‌شود.", "Without Android's permission this file can't be changed."))
+        else Snack.show(activity, tr("بدون اجازه‌ی اندروید، این فایل عوض نمی‌شود.", "Without Android's permission this file can't be changed."))
         return true
     }
 
     fun askMove(item: LibraryItem, onDone: () -> Unit = {}) {
         MirzaDialog.askText(
-            activity, tr("انتقال به پوشهٔ دیگر", "Move to another folder"), item.folder, tr("انتقال", "Move"),
-            message = library.roots.joinToString(tr("، ", ", ")).let { roots -> tr("پوشه باید زیر یکی از این‌ها باشد: $roots. پوشهٔ جدید خودکار ساخته می‌شود.", "The folder must be inside one of these: $roots. A new folder is created by itself.") },
+            activity, tr("انتقال به پوشه‌ی دیگر", "Move to another folder"), item.folder, tr("انتقال", "Move"),
+            message = library.roots.joinToString(tr("، ", ", ")).let { roots -> tr("پوشه باید زیر یکی از این‌ها باشد: $roots. پوشه‌ی جدید خودکار ساخته می‌شود.", "The folder must be inside one of these: $roots. A new folder is created by itself.") },
             leftToRight = true,
         ) { text ->
             val folder = RecordingLibrary.normalize(text)

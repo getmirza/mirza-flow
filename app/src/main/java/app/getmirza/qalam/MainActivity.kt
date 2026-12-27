@@ -92,7 +92,8 @@ class MainActivity : Activity() {
             onAccount = { show(Page.ACCOUNT) },
             onHistory = { startActivity(AskActivity.intent(this)) },
             signedIn = { api.auth.isSignedIn },
-            onFirstRecord = { starter.tap() },
+            onPickFile = { Monitoring.event("empty_library_tap", mapOf("way" to "file")); pickFile() },
+            onLink = { Monitoring.event("empty_library_tap", mapOf("way" to "link")); askLink() },
             waiting = { api.auth.isSignedIn && prefs.librarySync },
             bars = top.view,
             swipes = { swipes(it) },
@@ -112,13 +113,14 @@ class MainActivity : Activity() {
             addView(dock, FrameLayout.LayoutParams(MATCH, WRAP, android.view.Gravity.BOTTOM))
         }
         if (!prefs.onboardingCompleted) {
-            // The first run: welcome and sign in, or the offline download. No keyboard step: it left Qalam (owner, 24 Nov).
+            // The first run: one page (owner, 27 Dec). No keyboard step: it left Qalam (owner, 24 Nov).
             val firstRun = OnboardingScreen(
                 this, prefs, api,
                 onSignedIn = { afterSignIn(null) },
                 askMicrophone = { requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_DICTATION_MIC) },
                 onDone = { finishSignInPage() },
                 keyboardStep = false,
+                onePage = true,
             )
             // A run restored past its last step (an older version stopped at the keyboard) ends inside the constructor.
             if (!prefs.onboardingCompleted) {
@@ -193,7 +195,7 @@ class MainActivity : Activity() {
     /** «+ تازه»: asks for a name and makes the library in the account. */
     private fun newLibrary() {
         if (!api.auth.isSignedIn) return signIn()
-        MirzaDialog.askText(this, tr("کتابخانهٔ تازه", "New library"), "", tr("ساخت", "Create"), message = tr("مثلاً «جلسات کاری»", "For example “Work meetings”")) { name ->
+        MirzaDialog.askText(this, tr("کتابخانه‌ی تازه", "New library"), "", tr("ساخت", "Create"), message = tr("مثلاً «جلسات کاری»", "For example “Work meetings”")) { name ->
             io.execute {
                 val made = LibraryApi(api).create(name)
                 if (made != null) LibraryDirectory(this).add(made)
@@ -372,7 +374,8 @@ class MainActivity : Activity() {
         else { prefs.olderRecordingsCardClosed = true; refreshOlderCard() }
     }
 
-    private fun refreshOlderCard() = filesPage.showOlderCard(!RecordingLibrary.canSeeOlder(this) && !prefs.olderRecordingsCardClosed)
+    /** The card is for someone who comes back to an account; a new user gets one quiet line in the empty library. */
+    private fun refreshOlderCard() = filesPage.showOlder(!RecordingLibrary.canSeeOlder(this) && !prefs.olderRecordingsCardClosed)
 
     /** Brings a lost text back from the account; when the account does not have it, the row offers to make it again. */
     private fun restoreText(item: LibraryItem) {
@@ -432,7 +435,7 @@ class MainActivity : Activity() {
             MirzaSheet.show(this, entry.title, listOf(
                 SheetItem(Icon.AUDIO_FILE, tr("باز کردن", "Open")) { openFile(entry) },
                 SheetItem(Icon.RENAME, tr("تغییر نام", "Rename")) { recordingActions.askRename(item) { loadFiles() } },
-                SheetItem(Icon.MOVE, tr("انتقال به پوشهٔ دیگر", "Move to another folder")) { recordingActions.askMove(item) { loadFiles() } },
+                SheetItem(Icon.MOVE, tr("انتقال به پوشه‌ی دیگر", "Move to another folder")) { recordingActions.askMove(item) { loadFiles() } },
                 SheetItem(Icon.SHARE, tr("اشتراک", "Share")) { recordingActions.share(item) },
                 SheetItem(Icon.TRASH, tr("حذف", "Delete"), danger = true) {
                     recordingActions.confirmDelete(item) { loadFiles(); Snack.show(this, tr("حذف شد", "Deleted")) }
@@ -490,7 +493,7 @@ class MainActivity : Activity() {
         Monitoring.event("add_sheet", emptyMap())
         MirzaSheet.show(this, tr("افزودن", "Add"), listOf(
             SheetItem(Icon.SCAN, tr("اسکن سند", "Scan a document"), tr("برگه، رسید، کتاب یا کارت را با دوربین بگیرید", "Capture a page, receipt, book or card with the camera")) { startScan("add_sheet") },
-            SheetItem(Icon.GLOBE, tr("چسباندن لینک", "Paste a link"), tr("یوتیوب، توییت، اینستاگرام، تلگرام، صفحهٔ وب", "YouTube, a tweet, Instagram, Telegram, a web page")) { askLink() },
+            SheetItem(Icon.GLOBE, tr("چسباندن لینک", "Paste a link"), tr("یوتیوب، توییت، اینستاگرام، تلگرام، صفحه‌ی وب", "YouTube, a tweet, Instagram, Telegram, a web page")) { askLink() },
             SheetItem(Icon.TEXT, tr("فایل از گوشی", "File from phone"), tr("عکس، PDF، Word، متن یا صدا", "Photo, PDF, Word, text or audio")) { pickFile() },
         ), subtitle = tr("متن، عنوان و خلاصه‌اش خودش می‌آید. خواندن لینک و سند از اعتبارتان کم می‌کند.", "Its text, title and summary come by themselves. Reading links and documents uses your credit."))
     }
@@ -615,7 +618,7 @@ class MainActivity : Activity() {
         // Ended from the library's recording bar: open the new file, the same as ending on the recording page.
         if (openWhenSaved && state.phase == RecorderHub.Phase.IDLE && state.lastSaved != null) {
             openWhenSaved = false
-            startActivity(Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, state.lastSaved.id))
+            startActivity(AppLibraryHost.recordingPage(this, state.lastSaved.id, "recorded"))
         }
         lastPhase = state.phase
     }
@@ -726,7 +729,7 @@ class MainActivity : Activity() {
                 if (failed > 0) Snack.show(this, if (kept.isEmpty()) tr("این فایل خوانده نشد؛ فقط فایل صوتی پشتیبانی می‌شود", "This file couldn't be read; only audio files are supported") else tr("${Dates.persianDigits(failed.toString())} فایل خوانده نشد", "${Dates.persianDigits(failed.toString())} file(s) couldn't be read"), long = true)
                 when (kept.size) {
                     0 -> Unit
-                    1 -> startActivity(Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, kept[0].id))
+                    1 -> startActivity(AppLibraryHost.recordingPage(this, kept[0].id, "shared"))
                     else -> show(Page.FILES)
                 }
                 loadFiles()

@@ -66,7 +66,80 @@ class AppLibraryHost(context: Context) : LibraryHost {
             editLabel = tr("ویرایش صدا، یادداشت‌ها و پردازش", "Edit audio, notes and processing"),
             summary = markdown?.let { TranscriptDoc.summary(it) },
             original = OriginalFile.recordingLabel(item),
+            textAsk = if (body.isNotBlank()) null else textPlan(item, read)?.ask,
         )
+    }
+
+    private fun textPlan(item: LibraryItem, read: RecordingTexts.Result): TextAsks.Plan? {
+        val texts = LibraryTranscriber.get(app)
+        val download = ModelDownloads.state
+        return TextAsks.of(TextAsks.Now(
+            job = texts.job(item),
+            running = texts.isRunning(item),
+            working = texts.isWorking(item),
+            uploadPercent = texts.uploadPercent(item),
+            phonePercent = texts.phonePercent(item.id),
+            waitsForPhone = texts.waitsForPhone(item),
+            lost = read == RecordingTexts.Result.Lost,
+            signedIn = api.auth.isSignedIn,
+            phoneReady = texts.phoneReady(),
+            modelMb = if (OfflineSetup.isSupported()) OfflineModels.downloadMb(app, OfflineModels.current(app)) else null,
+            downloading = download != null,
+            downloadPercent = download?.fraction?.let { (it * 100).toInt() },
+        ))
+    }
+
+    /** The page's «گرفتن متن»: the tap is the user's yes to the credit it costs, as on a row of the library. */
+    override fun getText(activity: Activity, key: String, second: Boolean, changed: () -> Unit) {
+        val id = key.removePrefix("media:").toLongOrNull() ?: return
+        Thread({
+            val item = RecordingLibrary(app).get(id) ?: return@Thread
+            val texts = LibraryTranscriber.get(app)
+            val read = if (texts.job(item).done) RecordingTexts.get(app).read(item) else RecordingTexts.Result.None
+            val todo = textPlan(item, read)?.let { if (second) it.secondary else it.primary }
+            Monitoring.event("text_asked", mapOf("from" to "file", "action" to (todo?.name?.lowercase() ?: "none"), "retry" to (texts.job(item).error != null)))
+            if (todo == TextAsks.Do.PHONE_MODEL) {
+                // Queued now; when the model has arrived, [LibraryTranscriber.recheckWaiting] writes it on the phone.
+                val started = ModelDownloads.start(app, OfflineModels.current(app))
+                texts.start(item)
+                activity.runOnUiThread {
+                    if (activity.isDestroyed) return@runOnUiThread
+                    if (!started) Snack.show(activity, tr("یک دانلود دیگر در جریان است.", "Another download is in progress."))
+                    changed()
+                }
+                return@Thread
+            }
+            when (todo) {
+                TextAsks.Do.START -> { texts.start(item); activity.runOnUiThread { if (!activity.isDestroyed) changed() } }
+                TextAsks.Do.SIGN_IN -> activity.runOnUiThread {
+                    if (activity.isDestroyed) return@runOnUiThread
+                    SignIn.start(activity, api) {
+                        SignIn.signedInTasks(activity)
+                        // An older recording too: its text was asked for right here.
+                        Thread({ if (read != RecordingTexts.Result.Lost) texts.start(item); activity.runOnUiThread { if (!activity.isDestroyed) changed() } }, "mirza-text-after-sign-in").start()
+                    }
+                }
+                TextAsks.Do.RESTORE -> activity.runOnUiThread { restore(activity, item, changed) }
+                TextAsks.Do.PHONE_MODEL, null -> Unit
+            }
+        }, "mirza-get-text").start()
+    }
+
+    /** A lost text comes back from the account at no cost; only the account's own «not here» lets it be made again. */
+    private fun restore(activity: Activity, item: LibraryItem, changed: () -> Unit) {
+        if (activity.isDestroyed) return
+        Snack.show(activity, tr("در حال برگرداندن متن از حساب شما…", "Bringing the text back from your account…"))
+        TextRecovery.runInBackground(activity, force = true) { outcome ->
+            val back = RecordingTexts.get(app).read(item) is RecordingTexts.Result.Found
+            val notThere = !back && outcome != null
+            if (notThere) LibraryTranscriber.get(app).forgetLostText(item)
+            activity.runOnUiThread {
+                if (activity.isDestroyed) return@runOnUiThread
+                if (!back) Snack.show(activity, if (notThere) tr("این متن در حساب شما پیدا نشد. با «گرفتن متن» دوباره ساخته می‌شود.", "This text was not found in your account. «Get text» makes it again.")
+                    else tr("حساب شما در دسترس نبود. کمی بعد دوباره امتحان کنید.", "Your account couldn't be reached. Try again a little later."), long = true)
+                changed()
+            }
+        }
     }
 
     private fun source(key: String): FileInfo? {
@@ -193,7 +266,7 @@ class AppLibraryHost(context: Context) : LibraryHost {
             val original = originalItems(activity, key)
             activity.runOnUiThread {
                 if (activity.isDestroyed) return@runOnUiThread
-                val textFile = SheetItem(Icon.NOTE, tr("فایل متنی", "Text file"), tr("در پوشهٔ Documents هم ذخیره می‌شود", "Also saved in the Documents folder")) { exportText(activity, title, text) }
+                val textFile = SheetItem(Icon.NOTE, tr("فایل متنی", "Text file"), tr("در پوشه‌ی Documents هم ذخیره می‌شود", "Also saved in the Documents folder")) { exportText(activity, title, text) }
                 // A recording is its own audio: no read-aloud there.
                 TextExport(activity).sheet(title, text, listOf(textFile) + original, withAudio = !key.startsWith("media:"))
             }
@@ -207,11 +280,17 @@ class AppLibraryHost(context: Context) : LibraryHost {
             val send = Intent(Intent.ACTION_SEND).setType("text/markdown").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, base)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             activity.startActivity(Intent.createChooser(send, tr("خروجی متن", "Export text")))
-            Snack.show(activity, tr("«$name» در پوشهٔ Documents ذخیره شد.", "“$name” was saved in the Documents folder."))
+            Snack.show(activity, tr("«$name» در پوشه‌ی Documents ذخیره شد.", "“$name” was saved in the Documents folder."))
         }.onFailure { Snack.show(activity, tr("خروجی ساخته نشد.", "The export could not be made."), long = true) }
     }
 
     companion object {
+        /** A recording's page: the same one after recording, from a shared file and from the library. */
+        fun recordingPage(context: Context, id: Long, from: String): Intent {
+            Monitoring.event("file_open", mapOf("kind" to "meeting", "from" to from))
+            return app.getmirza.library.LibraryFileActivity.intent(context, "media:$id")
+        }
+
         /** The key the library page opens a file by. */
         fun key(entry: FileEntry): String? = entry.recording?.let { "media:${it.id}" } ?: entry.source?.let { "source:${it.id}" } ?: entry.remote?.let { "remote:${it.uid}" }
 

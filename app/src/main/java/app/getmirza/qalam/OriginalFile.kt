@@ -50,7 +50,7 @@ object OriginalFile {
 
     fun recordingItems(activity: Activity, item: LibraryItem, share: () -> Unit) = listOf(
         SheetItem(Icon.AUDIO_FILE, tr("اشتراک فایل صوتی اصلی", "Share the original audio"), place(item.folder)) { event("audio", "share"); share() },
-        SheetItem(Icon.PLAY, tr("باز کردن با برنامهٔ دیگر", "Open in another app")) { event("audio", "open"); open(activity, item.uri, item.mime) },
+        SheetItem(Icon.PLAY, tr("باز کردن با برنامه‌ی دیگر", "Open in another app")) { event("audio", "open"); open(activity, item.uri, item.mime) },
     )
 
     // ---- A scan or a document the user brought in ----

@@ -43,6 +43,7 @@ import app.getmirza.qalam.appLayoutDirection
 import app.getmirza.qalam.card
 import app.getmirza.qalam.chip
 import app.getmirza.qalam.dp
+import app.getmirza.qalam.primaryButton
 import app.getmirza.qalam.iconButton
 import app.getmirza.qalam.pressable
 import app.getmirza.qalam.secondaryButton
@@ -88,6 +89,9 @@ class LibraryFileActivity : Activity() {
     private lateinit var stateText: TextView
     private lateinit var stateProgress: ProgressBar
     private lateinit var stateAction: TextView
+    /** The buttons of a file without a text ([FileInfo.textAsk]). */
+    private lateinit var stateMain: TextView
+    private lateinit var stateSecond: TextView
     private lateinit var body: LinearLayout
     private lateinit var scroll: ScrollView
     private val tabsBox by lazy { LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL } }
@@ -193,6 +197,10 @@ class LibraryFileActivity : Activity() {
         stateBox.addView(stateText)
         stateBox.addView(stateProgress, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         stateBox.addView(stateAction, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+        stateMain = primaryButton("") { getText(second = false) }.apply { visibility = View.GONE }
+        stateSecond = textButton("") { getText(second = true) }.apply { visibility = View.GONE; gravity = Gravity.CENTER }
+        stateBox.addView(stateMain, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(16) })
+        stateBox.addView(stateSecond, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
         column.addView(stateBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
 
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -427,6 +435,7 @@ class LibraryFileActivity : Activity() {
                 // The outputs chips scroll sideways and the player's bar is dragged: those keep their own swipe, and the original's card its tap.
                 if (!from.isOn(scroll) || from.isOn(outputsBox) || from.isOn(playerBox)) return false
                 val forward = if (appLayoutDirection == View.LAYOUT_DIRECTION_RTL) dx > 0 else dx < 0
+                if (bare) return false
                 val next = selectedTab + if (forward) 1 else -1
                 if (next !in 0..2) return false
                 selectTab(next)
@@ -496,7 +505,8 @@ class LibraryFileActivity : Activity() {
         originalView.text = file.original?.let { tr("فایل اصلی: $it", "Original file: $it") }
         metaBox.removeAllViews()
         val parts = ArrayList<Pair<String, Tone>>()
-        parts += file.state.word to file.state.tone
+        // Without a text the card below says where it stands, with the button for it; a second word could disagree.
+        if (file.textAsk == null) parts += file.state.word to file.state.tone
         if (file.durationMs > 0) parts += Dates.duration(file.durationMs) to Tone.MUTED
         parts.forEach { (label, tone) -> metaBox.addView(chip(label, tone), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) }) }
         editBox.removeAllViews()
@@ -528,6 +538,19 @@ class LibraryFileActivity : Activity() {
         activeSentence = -1
         shown = null
         stateBox.visibility = View.GONE
+        val ask = file.textAsk?.takeIf { outcome !is TextOutcome.Found && outcome !is TextOutcome.Unreachable }
+        // Minutes need the account; a text the phone writes for someone without one promises none.
+        showParts(bare = ask != null, coming = ask?.progress == true && host?.api()?.auth?.isSignedIn == true)
+        if (ask != null) {
+            state(ask.words, error = ask.error, progress = ask.progress)
+            stateMain.visibility = if (ask.action != null) View.VISIBLE else View.GONE
+            stateMain.text = ask.action
+            stateSecond.visibility = if (ask.second != null) View.VISIBLE else View.GONE
+            stateSecond.text = ask.second
+            // The app says when the text moves; this look is the net under it.
+            if (ask.progress && polls++ < MAX_POLLS) main.postDelayed({ if (!isDestroyed) load() }, POLL_MS)
+            return
+        }
         when (outcome) {
             is TextOutcome.Found -> { shown = outcome.text; drawText(outcome.text, file); askPanel?.update(askScope()); outputsRow?.text(file.title, outcome.text.spoken) }
             is TextOutcome.NotReady -> {
@@ -546,18 +569,44 @@ class LibraryFileActivity : Activity() {
         }
     }
 
-    private fun noTextWords() = tr("برای این پرونده هنوز متنی نیست.", "This file has no text yet.") +
-        if (info?.editLabel != null) " " + tr("از منوی بالا می‌توانید آن را بخواهید.", "You can ask for it from the menu above.") else ""
+    private var bare = false
+
+    /**
+     * Without a text there is nothing to read, sum up, ask, copy or export: the page shows the one next step alone
+     * (owner, 27 Dec). While the text is on its way the minutes and study notes can already be asked for.
+     */
+    private fun showParts(bare: Boolean, coming: Boolean) {
+        if (bare && selectedTab != 0) applyTab(0)
+        this.bare = bare
+        tabsBox.visibility = if (bare) View.GONE else View.VISIBLE
+        if (selectedTab == 0) outputsBox.visibility = if (bare && !coming) View.GONE else View.VISIBLE
+        actionBarView.visibility = if (bare || selectedTab == 2) View.GONE else View.VISIBLE
+    }
+
+    private fun getText(second: Boolean) {
+        val k = key ?: return
+        polls = 0
+        host?.getText(this, k, second) { if (!isDestroyed) load() }
+    }
+
+    @Deprecated("Activity-based result API; this screen is a plain Activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        outputsRow?.onActivityResult(requestCode, resultCode)
+    }
+
+    private fun noTextWords() = tr("برای این پرونده هنوز متنی نیست.", "This file has no text yet.")
 
     private fun failedWords(reason: String?) =
-        (reason?.takeIf { it.isNotBlank() } ?: tr("متن این پرونده ساخته نشد.", "This file's text could not be made.")) +
-            if (info?.editLabel != null) " " + tr("از منوی بالا می‌توانید دوباره بخواهید.", "You can ask again from the menu above.") else ""
+        reason?.takeIf { it.isNotBlank() } ?: tr("متن این پرونده ساخته نشد.", "This file's text could not be made.")
 
     private fun state(words: String, error: Boolean = false, progress: Boolean = false, retry: Boolean = false, signIn: Boolean = false) {
         stateBox.visibility = View.VISIBLE
         stateText.text = words
         stateText.setTextColor(if (error) MirzaTokens.Accent.error else MirzaTokens.textSecondary)
         stateProgress.visibility = if (progress) View.VISIBLE else View.GONE
+        stateMain.visibility = View.GONE
+        stateSecond.visibility = View.GONE
         stateAction.visibility = if (retry || signIn) View.VISIBLE else View.GONE
         stateAction.text = if (signIn) tr("ورود", "Sign in") else tr("دوباره", "Try again")
         stateAction.setOnClickListener {
@@ -724,7 +773,7 @@ class LibraryFileActivity : Activity() {
         val text = summary ?: plainOrTell() ?: return
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(info?.title ?: tr("متن", "Text"), text))
         Monitoring.event("library_copy_all", mapOf("tab" to if (summary != null) "summary" else "text", "chars" to text.length))
-        Snack.show(this, if (summary != null) tr("همهٔ خلاصه کپی شد", "The whole summary was copied") else tr("همهٔ متن کپی شد", "The whole text was copied"))
+        Snack.show(this, if (summary != null) tr("همه‌ی خلاصه کپی شد", "The whole summary was copied") else tr("همه‌ی متن کپی شد", "The whole text was copied"))
     }
 
     /** «خروجی»: what the open tab shows (the text, or the summary on its tab), in the form the user picks. */
@@ -742,8 +791,9 @@ class LibraryFileActivity : Activity() {
         val items = ArrayList<SheetItem>()
         if (selectedTab == 2 && askPanel?.hasMessages == true) items += SheetItem(Icon.REFRESH, tr("گفت‌وگوی تازه", "New conversation"), tr("پرسش‌های قبلی این پرونده پاک می‌شود", "This file's earlier questions are cleared")) { askPanel?.clear() }
         file.editLabel?.let { label -> items += SheetItem(Icon.PENCIL, label) { host?.openEditor(this, file.key) } }
-        items += SheetItem(Icon.MOVE, tr("انتقال به کتابخانهٔ دیگر", "Move to another library")) { askMove() }
+        items += SheetItem(Icon.MOVE, tr("انتقال به کتابخانه‌ی دیگر", "Move to another library")) { askMove() }
         if (file.canDownload) items += SheetItem(Icon.DOWNLOAD, DOWNLOAD_LABEL, tr("فقط متن و عنوان؛ صدا یا عکس اصلی در حساب می‌ماند", "Only the text and the title; the original audio or picture stays in your account")) { download() }
+        items += outputsRow?.menuItems(gone = { if (!isDestroyed) finish() }).orEmpty()
         if (file.canRemove) items += SheetItem(Icon.TRASH, tr("برداشتن از کتابخانه", "Remove from library"), tr("فایل و متن پاک نمی‌شود", "No file or text is deleted"), danger = true) { confirmRemove() }
         MirzaSheet.show(this, file.title, items)
     }
@@ -808,14 +858,14 @@ class LibraryFileActivity : Activity() {
                 val items = libraries.filter { !it.archived }.map { lib ->
                     val here = lib.id == file.libraryId || (file.libraryId.isEmpty() && lib.isDefault)
                     SheetItem(if (here) Icon.CHECK else Icon.FILES, lib.name, if (here) tr("اینجاست", "It is here") else null) { if (!here) move(file, lib.id, lib.name) }
-                } + SheetItem(Icon.PLUS, tr("کتابخانهٔ تازه…", "New library…")) { askNewLibrary(file) }
+                } + SheetItem(Icon.PLUS, tr("کتابخانه‌ی تازه…", "New library…")) { askNewLibrary(file) }
                 MirzaSheet.show(this, tr("انتقال «${file.title}» به", "Move “${file.title}” to"), items)
             }
         }
     }
 
     private fun askNewLibrary(file: FileInfo) {
-        MirzaDialog.askText(this, tr("کتابخانهٔ تازه", "New library"), "", tr("ساخت و انتقال", "Create and move")) { name ->
+        MirzaDialog.askText(this, tr("کتابخانه‌ی تازه", "New library"), "", tr("ساخت و انتقال", "Create and move")) { name ->
             io.execute {
                 val made = host?.let { LibraryApi(it.api()).create(name) }
                 main.post {

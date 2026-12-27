@@ -265,4 +265,10 @@ class OnboardingFlowTest {
         // The voice keyboard has no rewrite bar and no swipe: only dictation.
         assertEquals(listOf(OnboardingFlow.Tip.DICTATION), OnboardingFlow.closingTips(fullKeyboard = false).map { it.kind })
     }
+
+    @Test
+    fun `a run an older version left on the download starts on Qalam's one page`() {
+        assertEquals(WELCOME, OnboardingFlow.restore("DOWNLOAD", signedIn = false, offlineReady = false, onePage = true))
+        assertEquals(DOWNLOAD, OnboardingFlow.restore("DOWNLOAD", signedIn = false, offlineReady = false))
+    }
 }

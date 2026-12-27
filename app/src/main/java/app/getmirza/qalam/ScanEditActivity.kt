@@ -145,7 +145,7 @@ class ScanEditActivity : Activity() {
 
     private fun showCurrent() {
         val page = pages.getOrNull(current) ?: return
-        title.text = tr("صفحهٔ ${Dates.persianDigits((current + 1).toString())} از ${Dates.persianDigits(pages.size.toString())}", "Page ${Dates.persianDigits((current + 1).toString())} of ${Dates.persianDigits(pages.size.toString())}")
+        title.text = tr("صفحه‌ی ${Dates.persianDigits((current + 1).toString())} از ${Dates.persianDigits(pages.size.toString())}", "Page ${Dates.persianDigits((current + 1).toString())} of ${Dates.persianDigits(pages.size.toString())}")
         big.colorFilter = filterFor(pages.getOrNull(current)?.name)
         val ready = flat[page.name]
         if (ready != null) { big.setImageBitmap(ready); return }
@@ -277,7 +277,7 @@ class ScanEditActivity : Activity() {
     /** Back: the same question as the camera's ×; nothing goes without a yes. */
     private fun leave() {
         if (saving) return // the pages are being saved; going back now could throw them away mid-way
-        MirzaDialog.show(this, tr("${Dates.persianDigits(pages.size.toString())} صفحه دور ریخته شود؟", "Discard ${Dates.persianDigits(pages.size.toString())} pages?"), tr("اگر نگه دارید، دفعهٔ بعد که «اسکن سند» را بزنید برمی‌گردند.", "If you keep them, they come back the next time you tap “Scan document”."), listOf(
+        MirzaDialog.show(this, tr("${Dates.persianDigits(pages.size.toString())} صفحه دور ریخته شود؟", "Discard ${Dates.persianDigits(pages.size.toString())} pages?"), tr("اگر نگه دارید، دفعه‌ی بعد که «اسکن سند» را بزنید برمی‌گردند.", "If you keep them, they come back the next time you tap “Scan document”."), listOf(
             DialogButton(tr("دور ریختن", "Discard"), DialogButton.Style.DANGER) {
                 Monitoring.event("scan_discard", mapOf("pages" to pages.size))
                 io.execute { session.discard() }
@@ -303,7 +303,7 @@ class ScanEditActivity : Activity() {
     }
 
     private fun thumb(index: Int, page: ScanPage) = ImageView(this).apply {
-        contentDescription = tr("صفحهٔ ${index + 1}", "Page ${index + 1}")
+        contentDescription = tr("صفحه‌ی ${index + 1}", "Page ${index + 1}")
         scaleType = ImageView.ScaleType.CENTER_CROP
         val selected = index == current
         background = UiStyle.rect(MirzaTokens.paper, dp(6), if (selected) MirzaTokens.Accent.primary else MirzaTokens.divider, dp(if (selected) 2 else 1))

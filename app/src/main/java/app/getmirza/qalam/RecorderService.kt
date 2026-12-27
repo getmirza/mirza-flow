@@ -143,7 +143,7 @@ class RecorderService : Service() {
             RecorderHub.publish { RecorderHub.State(RecorderHub.Phase.RECORDING, item, lastSaved = it.lastSaved, edit = plan) }
             item
         } catch (e: Exception) {
-            RecorderHub.publish { it.copy(notice = tr("ضبط شروع نشد؛ شاید برنامهٔ دیگری میکروفون را گرفته است.", "The recording didn't start; another app may have the microphone.")) }
+            RecorderHub.publish { it.copy(notice = tr("ضبط شروع نشد؛ شاید برنامه‌ی دیگری میکروفون را گرفته است.", "The recording didn't start; another app may have the microphone.")) }
             shutDown()
             return
         }
@@ -167,7 +167,7 @@ class RecorderService : Service() {
         if (plan != null) return
         val prefs = Prefs(this)
         if (!prefs.liveTextWhileRecording) {
-            RecorderHub.publish { it.copy(liveNote = tr("متن زنده خاموش است؛ از صفحهٔ حساب روشنش کنید.", "Live text is off; turn it on in Settings.")) }
+            RecorderHub.publish { it.copy(liveNote = tr("متن زنده خاموش است؛ از صفحه‌ی حساب روشنش کنید.", "Live text is off; turn it on in Settings.")) }
             return
         }
         val api = MirzaApi(prefs)
@@ -368,7 +368,7 @@ class RecorderService : Service() {
         OLD_CHANNEL_IDS.forEach { id -> runCatching { manager.deleteNotificationChannel(id) } }
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, tr("ضبط", "Recording"), NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = tr("تا وقتی ضبطی در جریان است دیده می‌شود، حتی روی صفحهٔ قفل", "Shown while a recording is running, even on the lock screen")
+                description = tr("تا وقتی ضبطی در جریان است دیده می‌شود، حتی روی صفحه‌ی قفل", "Shown while a recording is running, even on the lock screen")
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 setShowBadge(false)
                 // Seen, never heard: no sound and no buzz when a recording starts.
@@ -404,7 +404,7 @@ class RecorderService : Service() {
         private const val EXTRA_ONLINE = "online"
         private val NOTE_NO_SHARE: String get() = tr("صدای برنامه گرفته نشد؛ ضبط فقط با میکروفون ادامه دارد.", "The app's sound wasn't captured; recording continues with the microphone only.")
         private val NOTE_SHARE_ENDED: String get() = tr("اشتراک صفحه قطع شد؛ ضبط با میکروفون ادامه دارد.", "Screen sharing stopped; recording continues with the microphone.")
-        private val NOTE_SILENT: String get() = tr("صدای برنامه نمی‌آید؛ شاید آن برنامه اجازهٔ ضبط صدایش را نمی‌دهد. ضبط با میکروفون ادامه دارد.", "No sound is coming from the app; it may not allow its sound to be recorded. Recording continues with the microphone.")
+        private val NOTE_SILENT: String get() = tr("صدای برنامه نمی‌آید؛ شاید آن برنامه اجازه‌ی ضبط صدایش را نمی‌دهد. ضبط با میکروفون ادامه دارد.", "No sound is coming from the app; it may not allow its sound to be recorded. Recording continues with the microphone.")
         private const val CHANNEL_ID = "recording_visible"
         private val OLD_CHANNEL_IDS = listOf("voice_recorder", "recording")
         private const val NOTIFICATION_ID = 2051
