@@ -194,7 +194,7 @@ class OutputActivity : Activity() {
                 titleView.text = "${output.label} · $name"
                 // Only the drawing is mirrored; copy, share and the editor keep the text as written.
                 markwon.setMarkdown(bodyView, MarkdownEdit.forReading(content))
-                if (remaking) Snack.show(this, tr("نسخهٔ تازه در حال ساختن است", "A new version is being made"))
+                if (remaking) Snack.show(this, tr("نسخه‌ی تازه در حال ساختن است", "A new version is being made"))
             }
         }
     }
@@ -288,7 +288,7 @@ class OutputActivity : Activity() {
         Monitoring.event("output_copy_all", mapOf("key" to key, "chars" to content.length))
         // Read as it pastes into a chat: no heading marks or list dashes (the file keeps them).
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, ReadableCopy.of(content)))
-        Snack.show(this, tr("همهٔ «$label» کپی شد", "All of “$label” copied"))
+        Snack.show(this, tr("همه‌ی «$label» کپی شد", "All of “$label” copied"))
     }
 
     /** Text, PDF, picture or read aloud ([TextExport]). */
@@ -301,10 +301,10 @@ class OutputActivity : Activity() {
         val it = fileId ?: return
         val request = OutputRequest.fromKey(key) ?: return
         MirzaSheet.show(this, label, listOf(
-            SheetItem(Icon.COPY, tr("کپی همهٔ متن", "Copy the whole text"), tr("برای کپی یک بخش، روی کلمه نگه دارید و بکشید", "To copy a part, hold a word and drag")) { copy() },
-            SheetItem(Icon.REFRESH, tr("از نو بساز", "Make again"), tr("نسخهٔ تازه جای این می‌نشیند؛ از اعتبارتان کم می‌شود", "A new version replaces this one; it uses your credit")) {
+            SheetItem(Icon.COPY, tr("کپی همه‌ی متن", "Copy the whole text"), tr("برای کپی یک بخش، روی کلمه نگه دارید و بکشید", "To copy a part, hold a word and drag")) { copy() },
+            SheetItem(Icon.REFRESH, tr("از نو بساز", "Make again"), tr("نسخه‌ی تازه جای این می‌نشیند؛ از اعتبارتان کم می‌شود", "A new version replaces this one; it uses your credit")) {
                 FileOutputs.get(this).request(it, request, fresh = true)
-                Snack.show(this, tr("نسخهٔ تازه در حال ساختن است؛ می‌توانید صفحه را ببندید.", "A new version is being made; you can close this page."))
+                Snack.show(this, tr("نسخه‌ی تازه در حال ساختن است؛ می‌توانید صفحه را ببندید.", "A new version is being made; you can close this page."))
             },
             SheetItem(Icon.TRASH, tr("حذف این خروجی", "Delete this output"), danger = true) { confirmDelete(it) },
         ))

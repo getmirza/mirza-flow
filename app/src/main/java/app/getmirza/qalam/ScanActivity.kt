@@ -330,7 +330,7 @@ class ScanActivity : Activity(), LifecycleOwner {
         // Sent by the edit screen: its pages are its business; just go back.
         if (adding || retaking != null) { setResult(RESULT_OK); finish(); return }
         if (pageCount == 0) { session.discard(); finish(); return }
-        MirzaDialog.show(this, tr("${Dates.persianDigits(pageCount.toString())} صفحه دور ریخته شود؟", "Discard ${Dates.persianDigits(pageCount.toString())} pages?"), tr("اگر نگه دارید، دفعهٔ بعد که «اسکن سند» را بزنید برمی‌گردند.", "If you keep them, they come back the next time you tap “Scan document”."), listOf(
+        MirzaDialog.show(this, tr("${Dates.persianDigits(pageCount.toString())} صفحه دور ریخته شود؟", "Discard ${Dates.persianDigits(pageCount.toString())} pages?"), tr("اگر نگه دارید، دفعه‌ی بعد که «اسکن سند» را بزنید برمی‌گردند.", "If you keep them, they come back the next time you tap “Scan document”."), listOf(
             DialogButton(tr("دور ریختن", "Discard"), DialogButton.Style.DANGER) {
                 Monitoring.event("scan_discard", mapOf("pages" to pageCount))
                 worker.execute { session.discard() }
@@ -346,7 +346,7 @@ class ScanActivity : Activity(), LifecycleOwner {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQ_CAMERA) return
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) { startCamera(); return }
-        hint.text = tr("برای اسکن، اجازهٔ دوربین لازم است. اینجا را بزنید.", "Scanning needs camera access. Tap here.")
+        hint.text = tr("برای اسکن، اجازه‌ی دوربین لازم است. اینجا را بزنید.", "Scanning needs camera access. Tap here.")
         hint.setOnClickListener {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null)))
         }

@@ -66,6 +66,8 @@ fun fileRow(
 private fun getTextButton(context: Context, entry: FileEntry, onTap: () -> Unit): View? {
     if (entry.kind == FileKind.DICTATION || entry.remote != null) return null
     val (label, color) = when {
+        // Stopped only for want of an account: that is a first try, not a failure.
+        FileStates.isSignInError(entry.source?.error) -> tr("گرفتن متن", "Get text") to MirzaTokens.Accent.primary
         entry.status == FileStatus.FAILED -> tr("دوباره", "Retry") to MirzaTokens.Accent.error
         entry.status == FileStatus.NONE && entry.recording != null -> tr("گرفتن متن", "Get text") to MirzaTokens.Accent.primary
         else -> return null
@@ -115,8 +117,9 @@ class FilesScreen(
     /** The account circle: settings. */
     private val onAccount: () -> Unit = {},
     private val signedIn: () -> Boolean = { false },
-    /** «شروع با یک ضبط» in the first-run explanation. */
-    private val onFirstRecord: () -> Unit = {},
+    /** The rows of the empty library: a file of the phone, and a link. */
+    private val onPickFile: () -> Unit = {},
+    private val onLink: () -> Unit = {},
     /** True when the phone will send files (signed in, sync on): not yet sent = «منتظر ارسال». */
     /** The bars above the list (recording, update, setup; [LibraryTop]). */
     private val bars: View? = null,
@@ -133,7 +136,7 @@ class FilesScreen(
     private val olderCard: View = context.card {
         addView(context.text(tr("ضبط‌های قبلی را برگردانید", "Bring back earlier recordings"), MirzaTokens.Type.subtitle1))
         addView(context.text(
-            tr("اگر میرزا را پاک و دوباره نصب کرده‌اید، ضبط‌هایتان هنوز روی گوشی است. با اجازهٔ دیدن فایل‌های صوتی، دوباره اینجا می‌آیند و متنشان از حساب شما برمی‌گردد.", "If you removed and reinstalled Mirza, your recordings are still on the phone. Allow access to audio files and they come back here, with their text from your account."),
+            tr("اگر میرزا را پاک و دوباره نصب کرده‌اید، ضبط‌هایتان هنوز روی گوشی است. با اجازه‌ی دیدن فایل‌های صوتی، دوباره اینجا می‌آیند و متنشان از حساب شما برمی‌گردد.", "If you removed and reinstalled Mirza, your recordings are still on the phone. Allow access to audio files and they come back here, with their text from your account."),
             MirzaTokens.Type.body2, MirzaTokens.textSecondary,
         ), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(4); bottomMargin = context.dp(12) })
         addView(LinearLayout(context).apply {
@@ -144,9 +147,18 @@ class FilesScreen(
         })
     }
 
-    /** Shows or hides «ضبط‌های قبلی». */
-    fun showOlderCard(show: Boolean) {
-        olderCard.visibility = if (show) View.VISIBLE else View.GONE
+    private var older = false
+
+    /** Whether earlier recordings may be on the phone where the app cannot see them ([drawOlder] picks where to say it). */
+    fun showOlder(show: Boolean) {
+        older = show
+        drawOlder()
+    }
+
+    private fun drawOlder() {
+        olderCard.visibility = if (older && signedIn() && !(loaded && all.isEmpty())) View.VISIBLE else View.GONE
+        olderLine.visibility = if (older) View.VISIBLE else View.GONE
+        olderFoot.visibility = if (older && !signedIn() && all.isNotEmpty()) View.VISIBLE else View.GONE
     }
 
     private var all: List<FileEntry> = emptyList()
@@ -177,34 +189,49 @@ class FilesScreen(
 
     private val listCard: View = context.card(padV = 4) { addView(list) }
 
-    /** Shown only while the library is empty: what it is, and three ways to fill it (definition §4, 5). */
+    private val olderLine = olderButton()
+    /** The same line under the list, for someone without an account who has recorded already. */
+    private val olderFoot = olderButton()
+
+    private fun olderButton() = context.textButton(tr("قبلاً میرزا داشتید؟ ضبط‌های قبلی را پیدا کنید", "Used Mirza before? Find your earlier recordings")) { onOlder(true) }.apply {
+        gravity = Gravity.CENTER
+        minHeight = context.dp(48)
+        visibility = View.GONE
+    }
+
+    /**
+     * Shown only while the library is empty. Recording and scanning are the two big buttons right under it, so it only
+     * points at them; its rows are the other two ways in, and each does what it says (owner, 27 Dec: three calls to
+     * record on one page, and rows that looked like buttons but were not).
+     */
     private val firstRunBox = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         visibility = View.GONE
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = UiStyle.rect(MirzaTokens.alpha(MirzaTokens.Accent.primary, MirzaTokens.SOFT_BG), context.dp(MirzaTokens.Radius.CARD))
-            setPadding(context.dp(16), context.dp(16), context.dp(16), context.dp(16))
-            addView(context.text(tr("کتابخانهٔ شما", "Your library"), MirzaTokens.Type.h4))
-            addView(context.text(tr("هر چیزی که ضبط، اسکن یا وارد کنید اینجا جمع می‌شود. متنش درمی‌آید و می‌توانید بخوانید، جست‌وجو کنید و از آن بپرسید.", "Whatever you record, scan or bring in is collected here. Its text is made, and you can read it, search it and ask it questions."), MirzaTokens.Type.body2), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8) })
-        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
-        addView(context.card {
-            fun way(icon: Icon, title: String, hint: String, tint: Int) = LinearLayout(context).apply {
+        addView(context.text(tr("اولین پرونده‌تان را بسازید", "Make your first file"), MirzaTokens.Type.h5), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(16) })
+        addView(context.text(tr("با دکمه‌ی قرمز پایین جلسه یا صدایتان را ضبط کنید. متن و خلاصه‌اش همین‌جا می‌آید.", "Record a meeting or your voice with the red button below. Its text and summary come here."), MirzaTokens.Type.body1, MirzaTokens.textSecondary),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(8); bottomMargin = context.dp(24) })
+        addView(context.text(tr("یا چیزی را که دارید بیاورید", "Or bring something you have"), MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(8) })
+        addView(context.card(padV = 4) {
+            fun way(icon: Icon, title: String, hint: String, onTap: () -> Unit) = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(app.getmirza.qalam.IconView(context, icon, tint).apply { isClickable = false }, LinearLayout.LayoutParams(context.dp(24), context.dp(24)).apply { marginEnd = context.dp(12) })
+                minimumHeight = context.dp(64)
+                isClickable = true
+                background = pressable(context)
+                contentDescription = "$title. $hint"
+                setOnClickListener { onTap() }
+                addView(app.getmirza.qalam.IconView(context, icon, MirzaTokens.Accent.primary).apply { isClickable = false }, LinearLayout.LayoutParams(context.dp(24), context.dp(24)).apply { marginEnd = context.dp(12) })
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(context.text(title, MirzaTokens.Type.subtitle2))
                     addView(context.text(hint, MirzaTokens.Type.caption, MirzaTokens.textSecondary))
                 }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(app.getmirza.qalam.IconView(context, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(context.dp(20), context.dp(20)))
             }
-            addView(way(Icon.MIC, tr("ضبط کنید", "Record"), tr("جلسه، مکالمه، یادداشت صوتی", "A meeting, a conversation, a voice note"), MirzaTokens.Accent.error))
-            addView(way(Icon.SCAN, tr("اسکن کنید", "Scan"), tr("سند، کتاب، کاغذ", "A document, a book, a paper"), MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(12) })
-            addView(way(Icon.LINK_OUT, tr("لینک یا فایل بیاورید", "Bring a link or a file"), tr("از ربات تلگرام هم می‌آید", "It also comes from the Telegram bot"), MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(12) })
-        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
-        addView(context.text(tr("فایل اصلی هیچ‌وقت خودکار پاک نمی‌شود. اگر پرونده‌ای را از کتابخانه بردارید، فقط از فهرست برداشته می‌شود.", "The original file is never deleted automatically. Taking a file out of the library only removes it from the list."), MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
-        addView(context.primaryButton(tr("شروع با یک ضبط", "Start with a recording"), Icon.MIC) { onFirstRecord() })
+            addView(way(Icon.FILES, tr("فایل از گوشی", "A file from the phone"), tr("صدا، ویدیو، PDF، Word یا عکس", "Audio, video, PDF, Word or a photo")) { onPickFile() })
+            addView(way(Icon.GLOBE, tr("لینک", "A link"), tr("یوتیوب، توییت، اینستاگرام یا صفحه‌ی وب", "YouTube, a tweet, Instagram or a web page")) { onLink() })
+        })
+        addView(olderLine, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(12) })
     }
 
     /** Under the search bar while it has text: the same words, asked instead of searched. */
@@ -253,6 +280,7 @@ class FilesScreen(
         addView(olderCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(chips, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
         addView(listCard, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(12) })
+        addView(olderFoot, LinearLayout.LayoutParams(MATCH, WRAP))
         addView(View(context), LinearLayout.LayoutParams(MATCH, context.dp(CaptureDock.ROOM_DP)))
     }
 
@@ -374,10 +402,11 @@ class FilesScreen(
         searchField.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
         chips.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
         listCard.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
+        drawOlder()
         drawAskRow()
         val shown = FileEntries.filter(scoped, kind, query).take(MAX_ROWS)
         if (shown.isEmpty()) {
-            list.addView(context.text(if (scoped.isEmpty()) tr("این کتابخانه هنوز پرونده‌ای ندارد. از صفحهٔ هر پرونده می‌توانید آن را به اینجا منتقل کنید.", "This library has no files yet. Open a file and move it here.") else NO_MATCH, MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply {
+            list.addView(context.text(if (scoped.isEmpty()) tr("این کتابخانه هنوز پرونده‌ای ندارد. از صفحه‌ی هر پرونده می‌توانید آن را به اینجا منتقل کنید.", "This library has no files yet. Open a file and move it here.") else NO_MATCH, MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply {
                 setPadding(0, context.dp(12), 0, context.dp(12))
             })
             return
@@ -431,7 +460,7 @@ class FilesScreen(
 
     private companion object {
         const val MAX_ROWS = 300
-        val EMPTY: String get() = tr("هنوز فایلی ندارید. با دکمهٔ قرمز پایین یک جلسه ضبط کنید، با «+ افزودن فایل» یک لینک یا فایل بیاورید، یا چیزی را با میرزا به اشتراک بگذارید.", "No files yet. Record a meeting with the red button below, bring a link or a file with “+ Add file”, or share something with Mirza.")
+        val EMPTY: String get() = tr("هنوز فایلی ندارید. با دکمه‌ی قرمز پایین یک جلسه ضبط کنید، با «+ افزودن فایل» یک لینک یا فایل بیاورید، یا چیزی را با میرزا به اشتراک بگذارید.", "No files yet. Record a meeting with the red button below, bring a link or a file with “+ Add file”, or share something with Mirza.")
         val NO_MATCH: String get() = tr("چیزی پیدا نشد.", "Nothing found.")
     }
 }

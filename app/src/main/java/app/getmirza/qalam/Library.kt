@@ -13,7 +13,7 @@ data class Library(val id: String, private val fa: String, private val en: Strin
 
     companion object {
         const val MAIN_ID = "main"
-        val MAIN = Library(MAIN_ID, "کتابخانهٔ اصلی", "Main library")
+        val MAIN = Library(MAIN_ID, "کتابخانه‌ی اصلی", "Main library")
 
         /** The library in use: today always the main one. */
         fun active(prefs: Prefs): Library = if (prefs.activeLibrary == MAIN_ID) MAIN else MAIN

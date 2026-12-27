@@ -30,6 +30,8 @@ class MirzaApp : Application() {
             telegramLoginHost = BuildConfig.TELEGRAM_LOGIN_HOST,
         ))
         AppIdentity.agentUrl = BuildConfig.AGENT_URL
+        // Owner, 27 Dec: the name stays, and says what the app does.
+        AppIdentity.tagline = AppName(QALAM_TAGLINE_FA, QALAM_TAGLINE_EN)
         SignIn.signedInTasks = { SignedInTasks.run(it) }
         ProcessCatalogStore.start(this)
         LegacyRecordings.moveInBackground(this)
@@ -86,3 +88,6 @@ class MirzaApp : Application() {
         OfflineFallbackDownloads.listen(arrived)
     }
 }
+
+internal const val QALAM_TAGLINE_FA = "ضبط جلسه و تبدیل به متن"
+internal const val QALAM_TAGLINE_EN = "Record meetings, get the text"

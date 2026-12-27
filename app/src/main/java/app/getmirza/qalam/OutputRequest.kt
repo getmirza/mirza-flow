@@ -21,7 +21,7 @@ class OutputKind(
     override fun hashCode() = id.hashCode()
 
     companion object {
-        val SUMMARY = OutputKind("summary", "summary", "خلاصه", "Summary", Icon.SPARKLES, true, "چند جملهٔ اصلی", "The main points in a few sentences")
+        val SUMMARY = OutputKind("summary", "summary", "خلاصه", "Summary", Icon.SPARKLES, true, "چند جمله‌ی اصلی", "The main points in a few sentences")
         val MINUTES = OutputKind("minutes", "meeting_minutes", "صورت‌جلسه", "Minutes", Icon.TEXT, true, "تصمیم‌ها، کارها و مسئول هرکدام", "Decisions, tasks and who owns each")
         val BOOKLET = OutputKind("booklet", "framework", "جزوه", "Study notes", Icon.NOTE, true, "مرتب و درس‌وار، با تیتر و فهرست", "Tidy and lesson-like, with headings and lists")
         val TRANSLATE = OutputKind("translate", "translate", "ترجمه", "Translation", Icon.TRANSLATE, false)

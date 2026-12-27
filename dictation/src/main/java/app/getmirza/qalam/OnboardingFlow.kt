@@ -82,7 +82,7 @@ object OnboardingFlow {
      * «EVERYWHERE» (before 0.13.1) is the end; anything unknown starts again. A step whose work is already done
      * (signed in, engine on the phone) moves on.
      */
-    fun restore(saved: String, signedIn: Boolean, offlineReady: Boolean): OnboardingStep {
+    fun restore(saved: String, signedIn: Boolean, offlineReady: Boolean, onePage: Boolean = false): OnboardingStep {
         val step = if (saved == "EVERYWHERE") OnboardingStep.READY
         else OnboardingStep.entries.firstOrNull { it.name == saved } ?: OnboardingStep.WELCOME
         return when (step) {
@@ -94,7 +94,8 @@ object OnboardingFlow {
             // The try screen goes back through the keyboard check, which passes on to it again when all is still on
             // (owner, 30 Nov: a turn of the phone must not skip the moment the user first sees Mirza write).
             OnboardingStep.TRY -> OnboardingStep.KEYBOARD
-            OnboardingStep.DOWNLOAD -> if (offlineReady) OnboardingStep.KEYBOARD else step
+            // One page only: a run an older version left on the download goes back to that page.
+            OnboardingStep.DOWNLOAD -> if (offlineReady) OnboardingStep.KEYBOARD else if (onePage) OnboardingStep.WELCOME else step
             else -> step
         }
     }

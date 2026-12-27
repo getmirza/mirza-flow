@@ -252,14 +252,14 @@ class AskPanel(
         setPadding(activity.dp(4), activity.dp(8), activity.dp(4), activity.dp(8))
         val library = scope is AskScope.Library
         addView(activity.text(
-            if (library) tr("از میان همهٔ پرونده‌هایتان بپرسید. پاسخ می‌گوید از کدام پرونده و کدام لحظه آمده؛ اگر جواب در پرونده‌ها نباشد، همین را می‌گوید.",
+            if (library) tr("از میان همه‌ی پرونده‌هایتان بپرسید. پاسخ می‌گوید از کدام پرونده و کدام لحظه آمده؛ اگر جواب در پرونده‌ها نباشد، همین را می‌گوید.",
                 "Ask across all your files. The answer says which file and moment it came from; if the answer is not in your files, it says so.")
             else tr("از همین پرونده بپرسید. پاسخ می‌گوید از کدام لحظه آمده؛ روی آن بزنید تا همان‌جا پخش شود.",
                 "Ask this file. The answer says which moment it came from; tap it to play from there."),
             MirzaTokens.Type.body2, MirzaTokens.textSecondary,
         ).apply { textDirection = View.TEXT_DIRECTION_ANY_RTL })
         if (!askable) return@apply
-        val examples = if (library) listOf(tr("آخرین بار دربارهٔ بودجه چه گفتیم؟", "What did we last say about the budget?"), tr("کارهای باز من چیست؟", "What are my open tasks?"))
+        val examples = if (library) listOf(tr("آخرین بار درباره‌ی بودجه چه گفتیم؟", "What did we last say about the budget?"), tr("کارهای باز من چیست؟", "What are my open tasks?"))
         else listOf(tr("چه تصمیم‌هایی گرفته شد؟", "What was decided?"), tr("کارها با چه کسی است؟", "Who owns which task?"), tr("نکته‌های اصلی چه بود؟", "What were the main points?"))
         examples.forEach { q ->
             addView(activity.textButton(q) { send(q) }.apply {
@@ -338,7 +338,7 @@ class AskPanel(
             val lines = m.skipped.joinToString("\n") { s -> "• " + s.title.ifBlank { tr("بی‌نام", "Untitled") } + " — " + reasonWord(s.reason) }
             val more = m.skippedCount - m.skipped.size
             MirzaDialog.show(activity, tr("پرونده‌هایی که کنار رفتند", "Files left out"),
-                lines + if (more > 0) "\n" + tr("و ${Dates.persianDigits(more.toString())} پروندهٔ دیگر", "and $more more") else "",
+                lines + if (more > 0) "\n" + tr("و ${Dates.persianDigits(more.toString())} پرونده‌ی دیگر", "and $more more") else "",
                 listOf(DialogButton(tr("باشد", "OK"), DialogButton.Style.PRIMARY)))
         }
     }
@@ -346,7 +346,7 @@ class AskPanel(
     private fun reasonWord(reason: String) = when (reason) {
         "pending" -> tr("متنش در راه است", "its text is on the way")
         "failed" -> tr("متنش ساخته نشد", "its text could not be made")
-        "too_much" -> tr("کتابخانه بیش از اندازهٔ یک پرسش است", "the library is larger than one question can read")
+        "too_much" -> tr("کتابخانه بیش از اندازه‌ی یک پرسش است", "the library is larger than one question can read")
         else -> tr("متنی ندارد", "has no text")
     }
 

@@ -21,6 +21,8 @@ object AppIdentity {
     var agentUrl: String = ""
     /** The app's name for the user (support email), Persian and English. */
     var displayName: AppName = AppName("میرزا قلم", "Mirza Qalam")
+    /** What the app does, shown next to its name where a new user reads it; null: the name says it by itself (the keyboard). */
+    var tagline: AppName? = null
     var versionName: String = "unknown"
     var versionCode: Int = 0
     /** A test build: the detailed log is on by default. */

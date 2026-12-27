@@ -154,13 +154,13 @@ class TextExport(private val activity: Activity) {
         val layout = layoutOf(activity, title, markdown, page)
         val all = slices(layout, page.height - 2 * page.margin)
         if (all.size > MAX_PICTURES) main.post {
-            Snack.show(activity, tr("فقط ${Dates.persianDigits(MAX_PICTURES.toString())} صفحهٔ اول عکس شد؛ برای همهٔ متن «فایل PDF» را بزنید.", "Only the first $MAX_PICTURES pages became pictures; use “PDF file” for the whole text."), long = true)
+            Snack.show(activity, tr("فقط ${Dates.persianDigits(MAX_PICTURES.toString())} صفحه‌ی اول عکس شد؛ برای همه‌ی متن «فایل PDF» را بزنید.", "Only the first $MAX_PICTURES pages became pictures; use “PDF file” for the whole text."), long = true)
         }
         val breaks = all.take(MAX_PICTURES)
         val base = baseName(title)
         breaks.mapIndexedNotNull { i, range ->
             if (cancelled.get()) return@mapIndexedNotNull null
-            if (breaks.size > 1) step(tr("صفحهٔ ${i + 1} از ${breaks.size}", "Page ${i + 1} of ${breaks.size}"))
+            if (breaks.size > 1) step(tr("صفحه‌ی ${i + 1} از ${breaks.size}", "Page ${i + 1} of ${breaks.size}"))
             val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
             try {
                 draw(Canvas(bitmap), layout, range, page, i, breaks.size, ReadingMarkdown.isRtl(markdown))

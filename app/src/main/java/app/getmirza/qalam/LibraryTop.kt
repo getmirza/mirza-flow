@@ -75,7 +75,7 @@ class LibraryTop(
         summaryLine = context.text("", MirzaTokens.Type.caption, MirzaTokens.textSecondary).singleLine().apply { visibility = View.GONE }
 
         // 4. The keyboard and the bubble moved to the keyboard app: one row. Two lines, so the tap's meaning is not cut.
-        val movedText = context.text(tr("کیبرد و حباب دیکته به برنامهٔ «کیبرد صوتی فارسی میرزا» رفتند. برای گرفتن آن اینجا بزنید.", "The keyboard and the dictation bubble moved to the “Mirza Persian Voice Keyboard” app. Tap here to get it."), MirzaTokens.Type.body2).apply { maxLines = 2 }
+        val movedText = context.text(tr("کیبرد و حباب دیکته به برنامه‌ی «کیبرد صوتی فارسی میرزا» رفتند. برای گرفتن آن اینجا بزنید.", "The keyboard and the dictation bubble moved to the “Mirza Persian Voice Keyboard” app. Tap here to get it."), MirzaTokens.Type.body2).apply { maxLines = 2 }
         movedBar = context.card(padV = 4) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -106,7 +106,7 @@ class LibraryTop(
         recordingBar.visibility = if (active) View.VISIBLE else View.GONE
         if (!active) return
         val paused = state.phase == RecorderHub.Phase.PAUSED
-        val kind = if (state.online) tr("صدای ویدیو", "Video audio") else tr("جلسهٔ حضوری", "In-person meeting")
+        val kind = if (state.online) tr("صدای ویدیو", "Video audio") else tr("جلسه‌ی حضوری", "In-person meeting")
         recordingTitle.text = (if (paused) tr("مکث · ", "Paused · ") else tr("در حال ضبط · ", "Recording · ")) + kind
         recordingTitle.setTextColor(if (paused) MirzaTokens.Accent.warning else MirzaTokens.Accent.error)
         recordingClock.text = Dates.clock(state.elapsedMs)

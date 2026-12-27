@@ -74,6 +74,8 @@ class RecordActivity : Activity() {
     private var kind = RecordKind.IN_PERSON
     /** True once this page has seen its recording running; the end of it then opens the file. */
     private var sawRecording = false
+    /** This recording is a clip for an earlier one. */
+    private var joining = false
     private var shownLiveText = ""
     private var liveItemId = 0L
     private var liveReview = Review()
@@ -162,7 +164,7 @@ class RecordActivity : Activity() {
         if (requestCode != REQ_MIC) return
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) begin()
         else {
-            Snack.show(this, tr("برای ضبط، اجازهٔ میکروفون لازم است", "Recording needs microphone permission"))
+            Snack.show(this, tr("برای ضبط، اجازه‌ی میکروفون لازم است", "Recording needs microphone permission"))
             releaseOnlineShare()
             main.postDelayed({ finish() }, 1200)
         }
@@ -329,18 +331,20 @@ class RecordActivity : Activity() {
     private fun render(s: RecorderHub.State) {
         if (isFinishing || !::page.isInitialized) return
         val active = s.phase != RecorderHub.Phase.IDLE
-        if (active) sawRecording = true
+        if (active) { sawRecording = true; joining = s.edit != null }
         // The recording ended: open what was recorded (or, for a clip, the recording it joined) and close this page.
         if (!active && sawRecording) {
             s.lastSaved?.let { saved ->
-                startActivity(Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, saved.id))
+                // A clip goes back to the editor it was asked from; a new recording to its page.
+                startActivity(if (joining) Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, saved.id)
+                    else AppLibraryHost.recordingPage(this, saved.id, "recorded"))
             }
             finish()
             return
         }
         if (s.online) kind = RecordKind.ONLINE
         val recording = s.phase == RecorderHub.Phase.RECORDING
-        val what = when (kind) { RecordKind.ONLINE -> tr("صدای ویدیو", "Video audio"); RecordKind.CALL -> tr("تماس", "Call"); RecordKind.IN_PERSON -> tr("جلسهٔ حضوری", "In-person meeting") }
+        val what = when (kind) { RecordKind.ONLINE -> tr("صدای ویدیو", "Video audio"); RecordKind.CALL -> tr("تماس", "Call"); RecordKind.IN_PERSON -> tr("جلسه‌ی حضوری", "In-person meeting") }
         statusChip.text = (if (recording || !active) tr("در حال ضبط · ", "Recording · ") else tr("مکث · ", "Paused · ")) + what
         statusChip.setTextColor(if (recording || !active) MirzaTokens.Accent.error else MirzaTokens.Accent.warning)
         statusChip.background = UiStyle.rect(MirzaTokens.alpha(if (recording || !active) MirzaTokens.error.main else MirzaTokens.warning.main, MirzaTokens.SOFT_BG), dp(MirzaTokens.Radius.CHIP))
@@ -408,9 +412,9 @@ class RecordActivity : Activity() {
      */
     private fun silencedText(): String =
         if (!CallState.active(this)) {
-            tr("صدایی از میکروفون نمی‌رسد؛ شاید برنامهٔ دیگری آن را گرفته است. اگر برنگشت، ضبط را تمام کنید و آن برنامه را ببندید.", "No sound is reaching the microphone; another app may have taken it. If it doesn't come back, stop the recording and close that app.")
+            tr("صدایی از میکروفون نمی‌رسد؛ شاید برنامه‌ی دیگری آن را گرفته است. اگر برنگشت، ضبط را تمام کنید و آن برنامه را ببندید.", "No sound is reaching the microphone; another app may have taken it. If it doesn't come back, stop the recording and close that app.")
         } else {
-            tr("صدایی ضبط نمی‌شود: اندروید میکروفون را به برنامهٔ جلسه داده است. وقتی جلسه یا تماس در جریان است، میرزا قلم نمی‌تواند کنار آن ضبط کند.", "Nothing is being recorded: Android gave the microphone to the meeting app. While a meeting or call is on, Mirza Qalam can't record next to it.")
+            tr("صدایی ضبط نمی‌شود: اندروید میکروفون را به برنامه‌ی جلسه داده است. وقتی جلسه یا تماس در جریان است، میرزا قلم نمی‌تواند کنار آن ضبط کند.", "Nothing is being recorded: Android gave the microphone to the meeting app. While a meeting or call is on, Mirza Qalam can't record next to it.")
         }
 
     private var spaceCheckedAt = 0L
@@ -551,7 +555,7 @@ class RecordActivity : Activity() {
                 addView(context.text(tr("یادداشت روی همین لحظه", "Note at this moment"), MirzaTokens.Type.h6), LinearLayout.LayoutParams(0, WRAP, 1f))
                 addView(context.chip(Dates.clock(atMs), Tone.WARN))
             })
-            addView(context.text(tr("ضبط ادامه دارد. برای یادداشت صوتی، دکمهٔ «یادداشت» را نگه دارید.", "The recording continues. For a voice note, hold the “Note” button."), MirzaTokens.Type.caption, MirzaTokens.textSecondary),
+            addView(context.text(tr("ضبط ادامه دارد. برای یادداشت صوتی، دکمه‌ی «یادداشت» را نگه دارید.", "The recording continues. For a voice note, hold the “Note” button."), MirzaTokens.Type.caption, MirzaTokens.textSecondary),
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
             addView(input, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
             addView(context.primaryButton(tr("ذخیره", "Save")) {

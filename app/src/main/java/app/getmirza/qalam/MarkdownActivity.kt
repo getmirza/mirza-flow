@@ -268,7 +268,7 @@ class MarkdownActivity : Activity() {
         MirzaDialog.show(this, tr("تغییرات ذخیره نشده‌اند", "Changes are not saved"), null, listOf(
             DialogButton(tr("ذخیره و خروج", "Save and leave"), DialogButton.Style.PRIMARY) { save { finish() } },
             DialogButton(tr("دور انداختن", "Discard"), DialogButton.Style.DANGER) { dirty = false; finish() },
-            DialogButton(tr("ادامهٔ ویرایش", "Keep editing")),
+            DialogButton(tr("ادامه‌ی ویرایش", "Keep editing")),
         ))
     }
 

@@ -52,6 +52,6 @@ object KeyboardMove {
         Monitoring.event("keyboard_move_notice_tapped", mapOf("installed" to (app != null)))
         val intent = app ?: Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD_URL))
         runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { Snack.show(context, tr("باز نشد؛ از سایت میرزا برنامهٔ کیبرد را بگیرید", "Couldn't open it; get the keyboard app from Mirza's site")) }
+            .onFailure { Snack.show(context, tr("باز نشد؛ از سایت میرزا برنامه‌ی کیبرد را بگیرید", "Couldn't open it; get the keyboard app from Mirza's site")) }
     }
 }

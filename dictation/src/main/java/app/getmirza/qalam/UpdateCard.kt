@@ -100,6 +100,7 @@ fun android.app.Activity.versionBlock(versionName: String, check: ((done: () -> 
         gravity = Gravity.CENTER
         setPadding(0, dp(8), 0, 0)
     })
+    AppIdentity.tagline?.let { addView(text(tr(it.fa, it.en), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER }) }
     if (check != null) addView(updateCheckRow(check))
     setPadding(0, 0, 0, dp(16))
 }

@@ -34,6 +34,7 @@ class FileStatesTest {
         assertEquals(FileStatus.WORKING, FileStates.recording(none, running = true, error = "old"))
         assertEquals(FileStatus.FAILED, FileStates.recording(none, running = false, error = "old"))
         assertEquals(FileStatus.NONE, FileStates.recording(none, running = false, error = null))
+        assertEquals("waiting for an account is not a failure", FileStatus.NONE, FileStates.recording(none, running = false, error = FileStates.SIGN_IN_TEXTS[0]))
         assertEquals(FileStatus.WORKING, FileStates.recordingForAccount(done = false, running = true, error = "old"))
         assertEquals(FileStatus.NONE, FileStates.recordingForAccount(done = false, running = false, error = null))
     }

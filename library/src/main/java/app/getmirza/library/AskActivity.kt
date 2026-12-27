@@ -196,7 +196,7 @@ class AskActivity : Activity() {
                     if (name.isNotBlank()) AskSyncRunner.change { it.rename(t.ref, name) }
                 }
             },
-            SheetItem(Icon.TRASH, tr("پاک کردن گفت‌وگو", "Delete conversation"), tr("از همهٔ گوشی‌ها پاک می‌شود؛ پرونده‌ها دست نمی‌خورند", "Deleted on every phone; your files are untouched"), danger = true) {
+            SheetItem(Icon.TRASH, tr("پاک کردن گفت‌وگو", "Delete conversation"), tr("از همه‌ی گوشی‌ها پاک می‌شود؛ پرونده‌ها دست نمی‌خورند", "Deleted on every phone; your files are untouched"), danger = true) {
                 MirzaDialog.show(this, tr("این گفت‌وگو پاک شود؟", "Delete this conversation?"), tr("پرسش‌ها و پاسخ‌هایش از حسابتان پاک می‌شود.", "Its questions and answers are deleted from your account."), listOf(
                     DialogButton(tr("نه", "No")),
                     DialogButton(tr("پاک کن", "Delete"), DialogButton.Style.PRIMARY) {

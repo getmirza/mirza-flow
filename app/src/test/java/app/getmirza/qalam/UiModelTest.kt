@@ -16,7 +16,7 @@ class UiModelTest {
     @Test
     fun `every file is in the main library until there are more`() {
         assertEquals("main", Library.MAIN.id)
-        assertEquals("کتابخانهٔ اصلی", Library.MAIN.name)
+        assertEquals("کتابخانه‌ی اصلی", Library.MAIN.name)
     }
 
     @Test

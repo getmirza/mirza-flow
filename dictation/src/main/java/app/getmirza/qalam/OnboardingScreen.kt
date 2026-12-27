@@ -56,6 +56,11 @@ class OnboardingScreen(
     private val welcomeIcon: Int = 0,
     /** False: no keyboard step; the run ends after sign-in or the download (Qalam, owner 24 Nov: the keyboard left it). */
     private val keyboardStep: Boolean = true,
+    /**
+     * Qalam (owner, 27 Dec: the first run is annoying): one page and no more. It shows what comes out of a meeting, the
+     * ways to sign in, and a way straight into the app; nothing is downloaded before the user has something to write.
+     */
+    private val onePage: Boolean = false,
 ) {
     private var step = OnboardingStep.WELCOME
     /** The language and quality chooser of the offline step, while it shows. */
@@ -75,13 +80,13 @@ class OnboardingScreen(
         val pad = activity.dp(24)
         setPadding(pad, pad, pad, pad)
         addView(dots, LinearLayout.LayoutParams(MATCH, WRAP))
-        addView(body, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = activity.dp(16) })
+        addView(body, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = activity.dp(if (onePage) 0 else 16) })
     }
 
     init {
         if (prefs.firstOpenAtMs == 0L) prefs.firstOpenAtMs = System.currentTimeMillis()
         // A turn of the phone or a change to dark mode builds the page again: it goes on where it was.
-        show(OnboardingFlow.restore(prefs.onboardingStep, api.auth.isSignedIn, OfflineSetup.isReady(activity)))
+        show(OnboardingFlow.restore(prefs.onboardingStep, api.auth.isSignedIn, OfflineSetup.isReady(activity), onePage))
     }
 
     private var micAsked = false
@@ -161,6 +166,7 @@ class OnboardingScreen(
 
     private fun renderDots() {
         dots.removeAllViews()
+        if (onePage) return
         OnboardingFlow.shown(keyboardApp, keyboardStep).forEach { s ->
             val on = s.ordinal <= step.ordinal
             dots.addView(View(activity).apply {
@@ -178,6 +184,7 @@ class OnboardingScreen(
      */
     private fun welcome() {
         if (keyboardApp && !api.auth.isSignedIn) return keyboardWelcome()
+        if (onePage && !api.auth.isSignedIn) return meetingWelcome()
         body.addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -199,6 +206,60 @@ class OnboardingScreen(
                 setTextColor(MirzaTokens.textSecondary)
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
         }
+    }
+
+    /** Qalam's only first-run page ([onePage]): the result first, then the ways in. */
+    private fun meetingWelcome() {
+        val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        // On a short screen the way in without an account must still be in sight, so the mark and the last line go.
+        val short = activity.resources.configuration.screenHeightDp < SHORT_SCREEN_DP
+        if (!short) column.addView(ImageView(activity).apply { setImageResource(R.drawable.mirza_mark); contentDescription = tr("میرزا", "Mirza") },
+            LinearLayout.LayoutParams(activity.dp(48), activity.dp(48)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        AppIdentity.tagline?.let { does ->
+            val name = AppIdentity.displayName
+            column.addView(activity.text(tr("${name.fa}: ${does.fa}", "${name.en}: ${does.en}"), MirzaTokens.Type.body2, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(if (short) 0 else 8) })
+        }
+        column.addView(title(tr("جلسه را ضبط کنید؛\nصورت‌جلسه‌اش را بگیرید", "Record the meeting;\nget its minutes")).apply {
+            gravity = Gravity.CENTER
+            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
+        column.addView(sampleMinutes(short), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        column.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
+        val panel = SignInPanel(activity, prefs, api, onSignedIn = { online(); onSignedIn() }, compact = true, leadPrimary = true)
+        signInPanel = panel
+        column.addView(panel.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        column.addView(activity.textButton(tr("فعلاً بدون ورود", "Not now, without signing in")) {
+            prefs.useOfflineModel = false
+            Monitoring.event("onboarding_mode_chosen", mapOf("mode" to "later"))
+            FirstRun.of(prefs).step(FirstRun.Step.SIGN_IN, FirstRun.Result.SKIPPED)
+            onDone(false)
+        }.apply { minHeight = activity.dp(48); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH, WRAP))
+        if (!short) column.addView(activity.text(tr("ضبط بدون ورود هم کار می‌کند.", "Recording works without signing in too."), MirzaTokens.Type.caption, MirzaTokens.textSecondary).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(MATCH, WRAP))
+        body.addView(android.widget.ScrollView(activity).apply { isFillViewport = true; addView(column) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+    }
+
+    /** What comes out of a meeting, as a made-up example that says it is one; on a [short] screen only its tasks. */
+    private fun sampleMinutes(short: Boolean) = activity.card(padV = 16) {
+        fun part(heading: String, vararg lines: String) {
+            addView(activity.text(heading, MirzaTokens.Type.subtitle2), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
+            lines.forEach { addView(activity.text("•  $it", MirzaTokens.Type.body2, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) }) }
+        }
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(activity.text(tr("صورت‌جلسه‌ی هفتگی فروش", "Weekly sales minutes"), MirzaTokens.Type.subtitle1))
+                addView(activity.text(tr("از ۴۵ دقیقه ضبط", "From a 45-minute recording"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(chip(tr("نمونه", "Example")))
+        })
+        if (!short) part(tr("تصمیم‌ها", "Decisions"), tr("قیمت تازه از اول ماه اجرا می‌شود.", "The new price starts next month."))
+        part(tr("کارها", "Tasks"),
+            tr("سارا: فهرست مشتری‌ها، تا شنبه", "Sara: the customer list, by Saturday"),
+            tr("رضا: متن اطلاعیه، تا دوشنبه", "Reza: the announcement, by Monday"))
     }
 
     /**
@@ -631,6 +692,9 @@ class OnboardingScreen(
 
     private fun line(text: String) = activity.text(text, MirzaTokens.Type.body1, MirzaTokens.textSecondary)
 }
+
+/** Below this height the first page of Qalam drops its mark and last line. */
+private const val SHORT_SCREEN_DP = 700
 
 /** The try field's text, kept while the process lives so a turn of the phone brings it back. */
 private var keptTryText = ""

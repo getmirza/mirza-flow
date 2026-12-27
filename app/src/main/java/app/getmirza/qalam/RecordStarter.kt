@@ -59,7 +59,7 @@ class RecordStarter(private val activity: Activity) {
     fun hintHold() {
         if (!supported || Recorder.isActive || prefs.recordHoldHints >= HOLD_HINTS) return
         prefs.recordHoldHints += 1
-        Snack.show(activity, tr("برای ضبط صدای ویدیو یا وبینار، دکمهٔ قرمز را نگه دارید", "To record a video's or webinar's sound, hold the red button"), long = true)
+        Snack.show(activity, tr("برای ضبط صدای ویدیو یا وبینار، دکمه‌ی قرمز را نگه دارید", "To record a video's or webinar's sound, hold the red button"), long = true)
     }
 
     fun start(kind: RecordKind, from: String) {
@@ -81,7 +81,7 @@ class RecordStarter(private val activity: Activity) {
                 Monitoring.event("record_blocked_call", mapOf("from" to from, "call" to CallState.kind(activity).name.lowercase()))
                 MirzaDialog.show(
                     activity, tr("ضبط کنار تماس ممکن نیست", "Can't record next to a call"),
-                    tr("وقتی تماس یا جلسهٔ آنلاین در جریان است، اندروید میکروفون را فقط به برنامهٔ تماس می‌دهد و ضبط میرزا قلم خالی می‌ماند. بعد از تماس ضبط کنید.", "While a call or online meeting is on, Android gives the microphone only to the call app and Mirza Qalam's recording stays empty. Record after the call."),
+                    tr("وقتی تماس یا جلسه‌ی آنلاین در جریان است، اندروید میکروفون را فقط به برنامه‌ی تماس می‌دهد و ضبط میرزا قلم خالی می‌ماند. بعد از تماس ضبط کنید.", "While a call or online meeting is on, Android gives the microphone only to the call app and Mirza Qalam's recording stays empty. Record after the call."),
                     listOf(DialogButton(tr("باشه", "OK"), DialogButton.Style.PRIMARY)),
                 )
             }
@@ -120,7 +120,7 @@ class RecordStarter(private val activity: Activity) {
         Monitoring.event("notifications_off_explained")
         MirzaDialog.show(
             activity, tr("اعلان ضبط خاموش است", "Recording notifications are off"),
-            tr("ضبط کار می‌کند، ولی وقتی از برنامه بیرون بروید در نوار اعلان گوشی دیده نمی‌شود و دکمهٔ «پایان» آن‌جا نیست. برای دیدنش اعلان‌های میرزا قلم را روشن کنید.", "Recording works, but when you leave the app it isn't shown in the phone's notifications and the “Stop” button isn't there. To see it, turn on Mirza Qalam's notifications."),
+            tr("ضبط کار می‌کند، ولی وقتی از برنامه بیرون بروید در نوار اعلان گوشی دیده نمی‌شود و دکمه‌ی «پایان» آن‌جا نیست. برای دیدنش اعلان‌های میرزا قلم را روشن کنید.", "Recording works, but when you leave the app it isn't shown in the phone's notifications and the “Stop” button isn't there. To see it, turn on Mirza Qalam's notifications."),
             listOf(
                 DialogButton(tr("بدون اعلان ضبط کن", "Record without notifications")) { go() },
                 DialogButton(tr("روشن کردن", "Turn on"), DialogButton.Style.PRIMARY) { openNotificationSettings() },
@@ -131,7 +131,7 @@ class RecordStarter(private val activity: Activity) {
     private fun openNotificationSettings() {
         runCatching {
             activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
-        }.onFailure { Snack.show(activity, tr("صفحهٔ تنظیمات باز نشد.", "The settings page didn't open.")) }
+        }.onFailure { Snack.show(activity, tr("صفحه‌ی تنظیمات باز نشد.", "The settings page didn't open.")) }
     }
 
     private fun notificationsOn() = activity.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
@@ -184,11 +184,11 @@ class RecordStarter(private val activity: Activity) {
             }
             SystemAudioFlow.Action.ABORT_MIC_DENIED -> {
                 release()
-                Snack.show(activity, tr("برای ضبط، اجازهٔ میکروفون لازم است", "Recording needs microphone permission"))
+                Snack.show(activity, tr("برای ضبط، اجازه‌ی میکروفون لازم است", "Recording needs microphone permission"))
             }
             SystemAudioFlow.Action.ABORT_CONSENT_DENIED -> {
                 release()
-                Snack.show(activity, tr("اجازهٔ صدای گوشی داده نشد؛ برای ضبط فقط با میکروفون «جلسهٔ حضوری» را بزنید", "Phone audio wasn't allowed; to record with the microphone only, choose “In-person meeting”"))
+                Snack.show(activity, tr("اجازه‌ی صدای گوشی داده نشد؛ برای ضبط فقط با میکروفون «جلسه‌ی حضوری» را بزنید", "Phone audio wasn't allowed; to record with the microphone only, choose “In-person meeting”"))
             }
             SystemAudioFlow.Action.ABORT_SERVICE_FAILED -> {
                 release()
@@ -226,7 +226,7 @@ class RecordStarter(private val activity: Activity) {
         val kind = pending ?: return
         pending = null
         if (kind == RecordKind.ONLINE) return perform(shareSteps.onMicResult(granted))
-        if (granted) open(kind) else Snack.show(activity, tr("برای ضبط، اجازهٔ میکروفون لازم است", "Recording needs microphone permission"))
+        if (granted) open(kind) else Snack.show(activity, tr("برای ضبط، اجازه‌ی میکروفون لازم است", "Recording needs microphone permission"))
     }
 
     /** True when the result was ours. */

@@ -540,7 +540,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
             gravity = Gravity.CENTER
             setPadding(dp(GAP), 0, dp(GAP), 0)
             visibility = View.GONE
-            contentDescription = tr("کپی همهٔ متن", "Copy the whole text")
+            contentDescription = tr("کپی همه‌ی متن", "Copy the whole text")
             setOnClickListener { copyText() }
         }
         head.addView(copyAction, LinearLayout.LayoutParams(WRAP, dp(40)))
@@ -884,7 +884,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_MIC && grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) toast(tr("برای یادداشت صوتی، دسترسی به میکروفون لازم است", "Voice notes need microphone access"))
-        else if (requestCode == REQ_MIC) toast(tr("حالا دکمهٔ یادداشت را نگه دارید", "Now hold the note button"))
+        else if (requestCode == REQ_MIC) toast(tr("حالا دکمه‌ی یادداشت را نگه دارید", "Now hold the note button"))
     }
 
     @Deprecated("Activity-based result API; this screen is a plain Activity")
@@ -1239,13 +1239,13 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         val job = texts.job(it)
         val at = Dates.clock(positionMs)
         val items = ArrayList<SheetItem>()
-        if (job.done) { if (bodyText.isNotBlank()) items.add(SheetItem(Icon.COPY, tr("کپی همهٔ متن", "Copy the whole text")) { copyText() }) }
+        if (job.done) { if (bodyText.isNotBlank()) items.add(SheetItem(Icon.COPY, tr("کپی همه‌ی متن", "Copy the whole text")) { copyText() }) }
         if (job.done && bodyText.isNotBlank()) items.add(SheetItem(Icon.SPARKLES, tr("پردازش", "Process"), tr("صورت‌جلسه، جزوه، ترجمه", "Minutes, study notes, translation")) { panel.showProcess() })
         else if (!texts.isRunning(it)) items.add(SheetItem(Icon.TEXT, tr("گرفتن متن", "Get text")) { texts.start(it) })
         items.add(SheetItem(Icon.SECTION, tr("افزودن بخش از $at", "Add a section from $at")) { addSection() })
         items.add(SheetItem(Icon.RECORD, tr("ضبط از $at", "Record from $at")) { askRecordFrom() })
         items.add(SheetItem(Icon.RENAME, tr("تغییر نام", "Rename")) { askRename() })
-        items.add(SheetItem(Icon.MOVE, tr("انتقال به پوشهٔ دیگر", "Move to another folder")) { askMove() })
+        items.add(SheetItem(Icon.MOVE, tr("انتقال به پوشه‌ی دیگر", "Move to another folder")) { askMove() })
         items.add(SheetItem(Icon.TRASH, tr("حذف ضبط", "Delete recording"), danger = true) { confirmDelete() })
         MirzaSheet.show(this, FileMeta.title(it.name, jalali, madeSec = it.createdSec), items)
     }
@@ -1255,7 +1255,7 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
         Monitoring.event("text_copy_all", mapOf("chars" to bodyText.length))
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText(item?.name ?: tr("متن", "Text"), bodyText))
-        toast(tr("همهٔ متن کپی شد", "The whole text was copied"))
+        toast(tr("همه‌ی متن کپی شد", "The whole text was copied"))
     }
 
     /** Share: the audio, the text, or both, from one small sheet. */
@@ -1277,15 +1277,15 @@ class RecordingReviewActivity : Activity(), TimelineView.Listener {
     private fun askRecordFrom() {
         val it = item ?: return
         val at = positionMs
-        if (!it.canSplice) return toast(tr("این ضبط از نسخهٔ قدیمی اپ آمده و نمی‌شود وسطش ضبط کرد", "This recording comes from an old version of the app; you can't record into it"))
+        if (!it.canSplice) return toast(tr("این ضبط از نسخه‌ی قدیمی اپ آمده و نمی‌شود وسطش ضبط کرد", "This recording comes from an old version of the app; you can't record into it"))
         fun go(overwrite: Boolean) {
             if (Recorder.isActive) return toast(tr("اول ضبطی را که در جریان است تمام کنید", "First stop the recording that is running"))
             // The recording page asks for the microphone itself, records the clip, and comes back to this file when done.
             startActivity(RecordActivity.recordInto(this, it, at, overwrite))
             finish()
         }
-        MirzaSheet.show(this, tr("ضبط از لحظهٔ ${Dates.clock(at)}", "Record from ${Dates.clock(at)}"), listOf(
-            SheetItem(Icon.PLUS, tr("درج", "Insert"), tr("صدای جدید همان‌جا وارد می‌شود و بقیهٔ ضبط عقب می‌رود", "The new sound goes in right there and the rest of the recording moves later")) { go(false) },
+        MirzaSheet.show(this, tr("ضبط از لحظه‌ی ${Dates.clock(at)}", "Record from ${Dates.clock(at)}"), listOf(
+            SheetItem(Icon.PLUS, tr("درج", "Insert"), tr("صدای جدید همان‌جا وارد می‌شود و بقیه‌ی ضبط عقب می‌رود", "The new sound goes in right there and the rest of the recording moves later")) { go(false) },
             SheetItem(Icon.REFRESH, tr("جایگزینی", "Replace"), tr("صدای جدید روی همان بخش از ضبط می‌نشیند", "The new sound replaces that part of the recording")) { go(true) },
         ))
     }
