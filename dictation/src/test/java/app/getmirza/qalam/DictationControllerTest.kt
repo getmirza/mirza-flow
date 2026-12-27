@@ -1762,6 +1762,17 @@ class DictationStallTest {
     private val controller = DictationController(ports, { false }, { })
     private val second = ByteArray(32_000)
 
+    @Test
+    fun `a link that stops hearing is told before the next one opens, a healthy one is not`() {
+        start()
+        talk(6, heard = true)
+        assertEquals(emptyList<String>(), ports.poorLinks)
+        val opened = ports.openCount
+        talk(5, heard = false)
+        assertEquals("stalled", ports.poorLinks.first())
+        assertEquals(opened + 1, ports.openCount)
+    }
+
     private fun speak(vararg messages: ServerMessage) = messages.forEach { ports.listener!!.onMessage(it) }
 
     /** [seconds] more of speech at one second each; the server hears it only while [heard]. */
@@ -1889,6 +1900,8 @@ class DictationStallTest {
 }
 
 internal class FakePorts : DictationPorts {
+    val poorLinks = mutableListOf<String>()
+    override fun linkPoor(why: String) { poorLinks.add(why) }
     val links = mutableListOf<Map<String, Any?>>()
     override fun link(data: Map<String, Any?>) { links.add(data) }
     var listener: RealtimeListener? = null

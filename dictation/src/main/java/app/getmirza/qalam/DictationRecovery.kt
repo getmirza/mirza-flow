@@ -46,6 +46,19 @@ object DictationRecovery {
      * the same as a dictation that went through; if the cleaning fails, the plain text is kept.
      */
     fun run(context: Context, api: MirzaApi, prefs: Prefs? = null, now: Long = System.currentTimeMillis()): Outcome {
+        running = true
+        try {
+            return synchronized(this) { sendKept(context, api, prefs, now) }
+        } finally {
+            running = false
+        }
+    }
+
+    /** Kept audio is being sent now: a new request waits for it instead of taking its place. */
+    @Volatile var running = false
+        private set
+
+    private fun sendKept(context: Context, api: MirzaApi, prefs: Prefs?, now: Long): Outcome {
         val spool = spoolStore(context)
         val saved = recoveredStore(context)
         var recovered = 0
@@ -112,7 +125,18 @@ class DictationRecoveryWorker(context: Context, params: androidx.work.WorkerPara
 
     companion object {
         private const val NAME = "dictation-recovery"
-        private const val MAX_ATTEMPTS = 10
+        /** The wait between tries doubles up to five hours, so this covers the week the audio is kept. */
+        private const val MAX_ATTEMPTS = 40
+        private const val NUDGE_EVERY_MS = 60_000L
+        @Volatile private var nudgedAtMs = 0L
+
+        /** The keyboard opened: audio that waits on the phone is tried again at once. Reads the disk. */
+        fun nudge(context: Context, now: Long = System.currentTimeMillis()) {
+            if (DictationRecovery.running || now - nudgedAtMs < NUDGE_EVERY_MS) return
+            if (DictationRecovery.spoolStore(context).orphans(now).isEmpty()) return
+            nudgedAtMs = now
+            enqueue(context, delayMs = 0)
+        }
 
         /**
          * [delayMs]: a fresh dictation's file counts as left behind only after [DictationSpoolStore.MIN_ORPHAN_AGE_MS],
@@ -124,8 +148,10 @@ class DictationRecoveryWorker(context: Context, params: androidx.work.WorkerPara
                 .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
                 .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
-            // Queued after one that is running, so two never send the same file at once.
-            androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(NAME, androidx.work.ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+            // Queued after one that is sending, so two never send the same file at once. One that only waits for its next
+            // try (up to hours) is replaced: the new one sends everything kept, and new audio does not wait behind it.
+            val policy = if (DictationRecovery.running) androidx.work.ExistingWorkPolicy.APPEND_OR_REPLACE else androidx.work.ExistingWorkPolicy.REPLACE
+            androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(NAME, policy, request)
         }
     }
 }

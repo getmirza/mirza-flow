@@ -56,15 +56,12 @@ object DevReport {
     }
 
     /**
-     * What a test build adds to a dictation's kept record [data]: the server the developer chose for the live link
-     * (`route`; the link itself goes to the main server when the one in Iran did not connect), how often the link
-     * stalled when the dictation's timing said it, and the conditions. Nothing in other builds.
+     * What a test build adds to a dictation's kept record [data]: how often the link stalled when the dictation's timing said it, and the conditions. Nothing in other builds.
      */
     fun more(context: Context, prefs: Prefs, data: Map<String, Any?>, stalls: Int?): Map<String, Any?> {
         if (!testBuild || !prefs.developer || "path" !in data) return emptyMap()
         val on = conditions(context)
         return mapOf(
-            "route" to (if (prefs.dictationViaIran) DevReportData.RELAY else DevReportData.DIRECT).takeIf { data["path"] != "phone" },
             "link_stalls" to stalls.takeIf { "link_stalls" !in data },
             "network_type" to on.networkType,
             "vpn_active" to on.vpn,

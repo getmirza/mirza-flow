@@ -156,6 +156,9 @@ interface DictationPorts {
     /** How one dictation's audio travelled ([DevReport]): numbers and the app's own words, never text. */
     fun link(data: Map<String, Any?>) {}
 
+    /** The server hears the live link late or not at all ([why]): the next link and the whole audio should go another way. */
+    fun linkPoor(why: String) {}
+
     /** A short message that does not stop the dictation (e.g. the subscription's session limit). */
     fun notice(message: String) {}
 
@@ -689,6 +692,7 @@ class DictationController(
                     return@postDelayed
                 }
                 report("dictation_link_not_open", "live link not open ${OPEN_AFTER_RELEASE_MS} ms after letting go; recorded ${recordedBytes / BYTES_PER_SECOND} s")
+                ports.linkPoor("not_open")
                 sendWholeAudio("link not open after letting go")
             }
         }
@@ -1023,6 +1027,7 @@ class DictationController(
     private fun onStall() {
         stalls++
         report("dictation_link_stalled", "the server heard ${heardMs} ms of ${recordedMs()} ms; no answer for ${ports.nowMs() - linkAliveAtMs} ms (stall $stalls)")
+        ports.linkPoor("stalled")
         val tooLongToReplay = synchronized(audioLock) { asyncAudioBuffer.sumOf { it.size.toLong() } } > REPLAY_LIMIT_BYTES
         if (stalls == 1 && !tooLongToReplay && retryCount < MAX_RETRIES) {
             retryCount++
@@ -1111,6 +1116,7 @@ class DictationController(
         if (unsent >= LAGGING_LINK_BYTES || behindMs >= LAGGING_HEARD_MS || stalledAtRelease) {
             if (behindMs > EARLY_MAX_BEHIND_MS) report("dictation_link_behind", "the server heard ${heardMs} ms of ${recordedMs()} ms at release")
             report("dictation_link_slow", "live link ${unsent / BYTES_PER_SECOND} s behind at release; recorded ${recordedBytes / BYTES_PER_SECOND} s")
+            if (session?.onDevice == false) ports.linkPoor("behind")
             sendWholeAudio("live link behind by $unsent bytes")
             return
         }

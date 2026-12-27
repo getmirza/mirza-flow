@@ -114,7 +114,7 @@ class MirzaDevReportTest {
     }
 
     @Test
-    fun `a test build's record carries the chosen server and the conditions, another build's does not`() {
+    fun `a test build's record carries the conditions, another build's does not`() {
         prefs.developer = true
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val data = mapOf("path" to "live", "status" to "ok")
@@ -122,13 +122,10 @@ class MirzaDevReportTest {
         val was = AppIdentity.versionName
         AppIdentity.versionName = "1.2.12-alpha10"
         try {
-            prefs.dictationViaIran = true
             val more = DevReport.more(context, prefs, data, stalls = 1)
-            assertEquals("relay", more["route"])
             assertEquals(1, more["link_stalls"])
             assertEquals("1.2.12-alpha10", more["version"])
             assertTrue(more["network_type"] in listOf("wifi", "cellular", "other"))
-            assertEquals(null, DevReport.more(context, prefs, mapOf("path" to "phone"), null)["route"])
             repeat(105) { DevReport.record(prefs, data + more) }
             assertEquals(100, prefs.devLinks.lines().size)
         } finally {
@@ -150,7 +147,7 @@ class MirzaDevReportTest {
             assertTrue(all.none { "در حال" in it.text })
             assertTrue(all.any { it.text.toString() == "هنوز مقایسه‌ای ثبت نشده است." })
             val switch = all.single { it.text.toString() == "دیکته از سرور داخل ایران" } as android.widget.Switch
-            assertTrue(all.any { it.text.toString() == "اگر این سرور وصل نشود، دیکته از سرور اصلی می‌رود." })
+            assertTrue(all.any { it.text.toString() == "خاموش: کیبورد خودش مسیر را انتخاب می‌کند. روشن: اول این سرور را امتحان می‌کند." })
             switch.performClick()
             assertTrue(prefs.dictationViaIran)
         } finally {

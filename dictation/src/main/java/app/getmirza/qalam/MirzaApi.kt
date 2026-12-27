@@ -52,6 +52,8 @@ class MirzaApi(private val prefs: Prefs) {
     /** Sign-in without a browser (phone, Google, Telegram); it shares this client, which keeps no cookies. */
     val nativeSignIn = NativeSignIn(http)
     private val connector = Executors.newSingleThreadExecutor()
+    /** Reports have their own thread: on a bad way one waits up to a minute, and the next live link must not wait behind it. */
+    private val reporter by lazy { Executors.newSingleThreadExecutor() }
 
     /**
      * Keeps a ready connection to the server for the rewrite that follows a dictation: a new secure connection
@@ -70,8 +72,19 @@ class MirzaApi(private val prefs: Prefs) {
     private val socketHttp by lazy { http.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build() }
     private val realtimeWarmer = ConnectionWarmer(Executors.newSingleThreadExecutor()) {
         auth.accessToken()
-        socketHttp.newCall(Request.Builder().url(realtimeBase().trimEnd('/') + "/health").get().build()).execute().close()
+        // The way the link will take is tried now; when it does badly, the other one is made ready instead.
+        val relay = useRelay()
+        val start = System.nanoTime()
+        val answered = runCatching { openLiveConnection(relay) }.isSuccess
+        val slow = (System.nanoTime() - start) / 1_000_000 > SLOW_OPEN_MS
+        if (routing && (!answered || slow)) {
+            routePoor(relay, if (answered) "slow_open" else "no_open")
+            if (useRelay() != relay) openLiveConnection(!relay)
+        }
     }
+
+    private fun openLiveConnection(relay: Boolean) =
+        socketHttp.newCall(Request.Builder().url(base(relay).trimEnd('/') + "/health").get().build()).execute().close()
     @Volatile private var preparedAtMs = 0L
 
     /** Readies the live link (token and connection) at most once in [PREPARE_EVERY_MS]; signed-in only. */
@@ -81,19 +94,35 @@ class MirzaApi(private val prefs: Prefs) {
         realtimeWarmer.warm()
     }
 
-    /** When the Iran route last failed to connect: the next links go straight to the main server for a while. */
-    @Volatile private var iranFailedAtMs = -IRAN_RETRY_MS
+    /** The developer's switch: the relay in Iran goes first. */
+    private val relayForced get() = prefs.developer && prefs.dictationViaIran
 
-    /** The base address of the live link: the Iran relay when the developer chose it and it last answered. */
-    private fun realtimeBase(): String = RouteChoice.base(
-        prefs.apiBase, prefs.developer && prefs.dictationViaIran, System.nanoTime() / 1_000_000 - iranFailedAtMs,
-    )
+    /** Two ways are in use: a developer's test build chooses by itself; every other build goes straight to the server. */
+    private val routing get() = prefs.developer && (DevReport.testBuild || prefs.dictationViaIran)
+
+    private fun useRelay() = RouteMemory.shared.relay(relayForced, routing)
+    private fun base(relay: Boolean) = RouteChoice.base(prefs.apiBase, relay)
+
+    /** The way the last dictation audio took, for its record (`direct` or `relay`). */
+    @Volatile var lastRoute: String = DevReportData.DIRECT
+        private set
+
+    private fun routePoor(relay: Boolean, why: String) {
+        RouteMemory.shared.poor(relay)
+        AppLog.d("route", "${RouteChoice.name(relay)} did badly: $why; next ${RouteChoice.name(useRelay())}")
+        if (routing) logTelemetry("dictation_route_poor", mapOf("route" to RouteChoice.name(relay), "failure_reason" to why, "next_route" to RouteChoice.name(useRelay())))
+    }
+
+    @Volatile private var liveRelay = false
+
+    /** The live link opened but the server does not hear, or it does not open: the next link and the file take the other way. */
+    fun livePoor(why: String) = routePoor(liveRelay, why)
 
     private val json = "application/json".toMediaType()
 
     /** Blocking (may refresh the token). */
-    private fun request(path: String, accessToken: String = auth.accessToken()) = Request.Builder()
-        .url(prefs.apiBase.trimEnd('/') + path)
+    private fun request(path: String, accessToken: String = auth.accessToken(), base: String = prefs.apiBase) = Request.Builder()
+        .url(base.trimEnd('/') + path)
         .header("Authorization", "Bearer $accessToken")
 
     /**
@@ -200,7 +229,7 @@ class MirzaApi(private val prefs: Prefs) {
 
     /** Non-blocking report of usage/errors to backend for monitoring. */
     fun logTelemetry(event: String, data: Map<String, Any?> = emptyMap()) {
-        connector.execute {
+        reporter.execute {
             try {
                 val jsonBody = JSONObject(data).apply {
                     put("event", event)
@@ -509,12 +538,30 @@ class MirzaApi(private val prefs: Prefs) {
      */
     fun transcribeBatch(audio: ByteArray, maxWaitMs: Long = 180_000, attemptId: String? = null): String {
         val wav = wavHeader(audio.size.toLong()) + audio
-        val url = uploadMedia(wav.toRequestBody("audio/wav".toMediaType()), "dictation.wav")
-        // 16 kHz mono, 2 bytes a sample
-        val uid = createTranscribe(url, audio.size / (MicRecorder.SAMPLE_RATE * 2.0), attemptId = attemptId)
+        val poor = { relay: Boolean, e: Exception -> routePoor(relay, "file_${e.javaClass.simpleName}") }
+        var relay = useRelay()
+        val url = overRoutes(relay, routing, poor) { way, last ->
+            relay = way
+            lastRoute = RouteChoice.name(way)
+            val client = if (routing) http.givingUpOnStall(if (last) LAST_STALL_S else STALL_S) else uploadHttp
+            uploadMedia(wav.toRequestBody("audio/wav".toMediaType()), "dictation.wav", RouteChoice.base(siteRoot + "/", way).trimEnd('/'), client)
+        }
+        // 16 kHz mono, 2 bytes a sample. Asked twice, the same attempt is still charged once.
+        val uid = overRoutes(relay, routing, poor) { way, _ ->
+            relay = way
+            createTranscribe(url, audio.size / (MicRecorder.SAMPLE_RATE * 2.0), attemptId = attemptId, base = base(way))
+        }
         val deadline = System.currentTimeMillis() + maxWaitMs
         while (true) {
-            val s = transcribeStatus(uid)
+            // One question with no answer does not lose a text the server is already writing.
+            val s = try {
+                transcribeStatus(uid, base(relay))
+            } catch (e: Exception) {
+                if (!routing || Thread.currentThread().isInterrupted || !RouteChoice.otherMayHelp(e, relay) || System.currentTimeMillis() > deadline) throw e
+                relay = !relay
+                Thread.sleep(1_500)
+                continue
+            }
             when (s.state) {
                 TranscribeStatus.State.DONE -> return s.text.orEmpty()
                 TranscribeStatus.State.FAILED -> throw ApiException(0, s.error ?: tr("رونویسی ناموفق بود", "Transcription failed"))
@@ -566,17 +613,17 @@ class MirzaApi(private val prefs: Prefs) {
         }, filename)
     }
 
-    private fun uploadMedia(body: okhttp3.RequestBody, filename: String): String {
+    private fun uploadMedia(body: okhttp3.RequestBody, filename: String, root: String = siteRoot, client: OkHttpClient = uploadHttp): String {
         val form = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart("file", MediaNames.uploadName(filename), body)
             .build()
         val req = Request.Builder()
-            .url("$siteRoot/api/media/v1/f/upload")
+            .url("$root/api/media/v1/f/upload")
             .header("Authorization", "Bearer ${auth.accessToken()}")
             .post(form)
             .build()
-        uploadHttp.newCall(req).execute().use { res ->
+        client.newCall(req).execute().use { res ->
             val raw = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
             val out = JSONObject(raw)
@@ -594,13 +641,14 @@ class MirzaApi(private val prefs: Prefs) {
         attemptId: String? = null,
         /** The live links of this recording ([MediaNames.compose]), so the server transcribes only what they missed. */
         compose: JSONObject? = null,
+        base: String = prefs.apiBase,
     ): String {
         val body = JSONObject().apply {
             put("file_url", MediaNames.safeUrl(fileUrl))
             if (durationSeconds != null && durationSeconds > 0) put("audio_duration_seconds", durationSeconds)
             put("meta_data", MediaNames.taskMeta(clientRef, processOnly, attemptId).apply { compose?.let { put("compose", it) } })
         }
-        val req = request("/transcribes").post(body.toString().toRequestBody(json)).build()
+        val req = request("/transcribes", base = base).post(body.toString().toRequestBody(json)).build()
         http.newCall(req).execute().use { res ->
             val raw = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
@@ -609,8 +657,8 @@ class MirzaApi(private val prefs: Prefs) {
     }
 
     /** Blocking. */
-    fun transcribeStatus(uid: String): TranscribeStatus {
-        http.newCall(request("/transcribes/$uid").get().build()).execute().use { res ->
+    fun transcribeStatus(uid: String, base: String = prefs.apiBase): TranscribeStatus {
+        http.newCall(request("/transcribes/$uid", base = base).get().build()).execute().use { res ->
             val raw = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
             val o = JSONObject(raw)
@@ -701,8 +749,11 @@ class MirzaApi(private val prefs: Prefs) {
             // Any exception here would otherwise end the process on this thread.
             connectGuarded(listener) {
                 val token = auth.accessToken()
+                val relay = useRelay()
+                liveRelay = relay
+                lastRoute = RouteChoice.name(relay)
                 val req = Request.Builder()
-                    .url(realtimeUrl(realtimeBase()))
+                    .url(realtimeUrl(base(relay)))
                     .header("Authorization", "Bearer $token")
                     .build()
                 session.attach(http.newWebSocket(req, socketListener(session, sampleRate, listener, languageHints, attemptId, attemptMode, purpose, terms, cleanup, linkId)))
@@ -747,7 +798,10 @@ class MirzaApi(private val prefs: Prefs) {
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (webSocket.request().url.host == RouteChoice.IRAN_HOST) iranFailedAtMs = System.nanoTime() / 1_000_000
+                // A link the app itself ended, or one the server refused, says nothing about the way.
+                if (!session.givenUp && response?.code !in listOf(401, 402, 403)) {
+                    routePoor(webSocket.request().url.host == RouteChoice.IRAN_HOST, "link_${t.javaClass.simpleName}")
+                }
                 listener.onFailure(t)
             }
         }
@@ -768,6 +822,11 @@ class MirzaApi(private val prefs: Prefs) {
     private companion object {
         /** The server keeps an idle connection about a minute; once in 30 s keeps one ready without load. */
         const val PREPARE_EVERY_MS = 30_000L
+        /** A new connection that takes longer than this will not carry live speech well. */
+        const val SLOW_OPEN_MS = 3_000L
+        /** No byte moved for this long: the file goes the other way; with no other way left, it is given longer. */
+        const val STALL_S = 12L
+        const val LAST_STALL_S = 45L
         /** The server reads only the opening of a text for its title; no need to send more. */
         const val TITLE_INPUT_CHARS = 3000
     }
@@ -809,6 +868,9 @@ class ConnectionWarmer(private val executor: java.util.concurrent.Executor, priv
 open class RealtimeSession {
     @Volatile private var socket: WebSocket? = null
     @Volatile private var cancelled = false
+
+    /** The app gave this link up; what the socket says after is not news. */
+    val givenUp: Boolean get() = cancelled
 
     /**
      * True once the config is on the wire. Audio goes straight to the socket only then: before it, OkHttp would write

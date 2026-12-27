@@ -344,9 +344,10 @@ class VoicePanel(
                     sendTiming(data)
                 }
                 override fun link(data: Map<String, Any?>) {
-                    DevReport.record(prefs, data + DevReport.more(this@VoicePanel, prefs, data, linkStalls))
+                    val routed = if (data["path"] == "phone") data else data + ("route" to api.lastRoute)
+                    DevReport.record(prefs, routed + DevReport.more(this@VoicePanel, prefs, data, linkStalls))
                     linkStalls = null
-                    sendTiming(data)
+                    sendTiming(routed)
                 }
                 override fun notice(message: String) = Snack.show(this@VoicePanel, message, long = true)
 
@@ -387,6 +388,8 @@ class VoicePanel(
                 override fun onPhoneByChoice() = prefs.useOfflineModel
                 override fun openOnPhone(listener: RealtimeListener): RealtimeSession? = DictationEngines.openOnPhone(this@VoicePanel, listener)
                 override fun online() = DictationEngines.serverUsable(this@VoicePanel)
+
+                override fun linkPoor(why: String) = api.livePoor(why)
 
                 override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
                     io.execute { done(runCatching { api.transcribeBatch(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId) }) }
@@ -1094,6 +1097,8 @@ class VoicePanel(
         // The live link's token and connection, ready before the mic is pressed (MirzaApi.prepareRealtime).
         if (::api.isInitialized) {
             api.prepareRealtime()
+            // Audio still waiting on the phone goes now, not at the next of the worker's widening waits.
+            io.execute { DictationRecoveryWorker.nudge(ims) }
             // The phone and app of each account signed in on this phone, told once while the keyboard runs.
             if (api.auth.isSignedIn && deviceAsked != prefs.userId) {
                 deviceAsked = prefs.userId

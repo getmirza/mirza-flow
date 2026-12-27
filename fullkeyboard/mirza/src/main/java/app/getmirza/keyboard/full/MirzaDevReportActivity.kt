@@ -75,7 +75,7 @@ class MirzaDevReportActivity : Activity() {
                 })
                 addView(text().apply {
                     setTextColor(MirzaTokens.textSecondary)
-                    text = tr("اگر این سرور وصل نشود، دیکته از سرور اصلی می‌رود.", "If this server does not connect, dictation goes through the main server.")
+                    text = tr("خاموش: کیبورد خودش مسیر را انتخاب می‌کند. روشن: اول این سرور را امتحان می‌کند.", "Off: the keyboard chooses the way by itself. On: it tries this server first.")
                 })
             } else {
                 addView(primaryButton(tr("آزمایش دوباره‌ی مسیر", "Test the path again")) { test() })
