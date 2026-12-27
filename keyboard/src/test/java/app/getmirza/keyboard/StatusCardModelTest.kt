@@ -190,17 +190,17 @@ class StatusCardModelTest {
         assertEquals("no size from the server, no bar", null, face(sub(3540)).progress)
     }
 
-    @Test fun `a used-up package shows a full, locked quota bar and asks to buy a new one`() {
+    @Test fun `a used-up package shows an empty, locked bar and asks to buy a new one`() {
         val usedUp = DictationSubscription(false, 0, null, 0, 2, totalSeconds = 3600, periodEndsAt = far)
         val f = face(usedUp)
         assertTrue("locked", f.locked)
-        assertEquals("the bar is full: all of it used", 1f, f.progress!!, 0.001f)
+        assertEquals("the bar is empty: nothing is left", 0f, f.progress!!, 0.001f)
         assertEquals("۱ ساعت از ۱ ساعت مصرف شد", f.usage)
         assertEquals("خرید بسته‌ی تازه", f.button)
         val card = ServerCard("ended", true, "بسته تمام شد", "برای ادامه بسته بخرید.", "buy", "خرید بسته", "{}")
         val s = face(usedUp.copy(card = card))
         assertTrue(s.locked)
-        assertEquals(1f, s.progress!!, 0.001f)
+        assertEquals(0f, s.progress!!, 0.001f)
         assertEquals("۱ ساعت از ۱ ساعت مصرف شد", s.usage)
         assertEquals("the server's words win", "خرید بسته", s.button)
         val noSize = face(null, ended = "plan")

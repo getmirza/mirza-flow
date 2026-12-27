@@ -159,13 +159,13 @@ class StatusCard(
             body.addView(activity.text(it, MirzaTokens.Type.h4), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
         }
         if (f.locked) {
-            // Used up (owner, 16 Dec 2026): the quota bar is full, with a lock, and says how much was used.
+            // Used up (owner, 27 Dec 2026): the bar shows what is left, so it is empty, with a lock and how much was used.
             body.addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(IconView(activity, Icon.LOCK, accent).apply { isClickable = false },
                     LinearLayout.LayoutParams(activity.dp(18), activity.dp(18)).apply { marginEnd = activity.dp(8) })
-                addView(bar(1f, accent), LinearLayout.LayoutParams(0, activity.dp(8), 1f))
+                addView(bar(f.progress ?: 0f, accent), LinearLayout.LayoutParams(0, activity.dp(8), 1f))
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
             f.usage?.let {
                 body.addView(activity.text(it, MirzaTokens.Type.caption, MirzaTokens.textSecondary),

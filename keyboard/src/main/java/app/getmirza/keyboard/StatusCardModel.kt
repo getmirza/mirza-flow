@@ -37,7 +37,7 @@ data class StatusFace(
     val warn: Boolean,
     /** The action's words when the server gives them; else [StatusCardModel.label]. */
     val button: String? = null,
-    /** Online dictation is shut until a new package: the bar is full and shows a lock (owner, 16 Dec 2026). */
+    /** Online dictation is shut until a new package: the bar is empty, as it shows what is left, with a lock (owner, 27 Dec 2026). */
     val locked: Boolean = false,
     /** «۱ ساعت از ۱ ساعت مصرف شد» under a locked bar, when the package's size is known. */
     val usage: String? = null,
@@ -144,7 +144,7 @@ object StatusCardModel {
             kind = kind,
             title = card.title,
             amount = if (left) Dates.persianDigits(tr("${hoursLeftText(sub.secondsLeft)} مانده", "${hoursLeftText(sub.secondsLeft)} left")) else null,
-            progress = if (kind == StatusKind.ENDED) 1f else null,
+            progress = if (kind == StatusKind.ENDED) 0f else null,
             until = null,
             note = note ?: card.body,
             action = action,
@@ -158,7 +158,7 @@ object StatusCardModel {
     private fun endedFace(ended: String, total: Long?) = StatusFace(
         StatusKind.ENDED,
         if (ended == "gift") tr("هدیه تمام شد", "Your gift is used up") else tr("بسته تمام شد", "Your package is used up"),
-        null, 1f, null,
+        null, 0f, null,
         tr("دیکته‌ی آنلاین تا خرید بسته‌ی تازه قفل است. دیکته‌ی آفلاین و تایپ رایگان است.",
             "Online dictation is locked until you buy a new package. Offline dictation and typing are free."),
         if (ended == "gift") StatusAction.BUY else StatusAction.RENEW, true,

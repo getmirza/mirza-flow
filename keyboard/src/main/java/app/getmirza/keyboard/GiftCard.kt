@@ -134,9 +134,9 @@ class GiftCard(
             } else {
                 body.addView(activity.text("$title. $line", MirzaTokens.Type.body2, MirzaTokens.textSecondary))
             }
-            // Used up (owner, 16 Dec 2026): the quota bar full and the use in words.
+            // Used up (owner, 27 Dec 2026): nothing left, so the bar is empty; the use in words.
             if (ended?.locked == true) {
-                body.addView(bar(1, 1, warn = true), LinearLayout.LayoutParams(MATCH, activity.dp(6)).apply { topMargin = activity.dp(8) })
+                body.addView(bar(0, 1, warn = true), LinearLayout.LayoutParams(MATCH, activity.dp(6)).apply { topMargin = activity.dp(8) })
                 ended.usage?.let { body.addView(activity.text(it, MirzaTokens.Type.caption, MirzaTokens.textSecondary)) }
             }
             freshness(read, refreshing)
@@ -245,7 +245,7 @@ class GiftCard(
         max = total.toInt()
         progress = left.coerceIn(0, total).toInt()
         progressTintList = android.content.res.ColorStateList.valueOf(if (warn) MirzaTokens.warning.main else MirzaTokens.Accent.primary)
-        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.neutral)
+        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.alpha(MirzaTokens.textSecondary, 0.3f)) // shows when empty, in light too
     }
 
     private fun openSubscriptions() {
