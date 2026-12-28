@@ -36,6 +36,12 @@ class GoogleSignInMessageTest {
         assertFalse(GoogleSignIn.lacksGoogleSignIn(GetCredentialUnknownException(apiMissing)))
     }
 
+    @Test fun theUsageEventCountsThatDeviceApartFromNoAccount() {
+        val type = "android.credentials.GetCredentialException.TYPE_NO_CREDENTIAL"
+        assertEquals("TYPE_NO_CREDENTIAL API_UNAVAILABLE", GoogleSignIn.reason(type, apiMissing))
+        assertEquals("TYPE_NO_CREDENTIAL", GoogleSignIn.reason(type, "No credentials available"))
+    }
+
     @Test fun closingTheChooserSaysNothing() = assertNull(GoogleSignIn.messageFor(GetCredentialCancellationException()))
 
     @Test fun otherFailuresAskToTryAgain() = assertEquals(

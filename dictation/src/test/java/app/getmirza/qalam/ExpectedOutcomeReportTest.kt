@@ -19,11 +19,20 @@ class ExpectedOutcomeReportTest {
     private val ports = FakePorts()
     private val controller = DictationController(ports, { false }, {})
 
+    private val events = mutableListOf<String>()
+    private val errorsBefore = Monitoring.errors
+
     init {
         Report.sink = Report.Sink { kind, detail, _, t -> reports.add(kind); details.add(detail); tags.add(t) }
+        // Every usage event leaves its name and properties here first.
+        Monitoring.errors = object : Monitoring.ErrorSink {
+            override fun setUser(id: String?) = Unit
+            override fun setTag(key: String, value: String) = Unit
+            override fun breadcrumb(category: String, message: String) { events.add(message) }
+        }
     }
 
-    @After fun reset() { Report.sink = null }
+    @After fun reset() { Report.sink = null; Monitoring.errors = errorsBefore }
 
     private fun open() {
         controller.press()
@@ -37,6 +46,7 @@ class ExpectedOutcomeReportTest {
         ports.listener!!.onMessage(ServerMessage.Finished("t"))
         assertEquals("no_speech", (controller.state as DictationState.Failed).code)
         assertTrue(reports.toString(), reports.isEmpty())
+        assertTrue(events.toString(), events.any { it.startsWith("dictation_not_written ") && "reason=no_speech" in it })
     }
 
     @Test
@@ -114,6 +124,27 @@ class ExpectedOutcomeReportTest {
         assertTrue(!DictationRecovery.isNetwork(certificate))
         assertTrue(!DictationRecovery.isNetwork(IOException("write failed: ENOSPC (No space left on device)")))
         assertTrue(!DictationRecovery.isNetwork(IOException("no proof for the sign-in server (KeyStoreException)")))
+    }
+
+    @Test
+    fun `a later try put off is counted as an event with its reason`() {
+        DictationRecovery.reportFailure("a", UnknownHostException("no address"))
+        DictationRecovery.reportFailure("b", ApiException(402, "no credit"))
+        assertTrue(reports.toString(), reports.isEmpty())
+        assertEquals(2, events.count { it.startsWith("dictation_recovery_deferred ") })
+        assertTrue(events.toString(), events.any { "reason=UnknownHostException" in it } && events.any { "reason=http_402" in it })
+    }
+
+    @Test
+    fun `a kept recording dropped for its age is reported once, a clip too short to hold speech is not`() {
+        val week = DictationSpoolStore.MAX_AGE_MS
+        assertTrue(DictationRecovery.isLost(week + 1, 10 * DictationController.BYTES_PER_SECOND))
+        assertTrue(!DictationRecovery.isLost(week - 1, 10 * DictationController.BYTES_PER_SECOND))
+        assertTrue(!DictationRecovery.isLost(week + 1, DictationSpoolStore.MIN_USEFUL_BYTES - 1))
+        DictationRecovery.reportLost("op-3", 10 * DictationController.BYTES_PER_SECOND)
+        assertEquals(listOf("dictation_recording_lost"), reports)
+        assertEquals("op-3", tags.single()["operation_id"])
+        assertTrue(details.single(), "10 s" in details.single() && "7 days" in details.single())
     }
 
     @Test

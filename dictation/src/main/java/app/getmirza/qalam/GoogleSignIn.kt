@@ -70,6 +70,8 @@ object GoogleSignIn {
      */
     fun reason(type: String, message: String?): String {
         val kind = type.substringAfterLast('.').ifBlank { "unknown" }
+        // Counted apart from «no account on the phone», which has the same type.
+        if (message?.contains("API_UNAVAILABLE") == true) return "$kind API_UNAVAILABLE"
         val code = message?.let { Regex("""\b(\d{4,6})\b""").find(it)?.groupValues?.get(1) }
         return if (code == null) kind else "$kind $code"
     }

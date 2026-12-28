@@ -68,6 +68,7 @@ object DictationRecovery {
         var lastFailure: Pair<String, String>? = null
         for (file in spool.orphans(now)) {
             if (now - file.lastModified() > DictationSpoolStore.MAX_AGE_MS || file.length() < DictationSpoolStore.MIN_USEFUL_BYTES) {
+                if (isLost(now - file.lastModified(), file.length())) reportLost(file.nameWithoutExtension, file.length())
                 file.delete()
                 continue
             }
@@ -119,6 +120,18 @@ object DictationRecovery {
             Report.problem("dictation_recovery_failed", e.message ?: e::class.java.simpleName, e, mapOf("operation_id" to id))
         }
     }
+
+    /** Old enough to be dropped, and long enough to have held speech. */
+    internal fun isLost(ageMs: Long, bytes: Long) = ageMs > DictationSpoolStore.MAX_AGE_MS && bytes >= DictationSpoolStore.MIN_USEFUL_BYTES
+
+    /** A kept recording dropped for its age never became text. Whatever kept it waiting, this is its one report: a
+     * worker that is started again before its last try never reaches [reportGaveUp]. */
+    internal fun reportLost(id: String, bytes: Long) = Report.problem(
+        "dictation_recording_lost",
+        "kept audio of ${bytes / DictationController.BYTES_PER_SECOND} s dropped after ${DictationSpoolStore.MAX_AGE_MS / 86_400_000L} days without text",
+        null,
+        mapOf("operation_id" to id),
+    )
 
     /** The worker stopped retrying. Silent when only refusals are left. */
     internal fun reportGaveUp(outcome: Outcome) {

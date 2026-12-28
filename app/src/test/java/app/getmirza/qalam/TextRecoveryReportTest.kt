@@ -11,17 +11,29 @@ import java.net.UnknownHostException
 class TextRecoveryReportTest {
     private val reports = mutableListOf<String>()
 
+    private val events = mutableListOf<String>()
+    private val errorsBefore = Monitoring.errors
+
     init {
         Report.sink = Report.Sink { kind, _, _, _ -> reports.add(kind) }
+        // Every usage event leaves its name and properties here first.
+        Monitoring.errors = object : Monitoring.ErrorSink {
+            override fun setUser(id: String?) = Unit
+            override fun setTag(key: String, value: String) = Unit
+            override fun breadcrumb(category: String, message: String) { events.add(message) }
+        }
     }
 
-    @After fun reset() { Report.sink = null }
+    @After fun reset() { Report.sink = null; Monitoring.errors = errorsBefore }
 
     @Test
-    fun `the account not reached over the network is not reported`() {
+    fun `the account not reached over the network, or a sign-in that ended, is not reported`() {
         TextRecovery.reportFailure(UnknownHostException("Unable to resolve host"))
         TextRecovery.reportFailure(IOException("request failed", UnknownHostException("Unable to resolve host")))
+        TextRecovery.reportFailure(ApiException(401, "signed out"))
         assertTrue(reports.toString(), reports.isEmpty())
+        assertEquals(listOf("UnknownHostException", "IOException", "http_401"), events.map { it.substringAfter("reason=") })
+        assertTrue(events.toString(), events.all { it.startsWith("text_recovery_deferred ") })
     }
 
     @Test

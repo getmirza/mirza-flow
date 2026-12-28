@@ -42,11 +42,12 @@ object TextRecovery {
         }, "mirza-text-recovery").start()
     }
 
-    /** GlitchTip holds faults (MIRZA-QALAM-1B): the account not reached over the phone's network is an event, and a
-     * later run looks again. */
+    /** GlitchTip holds faults (MIRZA-QALAM-1B): the account not reached over the phone's network, or a sign-in that
+     * ended, is an event, and a later run looks again. */
     internal fun reportFailure(e: Throwable) {
-        if (DictationRecovery.isNetwork(e)) {
-            Monitoring.event("text_recovery_deferred", mapOf("reason" to e.javaClass.simpleName))
+        val signedOut = e is ApiException && e.code == 401
+        if (signedOut || DictationRecovery.isNetwork(e)) {
+            Monitoring.event("text_recovery_deferred", mapOf("reason" to if (signedOut) "http_401" else e.javaClass.simpleName))
         } else {
             Report.problem("text_recovery_failed", e.message ?: e::class.java.simpleName, e)
         }
