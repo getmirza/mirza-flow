@@ -125,6 +125,7 @@ class MirzaApi(private val prefs: Prefs) {
         if (!auth.isSignedIn || nowMs - preparedAtMs < PREPARE_EVERY_MS) return
         preparedAtMs = nowMs
         realtimeWarmer.warm()
+        if (prefs.keptReports.isNotEmpty()) reporter.execute { sendKeptReports() }
     }
 
     /** The developer's switch: the relay in Iran goes first. */
@@ -267,20 +268,26 @@ class MirzaApi(private val prefs: Prefs) {
 
     /** Non-blocking report of usage/errors to backend for monitoring. */
     fun logTelemetry(event: String, data: Map<String, Any?> = emptyMap()) {
+        val keep = auth.isSignedIn && KeptReports.keeps(event, data)
+        val body = JSONObject(data).apply {
+            put("event", event)
+            put("timestamp", System.currentTimeMillis())
+            put("app_version", AppIdentity.versionName)
+            if (keep) put("event_id", java.util.UUID.randomUUID().toString()) // the same report may arrive twice
+        }.toString()
+        if (keep) keptReports.add(body)
         reporter.execute {
-            try {
-                val jsonBody = JSONObject(data).apply {
-                    put("event", event)
-                    put("timestamp", System.currentTimeMillis())
-                    put("app_version", AppIdentity.versionName)
-                }
-                val req = request("/dictation/telemetry")
-                    .post(jsonBody.toString().toRequestBody(json))
-                    .build()
-                http.newCall(req).execute().close()
-            } catch (_: Exception) {}
+            if (keep || runCatching { postTelemetry(body) }.isSuccess) sendKeptReports()
         }
     }
+
+    private val keptReports = KeptReports.of(prefs)
+
+    /** Blocking. The reports an earlier bad line held back. */
+    private fun sendKeptReports() = keptReports.drain({ auth.isSignedIn && Monitoring.usageAllowed() }, ::postTelemetry)
+
+    private fun postTelemetry(body: String): Int =
+        http.newCall(request("/dictation/telemetry").post(body.toRequestBody(json)).build()).execute().use { it.code }
 
     /**
      * Blocking. One batch of keyboard quality summaries (`{"items":[...]}`, QualityOutbox). True when the batch is done

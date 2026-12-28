@@ -345,9 +345,11 @@ class VoicePanel(
                 }
                 override fun link(data: Map<String, Any?>) {
                     val routed = if (data["path"] == "phone") data else data + mapOf("route" to api.lastWay.route, "transport" to api.lastWay.transport)
-                    DevReport.record(prefs, routed + DevReport.more(this@VoicePanel, prefs, data, linkStalls))
+                    // A developer's test build tells the server the network and the VPN too; other builds add nothing.
+                    val full = routed + DevReport.more(this@VoicePanel, prefs, data, linkStalls)
+                    DevReport.record(prefs, full)
                     linkStalls = null
-                    sendTiming(routed)
+                    sendTiming(full)
                 }
                 override fun notice(message: String) = Snack.show(this@VoicePanel, message, long = true)
 

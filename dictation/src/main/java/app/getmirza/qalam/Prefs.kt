@@ -333,6 +333,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getString("dev_links", "").orEmpty()
         set(value) = prefs.edit().putString("dev_links", value).apply()
 
+    /** Reports the server has not taken yet ([KeptReports]). */
+    var keptReports: String
+        get() = prefs.getString("kept_reports", "").orEmpty()
+        set(value) = prefs.edit().putString("kept_reports", value).apply()
+
     /** Write the diagnostic log to a file. On by default in debug builds, off in releases until the user turns it on. */
     var debugLog: Boolean
         get() = prefs.getBoolean(KEY_DEBUG_LOG, AppIdentity.debug)
