@@ -32,7 +32,7 @@ object TextRecovery {
             if (force) lock.lock() else if (!lock.tryLock()) return@Thread done(null)
             val outcome = try {
                 runCatching { run(app) }
-                    .onFailure { Report.problem("text_recovery_failed", it.message ?: it::class.java.simpleName, it) }
+                    .onFailure(::reportFailure)
                     .getOrNull()
             } finally {
                 lastRun = System.currentTimeMillis()
@@ -40,6 +40,17 @@ object TextRecovery {
             }
             done(outcome)
         }, "mirza-text-recovery").start()
+    }
+
+    /** GlitchTip holds faults (MIRZA-QALAM-1B): the account not reached over the phone's network, or a sign-in that
+     * ended, is an event, and a later run looks again. */
+    internal fun reportFailure(e: Throwable) {
+        val signedOut = e is ApiException && e.code == 401
+        if (signedOut || DictationRecovery.isNetwork(e)) {
+            Monitoring.event("text_recovery_deferred", mapOf("reason" to if (signedOut) "http_401" else e.javaClass.simpleName))
+        } else {
+            Report.problem("text_recovery_failed", e.message ?: e::class.java.simpleName, e)
+        }
     }
 
     /** Null when signed out: nothing could be looked up, which is not the same as «not in the account». */

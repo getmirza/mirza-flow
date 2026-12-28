@@ -301,7 +301,7 @@ class DictationController(
         } else {
             report("dictation_cleanup_short", "cleanup kept ${KeptWords.count(cleaned)} of ${KeptWords.count(raw)} words")
             deliver(raw, rawOrigin)
-            fail(tr("پاک‌نویس بخشی از متن را انداخته بود؛ متن خام درج شد", "Cleanup dropped part of the text; the raw text was inserted"), code = "cleanup_dropped", retry = false)
+            fail(tr("پاک‌نویس بخشی از متن را انداخته بود؛ متن خام درج شد", "Cleanup dropped part of the text; the raw text was inserted"), code = "cleanup_dropped", retry = false, written = true)
         }
     }
 
@@ -713,7 +713,7 @@ class DictationController(
             if (phase == DictationState.Cleaning && plain != null) {
                 // The words are there; only the rewrite is late. Insert them as they are.
                 deliver(plain, plainOrigin)
-                fail(tr("بازنویسی دیر شد؛ متن خام درج شد", "Cleanup took too long; the raw text was inserted"), code = "cleanup_slow", retry = false)
+                fail(tr("بازنویسی دیر شد؛ متن خام درج شد", "Cleanup took too long; the raw text was inserted"), code = "cleanup_slow", retry = false, written = true)
             } else if (spoolStore != null && mayKeepAudio() && recordedBytes >= MIN_SPEECH_BYTES) {
                 fail(tr("اینترنت کند است. صدا روی گوشی ماند و بعداً به متن تبدیل می‌شود.", "The connection is too slow. The audio stays on the phone and becomes text later."), code = "slow_kept", retry = false)
             } else {
@@ -1217,7 +1217,7 @@ class DictationController(
                                         onSuccess = { (textOut, enough) -> deliverCleaned(cleaned, TextOrigin.SERVER, textOut, enough) },
                                         onFailure = {
                                             deliver(cleaned, TextOrigin.SERVER)
-                                            fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")), code = UserErrors.code(it), retry = false)
+                                            fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")), code = UserErrors.code(it), retry = false, written = true)
                                         },
                                     )
                                 }
@@ -1234,7 +1234,7 @@ class DictationController(
                             // The live link had already shown some words: insert them rather than nothing. The audio
                             // file stays, so the full text can still come later.
                             if (early != null) Unit else if (cancelPending) hold(seen, liveOrigin()) else ports.commit(seen, liveOrigin())
-                            fail(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"), code = "slow_end", retry = false)
+                            fail(tr("ارتباط کند بود؛ شاید آخر متن جا افتاده باشد", "The connection was slow; the end may be missing"), code = "slow_end", retry = false, written = true)
                         } else if (error is ApiException && error.code == 402) {
                             // Refused for no credit, as the live link's insufficient_quota (review, 1 Dec, finding 5).
                             fail(DictationState.NO_CREDIT_TEXT, noCredit = true)
@@ -1274,7 +1274,8 @@ class DictationController(
             }
             is ServerMessage.Finished -> onFinished(message.taskUid, completed = true)
             is ServerMessage.Error -> {
-                report("dictation_server_error", message.detail)
+                // No credit is the server answering as it should, not a server error (MIRZA-QALAM-16).
+                if (!message.noCredit) report("dictation_server_error", message.detail)
                 // If Soniox reports 408 / timeout or closes, never lose whatever text was already recognized
                 val raw = stable.shown.trim()
                 if (!message.noCredit && raw.isEmpty() && ports.hintsSent() && !hintsRetried && retryWithoutHints()) return
@@ -1374,7 +1375,7 @@ class DictationController(
                     onFailure = {
                         // Never lose what the user said: fall back to raw text.
                         deliver(raw, liveOrigin())
-                        fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")), code = UserErrors.code(it), retry = false)
+                        fail(UserErrors.text(it, tr("بازنویسی نشد و متن خام درج شد", "Cleanup failed; the raw text was inserted")), code = UserErrors.code(it), retry = false, written = true)
                     },
                 )
             }
@@ -1386,10 +1387,23 @@ class DictationController(
         if (phase is DictationState.Failed) set(DictationState.Idle)
     }
 
-    /** [retry]: nothing was written, so «دوباره» is offered; false when the raw text was inserted or the audio is kept. */
-    private fun fail(message: String, noCredit: Boolean = false, code: String = "", retry: Boolean = true) {
+    /** [retry]: nothing was written, so «دوباره» is offered; false when the raw text was inserted or the audio is kept.
+     * [written]: some text reached the field before this failure. */
+    private fun fail(message: String, noCredit: Boolean = false, code: String = "", retry: Boolean = true, written: Boolean = false) {
         if (phase is DictationState.Failed) return
-        report("dictation_failed", message)
+        // GlitchTip is for faults (MIRZA-QALAM-9): silence, no credit, signed out and no network are expected ends,
+        // counted as an event only, when nothing was written. A long recording with no speech heard may be a fault.
+        val seconds = recordedBytes / BYTES_PER_SECOND
+        val silentLong = code == "no_speech" && seconds >= LONG_SILENCE_S
+        if (!written && !silentLong && (noCredit || code in EXPECTED_FAILURES)) {
+            val reason = if (noCredit) "no_credit" else code
+            Monitoring.event("dictation_not_written", mapOf("reason" to reason, "recorded_s" to seconds, "operation_id" to operationId))
+        } else {
+            if (written && (code == "http_402" || code == "http_401")) {
+                Monitoring.event("dictation_cleanup_refused", mapOf("reason" to code, "operation_id" to operationId))
+            }
+            report("dictation_failed", if (code == "no_speech") "$message; recorded $seconds s" else message)
+        }
         reportLink(code.ifEmpty { "failed" })
         ports.stopMic()
         generation++
@@ -1431,7 +1445,10 @@ class DictationController(
         val SENDING_AUDIO: String get() = tr("در حال ارسال صدا…", "Sending audio…")
 
         /** Connection failures allowed in total before the recording is sent for batch transcription. */
+        private val EXPECTED_FAILURES = setOf("no_speech", "nothing_recorded", "no_internet", "http_401", "http_402")
         const val MAX_RETRIES = 3
+        /** «صدایی شنیده نشد» after this much audio is reported: the microphone or the recogniser may be at fault. */
+        private const val LONG_SILENCE_S = 10L
         const val REPLAY_LIMIT_BYTES = 4L * 1024 * 1024
         /** Half a second of 16 kHz mono 16-bit audio: less than that holds no words. */
         const val MIN_SPEECH_BYTES = 16_000L
