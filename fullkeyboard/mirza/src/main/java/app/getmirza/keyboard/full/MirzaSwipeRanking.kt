@@ -23,7 +23,18 @@ object MirzaSwipeRanking {
     /** A path point within 0.2 of the key's smaller side of the word's path costs nothing. */
     const val SHAPE_FREE = 0.2
 
+    /**
+     * Rust decoder only (owner, 14 Dec 2026: fewer clicks, MAP scoring). A word corner the finger skipped costs this
+     * many px instead of rejecting the word, and word frequency counts as a log prior. swipe-core/tests/clicks.rs on
+     * 5 noise modes x 200 frequent + 500 rarer words: clicks per word summed 4.22 to 1.91 (frequent), 6.64 to 3.92
+     * (rarer). The Java decoder (when the library is missing) ignores both.
+     */
+    const val SKIP_CORNER_PENALTY = 60.0
+    const val LOG_PRIOR = 640.0
+
     fun install() {
+        GestureTypingDetector.sMirzaSkipCornerPenalty = SKIP_CORNER_PENALTY
+        GestureTypingDetector.sMirzaLogPrior = LOG_PRIOR
         GestureTypingDetector.sMirzaShapeFactor = SHAPE_FACTOR
         GestureTypingDetector.sMirzaShapeFree = SHAPE_FREE
         GestureTypingDetector.sMirzaCoverageTolerance = COVERAGE_TOLERANCE

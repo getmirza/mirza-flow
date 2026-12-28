@@ -7,6 +7,7 @@
           {
             "active_ms": 3200,
             "app_version": "1.0.37",
+            "del_after_letter": 1,
             "deleted_chars": 2,
             "id": "00000000-0000-4000-8000-000000000001",
             "keyboard": "full",
@@ -28,6 +29,28 @@
             "swipe_unknown": 0,
             "typed_chars": 9,
             "voice_chars": 0,
+            "window_ms": 3200
+          },
+          {
+            "app_version": "1.0.37",
+            "events": [
+              "L0",
+              "L1",
+              "L1",
+              "L1",
+              "S1",
+              "L1",
+              "L1",
+              "L1",
+              "L1",
+              "B1",
+              "B2"
+            ],
+            "id": "00000000-0000-4000-8000-000000000002",
+            "keyboard": "full",
+            "kind": "trace",
+            "platform": "android",
+            "schema": 1,
             "window_ms": 3200
           }
         ]

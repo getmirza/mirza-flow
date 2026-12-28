@@ -25,7 +25,7 @@ class MirzaLicencesTest {
     fun theSettingsShowTheDictionaryAttribution() {
         val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val section = MirzaKeysSettings.sections(activity).last()
-        assertTrue(section.title, section.title == "درباره‌ی کیبرد و مجوزها" || section.title == "About and licences")
+        assertTrue(section.title, section.title == "درباره‌ی کیبورد و مجوزها" || section.title == "About and licences")
         val shown = texts(section.view!!).joinToString("\n")
         val required = MirzaLicences.LEIPZIG_CORPORA + listOf(
             "Leipzig Corpora Collection", "Universität Leipzig", "Goldhahn", "LREC 2012", "CC BY 4.0",
@@ -57,12 +57,15 @@ class MirzaLicencesTest {
         val root = File("..")
         val shipped = buildList {
             File(root, "mirza/src/main/assets").listFiles()!!.forEach { add("mirza/src/main/assets/${it.name}") }
-            for (lang in listOf("persian", "arabic", "english")) {
+            // Every pack folder: a language added later must bring its licence entry and table row too.
+            for (lang in File(root, "addons/languages").listFiles()!!.filter { File(it, "pack").isDirectory }.map { it.name }.sorted()) {
                 val pack = "addons/languages/$lang/pack"
                 for ((dir, ext) in listOf("dictionary" to ".gz", "src/main/res/raw" to ".dict", "src/main/res/xml" to "_autotext.xml", "dictionary/prebuilt" to ".xml")) {
                     File(root, "$pack/$dir").listFiles()?.filter { it.isFile && it.name.endsWith(ext) }?.forEach { add("$pack/$dir/${it.name}") }
                 }
             }
+            // The added languages' word lists are not in the APK: they are published from here (DEPLOYING_LANGUAGE_DICTS.md).
+            File(root, "addons/languages/dist/files").listFiles()!!.filter { it.name.endsWith(".dict") }.forEach { add("addons/languages/dist/files/${it.name}") }
             add("addons/languages/english/pack/dictionary/inputs")
         }
         assertTrue("no data files found", shipped.size > 15)
@@ -74,17 +77,21 @@ class MirzaLicencesTest {
         for (f in MirzaLicences.DATA_FILES.keys) assertTrue("listed but missing: $f", File(root, f).exists())
     }
 
-    /** Owner, 1 Dec 2026: every build carries the next-word model, and it is the file the build checks. */
+    /**
+     * Owner, 15 Dec 2026: AI models are downloaded later, never built into the app. The model is not in the release's
+     * assets; the debug copy (tests, debug builds, the pack on the site) is the file the build checks.
+     */
     @Test
-    fun everyBuildShipsTheNextWordModelWithItsChecksum() {
-        val assets = File("src/main/assets")
+    fun theNextWordModelIsNotInTheReleaseAndTheDebugCopyHasItsChecksum() {
+        for (name in listOf(MirzaNextWordLm.MODEL, MirzaNextWordLm.PIECES)) assertTrue("$name is in the release's assets", !File("src/main/assets", name).exists())
+        val assets = File("src/debug/assets")
         val sums = File("nextword_lm.sha256").readLines().filter { it.isNotBlank() }.associate { l -> l.split(Regex("\\s+")).let { it[1] to it[0] } }
         for (name in listOf(MirzaNextWordLm.MODEL, MirzaNextWordLm.PIECES)) {
             val f = File(assets, name)
             assertTrue("$name is not in the app's assets", f.isFile)
             val sha = java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
             assertTrue("$name checksum differs from nextword_lm.sha256", sums[name] == sha)
-            assertTrue("no licence entry for $name", MirzaLicences.DATA_FILES.containsKey("mirza/src/main/assets/$name"))
+            assertTrue("no licence entry for $name", MirzaLicences.DATA_FILES.containsKey("mirza/src/debug/assets/$name"))
         }
     }
 

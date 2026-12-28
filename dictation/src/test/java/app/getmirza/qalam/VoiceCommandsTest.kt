@@ -38,6 +38,15 @@ class VoiceCommandsTest {
         assertEquals("missed: ${misses.map { it.text }}", 0, misses.size)
     }
 
+    // Owner, 13 Dec 2026: «اینتر بزن» is a new line; «علامت تعجب» writes «!».
+    @Test
+    fun `enter and exclamation phrases are commands`() {
+        assertEquals(VoiceCommand.NEW_LINE, VoiceCommands.match("اینتر بزن"))
+        assertEquals(VoiceCommand.NEW_LINE, VoiceCommands.match("اینتر."))
+        assertEquals(VoiceCommand.EXCLAIM, VoiceCommands.match("علامت تعجب"))
+        assertNull(VoiceCommands.match("اینتر را بزن تا برود"))
+    }
+
     @Test
     fun `a command inside a longer dictation is text`() {
         assertNull(VoiceCommands.match("سلام خوبی خط بعد"))
@@ -78,7 +87,7 @@ class VoiceCommandsTest {
         for (phrase in listOf("بفرست", "بفرست.", "بفرستش", "ارسال کن", "پاک کن", "پاکش کن", "جملهٔ آخر را پاک کن")) {
             assertNull(phrase, VoiceCommands.match(phrase))
         }
-        assertEquals(setOf("PERIOD", "COMMA", "QUESTION", "NEW_LINE", "UNDO"), VoiceCommand.entries.map { it.name }.toSet())
+        assertEquals(setOf("PERIOD", "COMMA", "QUESTION", "EXCLAIM", "NEW_LINE", "UNDO"), VoiceCommand.entries.map { it.name }.toSet())
     }
 
     // Review 3, finding 1 (26 Nov): live text that could still become a command stays in the panel.

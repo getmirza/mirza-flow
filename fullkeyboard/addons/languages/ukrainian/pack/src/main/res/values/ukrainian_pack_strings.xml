@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="ukrainian_dictionary">Ukrainian</string>
+    <string name="ukrainian_dictionary_description">Ukrainian word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="ukrainian_keyboard">Ukrainian</string>
+    <string name="ukrainian_keyboard_description">Ukrainian layout (і ї є ґ)</string>
+    <string name="main_ukrainian_keyboard_id" translatable="false">de3bbdcf-8089-4451-a0cc-38216360e9ee</string>
+
+    <string-array name="ukrainian_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

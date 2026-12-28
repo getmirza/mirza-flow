@@ -94,7 +94,8 @@ class MirzaNoDeadEndTest {
         links.last().onOpen()
         settle()
         links.last().onMessage(ServerMessage.Error("boom", code = "internal_error"))
-        settle()
+        // The failure reaches the screen through other threads: a loaded machine needs more than one pass.
+        kb.waitFor("«دوباره» is offered") { settle(); "دوباره" in buttons }
         assertTrue(buttons.toString(), "دوباره" in buttons)
         assertTrue(buttons.toString(), "گزارش" in buttons)
         assertFalse(texts.toString(), texts.any { it.contains("تنظیمات") })

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="sorani_dictionary">Kurdish (Sorani)</string>
+    <string name="sorani_dictionary_description">Kurdish Sorani word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="sorani_keyboard">Kurdish (Sorani)</string>
+    <string name="sorani_keyboard_description">Kurdish Sorani layout, Arabic script (ڕ ڵ ڤ ێ ۆ ە)</string>
+    <string name="main_sorani_keyboard_id" translatable="false">a680671c-4e9e-4e88-b5c9-da7d7bf8ce74</string>
+
+    <string-array name="sorani_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

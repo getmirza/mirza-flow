@@ -175,7 +175,9 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
         val prefs = applicationContext.getSharedPreferences("mirza_update_dl", Context.MODE_PRIVATE)
         val version = prefs.getString("target", null) ?: return Result.failure()
         val url = prefs.getString("url", null) ?: return Result.failure()
+        // Kept by a version that did not ask for a digest: nothing is downloaded unchecked; the next look offers it again.
         val sha = prefs.getString("sha", null)
+            ?: return fail(version, tr("فایل دریافت‌شده سالم نبود و نصب نشد. دوباره امتحان کنید.", "The downloaded file was damaged and wasn't installed. Try again."), UpdateFetcher.BadFile("no sha256"))
         val size = prefs.getLong("size", 0)
         val started = System.currentTimeMillis()
         return try {
@@ -226,10 +228,10 @@ class UpdateFetcher(
 ) {
     class BadFile(message: String) : IOException(message)
 
-    fun fetch(version: String, url: String, sha: String?, size: Long): File {
+    fun fetch(version: String, url: String, sha: String, size: Long): File {
         val ready = File(dir, "qalam-$version.apk")
         // A kept file is used again only when it is still the declared size and digest.
-        if (ready.isFile && sha != null && (size <= 0 || ready.length() == size) && sha256(ready) == sha) return ready
+        if (ready.isFile && (size <= 0 || ready.length() == size) && sha256(ready) == sha) return ready
         val part = File(dir, "qalam-$version.apk.part")
         val have = if (part.isFile) part.length() else 0L
         val request = Request.Builder().url(url).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
@@ -263,7 +265,7 @@ class UpdateFetcher(
             }
         }
         if (size > 0 && part.length() != size) { part.delete(); throw BadFile("size ${part.length()} != $size") }
-        if (sha != null && sha256(part) != sha) { part.delete(); throw BadFile("sha256 mismatch") }
+        if (sha256(part) != sha) { part.delete(); throw BadFile("sha256 mismatch") }
         // A file that did not take its name is not the checked file (wave 2b review, U-1).
         if (!part.renameTo(ready)) throw IOException("rename failed")
         return ready

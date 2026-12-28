@@ -55,6 +55,15 @@ class AuthTest {
     }
 
     @Test
+    fun `the account id is never a display name`() {
+        // Owner, 18 Dec 2026: «وارد شده‌اید: 01a28a95-…» confuses people; a token with only an id has no name.
+        assertNull(extractUserDisplayName(jwt("""{"sub":"01a28a95-adbe-7384-985b-5a96ab809ab5"}""")))
+        assertNull(shownAccountName("01a28a95-adbe-7384-985b-5a96ab809ab5"))
+        assertEquals("علی احمدی", shownAccountName(" علی احمدی "))
+        assertNull(shownAccountName(""))
+    }
+
+    @Test
     fun `pkce verifier and challenge generate valid formats`() {
         val verifier = Pkce.generateVerifier()
         assertEquals(43, verifier.length)

@@ -84,4 +84,18 @@ class MirzaCodeKeysTest {
         assertFalse(MirzaCodeMode.isTerminal("com.example.notes"))
         assertFalse(MirzaCodeMode.isTerminal("com.termux.evil"))
     }
+
+    /** Owner, 14 Dec 2026: Ctrl+A, C, X, V are the app's menu actions in a text field, key events in a terminal. */
+    @Test
+    fun `Ctrl and a letter is a menu action only in a text field and only with Ctrl alone`() {
+        assertEquals(EditAction.SELECT_ALL, MirzaCodeKeys.shortcut(KeyEvent.KEYCODE_A, ctrl = true, alt = false, shift = false, rawField = false))
+        assertEquals(EditAction.COPY, MirzaCodeKeys.shortcut(KeyEvent.KEYCODE_C, true, false, false, false))
+        assertEquals(EditAction.CUT, MirzaCodeKeys.shortcut(KeyEvent.KEYCODE_X, true, false, false, false))
+        assertEquals(EditAction.PASTE, MirzaCodeKeys.shortcut(KeyEvent.KEYCODE_V, true, false, false, false))
+        org.junit.Assert.assertNull("terminal", MirzaCodeKeys.shortcut(KeyEvent.KEYCODE_C, true, false, false, true))
+        org.junit.Assert.assertNull("Ctrl+Shift+C", MirzaCodeKeys.shortcut(KeyEvent.KEYCODE_C, true, false, true, false))
+        org.junit.Assert.assertNull("Ctrl+Alt+C", MirzaCodeKeys.shortcut(KeyEvent.KEYCODE_C, true, true, false, false))
+        org.junit.Assert.assertNull("Ctrl+S", MirzaCodeKeys.shortcut(KeyEvent.KEYCODE_S, true, false, false, false))
+        org.junit.Assert.assertNull("no Ctrl", MirzaCodeKeys.shortcut(KeyEvent.KEYCODE_C, false, false, false, false))
+    }
 }

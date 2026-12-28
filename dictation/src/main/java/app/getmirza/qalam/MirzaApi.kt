@@ -3,6 +3,7 @@ package app.getmirza.qalam
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -60,6 +61,26 @@ class MirzaApi(private val prefs: Prefs) {
         http.newCall(Request.Builder().url(prefs.apiBase.trimEnd('/') + "/health").get().build()).execute().close()
     }
 
+    /**
+     * Owner, 14 Dec 2026 (fastest reaction): the live dictation link opens a new secure connection (about half a second)
+     * and refreshes an old sign-in token after the mic is pressed, and the first words wait for both. [prepareRealtime]
+     * does both when the keyboard opens. The connection is HTTP/1.1, the protocol of the live socket, so OkHttp reuses
+     * it for the socket (a pooled HTTP/2 connection is not used for a WebSocket). Its own thread: the mic never waits.
+     */
+    private val socketHttp by lazy { http.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build() }
+    private val realtimeWarmer = ConnectionWarmer(Executors.newSingleThreadExecutor()) {
+        auth.accessToken()
+        socketHttp.newCall(Request.Builder().url(prefs.apiBase.trimEnd('/') + "/health").get().build()).execute().close()
+    }
+    @Volatile private var preparedAtMs = 0L
+
+    /** Readies the live link (token and connection) at most once in [PREPARE_EVERY_MS]; signed-in only. */
+    fun prepareRealtime(nowMs: Long = System.currentTimeMillis()) {
+        if (!auth.isSignedIn || nowMs - preparedAtMs < PREPARE_EVERY_MS) return
+        preparedAtMs = nowMs
+        realtimeWarmer.warm()
+    }
+
     private val json = "application/json".toMediaType()
 
     /** Blocking (may refresh the token). */
@@ -82,12 +103,22 @@ class MirzaApi(private val prefs: Prefs) {
         onCall: (okhttp3.Call) -> Unit = {},
         style: String? = null,
         toneProfile: String? = null,
+        targetLanguage: String? = null,
+        /** «مرتب کن» of written text: the server uses its layout prompt, not the dictation clean-up. */
+        tidy: Boolean = false,
+        /** «نویسنده»: the kind of text to write (`write_kind`); the style is then `write`. */
+        writeKind: String? = null,
     ): Pair<String, String> {
+        // A translation into a chosen language is its own style on the server; the answer echoes it.
+        val sentStyle = if (targetLanguage != null) "translate" else if (writeKind != null) "write" else style
         val body = JSONObject().apply {
             put("text", text)
             put("mode", mode)
             if (transcribeTaskUid != null) put("transcribe_task_uid", transcribeTaskUid)
-            if (style != null) put("style", style)
+            if (targetLanguage != null) put("target_language", targetLanguage)
+            if (writeKind != null) put("write_kind", writeKind)
+            if (sentStyle != null) put("style", sentStyle)
+            if (tidy && sentStyle == null) put("tidy", true)
             if (toneProfile != null) put("tone_profile", toneProfile)
         }
         val deadline = Deadline(timeoutMs)
@@ -105,7 +136,7 @@ class MirzaApi(private val prefs: Prefs) {
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
             val out = JSONObject(raw)
             val result = out.getString("text")
-            if (style != null && (out.optString("style") != style || out.optString("raw_text") != text || result.isBlank())) {
+            if (sentStyle != null && (out.optString("style") != sentStyle || out.optString("raw_text") != text || result.isBlank())) {
                 throw ApiException(502, tr("بازنویسی انجام نشد", "Rewrite failed"))
             }
             return result to out.getString("uid")
@@ -201,6 +232,14 @@ class MirzaApi(private val prefs: Prefs) {
             Switches(o.getBoolean("developer"), o.optBoolean("alpha_updates", false))
         }
     }.getOrNull()
+
+    /** Blocking. Whether this account has the developer switch; null when not answered. */
+    fun developer(): Boolean? = switches()?.developer
+
+    /** Blocking. Stores this installation's phone and app (`PUT /dictation/device`); false when it did not take. */
+    fun reportDevice(body: String): Boolean = runCatching {
+        http.newCall(request("/dictation/device").put(body.toRequestBody(json)).build()).execute().use { it.isSuccessful }
+    }.getOrDefault(false)
 
     /** Checks for updates and dynamic config from backend. */
     fun fetchAppConfig(): JSONObject? {
@@ -370,6 +409,38 @@ class MirzaApi(private val prefs: Prefs) {
     }
 
     /**
+     * «اعتبار دلخواه»: today's price in rials of [minutes] a year (the shop's live dollar rate).
+     * Throws [ApiException] with the shop's code.
+     */
+    fun keyboardCreditQuote(minutes: Int): Long {
+        val req = Request.Builder()
+            .url("$siteRoot/api/shop/v1/keyboard/credit-quote?minutes=$minutes")
+            .header("Authorization", "Bearer ${auth.accessToken()}")
+            .build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            return runCatching { JSONObject(raw).getLong("price_irr") }.getOrElse { throw ApiException(res.code, "no price") }
+        }
+    }
+
+    /** The payment page of [minutes] of custom credit for a year; the shop prices it at the live rate. */
+    fun keyboardCreditLink(minutes: Int): String {
+        val req = Request.Builder()
+            .url("$siteRoot/api/shop/v1/keyboard/credit-purchases")
+            .header("Authorization", "Bearer ${auth.accessToken()}")
+            .post(JSONObject().put("minutes", minutes).toString().toRequestBody(json))
+            .build()
+        http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            val url = runCatching { JSONObject(raw).optString("redirect_url") }.getOrDefault("")
+            if (!url.startsWith("https://")) throw ApiException(res.code, "no payment link")
+            return url
+        }
+    }
+
+    /**
      * Blocking. The payment gateway link of one keyboard package bought on the site (site build only;
      * `POST /api/shop/v1/keyboard/purchases`). The browser opens it; once paid, the shop adds the package's hours.
      * Throws [ApiException] with the shop's code.
@@ -418,6 +489,32 @@ class MirzaApi(private val prefs: Prefs) {
             if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, body))
             VoiceHints.serverTerms(body)
         }
+
+    /**
+     * Blocking. The keyboard's pins kept on the account (`GET /dictation/keyboard-sync`), the raw JSON answer. The
+     * account is the signed-in session's; nothing in the request names it.
+     */
+    fun keyboardSync(): String =
+        http.newCall(request("/dictation/keyboard-sync").get().build()).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            raw
+        }
+
+    /** Blocking. Stores [body] (`PUT /dictation/keyboard-sync`: only the fields in it); 409 when the copy moved on. */
+    fun putKeyboardSync(body: String): String =
+        http.newCall(request("/dictation/keyboard-sync").put(body.toRequestBody(json)).build()).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, raw))
+            raw
+        }
+
+    /** Blocking. Removes the keyboard's pins from the account (`DELETE /dictation/keyboard-sync`). */
+    fun deleteKeyboardSync() {
+        http.newCall(request("/dictation/keyboard-sync").delete().build()).execute().use { res ->
+            if (!res.isSuccessful) throw ApiException(res.code, errorMessage(res.code, res.body?.string().orEmpty()))
+        }
+    }
 
     /** Blocking. Confirms the session works against ai-toolkit. */
     fun ping() {
@@ -701,6 +798,8 @@ class MirzaApi(private val prefs: Prefs) {
     }
 
     private companion object {
+        /** The server keeps an idle connection about a minute; once in 30 s keeps one ready without load. */
+        const val PREPARE_EVERY_MS = 30_000L
         /** The server reads only the opening of a text for its title; no need to send more. */
         const val TITLE_INPUT_CHARS = 3000
     }
@@ -785,7 +884,11 @@ open class RealtimeSession {
      */
     open val model: OfflineModelInfo? get() = null
 
+    /** Hears every piece of audio this link sends ([OnlineVoiceFilter]). */
+    @Volatile var onAudio: ((ByteArray, Int) -> Unit)? = null
+
     open fun sendAudio(buffer: ByteArray, length: Int) {
+        onAudio?.invoke(buffer, length)
         val bytes = buffer.toByteString(0, length)
         synchronized(sendLock) {
             val ws = socket

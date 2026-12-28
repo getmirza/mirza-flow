@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/hebrew_dictionary_description"
+        downloadedDictionary="true"
+        id="a8f0e427-12f6-4bf4-8ea7-82b424739a2b"
+        initialSuggestions="@array/hebrew_initial_suggestions"
+        locale="he"
+        nameResId="@string/hebrew_dictionary"
+        type="binary_resource" />
+</Dictionaries>

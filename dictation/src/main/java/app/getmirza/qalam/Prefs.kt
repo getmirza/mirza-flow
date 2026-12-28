@@ -26,6 +26,11 @@ class Prefs(private val context: Context) {
         }.commit()
     }
 
+    /** A sign-out, written at once: the app may be closed right after it (owner, 16 Dec 2026). */
+    fun clearSession() {
+        prefs.edit().putString(KEY_ACCESS, "").putString(KEY_REFRESH, "").putString(KEY_CLIENT_ID, "").commit()
+    }
+
     /**
      * The name the session was signed in under at the sign-in server ([AppIdentity.clientId]); a renewal must use the
      * same one. Empty for a session saved before the keyboard app had its own name: that one is "mirza-flow".
@@ -34,11 +39,63 @@ class Prefs(private val context: Context) {
         get() = prefs.getString(KEY_CLIENT_ID, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_CLIENT_ID, value).apply()
 
+    /** The sign-in server's last DPoP nonce ([Dpop]); empty until it gives one. */
+    var dpopNonce: String
+        get() = prefs.getString("dpop_nonce", "").orEmpty()
+        set(value) = prefs.edit().putString("dpop_nonce", value).apply()
+
+    /** Seconds the sign-in server's clock is ahead of this phone's ([Dpop]); 0 while they agree. */
+    var dpopClockOffset: Long
+        get() = prefs.getLong("dpop_clock_offset", 0L)
+        set(value) = prefs.edit().putLong("dpop_clock_offset", value).apply()
+
+    /** True once this install's proof key was made in the Android Keystore ([AndroidDpopKeys]). Written at once, as the session is. */
+    var dpopKeyInKeystore: Boolean
+        get() = prefs.getBoolean("dpop_key_in_keystore", false)
+        set(value) = prefs.edit().putBoolean("dpop_key_in_keystore", value).commit().let { }
+
+    /** The proof key of a phone whose Keystore would not make or use one ([AndroidDpopKeys]); empty otherwise. */
+    var dpopSoftwareKey: String
+        get() = prefs.getString("dpop_software_key", "").orEmpty()
+        set(value) = prefs.edit().putString("dpop_software_key", value).commit().let { }
+
     /** The voice screen has said once what «فارسی بگو، انگلیسی بنویس» does (owner, 27 Nov). */
-    /** Keyboard quality statistics (keyboard/QUALITY_TELEMETRY.md): off until the person turns them on. */
+    /** Keyboard quality statistics, counts and timings only (keyboard/QUALITY_TELEMETRY.md): on by default (owner, 19 and 22 Dec 2026); the person can turn them off in the privacy page. */
+    val hasQualityChoice: Boolean
+        get() = prefs.contains("mirza_quality_stats_v3_actions") ||
+            prefs.contains("mirza_quality_stats_v3") || prefs.contains("mirza_quality_stats")
+
     var qualityStats: Boolean
-        get() = prefs.getBoolean("mirza_quality_stats", false)
-        set(value) = prefs.edit().putBoolean("mirza_quality_stats", value).apply()
+        get() = prefs.getBoolean("mirza_quality_stats_v3_actions",
+            prefs.getBoolean("mirza_quality_stats_v3", prefs.getBoolean("mirza_quality_stats", true)))
+        set(value) = prefs.edit().putBoolean("mirza_quality_stats_v3_actions", value).apply()
+
+    /**
+     * The detailed keyboard trace (docs/KEYBOARD_TRACE_V2_2026-12.md): key identity, where the finger landed and the
+     * text of corrections. Off in a release until the person ticks the box in the privacy text (on by default only in an «-alpha» test build); unticking deletes the id below.
+     */
+    var qualityDetail: Boolean
+        get() = prefs.getBoolean("mirza_quality_detail", detailDefault)
+        set(value) = prefs.edit().putBoolean("mirza_quality_detail", value).apply()
+
+    /** The person was shown the aggregate-only v3 choice. Legacy defaults never grant consent. */
+    var qualityNoticeShown: Boolean
+        get() = prefs.getBoolean("mirza_quality_notice_v3_actions", false)
+        set(value) = prefs.edit().putBoolean("mirza_quality_notice_v3_actions", value).apply()
+
+    /** The one-time «on» of an alpha test build was applied (see QualityHub.install). */
+    var detailAlphaApplied: Boolean
+        get() = prefs.getBoolean("mirza_quality_detail_alpha_applied", false)
+        set(value) = prefs.edit().putBoolean("mirza_quality_detail_alpha_applied", value).apply()
+
+    /** The random id of the detailed trace ([TraceIdKeeper]); null while the box is unticked. */
+    var qualityTraceId: String?
+        get() = prefs.getString("mirza_quality_trace_id", null)
+        set(value) = prefs.edit().apply { if (value == null) remove("mirza_quality_trace_id") else putString("mirza_quality_trace_id", value) }.apply()
+
+    var qualityTraceIdAt: Long
+        get() = prefs.getLong("mirza_quality_trace_id_at", 0L)
+        set(value) = prefs.edit().putLong("mirza_quality_trace_id_at", value).apply()
 
     var englishToolExplained: Boolean
         get() = prefs.getBoolean("english_tool_explained", false)
@@ -74,6 +131,11 @@ class Prefs(private val context: Context) {
     var oauthState: String
         get() = prefs.getString(KEY_OAUTH_STATE, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_OAUTH_STATE, value).apply()
+
+    /** When the Telegram app's sign-in started; 0 when none is under way ([SignIn.telegramReturnFits]). */
+    var telegramSignInAt: Long
+        get() = prefs.getLong("telegram_sign_in_at", 0L)
+        set(value) = prefs.edit().putLong("telegram_sign_in_at", value).apply()
 
     var oauthCodeVerifier: String
         get() = prefs.getString(KEY_OAUTH_VERIFIER, "").orEmpty()
@@ -259,6 +321,21 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean(KEY_OFFLINE, false)
         set(value) = prefs.edit().putBoolean(KEY_OFFLINE, value).apply()
 
+    /** The developer switch of this account ([DevReport]), as the server last said it. */
+    var developer: Boolean
+        get() = prefs.getBoolean("developer", false)
+        set(value) = prefs.edit().putBoolean("developer", value).apply()
+
+    /** The last device report the server took ([DeviceReport]). */
+    var deviceReported: String
+        get() = prefs.getString("device_reported", "").orEmpty()
+        set(value) = prefs.edit().putString("device_reported", value).apply()
+
+    /** The last dictations' link records, one per line, newest last (developer accounts only). */
+    var devLinks: String
+        get() = prefs.getString("dev_links", "").orEmpty()
+        set(value) = prefs.edit().putString("dev_links", value).apply()
+
     /** Write the diagnostic log to a file. On by default in debug builds, off in releases until the user turns it on. */
     var debugLog: Boolean
         get() = prefs.getBoolean(KEY_DEBUG_LOG, AppIdentity.debug)
@@ -268,6 +345,8 @@ class Prefs(private val context: Context) {
     fun isOfflineModelDownloaded(): Boolean = OfflineSetup.isReady(context)
 
     companion object {
+        /** On for the owner's test builds (an «-alpha» version, owner 19 Dec 2026), off in every release; set by QualityHub.install. A stored choice always wins. */
+        @Volatile var detailDefault = false
         const val DEFAULT_API_BASE = "https://getmirza.ir/api/ai/v1"
         private const val KEY_ACCESS = "usso_access"
         private const val KEY_REFRESH = "usso_refresh"

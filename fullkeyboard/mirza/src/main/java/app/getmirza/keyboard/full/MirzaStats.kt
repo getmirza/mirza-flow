@@ -64,6 +64,7 @@ object MirzaStats {
 
     @Synchronized fun read(context: Context): Counts {
         flush(context)
+        if (!UserManagerCompat.isUserUnlocked(context)) return Counts(0, 0, 0) // before the first unlock the counts file is closed
         val p = prefs(context)
         return Counts(p.getLong(VOICE, 0), p.getLong(SUGGESTION, 0), p.getLong(SWIPE, 0))
     }

@@ -95,7 +95,9 @@ class QualityTelemetryTest {
         r.clock.now = 61_000
         r.telemetry.typed("b")
         r.telemetry.inputEnded()
-        assertEquals(2, items(r.sent.single()).length())
+        val kinds = items(r.sent.single()).let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("kind") } }
+        assertEquals("two periods: a typing summary and a trace each", listOf("typing", "typing"), kinds.filter { it == "typing" })
+        assertEquals(2, kinds.count { it == "trace" })
     }
 
     @Test fun consentOffClearsAndStopsSending() {
@@ -103,7 +105,7 @@ class QualityTelemetryTest {
         r.accept = false
         r.telemetry.typed("abc")
         r.telemetry.inputEnded()
-        assertEquals(1, JSONArray(r.store.text).length())
+        assertEquals("a typing summary and its trace", 2, JSONArray(r.store.text).length())
         r.consent = false
         r.telemetry.setConsent(false)
         assertNull(r.store.text)

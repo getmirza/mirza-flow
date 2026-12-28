@@ -27,7 +27,7 @@ class KeyboardModeController(private val store: Store) {
         private set
 
     /**
-     * A password field opens with the keys (spec پ۹): the microphone only when the person asks for it. The saved mode
+     * A password, phone or e-mail field opens with the keys (spec پ۹; owner, 23 Dec 2026): the microphone only when the person asks for it. The saved mode
      * is not changed, so the next ordinary field opens as before.
      */
     private var keysForField = false
@@ -35,8 +35,8 @@ class KeyboardModeController(private val store: Store) {
     /** The mode shown now. */
     val mode: KeyboardMode get() = if (keysForField) KeyboardMode.KEYS else savedMode
 
-    fun onStartInputView(@Suppress("UNUSED_PARAMETER") restarting: Boolean, passwordField: Boolean = false): KeyboardMode {
-        keysForField = passwordField
+    fun onStartInputView(@Suppress("UNUSED_PARAMETER") restarting: Boolean, keysField: Boolean = false): KeyboardMode {
+        keysForField = keysField
         return mode
     }
 

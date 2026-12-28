@@ -1,8 +1,9 @@
 package app.getmirza.keyboard.full
 
 /**
- * A held backspace (owner, 15 Nov and 26 Nov 2026; audit F01): the first letter goes with the press, the repeat gets
- * faster, and after [LETTERS] letters the hold deletes word by word. The keys view repeats a held key every 50 ms;
+ * A held backspace (owner, 15 Nov and 26 Nov 2026; audit F01; owner, 14 Dec 2026: smooth like Samsung's, and not the
+ * slowest over a long hold): the first letter goes with the press, then [LETTERS] letters at one steady pace, then
+ * word by word with no pause, faster after the first few words. The keys view repeats a held key every 50 ms;
  * this class decides, per repeat, whether it deletes a letter, a word, or nothing yet. Constant time, no Android.
  */
 class MirzaHeldDelete {
@@ -14,9 +15,12 @@ class MirzaHeldDelete {
     private var lettersOnly = false
     private var lastDelete = 0L
     private var lastKey = 0L
+    private var speed = 1f
 
-    fun press(now: Long) {
+    /** [speed]: the person's «سرعت پاک کردن» ([MirzaDeleteSpeed]); 1 is the medium pace, 2 twice as fast, 0.5 half. */
+    fun press(now: Long, speed: Float = 1f) {
         holding = true; done = 0; words = 0; lettersOnly = false; lastDelete = now; lastKey = now
+        this.speed = speed.coerceIn(MirzaDeleteSpeed.SLOWEST, MirzaDeleteSpeed.FASTEST)
     }
 
     /** The finger left the key, or the hold cannot go on (another input session). */
@@ -35,32 +39,41 @@ class MirzaHeldDelete {
         if (done == 0) return letter(now)
         val word = wordsAllowed && !lettersOnly && done >= LETTERS
         val wait = when {
-            word -> if (words < SLOW_WORDS) WORD_SLOW_MS else WORD_MS
-            done <= SLOW_LETTERS -> LETTER_SLOW_MS
-            else -> 0L
-        }
-        if (now - lastDelete < wait - JITTER_MS) return Step.SKIP
-        if (!word) return letter(now)
-        done++; words++; lastDelete = now
+            word -> if (words < FIRST_WORDS) WORD_MS else WORD_FAST_MS
+            // No words here (a password, a field that gives no text): past the first letters, the view's own pace.
+            done >= LETTERS -> 0L
+            else -> LETTER_MS
+        } / speed
+        val due = lastDelete + wait.toLong()
+        if (now < due - JITTER_MS) return Step.SKIP
+        // A pace between two of the view's repeats (75 ms on 50 ms repeats) comes out right on average: the next step
+        // counts from when this one was due, unless this one came late (the first repeat, a busy phone).
+        val at = if (now - due > LATE_MS) now else due
+        if (!word) return letter(at)
+        done++; words++; lastDelete = at
         return Step.WORD
     }
 
-    private fun letter(now: Long): Step {
-        done++; lastDelete = now
+    private fun letter(at: Long): Step {
+        done++; lastDelete = at
         return Step.LETTER
     }
 
     companion object {
-        /** Letters a hold deletes one by one before it goes word by word. */
-        const val LETTERS = 8
-        /** The first repeats come this far apart; the later ones at the view's own 50 ms. */
-        const val SLOW_LETTERS = 3
-        const val LETTER_SLOW_MS = 100L
-        /** Word steps: the first ones slower, so the person sees the change and can stop on a word. */
-        const val SLOW_WORDS = 2
-        const val WORD_SLOW_MS = 200L
+        /**
+         * Letters a hold deletes one by one before it goes word by word: with the press and the 400 ms delay, about
+         * 1.3 seconds of letters, as Samsung's keyboard does (measured on the owner's phone, 14 Dec 2026).
+         */
+        const val LETTERS = 10
+        /** Every letter step this far apart: one steady pace, never a burst and then a pause (two of the view's repeats). */
+        const val LETTER_MS = 100L
+        /** Word steps: the first [FIRST_WORDS] this far apart, so the person sees the change and can stop on a word ... */
+        const val FIRST_WORDS = 4
         const val WORD_MS = 150L
+        /** ... then faster, as Gboard and SwiftKey do over a long hold. */
+        const val WORD_FAST_MS = 100L
         private const val JITTER_MS = 10L
+        private const val LATE_MS = 60L
         private const val LOST_MS = 1000L
         /** How far before the cursor a word step reads; a longer word goes in two steps. */
         const val LOOK_BEHIND = 64

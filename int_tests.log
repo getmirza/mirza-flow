@@ -1,0 +1,724 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.7.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :buildSrc:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :buildSrc:compileKotlin FROM-CACHE
+> Task :buildSrc:compileJava FROM-CACHE
+> Task :buildSrc:compileGroovy FROM-CACHE
+> Task :buildSrc:pluginDescriptors
+> Task :buildSrc:processResources
+> Task :buildSrc:classes
+> Task :buildSrc:jar
+
+> Configure project :addons
+Generated version 5.2.1 (version-code 1). Using StaticVersionGenerator for versioning.
+
+> Configure project :api
+WARNING: The option setting 'android.enableJetifier=true' is deprecated.
+The current default is 'false'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+
+> Configure project :ime
+Generated version 1.14.1 (version-code 1). Using StaticVersionGenerator for versioning.
+
+> Configure project :ime:app
+crash report email is: null
+Found prebuilt word-list folder for :addons:languages:english:pack with 2 files.
+Found text inputs for :addons:languages:english:pack with 144 files.
+Found prebuilt word-list folder for :addons:languages:persian:pack with 1 files.
+
+> Task :api:preBuild UP-TO-DATE
+> Task :dictation:preBuild UP-TO-DATE
+> Task :dictation:preDebugBuild UP-TO-DATE
+> Task :api:preDebugBuild UP-TO-DATE
+> Task :api:generateDebugResources FROM-CACHE
+> Task :api:packageDebugResources FROM-CACHE
+> Task :dictation:generateDebugResources FROM-CACHE
+> Task :api:processDebugNavigationResources FROM-CACHE
+> Task :mirza:verifyNextWordModel
+> Task :mirza:preBuild
+> Task :mirza:preDebugBuild
+> Task :dictation:packageDebugResources FROM-CACHE
+> Task :mirza:generateDebugBuildConfig FROM-CACHE
+> Task :dictation:processDebugNavigationResources FROM-CACHE
+> Task :junit-sharding:compileJava FROM-CACHE
+> Task :junit-sharding:processResources NO-SOURCE
+> Task :junit-sharding:classes UP-TO-DATE
+> Task :junit-sharding:jar
+> Task :mirza:generateDebugResources FROM-CACHE
+> Task :addons:base:preBuild UP-TO-DATE
+> Task :addons:base:preDebugBuild UP-TO-DATE
+> Task :addons:base:processDebugNavigationResources FROM-CACHE
+> Task :ime:addons:preBuild UP-TO-DATE
+> Task :ime:addons:preDebugBuild UP-TO-DATE
+> Task :mirza:packageDebugResources FROM-CACHE
+> Task :ime:app:preBuild UP-TO-DATE
+> Task :ime:app:preDebugBuild UP-TO-DATE
+> Task :ime:addons:processDebugNavigationResources FROM-CACHE
+> Task :ime:base:preBuild UP-TO-DATE
+> Task :ime:base:preDebugBuild UP-TO-DATE
+> Task :ime:base:processDebugNavigationResources FROM-CACHE
+> Task :ime:base-rx:preBuild UP-TO-DATE
+> Task :ime:base-rx:preDebugBuild UP-TO-DATE
+> Task :ime:base-rx:processDebugNavigationResources FROM-CACHE
+> Task :ime:chewbacca:preBuild UP-TO-DATE
+> Task :ime:chewbacca:preDebugBuild UP-TO-DATE
+> Task :ime:chewbacca:processDebugNavigationResources FROM-CACHE
+> Task :ime:dictionaries:preBuild UP-TO-DATE
+> Task :ime:dictionaries:preDebugBuild UP-TO-DATE
+> Task :ime:dictionaries:processDebugNavigationResources FROM-CACHE
+> Task :ime:fileprovider:preBuild UP-TO-DATE
+> Task :ime:fileprovider:preDebugBuild UP-TO-DATE
+> Task :ime:fileprovider:processDebugNavigationResources FROM-CACHE
+> Task :ime:gesturetyping:preBuild UP-TO-DATE
+> Task :ime:gesturetyping:preDebugBuild UP-TO-DATE
+> Task :ime:gesturetyping:processDebugNavigationResources FROM-CACHE
+> Task :ime:nextword:preBuild UP-TO-DATE
+> Task :ime:nextword:preDebugBuild UP-TO-DATE
+> Task :ime:nextword:processDebugNavigationResources FROM-CACHE
+> Task :ime:notification:preBuild UP-TO-DATE
+> Task :ime:notification:preDebugBuild UP-TO-DATE
+> Task :ime:notification:processDebugNavigationResources FROM-CACHE
+> Task :ime:overlay:preBuild UP-TO-DATE
+> Task :ime:overlay:preDebugBuild UP-TO-DATE
+> Task :ime:overlay:processDebugNavigationResources FROM-CACHE
+> Task :ime:permissions:preBuild UP-TO-DATE
+> Task :ime:permissions:preDebugBuild UP-TO-DATE
+> Task :ime:permissions:processDebugNavigationResources FROM-CACHE
+> Task :ime:pixel:preBuild UP-TO-DATE
+> Task :ime:pixel:preDebugBuild UP-TO-DATE
+> Task :ime:pixel:processDebugNavigationResources FROM-CACHE
+> Task :ime:prefs:preBuild UP-TO-DATE
+> Task :ime:prefs:preDebugBuild UP-TO-DATE
+> Task :ime:app:processDebugNavigationResources FROM-CACHE
+> Task :ime:releaseinfo:preBuild UP-TO-DATE
+> Task :ime:releaseinfo:preDebugBuild UP-TO-DATE
+> Task :ime:prefs:processDebugNavigationResources FROM-CACHE
+> Task :ime:remote:preBuild UP-TO-DATE
+> Task :ime:remote:preDebugBuild UP-TO-DATE
+> Task :ime:releaseinfo:processDebugNavigationResources FROM-CACHE
+> Task :ime:voiceime:preBuild UP-TO-DATE
+> Task :ime:voiceime:preDebugBuild UP-TO-DATE
+> Task :ime:remote:processDebugNavigationResources FROM-CACHE
+> Task :ime:voiceime:processDebugNavigationResources FROM-CACHE
+> Task :ime:addons:keyboard_themes:preBuild UP-TO-DATE
+> Task :ime:addons:keyboard_themes:preDebugBuild UP-TO-DATE
+> Task :ime:addons:quick_text:preBuild UP-TO-DATE
+> Task :ime:addons:quick_text:preDebugBuild UP-TO-DATE
+> Task :dictation:parseDebugLocalResources FROM-CACHE
+> Task :dictation:generateDebugRFile FROM-CACHE
+> Task :api:parseDebugLocalResources FROM-CACHE
+> Task :api:generateDebugRFile FROM-CACHE
+> Task :api:compileDebugKotlin NO-SOURCE
+> Task :api:javaPreCompileDebug FROM-CACHE
+> Task :ime:addons:keyboard_themes:processDebugNavigationResources FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv1:preBuild UP-TO-DATE
+> Task :ime:dictionaries:jnidictionaryv1:preDebugBuild UP-TO-DATE
+> Task :ime:dictionaries:jnidictionaryv1:processDebugNavigationResources FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv2:preBuild UP-TO-DATE
+> Task :ime:dictionaries:jnidictionaryv2:preDebugBuild UP-TO-DATE
+> Task :ime:dictionaries:jnidictionaryv2:processDebugNavigationResources FROM-CACHE
+> Task :addons:languages:arabic:pack:parseAospDictionary_lulua_combined_gz FROM-CACHE
+> Task :ime:addons:quick_text:processDebugNavigationResources FROM-CACHE
+> Task :addons:languages:arabic:pack:mergeAllWordLists FROM-CACHE
+> Task :api:compileDebugJavaWithJavac FROM-CACHE
+> Task :addons:languages:english:pack:parseAospDictionary_en_wordlist_combined_gz FROM-CACHE
+> Task :addons:languages:english:pack:parseTextInputFiles FROM-CACHE
+> Task :api:processDebugJavaRes NO-SOURCE
+> Task :api:bundleLibRuntimeToJarDebug
+> Task :api:bundleLibCompileToJarDebug
+> Task :addons:languages:persian:pack:mergeAllWordLists FROM-CACHE
+> Task :dictation:compileDebugKotlin FROM-CACHE
+> Task :dictation:javaPreCompileDebug FROM-CACHE
+> Task :addons:languages:english:pack:mergeAllWordLists FROM-CACHE
+> Task :dictation:compileDebugJavaWithJavac NO-SOURCE
+> Task :dictation:bundleLibRuntimeToJarDebug
+> Task :dictation:processDebugJavaRes
+> Task :dictation:bundleLibCompileToJarDebug
+> Task :ime:addons:generateDebugResources FROM-CACHE
+> Task :ime:addons:packageDebugResources FROM-CACHE
+> Task :ime:addons:parseDebugLocalResources FROM-CACHE
+> Task :ime:addons:generateDebugRFile FROM-CACHE
+> Task :ime:base:generateDebugResources FROM-CACHE
+> Task :ime:base:packageDebugResources FROM-CACHE
+> Task :ime:base:parseDebugLocalResources FROM-CACHE
+> Task :ime:base:generateDebugRFile FROM-CACHE
+> Task :ime:base:compileDebugKotlin NO-SOURCE
+> Task :ime:base:javaPreCompileDebug FROM-CACHE
+
+> Task :addons:languages:persian:pack:makeDictionary
+Reading words from input /home/mahdi/rjobs/kb-one-package/fullkeyboard/addons/languages/persian/pack/build/dictionary/words_merged.xml
+Will store output files under /home/mahdi/rjobs/kb-one-package/fullkeyboard/addons/languages/persian/pack/src/main/res/raw. Created raw folder? false
+Deleting previous versions...
+Nodes = 823834
+Dict Size = 1069661
+Writing to dict file /home/mahdi/rjobs/kb-one-package/fullkeyboard/addons/languages/persian/pack/src/main/res/raw/persian_words_1.dict
+Writing to dict file /home/mahdi/rjobs/kb-one-package/fullkeyboard/addons/languages/persian/pack/src/main/res/raw/persian_words_2.dict
+Done. Wrote 2 files.
+Done.
+
+> Task :addons:languages:persian:pack:preBuild
+> Task :addons:languages:persian:pack:preDebugBuild
+> Task :addons:languages:persian:pack:processDebugNavigationResources FROM-CACHE
+> Task :ime:base-rx:generateDebugResources FROM-CACHE
+> Task :ime:base-rx:packageDebugResources FROM-CACHE
+> Task :ime:base-rx:parseDebugLocalResources FROM-CACHE
+> Task :ime:base-rx:generateDebugRFile FROM-CACHE
+> Task :ime:base-rx:javaPreCompileDebug FROM-CACHE
+> Task :ime:pixel:generateDebugResources FROM-CACHE
+
+> Task :addons:languages:english:pack:makeDictionary
+Reading words from input /home/mahdi/rjobs/kb-one-package/fullkeyboard/addons/languages/english/pack/build/dictionary/words_merged.xml
+Will store output files under /home/mahdi/rjobs/kb-one-package/fullkeyboard/addons/languages/english/pack/src/main/res/raw. Created raw folder? false
+Deleting previous versions...
+Nodes = 998003
+Dict Size = 1944467
+Writing to dict file /home/mahdi/rjobs/kb-one-package/fullkeyboard/addons/languages/english/pack/src/main/res/raw/english_words_1.dict
+Writing to dict file /home/mahdi/rjobs/kb-one-package/fullkeyboard/addons/languages/english/pack/src/main/res/raw/english_words_2.dict
+Done. Wrote 2 files.
+Done.
+
+> Task :addons:languages:english:pack:preBuild
+> Task :addons:languages:english:pack:preDebugBuild
+> Task :ime:pixel:packageDebugResources FROM-CACHE
+> Task :addons:languages:english:pack:processDebugNavigationResources FROM-CACHE
+> Task :ime:pixel:parseDebugLocalResources FROM-CACHE
+> Task :ime:addons:javaPreCompileDebug FROM-CACHE
+> Task :ime:pixel:generateDebugRFile FROM-CACHE
+> Task :addons:base:generateDebugResources FROM-CACHE
+> Task :ime:pixel:javaPreCompileDebug FROM-CACHE
+> Task :addons:base:packageDebugResources FROM-CACHE
+> Task :ime:app:generateDebugBuildConfig FROM-CACHE
+> Task :addons:base:parseDebugLocalResources FROM-CACHE
+> Task :ime:app:generateDebugResources FROM-CACHE
+> Task :addons:base:generateDebugRFile FROM-CACHE
+> Task :ime:base:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:base:bundleLibCompileToJarDebug
+> Task :ime:base-rx:compileDebugKotlin NO-SOURCE
+> Task :addons:base:compileDebugKotlin FROM-CACHE
+> Task :addons:base:javaPreCompileDebug FROM-CACHE
+
+> Task :addons:languages:arabic:pack:makeDictionary
+Reading words from input /home/mahdi/rjobs/kb-one-package/fullkeyboard/addons/languages/arabic/pack/build/dictionary/words_merged.xml
+Will store output files under /home/mahdi/rjobs/kb-one-package/fullkeyboard/addons/languages/arabic/pack/src/main/res/raw. Created raw folder? false
+Deleting previous versions...
+Nodes = 1054367
+Dict Size = 2971828
+Writing to dict file /home/mahdi/rjobs/kb-one-package/fullkeyboard/addons/languages/arabic/pack/src/main/res/raw/arabic_words_1.dict
+Writing to dict file /home/mahdi/rjobs/kb-one-package/fullkeyboard/addons/languages/arabic/pack/src/main/res/raw/arabic_words_2.dict
+Writing to dict file /home/mahdi/rjobs/kb-one-package/fullkeyboard/addons/languages/arabic/pack/src/main/res/raw/arabic_words_3.dict
+Done. Wrote 3 files.
+Done.
+
+> Task :addons:languages:arabic:pack:preBuild
+> Task :addons:base:compileDebugJavaWithJavac NO-SOURCE
+> Task :addons:languages:arabic:pack:preDebugBuild
+> Task :addons:languages:arabic:pack:processDebugNavigationResources FROM-CACHE
+> Task :addons:base:bundleLibCompileToJarDebug
+> Task :ime:chewbacca:generateDebugResources FROM-CACHE
+> Task :ime:chewbacca:packageDebugResources FROM-CACHE
+> Task :ime:chewbacca:parseDebugLocalResources FROM-CACHE
+> Task :ime:chewbacca:generateDebugRFile FROM-CACHE
+> Task :ime:base-rx:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:notification:generateDebugResources FROM-CACHE
+> Task :ime:base-rx:bundleLibCompileToJarDebug
+> Task :ime:app:packageDebugResources FROM-CACHE
+> Task :ime:notification:packageDebugResources FROM-CACHE
+> Task :ime:notification:parseDebugLocalResources FROM-CACHE
+> Task :ime:app:parseDebugLocalResources FROM-CACHE
+> Task :ime:pixel:compileDebugKotlin NO-SOURCE
+> Task :ime:notification:generateDebugRFile FROM-CACHE
+> Task :ime:app:generateDebugRFile FROM-CACHE
+> Task :ime:permissions:generateDebugResources FROM-CACHE
+> Task :ime:app:generateSafeArgsDebug FROM-CACHE
+> Task :ime:notification:javaPreCompileDebug FROM-CACHE
+> Task :ime:chewbacca:javaPreCompileDebug FROM-CACHE
+> Task :ime:permissions:packageDebugResources FROM-CACHE
+> Task :ime:dictionaries:generateDebugBuildConfig FROM-CACHE
+> Task :ime:dictionaries:generateDebugResources FROM-CACHE
+> Task :ime:permissions:parseDebugLocalResources FROM-CACHE
+> Task :ime:dictionaries:packageDebugResources FROM-CACHE
+> Task :ime:permissions:generateDebugRFile FROM-CACHE
+> Task :ime:permissions:compileDebugKotlin NO-SOURCE
+> Task :ime:dictionaries:parseDebugLocalResources FROM-CACHE
+> Task :ime:permissions:javaPreCompileDebug FROM-CACHE
+> Task :ime:dictionaries:generateDebugRFile FROM-CACHE
+> Task :ime:dictionaries:compileDebugKotlin NO-SOURCE
+> Task :ime:dictionaries:javaPreCompileDebug FROM-CACHE
+> Task :ime:dictionaries:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:permissions:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:permissions:bundleLibCompileToJarDebug
+> Task :ime:notification:compileDebugKotlin NO-SOURCE
+> Task :ime:notification:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:dictionaries:bundleLibCompileToJarDebug
+> Task :ime:notification:bundleLibCompileToJarDebug
+> Task :ime:fileprovider:generateDebugResources FROM-CACHE
+> Task :ime:gesturetyping:generateDebugResources FROM-CACHE
+> Task :ime:pixel:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:fileprovider:packageDebugResources FROM-CACHE
+> Task :ime:gesturetyping:packageDebugResources FROM-CACHE
+> Task :ime:pixel:bundleLibCompileToJarDebug
+> Task :ime:gesturetyping:parseDebugLocalResources FROM-CACHE
+> Task :ime:fileprovider:parseDebugLocalResources FROM-CACHE
+> Task :ime:addons:compileDebugKotlin NO-SOURCE
+> Task :ime:chewbacca:compileDebugKotlin NO-SOURCE
+> Task :ime:fileprovider:generateDebugRFile FROM-CACHE
+> Task :ime:fileprovider:compileDebugKotlin NO-SOURCE
+> Task :ime:fileprovider:javaPreCompileDebug FROM-CACHE
+> Task :ime:addons:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:addons:bundleLibCompileToJarDebug
+> Task :ime:gesturetyping:generateDebugRFile FROM-CACHE
+> Task :ime:gesturetyping:compileDebugKotlin NO-SOURCE
+> Task :ime:gesturetyping:javaPreCompileDebug FROM-CACHE
+> Task :ime:chewbacca:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:chewbacca:bundleLibCompileToJarDebug
+> Task :ime:nextword:generateDebugBuildConfig FROM-CACHE
+> Task :ime:nextword:generateDebugResources FROM-CACHE
+> Task :ime:gesturetyping:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:fileprovider:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:nextword:packageDebugResources FROM-CACHE
+> Task :ime:gesturetyping:bundleLibCompileToJarDebug
+> Task :ime:fileprovider:bundleLibCompileToJarDebug
+> Task :ime:nextword:parseDebugLocalResources FROM-CACHE
+> Task :ime:overlay:generateDebugResources FROM-CACHE
+> Task :ime:prefs:generateDebugResources FROM-CACHE
+> Task :ime:nextword:generateDebugRFile FROM-CACHE
+> Task :ime:prefs:packageDebugResources FROM-CACHE
+> Task :ime:nextword:javaPreCompileDebug FROM-CACHE
+> Task :ime:releaseinfo:generateDebugResources FROM-CACHE
+> Task :ime:overlay:packageDebugResources FROM-CACHE
+> Task :ime:prefs:parseDebugLocalResources FROM-CACHE
+> Task :ime:prefs:generateDebugRFile FROM-CACHE
+> Task :ime:overlay:parseDebugLocalResources FROM-CACHE
+> Task :ime:prefs:compileDebugKotlin NO-SOURCE
+> Task :ime:overlay:generateDebugRFile FROM-CACHE
+> Task :ime:prefs:javaPreCompileDebug FROM-CACHE
+> Task :ime:overlay:compileDebugKotlin NO-SOURCE
+> Task :ime:releaseinfo:packageDebugResources FROM-CACHE
+> Task :ime:overlay:javaPreCompileDebug FROM-CACHE
+> Task :ime:releaseinfo:parseDebugLocalResources FROM-CACHE
+> Task :ime:releaseinfo:generateDebugRFile FROM-CACHE
+> Task :ime:releaseinfo:javaPreCompileDebug FROM-CACHE
+> Task :ime:remote:generateDebugResources FROM-CACHE
+> Task :ime:remote:packageDebugResources FROM-CACHE
+> Task :ime:overlay:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:remote:parseDebugLocalResources FROM-CACHE
+> Task :ime:remote:generateDebugRFile FROM-CACHE
+> Task :ime:remote:compileDebugKotlin NO-SOURCE
+> Task :ime:remote:javaPreCompileDebug FROM-CACHE
+> Task :ime:prefs:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:overlay:bundleLibCompileToJarDebug
+> Task :ime:voiceime:generateDebugResources FROM-CACHE
+> Task :ime:voiceime:packageDebugResources FROM-CACHE
+> Task :ime:voiceime:parseDebugLocalResources FROM-CACHE
+> Task :ime:voiceime:generateDebugRFile FROM-CACHE
+> Task :ime:voiceime:compileDebugKotlin NO-SOURCE
+> Task :ime:remote:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:voiceime:javaPreCompileDebug FROM-CACHE
+> Task :ime:prefs:bundleLibCompileToJarDebug
+> Task :ime:nextword:compileDebugKotlin NO-SOURCE
+> Task :ime:voiceime:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:releaseinfo:compileDebugKotlin NO-SOURCE
+> Task :ime:releaseinfo:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:remote:bundleLibCompileToJarDebug
+> Task :ime:releaseinfo:bundleLibCompileToJarDebug
+> Task :ime:nextword:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:addons:keyboard_themes:generateDebugResources FROM-CACHE
+> Task :ime:voiceime:bundleLibCompileToJarDebug
+> Task :ime:addons:quick_text:generateDebugResources FROM-CACHE
+> Task :ime:addons:keyboard_themes:packageDebugResources FROM-CACHE
+> Task :ime:addons:keyboard_themes:parseDebugLocalResources FROM-CACHE
+> Task :ime:addons:keyboard_themes:generateDebugRFile FROM-CACHE
+> Task :ime:addons:keyboard_themes:compileDebugKotlin NO-SOURCE
+> Task :ime:addons:keyboard_themes:javaPreCompileDebug FROM-CACHE
+> Task :ime:addons:quick_text:packageDebugResources FROM-CACHE
+> Task :ime:addons:quick_text:parseDebugLocalResources FROM-CACHE
+> Task :ime:addons:quick_text:generateDebugRFile FROM-CACHE
+> Task :ime:addons:keyboard_themes:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:addons:quick_text:compileDebugKotlin NO-SOURCE
+> Task :ime:addons:quick_text:javaPreCompileDebug FROM-CACHE
+> Task :ime:addons:keyboard_themes:bundleLibCompileToJarDebug
+> Task :ime:dictionaries:jnidictionaryv1:generateDebugResources FROM-CACHE
+> Task :ime:addons:quick_text:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv1:packageDebugResources FROM-CACHE
+> Task :ime:nextword:bundleLibCompileToJarDebug
+> Task :ime:dictionaries:jnidictionaryv1:parseDebugLocalResources FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv2:generateDebugResources FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv1:generateDebugRFile FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv2:packageDebugResources FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv1:compileDebugKotlin NO-SOURCE
+> Task :ime:dictionaries:jnidictionaryv2:parseDebugLocalResources FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv1:javaPreCompileDebug FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv2:generateDebugRFile FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv2:compileDebugKotlin NO-SOURCE
+> Task :ime:dictionaries:jnidictionaryv2:javaPreCompileDebug FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv1:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv2:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:addons:quick_text:bundleLibCompileToJarDebug
+> Task :ime:dictionaries:jnidictionaryv1:bundleLibCompileToJarDebug
+> Task :ime:dictionaries:jnidictionaryv2:bundleLibCompileToJarDebug
+> Task :addons:languages:arabic:pack:generateDebugResources FROM-CACHE
+> Task :addons:languages:english:pack:generateDebugResources FROM-CACHE
+> Task :addons:languages:persian:pack:generateDebugResources FROM-CACHE
+> Task :addons:languages:persian:pack:packageDebugResources FROM-CACHE
+> Task :addons:languages:persian:pack:parseDebugLocalResources FROM-CACHE
+> Task :addons:languages:english:pack:packageDebugResources FROM-CACHE
+> Task :addons:languages:arabic:pack:packageDebugResources FROM-CACHE
+> Task :addons:languages:english:pack:parseDebugLocalResources FROM-CACHE
+> Task :addons:languages:arabic:pack:parseDebugLocalResources FROM-CACHE
+> Task :addons:languages:persian:pack:generateDebugRFile FROM-CACHE
+> Task :addons:languages:arabic:pack:generateDebugRFile FROM-CACHE
+> Task :addons:languages:english:pack:generateDebugRFile FROM-CACHE
+> Task :addons:languages:arabic:pack:compileDebugKotlin FROM-CACHE
+> Task :addons:languages:english:pack:compileDebugKotlin FROM-CACHE
+> Task :addons:languages:arabic:pack:javaPreCompileDebug FROM-CACHE
+> Task :addons:languages:persian:pack:compileDebugKotlin FROM-CACHE
+> Task :addons:languages:english:pack:javaPreCompileDebug FROM-CACHE
+> Task :addons:languages:arabic:pack:compileDebugJavaWithJavac NO-SOURCE
+> Task :addons:languages:english:pack:compileDebugJavaWithJavac NO-SOURCE
+> Task :addons:languages:persian:pack:javaPreCompileDebug FROM-CACHE
+> Task :addons:languages:persian:pack:compileDebugJavaWithJavac NO-SOURCE
+> Task :addons:languages:arabic:pack:bundleLibCompileToJarDebug
+> Task :addons:languages:english:pack:bundleLibCompileToJarDebug
+> Task :ime:app:javaPreCompileDebug FROM-CACHE
+> Task :api:mapDebugSourceSetPaths
+> Task :dictation:mapDebugSourceSetPaths
+> Task :api:compileDebugLibraryResources FROM-CACHE
+> Task :dictation:compileDebugLibraryResources FROM-CACHE
+> Task :addons:languages:persian:pack:bundleLibCompileToJarDebug
+> Task :dictation:writeDebugAarMetadata
+> Task :api:writeDebugAarMetadata
+> Task :ime:addons:writeDebugAarMetadata
+> Task :addons:base:writeDebugAarMetadata
+> Task :ime:base-rx:writeDebugAarMetadata
+> Task :ime:base:writeDebugAarMetadata
+> Task :ime:dictionaries:writeDebugAarMetadata
+> Task :ime:chewbacca:writeDebugAarMetadata
+> Task :ime:fileprovider:writeDebugAarMetadata
+> Task :ime:nextword:writeDebugAarMetadata
+> Task :ime:gesturetyping:writeDebugAarMetadata
+> Task :ime:overlay:writeDebugAarMetadata
+> Task :ime:notification:writeDebugAarMetadata
+> Task :ime:permissions:writeDebugAarMetadata
+> Task :ime:prefs:writeDebugAarMetadata
+> Task :ime:pixel:writeDebugAarMetadata
+> Task :ime:releaseinfo:writeDebugAarMetadata
+> Task :ime:remote:writeDebugAarMetadata
+> Task :ime:voiceime:writeDebugAarMetadata
+> Task :ime:addons:quick_text:writeDebugAarMetadata
+> Task :ime:addons:keyboard_themes:writeDebugAarMetadata
+> Task :ime:dictionaries:jnidictionaryv1:writeDebugAarMetadata
+> Task :ime:dictionaries:jnidictionaryv2:writeDebugAarMetadata
+> Task :addons:languages:arabic:pack:writeDebugAarMetadata
+> Task :addons:languages:english:pack:writeDebugAarMetadata
+> Task :api:extractDeepLinksDebug FROM-CACHE
+> Task :api:processDebugManifest FROM-CACHE
+> Task :dictation:extractDeepLinksDebug FROM-CACHE
+> Task :dictation:processDebugManifest FROM-CACHE
+> Task :addons:base:extractDeepLinksDebug FROM-CACHE
+> Task :addons:base:processDebugManifest FROM-CACHE
+> Task :addons:languages:persian:pack:writeDebugAarMetadata
+> Task :ime:base:extractDeepLinksDebug FROM-CACHE
+> Task :ime:addons:extractDeepLinksDebug FROM-CACHE
+> Task :mirza:processDebugNavigationResources FROM-CACHE
+> Task :mirza:parseDebugLocalResources FROM-CACHE
+> Task :ime:base:processDebugManifest FROM-CACHE
+> Task :ime:addons:processDebugManifest FROM-CACHE
+> Task :ime:base-rx:extractDeepLinksDebug FROM-CACHE
+> Task :ime:chewbacca:extractDeepLinksDebug FROM-CACHE
+> Task :mirza:generateDebugRFile FROM-CACHE
+> Task :mirza:javaPreCompileDebug FROM-CACHE
+> Task :ime:chewbacca:processDebugManifest FROM-CACHE
+> Task :ime:base-rx:processDebugManifest FROM-CACHE
+> Task :ime:dictionaries:extractDeepLinksDebug FROM-CACHE
+> Task :mirza:mapDebugSourceSetPaths
+> Task :ime:fileprovider:extractDeepLinksDebug FROM-CACHE
+> Task :mirza:compileDebugNavigationResources FROM-CACHE
+> Task :ime:dictionaries:processDebugManifest FROM-CACHE
+> Task :ime:gesturetyping:extractDeepLinksDebug FROM-CACHE
+> Task :ime:fileprovider:processDebugManifest FROM-CACHE
+> Task :ime:nextword:extractDeepLinksDebug FROM-CACHE
+> Task :ime:gesturetyping:processDebugManifest FROM-CACHE
+> Task :ime:notification:extractDeepLinksDebug FROM-CACHE
+> Task :ime:nextword:processDebugManifest FROM-CACHE
+> Task :ime:notification:processDebugManifest FROM-CACHE
+> Task :ime:overlay:extractDeepLinksDebug FROM-CACHE
+> Task :ime:permissions:extractDeepLinksDebug FROM-CACHE
+> Task :ime:overlay:processDebugManifest FROM-CACHE
+> Task :ime:permissions:processDebugManifest FROM-CACHE
+> Task :ime:prefs:extractDeepLinksDebug FROM-CACHE
+> Task :ime:pixel:extractDeepLinksDebug FROM-CACHE
+> Task :ime:pixel:processDebugManifest FROM-CACHE
+> Task :ime:releaseinfo:extractDeepLinksDebug FROM-CACHE
+> Task :ime:prefs:processDebugManifest FROM-CACHE
+> Task :ime:remote:extractDeepLinksDebug FROM-CACHE
+> Task :ime:releaseinfo:processDebugManifest FROM-CACHE
+> Task :ime:remote:processDebugManifest FROM-CACHE
+> Task :ime:voiceime:extractDeepLinksDebug FROM-CACHE
+> Task :ime:addons:keyboard_themes:extractDeepLinksDebug FROM-CACHE
+> Task :ime:voiceime:processDebugManifest FROM-CACHE
+> Task :ime:addons:keyboard_themes:processDebugManifest FROM-CACHE
+> Task :ime:addons:quick_text:extractDeepLinksDebug FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv1:extractDeepLinksDebug FROM-CACHE
+> Task :ime:addons:quick_text:processDebugManifest FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv2:extractDeepLinksDebug FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv1:processDebugManifest FROM-CACHE
+> Task :addons:languages:arabic:pack:extractDeepLinksDebug FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv2:processDebugManifest FROM-CACHE
+> Task :addons:languages:english:pack:extractDeepLinksDebug FROM-CACHE
+> Task :addons:languages:arabic:pack:processDebugManifest FROM-CACHE
+> Task :addons:languages:persian:pack:extractDeepLinksDebug FROM-CACHE
+> Task :addons:languages:english:pack:processDebugManifest FROM-CACHE
+> Task :addons:languages:persian:pack:processDebugManifest FROM-CACHE
+> Task :addons:base:mapDebugSourceSetPaths
+> Task :ime:addons:mapDebugSourceSetPaths
+> Task :addons:base:compileDebugLibraryResources FROM-CACHE
+> Task :ime:addons:compileDebugLibraryResources FROM-CACHE
+> Task :ime:base:mapDebugSourceSetPaths
+> Task :ime:base-rx:mapDebugSourceSetPaths
+> Task :ime:base:compileDebugLibraryResources FROM-CACHE
+> Task :ime:base-rx:compileDebugLibraryResources FROM-CACHE
+> Task :ime:chewbacca:mapDebugSourceSetPaths
+> Task :ime:dictionaries:mapDebugSourceSetPaths
+> Task :ime:chewbacca:compileDebugLibraryResources FROM-CACHE
+> Task :ime:dictionaries:compileDebugLibraryResources FROM-CACHE
+> Task :ime:fileprovider:mapDebugSourceSetPaths
+> Task :ime:gesturetyping:mapDebugSourceSetPaths
+> Task :ime:fileprovider:compileDebugLibraryResources FROM-CACHE
+> Task :ime:gesturetyping:compileDebugLibraryResources FROM-CACHE
+> Task :ime:nextword:mapDebugSourceSetPaths
+> Task :ime:notification:mapDebugSourceSetPaths
+> Task :ime:nextword:compileDebugLibraryResources FROM-CACHE
+> Task :ime:notification:compileDebugLibraryResources FROM-CACHE
+> Task :ime:overlay:mapDebugSourceSetPaths
+> Task :ime:overlay:compileDebugLibraryResources FROM-CACHE
+> Task :ime:permissions:mapDebugSourceSetPaths
+> Task :ime:pixel:mapDebugSourceSetPaths
+> Task :ime:permissions:compileDebugLibraryResources FROM-CACHE
+> Task :ime:pixel:compileDebugLibraryResources FROM-CACHE
+> Task :ime:releaseinfo:mapDebugSourceSetPaths
+> Task :ime:prefs:mapDebugSourceSetPaths
+> Task :ime:prefs:compileDebugLibraryResources FROM-CACHE
+> Task :ime:releaseinfo:compileDebugLibraryResources FROM-CACHE
+> Task :ime:remote:mapDebugSourceSetPaths
+> Task :ime:voiceime:mapDebugSourceSetPaths
+> Task :ime:voiceime:compileDebugLibraryResources FROM-CACHE
+> Task :ime:remote:compileDebugLibraryResources FROM-CACHE
+> Task :ime:addons:keyboard_themes:mapDebugSourceSetPaths
+> Task :ime:addons:quick_text:mapDebugSourceSetPaths
+> Task :ime:addons:keyboard_themes:compileDebugLibraryResources FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv1:mapDebugSourceSetPaths
+> Task :ime:dictionaries:jnidictionaryv1:compileDebugLibraryResources FROM-CACHE
+> Task :ime:dictionaries:jnidictionaryv2:mapDebugSourceSetPaths
+> Task :ime:dictionaries:jnidictionaryv2:compileDebugLibraryResources FROM-CACHE
+> Task :addons:languages:arabic:pack:mapDebugSourceSetPaths
+> Task :addons:languages:arabic:pack:compileDebugLibraryResources FROM-CACHE
+> Task :addons:languages:english:pack:mapDebugSourceSetPaths
+> Task :ime:addons:quick_text:compileDebugLibraryResources FROM-CACHE
+> Task :addons:languages:persian:pack:mapDebugSourceSetPaths
+> Task :addons:languages:english:pack:compileDebugLibraryResources FROM-CACHE
+> Task :ime:base-test:preBuild UP-TO-DATE
+> Task :ime:base-test:preDebugBuild UP-TO-DATE
+> Task :addons:languages:persian:pack:compileDebugLibraryResources FROM-CACHE
+> Task :api:generateDebugAssets UP-TO-DATE
+> Task :ime:base-test:generateDebugResources FROM-CACHE
+> Task :ime:base-test:packageDebugResources FROM-CACHE
+> Task :ime:base-test:processDebugNavigationResources FROM-CACHE
+> Task :ime:base-test:parseDebugLocalResources FROM-CACHE
+> Task :ime:base-test:generateDebugRFile FROM-CACHE
+> Task :ime:base-test:compileDebugKotlin NO-SOURCE
+> Task :ime:base-test:javaPreCompileDebug FROM-CACHE
+> Task :api:mergeDebugAssets
+> Task :dictation:generateDebugAssets UP-TO-DATE
+> Task :dictation:mergeDebugAssets
+> Task :addons:base:generateDebugAssets UP-TO-DATE
+> Task :ime:app:compileDebugKotlin FROM-CACHE
+> Task :addons:base:mergeDebugAssets
+> Task :ime:addons:generateDebugAssets UP-TO-DATE
+> Task :ime:addons:mergeDebugAssets
+> Task :ime:base:generateDebugAssets UP-TO-DATE
+> Task :ime:base:mergeDebugAssets
+> Task :ime:base-rx:generateDebugAssets UP-TO-DATE
+> Task :ime:base-rx:mergeDebugAssets
+> Task :ime:chewbacca:generateDebugAssets UP-TO-DATE
+> Task :mirza:mergeDebugResources FROM-CACHE
+> Task :ime:chewbacca:mergeDebugAssets
+> Task :ime:dictionaries:generateDebugAssets UP-TO-DATE
+> Task :mirza:createDebugCompatibleScreenManifests
+> Task :ime:dictionaries:mergeDebugAssets
+> Task :ime:fileprovider:generateDebugAssets UP-TO-DATE
+> Task :mirza:extractDeepLinksDebug FROM-CACHE
+> Task :mirza:preDebugUnitTestBuild
+> Task :mirza:javaPreCompileDebugUnitTest FROM-CACHE
+> Task :mirza:generateDebugAssets UP-TO-DATE
+> Task :ime:gesturetyping:generateDebugAssets UP-TO-DATE
+> Task :ime:fileprovider:mergeDebugAssets
+> Task :ime:nextword:generateDebugAssets UP-TO-DATE
+> Task :ime:nextword:mergeDebugAssets
+> Task :ime:gesturetyping:mergeDebugAssets
+> Task :ime:overlay:generateDebugAssets UP-TO-DATE
+> Task :ime:notification:generateDebugAssets UP-TO-DATE
+> Task :ime:app:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:notification:mergeDebugAssets
+> Task :ime:permissions:generateDebugAssets UP-TO-DATE
+> Task :ime:overlay:mergeDebugAssets
+> Task :ime:permissions:mergeDebugAssets
+> Task :ime:app:extractDeepLinksDebug FROM-CACHE
+> Task :ime:app:writeDebugAarMetadata
+> Task :ime:pixel:generateDebugAssets UP-TO-DATE
+> Task :ime:app:processDebugManifest FROM-CACHE
+> Task :ime:app:bundleLibCompileToJarDebug
+> Task :ime:app:mapDebugSourceSetPaths
+> Task :ime:pixel:mergeDebugAssets
+> Task :ime:prefs:generateDebugAssets UP-TO-DATE
+> Task :ime:base-test:compileDebugJavaWithJavac FROM-CACHE
+> Task :ime:base-test:bundleLibCompileToJarDebug
+> Task :ime:releaseinfo:generateDebugAssets UP-TO-DATE
+> Task :ime:prefs:mergeDebugAssets
+> Task :ime:remote:generateDebugAssets UP-TO-DATE
+> Task :ime:remote:mergeDebugAssets
+> Task :ime:voiceime:generateDebugAssets UP-TO-DATE
+> Task :ime:app:compileDebugLibraryResources FROM-CACHE
+> Task :ime:app:generateDebugAssets UP-TO-DATE
+> Task :ime:releaseinfo:mergeDebugAssets
+> Task :ime:addons:keyboard_themes:generateDebugAssets UP-TO-DATE
+> Task :ime:app:mergeDebugAssets
+> Task :ime:addons:quick_text:generateDebugAssets UP-TO-DATE
+> Task :ime:addons:keyboard_themes:mergeDebugAssets
+> Task :ime:addons:quick_text:mergeDebugAssets
+> Task :ime:voiceime:mergeDebugAssets
+> Task :ime:dictionaries:jnidictionaryv1:generateDebugAssets UP-TO-DATE
+> Task :ime:dictionaries:jnidictionaryv2:generateDebugAssets UP-TO-DATE
+> Task :addons:languages:arabic:pack:generateDebugAssets UP-TO-DATE
+> Task :ime:dictionaries:jnidictionaryv1:mergeDebugAssets
+> Task :ime:dictionaries:jnidictionaryv2:mergeDebugAssets
+> Task :addons:languages:persian:pack:generateDebugAssets UP-TO-DATE
+> Task :addons:languages:english:pack:generateDebugAssets UP-TO-DATE
+> Task :addons:languages:arabic:pack:mergeDebugAssets
+> Task :ime:base-test:extractDeepLinksDebug FROM-CACHE
+> Task :addons:languages:english:pack:mergeDebugAssets
+> Task :addons:languages:persian:pack:mergeDebugAssets
+> Task :ime:base-test:processDebugManifest FROM-CACHE
+> Task :addons:base:bundleLibRuntimeToJarDebug
+> Task :ime:addons:bundleLibRuntimeToJarDebug
+> Task :ime:addons:processDebugJavaRes NO-SOURCE
+> Task :addons:base:processDebugJavaRes
+> Task :ime:app:processDebugJavaRes
+> Task :ime:base:bundleLibRuntimeToJarDebug
+> Task :ime:base:processDebugJavaRes NO-SOURCE
+> Task :ime:base-rx:bundleLibRuntimeToJarDebug
+> Task :ime:base-rx:processDebugJavaRes NO-SOURCE
+> Task :ime:app:bundleLibRuntimeToJarDebug
+> Task :ime:base-test:bundleLibRuntimeToJarDebug
+> Task :ime:chewbacca:bundleLibRuntimeToJarDebug
+> Task :mirza:checkDebugAarMetadata
+> Task :ime:chewbacca:processDebugJavaRes NO-SOURCE
+> Task :ime:base-test:processDebugJavaRes NO-SOURCE
+> Task :ime:fileprovider:bundleLibRuntimeToJarDebug
+> Task :ime:gesturetyping:bundleLibRuntimeToJarDebug
+> Task :ime:dictionaries:processDebugJavaRes NO-SOURCE
+> Task :ime:dictionaries:bundleLibRuntimeToJarDebug
+> Task :ime:fileprovider:processDebugJavaRes NO-SOURCE
+> Task :ime:gesturetyping:processDebugJavaRes NO-SOURCE
+> Task :ime:notification:bundleLibRuntimeToJarDebug
+> Task :ime:nextword:bundleLibRuntimeToJarDebug
+> Task :ime:overlay:bundleLibRuntimeToJarDebug
+> Task :ime:overlay:processDebugJavaRes NO-SOURCE
+> Task :ime:nextword:processDebugJavaRes NO-SOURCE
+> Task :ime:notification:processDebugJavaRes NO-SOURCE
+> Task :ime:permissions:bundleLibRuntimeToJarDebug
+> Task :ime:prefs:bundleLibRuntimeToJarDebug
+> Task :ime:pixel:bundleLibRuntimeToJarDebug
+> Task :ime:permissions:processDebugJavaRes NO-SOURCE
+> Task :ime:pixel:processDebugJavaRes NO-SOURCE
+> Task :ime:releaseinfo:bundleLibRuntimeToJarDebug
+> Task :ime:prefs:processDebugJavaRes NO-SOURCE
+> Task :ime:releaseinfo:processDebugJavaRes NO-SOURCE
+> Task :ime:remote:bundleLibRuntimeToJarDebug
+> Task :ime:remote:processDebugJavaRes NO-SOURCE
+> Task :ime:addons:keyboard_themes:bundleLibRuntimeToJarDebug
+> Task :ime:voiceime:bundleLibRuntimeToJarDebug
+> Task :ime:addons:quick_text:bundleLibRuntimeToJarDebug
+> Task :ime:voiceime:processDebugJavaRes NO-SOURCE
+> Task :ime:addons:keyboard_themes:processDebugJavaRes NO-SOURCE
+> Task :ime:addons:quick_text:processDebugJavaRes NO-SOURCE
+> Task :ime:dictionaries:jnidictionaryv2:bundleLibRuntimeToJarDebug
+> Task :addons:languages:arabic:pack:bundleLibRuntimeToJarDebug
+> Task :ime:dictionaries:jnidictionaryv1:bundleLibRuntimeToJarDebug
+> Task :ime:dictionaries:jnidictionaryv2:processDebugJavaRes NO-SOURCE
+> Task :ime:dictionaries:jnidictionaryv1:processDebugJavaRes NO-SOURCE
+> Task :addons:languages:arabic:pack:processDebugJavaRes
+> Task :addons:languages:persian:pack:bundleLibRuntimeToJarDebug
+> Task :addons:languages:english:pack:bundleLibRuntimeToJarDebug
+> Task :addons:languages:persian:pack:processDebugJavaRes
+> Task :addons:languages:english:pack:processDebugJavaRes
+> Task :mirza:compileDebugKotlin FROM-CACHE
+> Task :mirza:compileDebugJavaWithJavac FROM-CACHE
+> Task :mirza:processDebugMainManifest FROM-CACHE
+> Task :mirza:processDebugManifest FROM-CACHE
+> Task :mirza:processDebugManifestForPackage FROM-CACHE
+> Task :mirza:processDebugResources FROM-CACHE
+> Task :mirza:bundleDebugClassesToCompileJar
+> Task :mirza:bundleDebugClassesToRuntimeJar
+> Task :mirza:mergeDebugAssets
+> Task :mirza:compileDebugUnitTestKotlin FROM-CACHE
+> Task :mirza:compileDebugUnitTestJavaWithJavac FROM-CACHE
+> Task :mirza:packageDebugUnitTestForUnitTest
+
+> Task :mirza:mergeDebugUnitTestManifest
+/home/mahdi/rjobs/kb-one-package/fullkeyboard/mirza/src/full/AndroidManifest.xml:14:5-92 Warning:
+	uses-permission#android.permission.READ_CONTACTS was tagged at AndroidManifest.xml:14 to remove other declarations but no other declaration present
+/home/mahdi/rjobs/kb-one-package/fullkeyboard/mirza/src/full/AndroidManifest.xml:38:9-39:108 Warning:
+	provider#ai.onnxruntime.TelemetryInitializer was tagged at AndroidManifest.xml:38 to remove other declarations but no other declaration present
+/home/mahdi/rjobs/kb-one-package/fullkeyboard/mirza/src/full/AndroidManifest.xml:90:9-92:35 Warning:
+	service#com.menny.android.anysoftkeyboard.SoftKeyboard was tagged at AndroidManifest.xml:90 to remove other declarations but no other declaration present
+/home/mahdi/rjobs/kb-one-package/fullkeyboard/mirza/src/full/AndroidManifest.xml:93:9-95:35 Warning:
+	activity#com.menny.android.anysoftkeyboard.LauncherSettingsActivity was tagged at AndroidManifest.xml:93 to remove other declarations but no other declaration present
+/home/mahdi/rjobs/kb-one-package/fullkeyboard/mirza/src/full/AndroidManifest.xml:98:9-100:35 Warning:
+	activity#com.anysoftkeyboard.ui.settings.MainSettingsActivity was tagged at AndroidManifest.xml:98 to remove other declarations but no other declaration present
+/home/mahdi/rjobs/kb-one-package/fullkeyboard/mirza/src/full/AndroidManifest.xml:101:9-103:35 Warning:
+	activity#com.anysoftkeyboard.ui.settings.setup.SetupWizardActivity was tagged at AndroidManifest.xml:101 to remove other declarations but no other declaration present
+/home/mahdi/rjobs/kb-one-package/fullkeyboard/mirza/build/intermediates/tmp/manifest/test/debug/tempFile2ProcessTestManifest12319535057265339632.xml:49:5-289:19 Warning:
+	application@android:networkSecurityConfig was tagged at tempFile2ProcessTestManifest12319535057265339632.xml:49 to replace other declarations but no other declaration present
+/home/mahdi/rjobs/kb-one-package/fullkeyboard/mirza/build/intermediates/tmp/manifest/test/debug/tempFile2ProcessTestManifest12319535057265339632.xml:163:9-177:19 Warning:
+	service#app.getmirza.qalam.FlowKeyboardService was tagged at tempFile2ProcessTestManifest12319535057265339632.xml:163 to replace another declaration but no other declaration present
+
+> Task :mirza:processDebugUnitTestManifest
+> Task :mirza:generateDebugUnitTestConfig
+> Task :mirza:processDebugJavaRes
+> Task :mirza:processDebugUnitTestJavaRes
+> Task :mirza:testDebugUnitTest
+
+MirzaEmojiRemoveRecentTest > a long press on the other groups does nothing new FAILED
+    java.lang.AssertionError at MirzaEmojiRemoveRecentTest.kt:143
+
+MirzaOwner27cTest > before recording the status says to tap the microphone FAILED
+    org.junit.ComparisonFailure at MirzaOwner27cTest.kt:283
+
+MirzaLostDictationTest > P0-25 a written final text says nothing of the kind, and the next dictation clears the line FAILED
+    org.junit.ComparisonFailure at MirzaLostDictationTest.kt:353
+
+1746 tests completed, 3 failed, 10 skipped
+
+> Task :mirza:testDebugUnitTest FAILED
+
+[Incubating] Problems report is available at: file:///home/mahdi/rjobs/kb-one-package/fullkeyboard/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':mirza:testDebugUnitTest'.
+> There were failing tests. See the report at: file:///home/mahdi/rjobs/kb-one-package/fullkeyboard/mirza/build/reports/tests/testDebugUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.7.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 12m 58s
+477 actionable tasks: 164 executed, 313 from cache
+tests_exit=1

@@ -5,6 +5,7 @@ import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -79,7 +80,7 @@ class MirzaLanguageModelPacksTest {
     /** A new start of the app: a new store on the same files, and the keyboard's tables read once. */
     private fun start(): MirzaPackStore {
         MirzaPacks.resetForTests()
-        val s = MirzaPackStore(root, MirzaPacks::valid, MirzaPacks::report, { now }, MirzaPacks::switchedOff)
+        val s = MirzaPackStore(root, MirzaPacks::valid, MirzaPacks::report, { now }, MirzaPacks::switchedOff, TestRemote.KEYS, { TestRemote.WHO })
         MirzaPacks.useForTests(context, s)
         MirzaPacks.installTables()
         return s
@@ -105,6 +106,34 @@ class MirzaLanguageModelPacksTest {
         MirzaNextWordLm.load(context)
         s.shown()
         return s
+    }
+
+    @Test
+    fun `a first model downloaded while the keyboard runs is read at once, not only at the next start`() {
+        // Owner, 15 Dec 2026: the model downloaded on the first run's models page works on the try screen.
+        publishModel()
+        val s = start()
+        assertNull("no model in this start", MirzaPacks.modelInUse())
+        s.markUsed("persian")
+        MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), s, OkHttpClient(), 19, MirzaPacks::report) {}.syncPacks()
+        assertTrue("the downloaded pair comes into use now", s.activateFirstModel())
+        assertNotNull("this process reads it", MirzaPacks.modelInUse())
+        MirzaNextWordLm.words = null
+        MirzaNextWordLm.load(context)
+        assertNotNull("the model loads from it", MirzaNextWordLm.words)
+        s.shown()
+        assertNotNull("the next start keeps it", start().let { MirzaPacks.modelInUse() })
+    }
+
+    @Test
+    fun `a model already in use is never switched under the keyboard`() {
+        publishModel()
+        downloadAfterPersian()
+        val s = oneStart(fast)
+        publishModel(B + 2)
+        MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), s, OkHttpClient(), 19, MirzaPacks::report) {}.syncPacks()
+        assertFalse("a newer model waits for the next start", s.activateFirstModel())
+        assertEquals("${B + 1}", MirzaPacks.modelInUse()!!.modelRef.substringBefore(':'))
     }
 
     @Test

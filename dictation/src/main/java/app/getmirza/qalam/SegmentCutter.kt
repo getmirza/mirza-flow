@@ -27,6 +27,27 @@ class SegmentCutter(
     private var silentWindows = 0
     private var noiseFloor = 150.0
 
+    /** Samples windowed so far, and where the open segment starts (in samples from the first fed). */
+    private var position = 0L
+    private var segmentStart = 0L
+    private val starts = ArrayList<Long>(0)
+
+    /** As [feed], each segment with where it starts, in samples from the first one fed ([OnlineVoiceFilter]). */
+    fun feedTimed(pcm: ByteArray, length: Int): List<Pair<Long, ShortArray>> {
+        starts.clear()
+        val done = feed(pcm, length)
+        return done.mapIndexed { i, seg -> starts[i] to seg }
+    }
+
+    /** Where the open segment starts (samples), or null between segments. */
+    fun openStart(): Long? = if (inSpeech) segmentStart else null
+
+    /** Samples fed so far (whole windows). */
+    fun fed(): Long = position
+
+    /** As [flush], with where the segment starts. */
+    fun flushTimed(): Pair<Long, ShortArray>? { val start = segmentStart; return flush()?.let { start to it } }
+
     /** Feeds PCM bytes (little endian); returns the segments that just ended. */
     fun feed(pcm: ByteArray, length: Int): List<ShortArray> {
         val done = ArrayList<ShortArray>(0)
@@ -57,6 +78,7 @@ class SegmentCutter(
     }
 
     private fun window(w: ShortArray, done: MutableList<ShortArray>) {
+        position += w.size
         val loud = rms(w) > maxOf(MIN_SPEECH_RMS, noiseFloor * NOISE_FACTOR)
         if (!inSpeech) {
             if (!loud) {
@@ -66,6 +88,7 @@ class SegmentCutter(
                 return
             }
             inSpeech = true
+            segmentStart = position - w.size - preRoll.sumOf { it.size }
             preRoll.forEach { segment.add(it) }
             preRoll.clear()
             speechWindows = 0
@@ -84,7 +107,7 @@ class SegmentCutter(
             val keepSilent = minOf(silentWindows, maxPreRoll)
             val all = segment.toArray()
             val end = all.size - (silentWindows - keepSilent) * windowSamples
-            if (speechWindows * windowMs >= minSpeechMs) done.add(all.copyOf(end))
+            if (speechWindows * windowMs >= minSpeechMs) { done.add(all.copyOf(end)); starts.add(segmentStart) }
             reset()
         }
     }

@@ -58,7 +58,7 @@ class RecentWritingsCard(
 
     private fun show(items: List<DictationItem>) {
         rows.removeAllViews()
-        if (items.isEmpty()) return note(tr("هنوز نوشته‌ای نیست. در هر برنامه‌ای میکروفون آبی کیبرد میرزا را بزنید و حرف بزنید.", "Nothing yet. In any app, tap the Mirza keyboard's blue microphone and speak."))
+        if (items.isEmpty()) return note(tr("هنوز نوشته‌ای نیست. در هر برنامه‌ای میکروفون آبی کیبورد میرزا را بزنید و حرف بزنید.", "Nothing yet. In any app, tap the Mirza keyboard's blue microphone and speak."))
         items.take(SHOWN).forEachIndexed { i, item ->
             if (i > 0) rows.addView(rowDivider(activity))
             rows.addView(activity.writingRow(item, maxLines = 2))

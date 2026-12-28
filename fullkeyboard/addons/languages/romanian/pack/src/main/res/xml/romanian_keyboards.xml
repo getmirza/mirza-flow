@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Keyboards>
+    <Keyboard nameResId="@string/romanian_keyboard" iconResId="@drawable/ic_status_romanian"
+              layoutResId="@xml/romanian_qwerty" id="@string/main_romanian_keyboard_id"
+              defaultDictionaryLocale="ro" description="@string/romanian_keyboard_description"
+              index="1" defaultEnabled="false" />
+</Keyboards>

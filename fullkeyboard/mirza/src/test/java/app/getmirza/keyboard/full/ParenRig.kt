@@ -51,7 +51,6 @@ class ParenRig(val kb: KeyboardHarness, val context: Context) {
 
     fun clearProfilePrefs() {
         val ed = DirectBootAwareSharedPreferences.create(context).edit()
-        ed.remove("mirza_paren_by_key_shape")
         prefKeys.forEach { ed.remove(it) }
         ed.apply()
     }
@@ -63,9 +62,6 @@ class ParenRig(val kb: KeyboardHarness, val context: Context) {
      */
     private var started = false
 
-    /** The «پرانتز مطابق شکل کلید» setting for the next [apply] (default on, the rule of case 14). */
-    var parenByKey = true
-
     fun apply(cfg: Cfg, fresh: Boolean = false) {
         clearProfilePrefs()
         MirzaKeyboardProfile.setForTests(context, cfg.preset)
@@ -76,7 +72,6 @@ class ParenRig(val kb: KeyboardHarness, val context: Context) {
             MirzaPersianLayout.set(context, cfg.explicit.second)
             MirzaKeyBorders.set(context, cfg.explicit.third)
         }
-        MirzaParenByKey.set(context, parenByKey)
         val factory = AnyApplication.getBottomRowFactory(context)
         if (cfg.bottomRow != null) factory.setAddOnEnabled(cfg.bottomRow, true)
         if (!started) { started = true; kb.start(); primeSwipe() } else kb.closeAndOpen()
@@ -90,8 +85,6 @@ class ParenRig(val kb: KeyboardHarness, val context: Context) {
 
     /** Back to what every other test expects. */
     fun restore() {
-        parenByKey = true
-        MirzaParenByKey.set(context, true)
         clearProfilePrefs()
         MirzaKeyboardProfile.setForTests(context, MirzaKeyboardProfile.Preset.SAMSUNG)
         MirzaSpaceLanguage.load(context); MirzaPersianLayout.load(context); MirzaKeyBorders.load(context)

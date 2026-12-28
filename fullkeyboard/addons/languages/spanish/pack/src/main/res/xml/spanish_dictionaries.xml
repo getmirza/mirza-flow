@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/spanish_dictionary_description"
+        downloadedDictionary="true"
+        id="6023eead-5e2b-463e-9a0f-c4bc994ef150"
+        initialSuggestions="@array/spanish_initial_suggestions"
+        locale="es"
+        nameResId="@string/spanish_dictionary"
+        type="binary_resource" />
+</Dictionaries>

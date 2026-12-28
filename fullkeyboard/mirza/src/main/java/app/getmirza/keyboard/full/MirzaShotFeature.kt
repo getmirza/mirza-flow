@@ -110,6 +110,27 @@ class MirzaShotFeature(
         }
     }
 
+    /**
+     * Sends a copied file (owner, 19 Dec 2026) as a picture is sent: into the field that was open at the tap when it
+     * takes the file's type, else the share sheet. The event carries no name and no type.
+     */
+    fun sendFile(item: ClipItem) {
+        val asked = session()
+        closePages()
+        shots.prepareFile(item.uri.orEmpty(), item.text) { uri ->
+            if (uri == null) return@prepareFile say(tr("فایل فرستاده نشد.", "The file wasn't sent."))
+            val same = session() == asked
+            if (!same && !shots.isOpen) return@prepareFile Monitoring.event(EVENT, mapOf("action" to "dropped", "file" to true))
+            val info = if (same) ims.currentInputEditorInfo else null
+            val result = MirzaImageSend.send(
+                ims, info, info?.let { ims.currentInputConnection }, uri,
+                mime = item.mime ?: "application/octet-stream", label = item.text, title = tr("فرستادن فایل", "Send file"),
+            )
+            if (result == MirzaImageSend.Result.FAILED) say(tr("فایل فرستاده نشد.", "The file wasn't sent."))
+            Monitoring.event(EVENT, mapOf("action" to result.name.lowercase(), "file" to true))
+        }
+    }
+
     private fun say(text: String) = Snack.show(ims.applicationContext, text)
 
     companion object {

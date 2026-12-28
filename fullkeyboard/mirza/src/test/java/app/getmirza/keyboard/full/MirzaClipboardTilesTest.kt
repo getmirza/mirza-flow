@@ -365,6 +365,28 @@ class MirzaClipboardTilesTest {
         assertEquals("two picture tiles and the text", 2, visible(page).count { it.tag == "thumb" })
     }
 
+    /** Owner, 19 Dec 2026: three screenshots taken with the keyboard closed; only the last reached the clipboard. */
+    @Test
+    fun `ک۵ screenshots taken while the keyboard was closed are all added`() {
+        shadowOf(context).grantPermissions(MirzaImageAccess.permission)
+        val clipboard = clipboard("a1")
+        val s1 = Shot(8, "content://media/external/images/media/8", now - 300_000)
+        val s2 = Shot(9, "content://media/external/images/media/9", now - 200_000)
+        val s3 = Shot(10, "content://media/external/images/media/10", now - 100_000)
+        val all = mutableListOf(s1)
+        val source = object : ShotSource by FakeSource(null) {
+            override fun newest() = all.lastOrNull()
+            override fun since(afterId: Long, limit: Int) = all.filter { it.id > afterId }.take(limit)
+        }
+        val shots = MirzaShots(context, blocked = { false }, source = source, io = { it.run() }, now = { now })
+        shots.onSeen = { clipboard.store.addShot(it.uri, "عکس صفحه", it.takenAt) }
+        shots.refresh(); shadowOf(Looper.getMainLooper()).idle()
+        all += listOf(s2, s3) // taken while the keyboard was closed: one read afterwards
+        shots.refresh(); shadowOf(Looper.getMainLooper()).idle()
+        shots.refresh(); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("all three, newest first, none twice", listOf(s3.uri, s2.uri, s1.uri), clipboard.store.items.mapNotNull { it.uri })
+    }
+
     /** Review TOPROW 1, F8: a pinned text with two digit buttons is still one tile size, nothing cut off. */
     @Test
     fun `ن۵ a pinned long number with two buttons keeps the tile size`() {

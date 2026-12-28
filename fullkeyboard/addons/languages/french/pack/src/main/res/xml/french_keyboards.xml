@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Keyboards>
+    <Keyboard nameResId="@string/french_keyboard" iconResId="@drawable/ic_status_french"
+              layoutResId="@xml/french_qwerty" id="@string/main_french_keyboard_id"
+              defaultDictionaryLocale="fr" description="@string/french_keyboard_description"
+              index="1" defaultEnabled="false" />
+</Keyboards>

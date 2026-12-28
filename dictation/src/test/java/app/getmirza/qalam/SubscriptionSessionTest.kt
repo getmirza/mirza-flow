@@ -45,7 +45,7 @@ class SubscriptionSessionTest {
         val coins = ServerMessage.Session("coin", "no_seconds", null)
         val hours = ServerMessage.Session("subscription", null, 3540)
         assertEquals(
-            "بسته‌ی دیکته‌ی فعالی ندارید؛ دیکته‌ی آنلاین از سکه‌های شما کم می‌شود.",
+            "دقیقه‌ای در بسته‌ی دیکته‌ی شما نمانده؛ دیکته‌ی آنلاین از سکه‌های شما کم می‌شود.",
             sessionNotice(coins, lastPaidFrom = null),
         )
         assertNull(sessionNotice(coins, lastPaidFrom = "coin"))
@@ -53,7 +53,18 @@ class SubscriptionSessionTest {
         assertNull(sessionNotice(hours, lastPaidFrom = "subscription"))
         assertNotNull(sessionNotice(coins, lastPaidFrom = "subscription"))
         // Under a minute left: no «۰ دقیقه».
-        assertEquals("این دیکته از بسته‌ی دیکته‌ی شما کم می‌شود.", sessionNotice(ServerMessage.Session("subscription", null, 30), null))
+        assertEquals(
+            "از بسته‌ی دیکته‌ی شما فقط کمتر از یک دقیقه مانده؛ بعد از آن دیکته‌ی آنلاین از سکه‌ها کم می‌شود.",
+            sessionNotice(ServerMessage.Session("subscription", null, 30), null),
+        )
+    }
+
+    @Test
+    fun `in the last ten minutes every dictation warns, also when the package paid the last one`() {
+        // Owner, 15 Dec 2026: «چرا بهم هشدار نداد؟»
+        val low = ServerMessage.Session("subscription", null, 101)
+        assertEquals("از بسته‌ی دیکته‌ی شما فقط ۱ دقیقه مانده؛ بعد از آن دیکته‌ی آنلاین از سکه‌ها کم می‌شود.", sessionNotice(low, "subscription"))
+        assertNull(sessionNotice(ServerMessage.Session("subscription", null, 601), "subscription"))
     }
 
     @Test

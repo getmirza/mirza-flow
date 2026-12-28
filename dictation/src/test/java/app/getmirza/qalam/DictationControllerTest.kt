@@ -21,6 +21,19 @@ class DictationControllerTest {
 
     private fun speak(vararg messages: ServerMessage) = messages.forEach { ports.listener!!.onMessage(it) }
 
+    @Test
+    fun `one link record per dictation says how the audio travelled, without any text`() {
+        cleanupOn = false
+        controller.press()
+        ports.listener!!.onOpen()
+        controller.release()
+        speak(ServerMessage.Final("دنیا"), ServerMessage.Finished("task-7"), ServerMessage.Finished("task-7"))
+        val record = ports.links.single()
+        assertEquals("live", record["path"])
+        assertTrue("connect_ms" in record)
+        assertTrue(record.values.none { it.toString().contains("دنیا") })
+    }
+
     // Review of alpha63, finding 3 (toolkit v0.1.184, app/apps/transcribe/realtime.py): with `cleanup: true` the live
     // link's finals stay raw (the server cleans the finished parts beside them); the text is cleaned once, by
     // /dictation/cleanup named with the link's task, whose parts are then ready. The live text is never taken as cleaned.
@@ -37,12 +50,66 @@ class DictationControllerTest {
         assertEquals(listOf("سلام دنیا."), ports.committed)
     }
 
+    // Trello «نقطه و ویرگول زائد دیکته» (21 Dec 2026): marks the recogniser stacks at a pause are not written, and are not
+    // sent to the cleanup either; a single mark stays.
+    @Test
+    fun `stacked marks of the recogniser reach neither the cleanup nor the field`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("سلام،"), ServerMessage.Final("، فردا میام."))
+        controller.release()
+        speak(ServerMessage.Final(" . بعد حرف می‌زنیم."), ServerMessage.Finished("task-8"))
+        assertEquals("سلام، فردا میام. بعد حرف می‌زنیم.", ports.cleanupArgs?.first)
+        ports.cleanupDone!!(Result.success("سلام، فردا میام.. بعد حرف می‌زنیم."))
+        assertEquals("the count of marks taken out of the raw text, for the events", 2, ports.timings.single()["marks_removed"])
+        assertEquals(listOf("سلام، فردا میام. بعد حرف می‌زنیم."), ports.committed)
+    }
+
+    @Test
+    fun `stacked marks are not written with the cleanup off either`() {
+        cleanupOn = false
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("سلام. "))
+        controller.release()
+        speak(ServerMessage.Final(". خوبی؟"), ServerMessage.Finished(null))
+        assertEquals(listOf("سلام. خوبی؟"), ports.committed)
+    }
+
     // Owner, 4 Dec: no internet (the link never opens) and the offline model is on the phone: the same recording goes on
     // the phone's engine, with the audio said so far replayed into it. Nothing shows as failed.
+
+    // Card 117 (14 Dec): with the internet on, one failed open (a DNS miss through a VPN, a reset) moved the whole
+    // dictation to the phone's engine, which writes no punctuation. The server is tried again first.
+    @Test
+    fun `online, the first open fails once - the server is tried again, the phone is not used`() {
+        ports.phoneAvailable = true
+        controller.press()
+        ports.frameSink!!(ByteArray(640) { 1 }, 640)
+        ports.listener!!.onFailure(RuntimeException("Connection reset"))
+
+        assertEquals("the phone is not used for one failed open", 0, ports.phoneOpened)
+        assertEquals("a second server link", 2, ports.openCount)
+        assertEquals("the audio said so far goes to the new link", 640, ports.session.audio.size())
+        assertEquals(DictationState.Recording(""), controller.state)
+    }
+
+    @Test
+    fun `online, the link never opens after every retry - the phone's engine takes the recording`() {
+        ports.phoneAvailable = true
+        controller.press()
+        ports.frameSink!!(ByteArray(640) { 1 }, 640)
+        repeat(DictationController.MAX_RETRIES) { ports.listener!!.onFailure(RuntimeException("no route to host")) }
+
+        assertEquals("one phone session", 1, ports.phoneOpened)
+        assertEquals("the audio said so far is replayed", 640, ports.phoneSession.audio.size())
+        assertEquals(DictationState.Recording(""), controller.state)
+    }
 
     @Test
     fun `the link never opens and the phone has its model - the same recording goes on the phone with the audio said so far`() {
         ports.phoneAvailable = true
+        ports.internet = false
         controller.press()
         ports.frameSink!!(ByteArray(640) { 1 }, 640)
         ports.listener!!.onFailure(RuntimeException("no route to host"))
@@ -966,7 +1033,8 @@ class DictationControllerTest {
         ports.listener!!.onFailure(RuntimeException("net"))
 
         assertEquals(listOf<Byte>(1, 2), ports.session.audio.toByteArray().toList())
-        assertEquals(DictationState.Recording(""), controller.state)
+        // Owner, 22 Dec 2026: the words shown stay while the new link hears the recording again; only its text starts over.
+        assertEquals(DictationState.Recording("سلام"), controller.state)
         ports.listener!!.onOpen()
         speak(ServerMessage.Final("سلام دنیا"))
         controller.release()
@@ -1344,6 +1412,338 @@ class DictationControllerTest {
 
         assertEquals(5 * 32_000, ports.asyncAudio!!.size)
     }
+
+    // Owner, 14 Dec 2026: the text shows the moment the finger lifts (it waited about 2 s for "finished" and the
+    // cleanup); the better text takes its place later, only where the field is as it was left.
+
+    private val longRaw = "امروز صبح زود رفتم بازار و کمی میوه و نان تازه خریدم برای خانه"
+
+    /** The keyboard writes early ([FakePorts.earlyOn]); the person says [live] and lets go at 1,000 ms. */
+    private fun sayAndRelease(vararg live: ServerMessage) {
+        ports.earlyOn = true
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Progress(0), *live)
+        ports.clockMs = 1_000
+        controller.release()
+    }
+
+    @Test
+    fun `the live text is written at release and the keyboard is free while the better text is awaited`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+
+        assertEquals("written the moment the finger lifts", "سلام دنیا", ports.field)
+        assertEquals(DictationState.Idle, controller.state)
+        // Owner, 17 Dec 2026: the wait shows while the keyboard holds the words.
+        assertTrue("the wait shows: ${states.last()}", states.last() is DictationState.Finishing && controller.shown is DictationState.Finishing)
+        assertTrue("nothing goes through the late path yet", ports.committed.isEmpty())
+        assertTrue("the end of the link is still awaited", ports.session.ended && !ports.session.cancelled)
+
+        ports.clockMs = 2_500
+        speak(ServerMessage.Finished("t1"))
+        assertEquals("the cleanup still runs", "سلام دنیا" to "t1", ports.cleanupArgs)
+        ports.clockMs = 3_000
+        ports.cleanupDone!!(Result.success("سلام، دنیا."))
+
+        assertEquals("the better text took its place", "سلام، دنیا.", ports.field)
+        assertTrue(ports.committed.isEmpty())
+        val first = ports.timings.first { "release_to_text_ms" in it }
+        assertEquals(0L, first["release_to_first_text_ms"])
+        assertEquals(2_000L, first["release_to_text_ms"])
+        assertEquals("replaced", ports.timings.last()["live_text_final"])
+    }
+
+    @Test
+    fun `a final text that differs from the live text replaces it, also with no cleanup`() {
+        cleanupOn = false
+        sayAndRelease(ServerMessage.Final("سلام "), ServerMessage.Partial("دنی"))
+        assertEquals("سلام دنی", ports.field)
+
+        speak(ServerMessage.Final("دنیا"), ServerMessage.Finished("t1"))
+
+        assertEquals("سلام دنیا", ports.field)
+        assertEquals(DictationState.Idle, controller.state)
+    }
+
+    // Owner, 17 Dec 2026: the words that come after the stop show in the field too, and the tidied text takes the
+    // place of all of them.
+
+    @Test
+    fun `words that come after the stop go into the field, and the tidied text takes the place of all of them`() {
+        sayAndRelease(ServerMessage.Final("سلام "), ServerMessage.Partial("دنی"))
+        assertEquals("سلام دنی", ports.field)
+
+        speak(ServerMessage.Partial("دنیا"))
+        assertEquals("the word that grew shows", "سلام دنیا", ports.field)
+        speak(ServerMessage.Final("دنیا "), ServerMessage.Partial("چطوری"))
+        assertEquals("and the next word", "سلام دنیا چطوری", ports.field)
+        assertTrue("the wait still shows: ${states.last()}", states.last() is DictationState.Finishing)
+        assertTrue("never through the late path", ports.committed.isEmpty())
+
+        speak(ServerMessage.Final("چطوری"), ServerMessage.Finished("t1"))
+        assertEquals("the tidy gets every word", "سلام دنیا چطوری" to "t1", ports.cleanupArgs)
+        assertEquals("the whole raw text is kept", listOf("سلام دنیا چطوری"), ports.heard)
+        ports.cleanupDone!!(Result.success("سلام دنیا، چطوری؟"))
+
+        assertEquals("سلام دنیا، چطوری؟", ports.field)
+        assertEquals(listOf("سلام دنیا، چطوری؟"), ports.replaced)
+        assertEquals("replaced", ports.timings.last()["live_text_final"])
+        assertEquals(2, ports.timings.last()["tail_writes"])
+        assertEquals(false, ports.timings.last()["tail_refused"])
+    }
+
+    // Owner, 17 Dec 2026 (alpha3): the words stay the keyboard's (underlined) after the stop, and are let go once,
+    // however the wait ends.
+
+    @Test
+    fun `the words are let go once when the tidied text is written, and not before`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        speak(ServerMessage.Finished("t1"))
+        assertEquals("held while the tidy runs", 0, ports.released)
+        ports.cleanupDone!!(Result.success("سلام، دنیا."))
+        assertEquals(1, ports.released)
+    }
+
+    @Test
+    fun `the words are let go once when the final text is the same, when the tidy fails, and when its answer is not used`() {
+        cleanupOn = false
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        speak(ServerMessage.Finished("t1"))
+        assertEquals("the same text: nothing is written, the words are let go", 1, ports.released)
+
+        cleanupOn = true
+        ports.released = 0
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        speak(ServerMessage.Finished("t1"))
+        ports.cleanupDone!!(Result.failure(RuntimeException("502")))
+        assertEquals("the tidy failed", 1, ports.released)
+
+        ports.released = 0
+        sayAndRelease(ServerMessage.Final(longRaw))
+        speak(ServerMessage.Finished("t1"))
+        ports.cleanupDone!!(Result.success("رفتم بازار."))
+        assertEquals("the tidy dropped words", 1, ports.released)
+    }
+
+    @Test
+    fun `the words are let go once when the whole audio fails, on a cancel, and when a new dictation starts`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        ports.listener!!.onFailure(RuntimeException("reset"))
+        assertEquals(0, ports.released)
+        ports.asyncDone!!(Result.failure(RuntimeException("timeout")))
+        assertEquals("the whole audio failed", 1, ports.released)
+
+        ports.released = 0
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        controller.cancel()
+        assertEquals("the keyboard went away", 1, ports.released)
+
+        ports.released = 0
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        controller.press()
+        assertEquals("a new dictation", 1, ports.released)
+    }
+
+    @Test
+    fun `the end never comes and the whole audio is refused - the words are let go once`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        ports.runDelayed() // the wait for the end is over; words came, so it goes on to its cap
+        ports.runDelayed() // the cap: the whole audio goes
+        assertEquals(0, ports.released)
+        ports.asyncDone!!(Result.failure(RuntimeException("refused")))
+        assertEquals(1, ports.released)
+        assertEquals("سلام دنیا", ports.field)
+    }
+
+    @Test
+    fun `the wait for the tidy of the held words shows, and the end shows as idle`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        speak(ServerMessage.Finished("t1"))
+        assertEquals("the tidy shows", DictationState.Cleaning, states.last())
+        assertEquals(DictationState.Cleaning, controller.shown)
+        ports.cleanupDone!!(Result.failure(RuntimeException("502")))
+        assertEquals("a failed tidy is no failure shown: the words are there", DictationState.Idle, states.last())
+    }
+
+    @Test
+    fun `the person leaves the wait - it shows as idle at once and stays idle, and the tidied text is still handed over`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        controller.leaveEarly()
+        assertEquals(DictationState.Idle, states.last())
+        assertEquals(DictationState.Idle, controller.shown)
+        val seen = states.size
+
+        speak(ServerMessage.Finished("t1"))
+        assertEquals("the wait goes on unseen", seen, states.size)
+        assertEquals(DictationState.Idle, controller.shown)
+        assertTrue("it is still awaited", controller.awaitingBetterText)
+        ports.cleanupDone!!(Result.success("سلام، دنیا."))
+        assertEquals("the keyboard gets the tidied text to keep or write", listOf("سلام، دنیا."), ports.replaced)
+        assertEquals(DictationState.Idle, states.last())
+        assertTrue(!controller.awaitingBetterText)
+    }
+
+    // Owner, 17 Dec 2026 (alpha5): the server's rewrite is written, also when it changed much of the text.
+    @Test
+    fun `the owner's five rewrites are written as the server answered them`() {
+        val examples = listOf(
+            "سلام، اممم، می‌خواستم بگم، می‌خواستم بگم فردا جلسه داریم." to "سلام، می‌خواستم بگم فردا جلسه داریم.",
+            "جلسه فردا ساعت سه، نه ببخشید ساعت چهار برگزار می‌شه." to "جلسه فردا ساعت چهار برگزار می‌شه.",
+            "به علی بگو بیاد، نه اصلاً علی رو ول کن، به محمد بگو بیاد." to "به محمد بگو بیاد.",
+            "سه تا کار داریم. یک بررسی لاگ‌ها، دو اصلاح باگ‌ها، سه انتشار نسخه جدید." to "سه تا کار داریم:\n\n۱. بررسی لاگ‌ها\n۲. اصلاح باگ‌ها\n۳. انتشار نسخه جدید",
+            "خیلی ممنونم ازت، اموجی قلب." to "خیلی ممنونم ازت ❤️",
+        )
+        for ((spoken, answer) in examples) {
+            // Written at release, held, and replaced by the answer.
+            ports.field = ""
+            sayAndRelease(ServerMessage.Final(spoken))
+            speak(ServerMessage.Finished("t1"))
+            ports.cleanupDone!!(Result.success(answer))
+            assertEquals(answer, ports.field)
+            assertEquals("no failure shown", DictationState.Idle, states.last())
+
+            // Not written at release (a server that does not say how much it heard): committed once.
+            ports.earlyOn = false
+            ports.committed.clear()
+            controller.press()
+            ports.listener!!.onOpen()
+            speak(ServerMessage.Final(spoken))
+            controller.release()
+            speak(ServerMessage.Finished("t1"))
+            ports.cleanupDone!!(Result.success(answer))
+            assertEquals(listOf(answer), ports.committed)
+        }
+    }
+
+    @Test
+    fun `the same words again after the stop are not written again`() {
+        sayAndRelease(ServerMessage.Final("سلام "), ServerMessage.Partial("دنیا"))
+        speak(ServerMessage.Final("دنیا"))
+        assertTrue("nothing new to write: ${ports.grown}", ports.grown.isEmpty())
+    }
+
+    @Test
+    fun `the person typed after the stop - later words are not written, and the tidied text is tried once and dropped`() {
+        sayAndRelease(ServerMessage.Final("سلام "), ServerMessage.Partial("دنی"))
+        speak(ServerMessage.Partial("دنیا"))
+        ports.type(" و")
+
+        speak(ServerMessage.Final("دنیا "), ServerMessage.Partial("چطو"))
+        speak(ServerMessage.Final("چطوری"), ServerMessage.Finished("t1"))
+        assertEquals("what the person has stays", "سلام دنیا و", ports.field)
+        assertEquals("one late write, before the person typed", listOf("سلام دنیا"), ports.grown)
+        assertEquals("the tidy still gets every word", "سلام دنیا چطوری", ports.cleanupArgs!!.first)
+        ports.cleanupDone!!(Result.success("سلام دنیا، چطوری؟"))
+
+        assertEquals("سلام دنیا و", ports.field)
+        assertTrue(ports.replaced.isEmpty())
+        assertEquals("the whole raw text is kept", listOf("سلام دنیا چطوری"), ports.heard)
+        assertEquals("never a failure shown", DictationState.Idle, states.last())
+        assertEquals("dropped", ports.timings.last()["live_text_final"])
+        assertEquals(true, ports.timings.last()["tail_refused"])
+    }
+
+    @Test
+    fun `no cleanup - the words that came after the stop are the final text, written once`() {
+        cleanupOn = false
+        sayAndRelease(ServerMessage.Final("سلام "), ServerMessage.Partial("دنی"))
+        speak(ServerMessage.Final("دنیا"), ServerMessage.Finished("t1"))
+
+        assertEquals("سلام دنیا", ports.field)
+        assertEquals(listOf("سلام دنیا"), ports.grown)
+        assertTrue("not replaced a second time", ports.replaced.isEmpty())
+        assertEquals("same", ports.timings.last()["live_text_final"])
+    }
+
+    @Test
+    fun `the person typed after release - the better text is dropped silently, with one record`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        ports.type(" و")
+
+        speak(ServerMessage.Finished("t1"))
+        ports.cleanupDone!!(Result.success("سلام، دنیا."))
+
+        assertEquals("what the person has stays", "سلام دنیا و", ports.field)
+        assertTrue(ports.committed.isEmpty())
+        assertEquals("never a failure shown", DictationState.Idle, states.last())
+        assertEquals(listOf("dropped"), ports.timings.mapNotNull { it["live_text_final"] })
+    }
+
+    @Test
+    fun `a cleanup that drops words is not used - the written text stays and no failure shows`() {
+        sayAndRelease(ServerMessage.Final(longRaw))
+
+        speak(ServerMessage.Finished("t1"))
+        ports.cleanupDone!!(Result.success("رفتم بازار."))
+
+        assertEquals(longRaw, ports.field)
+        assertTrue(ports.replaced.isEmpty())
+        assertEquals(DictationState.Idle, states.last())
+    }
+
+    @Test
+    fun `live text that may be a voice command is not written early - the command runs as before`() {
+        withCommands()
+        sayAndRelease(ServerMessage.Final("خط بعد."))
+
+        assertEquals("nothing written early", "", ports.field)
+        assertTrue("the wait is shown as before", controller.state is DictationState.Finishing)
+        speak(ServerMessage.Finished("tr1"))
+
+        assertEquals(listOf(VoiceCommand.NEW_LINE), ports.commands)
+        assertEquals("", ports.field)
+        assertTrue(ports.committed.isEmpty())
+    }
+
+    @Test
+    fun `a recording on the phone's engine is not written early`() {
+        ports.onDevice = true
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+
+        assertEquals("", ports.field)
+        assertTrue(controller.state is DictationState.Finishing)
+    }
+
+    @Test
+    fun `the link fails after the early write - the whole audio still goes, and its text replaces the live text`() {
+        sayAndRelease(ServerMessage.Final("سلام دنی"))
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        ports.listener!!.onFailure(RuntimeException("reset"))
+
+        ports.asyncDone!!(Result.success("سلام دنیا"))
+        ports.cleanupDone!!(Result.success("سلام دنیا."))
+
+        assertEquals("سلام دنیا.", ports.field)
+        assertTrue(ports.committed.isEmpty())
+    }
+
+    @Test
+    fun `the whole audio fails after the early write - the live text is not written twice`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        ports.listener!!.onFailure(RuntimeException("reset"))
+
+        ports.asyncDone!!(Result.failure(RuntimeException("timeout")))
+
+        assertEquals("سلام دنیا", ports.field)
+        assertTrue(ports.committed.isEmpty())
+        assertEquals(DictationState.Idle, states.last())
+    }
+
+    @Test
+    fun `a new dictation while the better text is awaited - the old one is left, nothing lands later`() {
+        sayAndRelease(ServerMessage.Final("سلام دنیا"))
+        val oldListener = ports.listener!!
+
+        controller.press()
+        oldListener.onMessage(ServerMessage.Finished("t1"))
+
+        assertEquals("no cleanup for the dictation left", null, ports.cleanupArgs)
+        assertTrue(controller.state is DictationState.Recording)
+        assertEquals("abandoned", ports.timings.last()["live_text_final"])
+    }
 }
 
 internal class FakeSession {
@@ -1355,7 +1755,142 @@ internal class FakeSession {
     val audio = java.io.ByteArrayOutputStream()
 }
 
+
+/** Owner, 15 Dec 2026: a 37 s dictation reached the server as 13 s (a stalled uplink) and only its half was written. */
+class DictationStallTest {
+    private val ports = FakePorts()
+    private val controller = DictationController(ports, { false }, { })
+    private val second = ByteArray(32_000)
+
+    private fun speak(vararg messages: ServerMessage) = messages.forEach { ports.listener!!.onMessage(it) }
+
+    /** [seconds] more of speech at one second each; the server hears it only while [heard]. */
+    private fun talk(seconds: Int, heard: Boolean) {
+        repeat(seconds) {
+            ports.frameSink!!(second, second.size)
+            ports.clockMs += 1_000
+            if (heard) speak(ServerMessage.Progress(ports.clockMs))
+            ports.runDelayed()
+        }
+    }
+
+    private fun start() {
+        ports.earlyOn = true
+        controller.press()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Progress(0))
+    }
+
+    @Test
+    fun `the server stopped hearing - a new link gets all the audio`() {
+        start()
+        talk(9, heard = true)
+        speak(ServerMessage.Final("نه ثانیه‌ی اول "))
+        val first = ports.session
+        talk(4, heard = false)
+
+        assertTrue("the stalled link is left", first.cancelled)
+        assertEquals(2, ports.openCount)
+        ports.listener!!.onOpen()
+        assertEquals("the new link got every second recorded", 13 * 32_000, ports.session.audio.size())
+    }
+
+    @Test
+    fun `the new link does not answer either - the phone's engine takes all the audio`() {
+        ports.phoneAvailable = true
+        start()
+        talk(9, heard = true)
+        talk(4, heard = false)
+        ports.listener!!.onOpen()
+        talk(4, heard = false)
+
+        assertEquals(1, ports.phoneOpened)
+        assertEquals("all the audio, from the start", 17 * 32_000, ports.phoneSession.audio.size())
+        assertTrue(controller.state is DictationState.Recording)
+    }
+
+    @Test
+    fun `no engine on the phone - recording goes on and everything is sent as one file`() {
+        start()
+        talk(9, heard = true)
+        talk(4, heard = false)
+        talk(4, heard = false)
+        assertTrue(controller.state is DictationState.AsyncRecording)
+
+        talk(3, heard = false)
+        controller.release()
+
+        assertEquals(20 * 32_000, ports.asyncAudio!!.size)
+    }
+
+    @Test
+    fun `the server heard only part at release - the half live text is not written, the whole audio goes`() {
+        start()
+        talk(9, heard = true)
+        speak(ServerMessage.Final("نه ثانیه‌ی اول "))
+        // Under the stall check: the progress stops for the last two seconds only.
+        repeat(2) { ports.frameSink!!(second, second.size); ports.clockMs += 1_000 }
+        ports.frameSink!!(ByteArray(64_000), 64_000)
+        controller.release()
+
+        assertEquals("nothing written early", "", ports.field)
+        assertEquals("the whole recording goes as one file", 13 * 32_000, ports.asyncAudio!!.size)
+        ports.asyncDone!!(Result.success("همه‌ی سیزده ثانیه"))
+        assertTrue(ports.committed.any { it.contains("همه‌ی سیزده ثانیه") } || ports.cleanupArgs?.first == "همه‌ی سیزده ثانیه")
+    }
+
+    @Test
+    fun `released just after a replay - the live text is not written early`() {
+        start()
+        talk(9, heard = true)
+        talk(4, heard = false)
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Progress(13_000), ServerMessage.Final("نه ثانیه‌ی اول "))
+        controller.release()
+
+        assertEquals("nothing written early", "", ports.field)
+        assertTrue("the wait shows; a new press does not drop it", controller.state is DictationState.Finishing)
+    }
+
+    @Test
+    fun `the phone's engine is still decoding at the end of the wait - the whole recording goes`() {
+        ports.phoneAvailable = true
+        start()
+        talk(9, heard = true)
+        talk(4, heard = false)
+        ports.listener!!.onOpen()
+        talk(4, heard = false)
+        ports.phoneListener!!.onMessage(ServerMessage.Final("نه ثانیه‌ی اول "))
+        controller.release()
+        ports.runDelayed()
+        ports.runDelayed()
+
+        assertEquals("all of it goes as one file", 17 * 32_000, ports.asyncAudio!!.size)
+    }
+
+    @Test
+    fun `a stall just before release - the whole audio goes at once`() {
+        start()
+        talk(9, heard = true)
+        repeat(2) { ports.frameSink!!(second, second.size); ports.clockMs += 1_000 }
+        controller.release()
+
+        assertEquals(11 * 32_000, ports.asyncAudio!!.size)
+    }
+
+    @Test
+    fun `a server without progress is never taken for stalled`() {
+        controller.press()
+        ports.listener!!.onOpen()
+        repeat(10) { ports.frameSink!!(second, second.size); ports.clockMs += 1_000; ports.runDelayed() }
+        assertEquals(1, ports.openCount)
+        assertTrue(controller.state is DictationState.Recording)
+    }
+}
+
 internal class FakePorts : DictationPorts {
+    val links = mutableListOf<Map<String, Any?>>()
+    override fun link(data: Map<String, Any?>) { links.add(data) }
     var listener: RealtimeListener? = null
     var session = FakeSession()
     var openCount = 0
@@ -1451,6 +1986,49 @@ internal class FakePorts : DictationPorts {
     override fun commit(text: String, origin: TextOrigin) {
         committed.add(text)
         origins.add(origin)
+    }
+
+    /** The keyboard writes the live text at release ([DictationPorts.writeEarly]). */
+    var earlyOn = false
+    /** The field's text before the cursor. */
+    var field = ""
+    private var early: String? = null
+    private var touched = false
+    val replaced = mutableListOf<String>()
+
+    /** The person types in the field. */
+    fun type(text: String) { field += text; touched = true }
+
+    override fun writeEarly(text: String, origin: TextOrigin): Boolean {
+        if (!earlyOn) return false
+        field += text
+        early = text
+        return true
+    }
+
+    /** How often the controller said the wait for the better text is over ([DictationPorts.releaseEarly]). */
+    var released = 0
+    override fun releaseEarly() { released++ }
+
+    /** The words written in the field after the stop ([DictationPorts.growEarly]), in order. */
+    val grown = mutableListOf<String>()
+
+    override fun growEarly(text: String, origin: TextOrigin): Boolean {
+        val old = early ?: return false
+        if (touched || !field.endsWith(old)) return false
+        field = field.dropLast(old.length) + text
+        early = text
+        grown.add(text)
+        return true
+    }
+
+    override fun replaceEarly(text: String, origin: TextOrigin): Boolean {
+        val old = early ?: return false
+        early = null
+        if (touched || !field.endsWith(old)) return false
+        field = field.dropLast(old.length) + text
+        replaced.add(text)
+        return true
     }
 
     /** Every raw text the controller handed over to be kept (Recent Dictations). */

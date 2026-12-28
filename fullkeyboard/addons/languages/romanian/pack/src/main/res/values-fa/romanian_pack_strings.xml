@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="romanian_dictionary">رومانیایی</string>
+    <string name="romanian_dictionary_description">فهرست واژه‌های رومانیایی (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="romanian_keyboard">رومانیایی</string>
+    <string name="romanian_keyboard_description">چیدمان QWERTY رومانیایی (ă â î ș ț)</string>
+</resources>

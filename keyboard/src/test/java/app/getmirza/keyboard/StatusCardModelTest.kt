@@ -1,6 +1,7 @@
 package app.getmirza.keyboard
 
 import app.getmirza.qalam.DictationSubscription
+import app.getmirza.qalam.ServerCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -31,21 +32,36 @@ class StatusCardModelTest {
         ended: String = "",
     ) = StatusCardModel.face(signedIn, sessionEnded, sub, read, refreshing, ended, now)
 
-    // Owner, 3 Dec (replaces the hours shown for a plan): like ChatGPT, a plan shows no amount — it is on, until a date.
-    @Test fun `active plan shows the plan, that it is on, the end date and «جزئیات» - no amount`() {
-        val f = face(sub(5 * 3600))
+    // Owner, 16 Dec 2026 (replaces 3 Dec «no amount»): «بفهمم چقدر از اعتبارم مونده و چقدر زمان دارم».
+    @Test fun `active plan shows the time left, the end date with days left and «جزئیات»`() {
+        val f = face(sub(5 * 3600 + 20 * 60, until = "2027-01-25T08:00:00Z"))
         assertEquals(StatusKind.ACTIVE, f.kind)
         assertTrue(f.title, f.title.contains("دیکته‌ی آنلاین"))
-        assertEquals("فعال", f.amount)
-        assertFalse(f.amount!!, f.amount!!.contains("ساعت") || f.amount!!.contains("دقیقه"))
-        assertNotNull("the end date", f.until)
+        assertEquals("۵ ساعت و ۲۰ دقیقه مانده", f.amount)
+        assertTrue(f.until!!, f.until!!.endsWith("۱۰ روز مانده"))
+        assertNull("a plan's size is not known: no bar", f.progress)
         assertEquals(StatusAction.DETAILS, f.action)
-        assertEquals("جزئیات", StatusCardModel.label(f.action))
         assertFalse(f.warn)
     }
 
+    @Test fun `days left count a started day as one and the last day says so`() {
+        assertEquals(1L, StatusCardModel.daysLeft("2027-01-15T09:00:00Z", now))
+        assertEquals(2L, StatusCardModel.daysLeft("2027-01-16T09:00:00Z", now))
+        assertNull(StatusCardModel.daysLeft("not a date", now))
+        val f = face(sub(3 * 3600, until = "2027-01-15T20:00:00Z"))
+        assertTrue(f.until!!, f.until!!.contains("آخرین روز"))
+    }
+
+    // Owner, 15 Dec 2026: «این لوگوی هشدار را فقط ۳ روز آخر بسته نشان بده» — a plan warns by its end date only.
+    @Test fun `a plan warns in its last three days and in its last ten minutes`() {
+        assertEquals(StatusKind.LOW, face(sub(5 * 60)).kind)
+        assertEquals(StatusKind.ACTIVE, face(sub(11 * 60)).kind)
+        assertEquals(StatusKind.ACTIVE, face(sub(5 * 3600, until = "2027-01-18T20:00:00")).kind)
+        assertEquals(StatusKind.LOW, face(sub(5 * 3600, until = "2027-01-17T20:00:00")).kind)
+    }
+
     @Test fun `little time left warns in words and offers «تمدید» for a plan, «خرید» for the gift`() {
-        val f = face(sub(5 * 60))
+        val f = face(sub(5 * 3600, until = soon))
         assertEquals(StatusKind.LOW, f.kind)
         assertTrue(f.warn)
         assertTrue("the warning is in words, not colour alone: ${f.title}", f.title.contains("تمام"))
@@ -133,5 +149,72 @@ class StatusCardModelTest {
     @Test fun `the sign-in method is masked`() {
         assertEquals("۰۹۱۲×××۴۵۶۷", StatusCardModel.maskPhone("09121234567"))
         assertEquals("ma•••@gmail.com", StatusCardModel.maskEmail("mahdi@gmail.com"))
+    }
+
+    // Owner, 16 Dec 2026: the used-up package read «اشتراک ندارید» and did not ask to buy.
+    @Test fun `a package used up within its period reads ended, not «no subscription»`() {
+        val usedUp = DictationSubscription(false, 0, null, 0, 2, totalSeconds = 3600, periodEndsAt = far)
+        val f = face(usedUp)
+        assertEquals(StatusKind.ENDED, f.kind)
+        assertTrue(f.warn)
+        assertTrue(f.title, f.title.contains("تمام"))
+        val over = face(usedUp.copy(periodEndsAt = "2027-01-10T10:00:00"))
+        assertEquals("the period is over: nothing left to name", StatusKind.NONE, over.kind)
+        assertEquals("never bought", StatusKind.NONE, face(sub(0, until = null, active = false)).kind)
+    }
+
+    // Owner, 16 Dec 2026: «تو اپدیت بعدی این چیزها را بشه از سمت سرور درست کرد».
+    @Test fun `the server's card is shown as the server words it`() {
+        val card = ServerCard("ended", true, "بسته تمام شد", "برای ادامه بسته بخرید.", "buy", "خرید بسته", "{}")
+        val f = face(DictationSubscription(false, 0, null, 0, 2, totalSeconds = 3600, periodEndsAt = far, card = card))
+        assertEquals(StatusKind.ENDED, f.kind)
+        assertEquals("بسته تمام شد", f.title)
+        assertEquals("برای ادامه بسته بخرید.", f.note)
+        assertEquals(StatusAction.BUY, f.action)
+        assertEquals("خرید بسته", f.button)
+        assertTrue(f.warn)
+        val unknown = face(sub(3600).copy(card = card.copy(kind = "new-kind", action = "new-action", warn = false)))
+        assertEquals("an unknown kind still shows, as a plain card", StatusKind.ACTIVE, unknown.kind)
+        assertEquals(StatusAction.DETAILS, unknown.action)
+    }
+
+    // Owner, 16 Dec 2026: «باید بفهمم و کال تو اکشن برای خرید بسته‌ی جدید داشته باشم… پروگرس بار سهمیه را ببینم که تموم شده و لاک شده».
+    @Test fun `a plan with time left shows how much of the package is left, and turns yellow when low`() {
+        // Owner, 16 Dec 2026: «one hour bought, 59 minutes left» as a bar.
+        val f = face(sub(3540).copy(totalSeconds = 3600))
+        assertEquals(3540f / 3600, f.progress!!, 0.001f)
+        assertEquals(false, f.warn)
+        val low = face(sub(300).copy(totalSeconds = 3600))
+        assertEquals(300f / 3600, low.progress!!, 0.001f)
+        assertTrue("low is yellow", low.warn)
+        assertEquals("no size from the server, no bar", null, face(sub(3540)).progress)
+    }
+
+    @Test fun `a used-up package shows a full, locked quota bar and asks to buy a new one`() {
+        val usedUp = DictationSubscription(false, 0, null, 0, 2, totalSeconds = 3600, periodEndsAt = far)
+        val f = face(usedUp)
+        assertTrue("locked", f.locked)
+        assertEquals("the bar is full: all of it used", 1f, f.progress!!, 0.001f)
+        assertEquals("۱ ساعت از ۱ ساعت مصرف شد", f.usage)
+        assertEquals("خرید بسته‌ی تازه", f.button)
+        val card = ServerCard("ended", true, "بسته تمام شد", "برای ادامه بسته بخرید.", "buy", "خرید بسته", "{}")
+        val s = face(usedUp.copy(card = card))
+        assertTrue(s.locked)
+        assertEquals(1f, s.progress!!, 0.001f)
+        assertEquals("۱ ساعت از ۱ ساعت مصرف شد", s.usage)
+        assertEquals("the server's words win", "خرید بسته", s.button)
+        val noSize = face(null, ended = "plan")
+        assertTrue("an ended plan of unknown size is locked too", noSize.locked)
+        assertNull("its size is not known: no usage line", noSize.usage)
+        assertEquals("خرید بسته‌ی تازه", noSize.button)
+        val live = face(sub(3600))
+        assertTrue("a live plan is not locked", !live.locked)
+    }
+
+    @org.junit.Test fun `the account page has no second way to the subscriptions, but keeps buy and renew`() {
+        org.junit.Assert.assertFalse(StatusCardModel.showsButton(StatusAction.DETAILS, onAccountPage = true))
+        org.junit.Assert.assertTrue(StatusCardModel.showsButton(StatusAction.DETAILS, onAccountPage = false))
+        org.junit.Assert.assertTrue(StatusCardModel.showsButton(StatusAction.RENEW, onAccountPage = true))
+        org.junit.Assert.assertTrue(StatusCardModel.showsButton(StatusAction.BUY, onAccountPage = true))
     }
 }

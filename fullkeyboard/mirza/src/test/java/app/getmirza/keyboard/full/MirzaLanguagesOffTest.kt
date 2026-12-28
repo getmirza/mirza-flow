@@ -67,9 +67,10 @@ class MirzaLanguagesOffTest {
         assertFalse("not Android's list", sheet is androidx.appcompat.app.AlertDialog || sheet is android.app.AlertDialog)
         val rows = kb.views(sheet!!.window!!.decorView).filter { it.isClickable && it.contentDescription != null }
         val names = rows.map { it.contentDescription.toString() }
-        assertEquals("one row per language that is on, then settings: $names", AnyApplication.getKeyboardFactory(context).enabledIds.size + 1, names.size)
+        assertEquals("one row per language that is on, then another keyboard, then settings: $names", AnyApplication.getKeyboardFactory(context).enabledIds.size + 2, names.size)
         assertTrue(names.toString(), names.containsAll(listOf("فارسی", "English")))
         assertEquals("تنظیم زبان‌ها", names.last())
+        assertEquals("کیبورد دیگر", names[names.size - 2])
         rows.first { it.contentDescription == "English" }.performClick()
         kb.settle()
         assertEquals("en", locale().take(2))

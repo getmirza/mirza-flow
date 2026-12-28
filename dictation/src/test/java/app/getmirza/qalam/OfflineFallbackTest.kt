@@ -163,9 +163,13 @@ class OfflineFallbackTest {
         assertEquals(OfflineFallback.CardAction.CANCEL_QUEUE, queuedAnyMetered.secondaryAction)
         assertNull(queuedAnyMetered.linkAction)
         assertTrue(queuedAnyMetered.body.contains("ادامه پیدا می‌کند"))
+        assertEquals(-1, queuedAnyMetered.progressPercent)
+        assertEquals("در حال شروع دانلود…", queuedAnyMetered.progressText)
 
         val queuedAnyOffline = OfflineFallback.cardLook(OfflineFallback.State(OfflineFallback.Phase.QUEUED_ANY, totalMb = 37, online = false, metered = false))!!
         assertTrue(queuedAnyOffline.body.contains("به‌محض وصل شدن اینترنت"))
+        assertNull(queuedAnyOffline.progressPercent)
+        assertNull(queuedAnyOffline.progressText)
 
         // Failed on Wi-Fi retries directly; failed on metered/offline queues Wi-Fi
         val failedWifi = OfflineFallback.cardLook(OfflineFallback.State(OfflineFallback.Phase.FAILED, totalMb = 37, error = "خطا", online = true, metered = false))!!

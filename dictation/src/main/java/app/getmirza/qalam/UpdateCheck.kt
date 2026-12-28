@@ -13,8 +13,8 @@ object UpdateCheck {
         val changelog: String,
         /** The running version is below `min_version`: the dialog cannot be dismissed. */
         val required: Boolean,
-        /** The file's SHA-256 and size as published; the download is checked against them when given. */
-        val sha256: String? = null,
+        /** The file's SHA-256 as published: the download is always checked against it. The size when given. */
+        val sha256: String,
         val sizeBytes: Long = 0,
         val channel: String = STABLE,
     )
@@ -56,7 +56,8 @@ object UpdateCheck {
         if (latest.isNullOrBlank() || url == null || !trustedUrl.matches(url)) return null
         if (!isNewer(latest, current)) return null
         val required = !minVersion.isNullOrBlank() && isNewer(minVersion, current)
-        val hash = sha256?.trim()?.lowercase()?.takeIf { sha.matches(it) }
+        // No digest, no offer: a file that cannot be checked is never downloaded.
+        val hash = sha256?.trim()?.lowercase()?.takeIf { sha.matches(it) } ?: return null
         return Offer(latest.trim(), url, changelog.orEmpty().trim(), required, hash, sizeBytes.coerceAtLeast(0), channel)
     }
 

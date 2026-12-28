@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Keyboards>
+    <Keyboard nameResId="@string/sorani_keyboard" iconResId="@drawable/ic_status_sorani"
+              layoutResId="@xml/sorani_qwerty" id="@string/main_sorani_keyboard_id"
+              defaultDictionaryLocale="ckb" description="@string/sorani_keyboard_description"
+              index="1" defaultEnabled="false" />
+</Keyboards>

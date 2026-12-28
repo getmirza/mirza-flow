@@ -81,34 +81,49 @@ class MirzaPunctuationSpaceTest {
         kb.press(':'.code)
         assertEquals("hello :", kb.field.value)
 
-        // Opening parenthesis stays separated by a space. The line is right to left, so the key labelled «(» stores
-        // U+0029 there, on the English keys too (پ۱۴ case 14 by the line, owner, 9 Dec 2026).
+        // An opening bracket stays after a typed space; a closing one joins the word (owner, 11 Dec 2026).
         clearField()
         kb.type("سلام")
         kb.space()
         kb.press('('.code)
-        assertEquals("سلام )", kb.field.value)
+        assertEquals("English keys: the key «(» writes U+0028", "سلام (", kb.field.value)
+        switchTo("fa")
+        kb.field.appReplace("(")
+        kb.idle()
+        kb.type("سلام")
+        kb.space()
+        kb.press('('.code) // glyph rule (owner, 12 Dec 2026): after a Persian letter the closing glyph is on the key «(»
+        assertEquals("a closing bracket after a typed space joins the word", "(سلام) ", kb.field.value)
     }
 
     @Test
-    fun `a closing bracket typed after a typed space stays after it`() {
-        // Report A (owner, 9 Dec 2026), for every closing bracket: «]» is a sentence separator too (review of b4cc47af).
+    fun `a closing parenthesis joins the word whenever a space is before the cursor, as a comma does`() {
+        // Owner, 11 Dec 2026: the text decides, not whether the last key was the space key.
         switchTo("fa")
-        for (p in listOf(']', '}', '»')) {
-            clearField()
-            kb.type("سلام")
-            kb.space()
-            kb.press(p.code)
-            assertEquals("Persian keys $p", "سلام $p", kb.field.value)
-        }
-        switchTo("en")
-        for (p in listOf(']', '}', '»')) {
-            clearField()
-            kb.type("hello")
-            kb.space()
-            kb.press(p.code)
-            assertEquals("English keys $p", "hello $p", kb.field.value)
-        }
+        kb.field.appReplace("(سلام ")
+        kb.idle()
+        kb.press('('.code) // glyph rule (owner, 12 Dec 2026): after a Persian letter the closing glyph is on the key «(»
+        assertEquals("(سلام) ", kb.field.value)
+        kb.space()
+        assertEquals("no second space right after the swap", "(سلام) ", kb.field.value)
+        kb.press('،'.code)
+        assertEquals("a comma still joins after it", "(سلام)، ", kb.field.value)
+
+        // Owner, 11 Dec 2026: with nothing open, the key «)» of the Persian keys opens after a space.
+        kb.field.appReplace("سلام ")
+        kb.idle()
+        kb.press(')'.code)
+        assertEquals("سلام (", kb.field.value)
+
+        kb.field.appReplace("(واقعا؟ ")
+        kb.idle()
+        kb.press('('.code) // glyph rule (owner, 12 Dec 2026): after a Persian letter the closing glyph is on the key «(»
+        assertEquals("(واقعا؟) ", kb.field.value)
+
+        kb.field.appReplace("سلام :")
+        kb.idle()
+        kb.press(')'.code)
+        assertEquals("a smiley is not touched (glyph rule: U+0028, drawn «)»)", "سلام :(", kb.field.value)
     }
 
     @Test

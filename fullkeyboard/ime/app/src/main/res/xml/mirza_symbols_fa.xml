@@ -33,25 +33,26 @@
         <Key android:codes="93" android:keyLabel="]"/>
     </Row>
     <Row>
-        <Key android:codes="33" android:keyLabel="!"/>
+        <Key android:codes="45" android:keyLabel="-"/>
         <Key android:codes="64" android:keyLabel="\@"/>
         <Key android:codes="35" android:keyLabel="\#"/>
         <Key android:codes="65020" android:keyLabel="ریال"/>
         <Key android:codes="1642" android:keyLabel="٪" android:popupCharacters="%"/>
         <Key android:codes="94" android:keyLabel="^"/>
-        <Key android:codes="38" android:keyLabel="&amp;"/>
+        <Key android:codes="126" android:keyLabel="~"/>
         <Key android:codes="42" android:keyLabel="*" android:popupCharacters="×"/>
         <Key android:codes="40" android:keyLabel="("/>
         <Key android:codes="41" android:keyLabel=")"/>
     </Row>
     <Row>
         <Key android:codes="@integer/key_code_mode_symbols" android:keyLabel="۱/۲" android:keyWidth="15%p" android:keyEdgeFlags="left"/>
-        <Key android:codes="45" android:keyLabel="-"/>
-        <Key android:codes="39" android:keyLabel="\'"/>
-        <Key android:codes="34" android:keyLabel="&quot;"/>
-        <Key android:codes="58" android:keyLabel=":"/>
+        <Key android:codes="171" android:keyLabel="«"/>
+        <Key android:codes="187" android:keyLabel="»"/>
+        <!-- «؛» then «:» (owner, 23 Dec 2026, from a person's report). -->
         <Key android:codes="1563" android:keyLabel="؛"/>
+        <Key android:codes="58" android:keyLabel=":"/>
         <Key android:codes="1548" android:keyLabel="،"/>
+        <Key android:codes="33" android:keyLabel="!"/>
         <Key android:codes="1567" android:keyLabel="؟"/>
         <Key android:codes="@integer/key_code_delete" android:keyWidth="15%p" android:isRepeatable="true" android:keyEdgeFlags="right"/>
     </Row>

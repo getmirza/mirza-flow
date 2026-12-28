@@ -9,6 +9,7 @@ class VoiceTurn(
     private val keyboard: String,
     private val appVersion: String,
     private val newId: () -> String,
+    private val onStage: (String) -> Unit = {},
     private val emit: (QualitySummary) -> Unit,
 ) {
     private val turn = newId()
@@ -22,12 +23,14 @@ class VoiceTurn(
         if (done || stages.isNotEmpty()) return
         startMs = clock.nowMs()
         stages += "start"
+        onStage("voice_start")
     }
 
     fun result() {
         if (done || "start" !in stages || "result" in stages) return
         resultMs = (clock.nowMs() - startMs).coerceAtLeast(0)
         stages += "result"
+        onStage("voice_result")
     }
 
     /** Mirza's own editing surface only (full keyboard). */
@@ -51,8 +54,11 @@ class VoiceTurn(
         } else {
             stages += "insert"
         }
+        onStage("voice_insert")
         finish()
     }
+
+    fun failed() = end("failed")
 
     fun cancel() = end("cancel")
 
@@ -61,6 +67,7 @@ class VoiceTurn(
     private fun end(stage: String) {
         if (done || "start" !in stages) return
         stages += stage
+        if (stage == "cancel") onStage("voice_cancel")
         finish()
     }
 

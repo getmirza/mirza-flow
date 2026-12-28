@@ -58,7 +58,6 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
   private final GestureDetector mGestureDetector;
   private final int mWatermarkDimen;
   private final int mWatermarkMargin;
-  private final int mMinimumKeyboardBottomPadding;
   private final List<Drawable> mWatermarks = new ArrayList<>();
   private AnimationsLevel mAnimationLevel;
   private boolean mExtensionVisible = false;
@@ -230,8 +229,6 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
 
     mWatermarkDimen = getResources().getDimensionPixelOffset(R.dimen.watermark_size);
     mWatermarkMargin = getResources().getDimensionPixelOffset(R.dimen.watermark_margin);
-    mMinimumKeyboardBottomPadding = mWatermarkDimen + mWatermarkMargin;
-    mExtraBottomOffset = mMinimumKeyboardBottomPadding;
     mGestureDetector =
         AnyApplication.getDeviceSpecific()
             .createGestureDetector(getContext(), new AskGestureEventsListener(this));
@@ -280,23 +277,33 @@ public class AnyKeyboardView extends AnyKeyboardViewWithExtraDraw
                 GenericOnError.onError("settings_key_is_sticky_extesion_keyboard")));
   }
 
+  /** The system bar's room under the keys (the bottom window inset), set by the container. */
   @Override
   public void setBottomOffset(int extraBottomOffset) {
-    mExtraBottomOffset = Math.max(extraBottomOffset, mMinimumKeyboardBottomPadding);
-    setPadding(
-        getPaddingLeft(),
-        getPaddingTop(),
-        getPaddingRight(),
-        (int) Math.max(mExtraBottomOffset, getThemedKeyboardDimens().getPaddingBottom()));
+    mExtraBottomOffset = Math.max(0, extraBottomOffset);
+    setPadding(getPaddingLeft(), getPaddingTop(), getPaddingRight(), getPaddingBottom());
     requestLayout();
   }
 
   @Override
   public void setPadding(int left, int top, int right, int bottom) {
-    // this will ensure that even if something is setting the padding (say, in setTheme
-    // function)
-    // we will still keep the bottom-offset requirement.
-    super.setPadding(left, top, right, Math.max(mExtraBottomOffset, bottom));
+    // whatever sets the padding (say, the theme), the bottom is the system bar's room plus the room above it.
+    super.setPadding(left, top, right, mirzaBottomPadding(top, bottom));
+  }
+
+  /**
+   * Mirza (owner, 14 Dec 2026: «فاصله‌های زیر کیبرد تا حد امکان کمتر و فاصله‌ی نوار بالا و پایین برابر»): under the
+   * last row lies the system bar's room and, above it, as much room as lies between the top bar and the first row (the
+   * top padding and the gap a keyboard starts with), no more. The engine kept at least a watermark's room (15dp) there,
+   * an empty band under the keys when the system bar takes no room; the private-mode watermark now draws over the
+   * bottom edge instead. The same room for every keyboard (letters, symbols, pad), so the height never changes.
+   */
+  private int mirzaBottomPadding(int top, int themeBottom) {
+    final int above =
+        getThemedKeyboardDimens() == null
+            ? themeBottom
+            : top + (int) getThemedKeyboardDimens().getRowVerticalGap();
+    return mExtraBottomOffset + Math.max(0, above);
   }
 
   @Override

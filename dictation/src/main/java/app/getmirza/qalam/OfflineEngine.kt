@@ -134,16 +134,77 @@ object NoInternet {
     /** No internet and no offline model: say clearly what is missing without detouring to Settings. */
     fun needsModel(): String =
         tr("اینترنت نیست؛ پشتیبان آفلاین روی گوشی نیست.", "No internet; the offline backup isn't on the phone.")
+
+    /** Internet is there but the server link failed, and the offline model on the phone writes the dictation (owner, 13 Dec). */
+    fun serverFailedOffline(): String =
+        tr("اتصال به سرور خطا خورد؛ از مدل آفلاین استفاده می‌کنیم.", "The server connection failed; using the offline model.")
+
+    /** Under the microphone while idle and signed out (owner, 13 Dec). */
+    fun signedOut(): String = tr("signed_out", "وارد حساب نشده‌اید.", "You are not signed in.")
+
+    /** Under the microphone while idle and no offline model is on the phone, in every case (owner, 13 Dec). */
+    fun suggestDownload(): String =
+        tr("suggest_download", "مدل آفلاین را دانلود کنید تا هنگام قطعی اینترنت هم بنویسید.", "Download the offline model to keep dictating when the internet is down.")
+
+    /**
+     * The one line under the idle microphone, or null. Signed out comes first (nothing online works), then the
+     * download suggestion when no offline model is on the phone.
+     */
+    fun idleHint(signedIn: Boolean, modelReady: Boolean): String? = when {
+        !signedIn -> signedOut()
+        !modelReady -> suggestDownload()
+        else -> null
+    }
 }
 
 /** Picks the engine for each dictation and opens its session; remembers what it picked for the text cleanup step. */
 object DictationEngines {
+    private val ahead = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "mirza-model-ahead").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+    }
+    private val aheadBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Owner, 14 Dec 2026 (fast model loading): when the next dictation will use the phone's engine, its model loads
+     * now, when the keyboard opens, instead of after the mic is pressed (the first words waited for the load). The
+     * choice and the load run off the main thread; a loaded model returns at once ([OfflineEngine.prepare]).
+     */
+    fun prepareAhead(context: Context, prefs: Prefs, signedIn: Boolean) {
+        if (!aheadBusy.compareAndSet(false, true)) return
+        val app = context.applicationContext
+        try {
+            ahead.execute {
+                try {
+                    val engine = chooseEngine(prefs.useOfflineModel, prefs.isOfflineModelDownloaded(), signedIn, serverUsable(app))
+                    if (engine == Engine.OFFLINE) {
+                        runCatching { OfflineEngine.get(app).prepare() }
+                        runCatching { OwnVoiceStore.prepare(app) }
+                    }
+                } finally {
+                    aheadBusy.set(false)
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            aheadBusy.set(false)
+        }
+    }
+
+    /**
+     * The server can take a dictation now: the phone is online and the server's switch for online dictation is on
+     * ([RemoteFlags.DICTATION_ONLINE]). Off, the phone's engine is chosen as with no internet.
+     */
+    fun serverUsable(context: Context): Boolean = RemoteFlags.on(RemoteFlags.DICTATION_ONLINE) && OfflineEngine.isOnline(context)
+
     /** Cleanup is a server call, so a dictation that ran offline skips it. */
     @Volatile var lastWasOffline = false
         private set
 
     /** The last dictation started with no internet, as the phone reported it when the recording started (the panel says so). */
     @Volatile var lastNoInternet = false
+        private set
+
+    /** The last dictation moved to the phone's model because the server link failed while the internet was there. */
+    @Volatile var lastServerFallback = false
         private set
 
     /**
@@ -153,6 +214,7 @@ object DictationEngines {
     fun openOnPhone(context: Context, listener: RealtimeListener): RealtimeSession? {
         if (!OfflineSetup.isReady(context)) return null
         lastWasOffline = true
+        lastServerFallback = OfflineEngine.isOnline(context)
         val offline = OfflineEngine.get(context)
         val gate = OwnVoiceStore.gate(context)
         return if (offline.isLive()) LiveOfflineSession(offline, listener, gate = gate) else OfflineSession(offline, listener, gate = gate)
@@ -176,20 +238,55 @@ object DictationEngines {
             preferOffline = prefs.useOfflineModel,
             modelReady = prefs.isOfflineModelDownloaded(),
             signedIn = api.auth.isSignedIn,
-            online = online,
+            online = online && RemoteFlags.on(RemoteFlags.DICTATION_ONLINE),
         )
         lastWasOffline = engine == Engine.OFFLINE
         lastNoInternet = !online
+        lastServerFallback = false
         AppLog.d(
             "engine",
             "dictation uses $engine (preferOffline=${prefs.useOfflineModel}, modelReady=${prefs.isOfflineModelDownloaded()}, " +
                 "packInstalled=${EnginePack.isInstalled(context)}, signedIn=${api.auth.isSignedIn}, online=$online)",
         )
         val offline = OfflineEngine.get(context)
-        // «صدای من» gates offline dictation only (owner, 4 Dec); online is unchanged.
-        val gate = if (engine == Engine.OFFLINE) OwnVoiceStore.gate(context) else null
+        // «صدای من» gates offline and, since 15 Dec 2026, online dictation (owner: «هم رو آنلاین اعمال شه و هم رو آفلاین»).
+        val gate = OwnVoiceStore.gate(context)
         return if (engine == Engine.OFFLINE && offline.isLive()) LiveOfflineSession(offline, listener, gate = gate)
         else if (engine == Engine.OFFLINE) OfflineSession(offline, listener, gate = gate)
-        else api.openRealtime(sampleRate, listener, languageHints, attemptId, purpose = PURPOSE_DICTATION, terms = terms, cleanup = cleanup)
+        else if (gate == null) api.openRealtime(sampleRate, listener, languageHints, attemptId, purpose = PURPOSE_DICTATION, terms = terms, cleanup = cleanup)
+        else openGated(context, api, listener, gate, sampleRate, languageHints, attemptId, terms, cleanup)
+    }
+
+    /** An online link whose final text leaves out someone else's words ([OnlineVoiceFilter]). */
+    private fun openGated(
+        context: Context, api: MirzaApi, listener: RealtimeListener, gate: VoiceGate, sampleRate: Int,
+        languageHints: List<String>, attemptId: String?, terms: () -> List<String>, cleanup: Boolean,
+    ): RealtimeSession {
+        val app = context.applicationContext
+        // The model is loaded before the first phrase closes.
+        voiceJudge.execute { runCatching { OwnVoiceStore.prepare(app) } }
+        lateinit var filter: OnlineVoiceFilter
+        filter = OnlineVoiceFilter(gate, voiceJudge, out = { message ->
+            listener.onMessage(message)
+            if (message is ServerMessage.Finished) Monitoring.event("own_voice_online", mapOf(
+                "phrases" to filter.judged, "dropped_phrases" to filter.droppedPhrases, "dropped_words" to filter.droppedWords))
+        }, later = { ms, run -> voiceTimer.schedule({ run() }, ms, java.util.concurrent.TimeUnit.MILLISECONDS) }, sampleRate = sampleRate)
+        val gated = object : RealtimeListener {
+            override fun onOpen() = listener.onOpen()
+            override fun onMessage(message: ServerMessage) = filter.onMessage(message)
+            override fun onFailure(error: Throwable) { filter.release(); listener.onFailure(error) }
+            // The server closes right after its end: the last phrase's answer is waited for, briefly.
+            override fun onClosed() = filter.closeAfter { listener.onClosed() }
+        }
+        return api.openRealtime(sampleRate, gated, languageHints, attemptId, purpose = PURPOSE_DICTATION, terms = terms, cleanup = cleanup)
+            .also { it.onAudio = filter::feed }
+    }
+
+    /** One thread for the voice answers of online dictation, and one for its waits. */
+    private val voiceJudge: java.util.concurrent.Executor by lazy {
+        java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "mirza-own-voice-online").apply { isDaemon = true } }
+    }
+    private val voiceTimer by lazy {
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "mirza-own-voice-wait").apply { isDaemon = true } }
     }
 }

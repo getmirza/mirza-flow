@@ -50,6 +50,9 @@ class QualityOutbox(
 ) {
     // Touched on the worker thread only.
     private val items = ArrayList<String>()
+    private val dropped = java.util.concurrent.atomic.AtomicLong()
+    private val failed = java.util.concurrent.atomic.AtomicLong()
+    fun health() = mapOf("dropped" to dropped.getAndSet(0), "send_failures" to failed.getAndSet(0))
     private var failures = 0
     private var nextAttemptMs = 0L
 
@@ -59,7 +62,7 @@ class QualityOutbox(
 
     fun add(item: String) = task {
         items += item
-        while (items.size > maxItems) items.removeAt(0)
+        while (items.size > maxItems) { items.removeAt(0); dropped.incrementAndGet() }
         persist()
     }
 
@@ -69,9 +72,15 @@ class QualityOutbox(
     /** Drops every item and the saved file; nothing is sent afterwards until new items are added. */
     fun clear() = task {
         items.clear()
+        health()
         failures = 0
         nextAttemptMs = 0L
         store.delete()
+    }
+
+    /** Drops the waiting items for which [match] is true (the detailed trace when its box is unticked). */
+    fun drop(match: (String) -> Boolean) = task {
+        if (items.removeAll(match)) persist()
     }
 
     private fun task(block: () -> Unit) {
@@ -93,6 +102,7 @@ class QualityOutbox(
                 false
             }
             if (!ok) {
+                failed.incrementAndGet()
                 failures++
                 nextAttemptMs = clock.nowMs() + backoffMs(failures)
                 return

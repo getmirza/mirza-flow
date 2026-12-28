@@ -29,7 +29,9 @@ class MirzaOverflowIconsTest {
         for (palette in listOf(TopBarPalette.LIGHT, TopBarPalette.DARK)) {
             val bar = MirzaTopBar(context, palette, onToolbarAction = {}, onOverflowAction = {})
             val chips = all(bar.view).filterIsInstance<TextView>().filter { it.tag == MirzaTopBar.OVERFLOW_TAG }
-            assertEquals("one entry per action", MirzaToolbarSpec.OVERFLOW_ACTIONS.size + 1, chips.size)
+            // Upright, floating is not offered (it is for sideways only).
+            val offered = MirzaToolbarSpec.OVERFLOW_ACTIONS - OverflowAction.FLOATING
+            assertEquals("one entry per action", offered.size + 1, chips.size)
             for (chip in chips) {
                 val icon = chip.compoundDrawablesRelative[1]
                 assertTrue("«${chip.text}» has an icon above its label", icon != null && icon.bounds.width() > 0)
@@ -43,8 +45,9 @@ class MirzaOverflowIconsTest {
                 OverflowAction.REDO to tr("دوباره", "Redo"), OverflowAction.INCOGNITO to tr("خصوصی", "Private"),
                 OverflowAction.TEXT_SELECT to tr("انتخاب", "Select"), OverflowAction.CODE_PAGE to tr("کد", "Code"),
                 OverflowAction.IRANIAN_TEXTS to tr("شعر و پیام", "Verses"), OverflowAction.SETTINGS to tr("تنظیمات", "Settings"),
+                OverflowAction.REPORT_PROBLEM to tr("گزارش", "Report"),
             )
-            for (action in MirzaToolbarSpec.OVERFLOW_ACTIONS) {
+            for (action in offered) {
                 assertTrue("$action is in the row with its label: $labels", expected.getValue(action) in labels)
             }
             // The icons differ (undo and redo share one, drawn mirrored): no entry is a copy of another's look.

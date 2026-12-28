@@ -6,5 +6,5 @@
     <string name="keyboard_display_name">میرزا قلم</string>
     <string name="onboarding_finish">رفتن به میرزا</string>
     <!-- The last step, when the keyboard was not turned on: where to do it later. -->
-    <string name="onboarding_keyboard_later">هر وقت خواستید، کیبرد میرزا را از «تنظیمات ‹ کیبرد و حباب» روشن کنید.</string>
+    <string name="onboarding_keyboard_later">هر وقت خواستید، کیبورد میرزا را از «تنظیمات ‹ کیبورد و حباب» روشن کنید.</string>
 </resources>

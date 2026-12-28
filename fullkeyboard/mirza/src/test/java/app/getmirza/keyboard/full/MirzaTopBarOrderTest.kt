@@ -52,7 +52,7 @@ class MirzaTopBarOrderTest {
         val names = kb.buttons(kb.topBar.view).map(kb::name)
         return when {
             kb.service.strip().isNotEmpty() && kb.topBar.view.background.let { (it as? android.graphics.drawable.ColorDrawable)?.color == android.graphics.Color.TRANSPARENT } -> "suggestions"
-            tr("مرتب کن", "Tidy") in names -> "ai"
+            tr("ویراستاری", "Proofread") in names || ServerActionState.Button.SIGN_IN.label in names -> "ai"
             tr("خصوصی", "Private") in names -> "more"
             names.any { it.startsWith("چسباندن") } -> "clip"
             "به‌روزرسانی" in names -> "update"

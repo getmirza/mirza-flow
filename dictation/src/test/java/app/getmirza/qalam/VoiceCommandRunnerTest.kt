@@ -286,4 +286,44 @@ class VoiceCommandRunnerTest {
         s.run(VoiceCommand.UNDO, 1)
         assertEquals("with no report the undo works", "سلام ", g.text)
     }
+
+    // Trello «نقطه و ویرگول زائد دیکته» (21 Dec 2026): the recogniser ends a dictation with «.» or «،» by itself; the mark
+    // the person then asks for takes its place.
+    @Test
+    fun `the mark asked for takes the place of the stop or comma the recogniser left, and the undo brings it back`() {
+        val f = Field("فردا میام. ")
+        val r = runner(f)
+        r.run(VoiceCommand.QUESTION, 1)
+        assertEquals("فردا میام؟ ", f.text)
+        r.undo()
+        assertEquals("فردا میام. ", f.text)
+        r.run(VoiceCommand.PERIOD, 1)
+        assertEquals("one stop, not two", "فردا میام. ", f.text)
+        f.text = "فردا میام،"
+        r.run(VoiceCommand.PERIOD, 1)
+        assertEquals("فردا میام. ", f.text)
+        f.text = "فردا میام."
+        r.run(VoiceCommand.COMMA, 1)
+        assertEquals("فردا میام، ", f.text)
+        f.text = "فردا میام. "
+        r.run(VoiceCommand.NEW_LINE, 1)
+        assertEquals("a new line keeps the stop", "فردا میام.\n", f.text)
+    }
+
+    @Test
+    fun `a mark asked for is added after a question mark, three dots, a short form and a lone mark`() {
+        val f = Field("واقعا؟ ")
+        val r = runner(f)
+        r.run(VoiceCommand.EXCLAIM, 1)
+        assertEquals("واقعا؟! ", f.text)
+        f.text = "خب... "
+        r.run(VoiceCommand.QUESTION, 1)
+        assertEquals("خب...؟ ", f.text)
+        f.text = "this and etc. "
+        r.run(VoiceCommand.COMMA, 1)
+        assertEquals("this and etc., ", f.text)
+        f.text = "."
+        r.run(VoiceCommand.QUESTION, 1)
+        assertEquals(".؟ ", f.text)
+    }
 }

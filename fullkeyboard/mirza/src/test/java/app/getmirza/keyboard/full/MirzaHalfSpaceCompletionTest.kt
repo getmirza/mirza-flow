@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
  * WP A4, spec پ۳: completion of half-space words before the word ends, with a half-space typed in the middle. The
  * cause and the fix are in keyboard/progress/A4.md (patch A4-halfspace-proposal.patch): the Persian keyboard does not
  * count the half-space as a letter of the word, and the typo fixer takes the typed half-space away. The fix touches
- * the suggestion engine, owned by the thread «کیبرد ۲» (WP Q), so these tests wait for it. With the patch applied the
+ * the suggestion engine, owned by the thread «کیبورد ۲» (WP Q), so these tests wait for it. With the patch applied the
  * five tests marked "the A4 half-space patch" pass (run on 26 Nov 2026); the other four need more of WP Q.
  */
 @RunWith(AnySoftKeyboardRobolectricTestRunner::class)

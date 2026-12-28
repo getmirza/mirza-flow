@@ -159,6 +159,8 @@ object MirzaDialog {
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = context.dp(8) })
         if (message != null) {
             val text = TextView(context).apply {
+                // A web address in the message (an update's notes point to the blog post) opens when tapped.
+                autoLinkMask = android.text.util.Linkify.WEB_URLS
                 this.text = message
                 applyType(MirzaTokens.Type.body2)
                 setTextColor(MirzaTokens.textSecondary)
@@ -343,6 +345,16 @@ class ToggleRow(context: Context, title: String, caption: String? = null) : Line
         get() = toggle.isChecked
         set(value) { toggle.isChecked = value }
 
+    private val captionView = TextView(context).apply { applyType(MirzaTokens.Type.caption); setTextColor(MirzaTokens.textSecondary); visibility = GONE }
+
+    /** The line under the title; null hides it. A tap on it runs [onTap] (when given) and does not flip the switch. */
+    fun setCaption(text: String?, onTap: (() -> Unit)? = null) {
+        captionView.text = text
+        captionView.visibility = if (text == null) GONE else VISIBLE
+        captionView.isClickable = onTap != null
+        captionView.setOnClickListener(onTap?.let { tap -> View.OnClickListener { tap() } })
+    }
+
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -352,12 +364,47 @@ class ToggleRow(context: Context, title: String, caption: String? = null) : Line
         background = pressable(context)
         contentDescription = title
         setOnClickListener { toggle.toggle() }
+        setCaption(caption)
         addView(LinearLayout(context).apply {
             orientation = VERTICAL
             addView(TextView(context).apply { text = title; applyType(MirzaTokens.Type.body1); setTextColor(MirzaTokens.textPrimary) })
-            if (caption != null) addView(TextView(context).apply { text = caption; applyType(MirzaTokens.Type.caption); setTextColor(MirzaTokens.textSecondary) })
+            addView(captionView)
         }, LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(12) })
         addView(toggle)
+    }
+}
+
+/**
+ * A line with a check box at its start, a title and a longer text under it: for a choice that needs its whole text
+ * read first (the detailed keyboard trace). Default unchecked; tap anywhere to flip.
+ */
+class ConsentCheckRow(context: Context, title: String, body: String) : LinearLayout(context) {
+    private val box = android.widget.CheckBox(context).apply {
+        buttonTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.Accent.primary)
+        isClickable = false
+        isFocusable = false
+    }
+    var onChange: ((Boolean) -> Unit)? = null
+    var isChecked: Boolean
+        get() = box.isChecked
+        set(value) { box.isChecked = value }
+
+    init {
+        orientation = VERTICAL
+        setPadding(0, context.dp(8), 0, context.dp(8))
+        addView(TextView(context).apply { text = body; applyType(MirzaTokens.Type.caption); setTextColor(MirzaTokens.textSecondary) })
+        addView(LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = context.dp(56)
+            isClickable = true
+            background = pressable(context)
+            contentDescription = title
+            setOnClickListener { box.toggle(); onChange?.invoke(box.isChecked) }
+            addView(box)
+            addView(TextView(context).apply { text = title; applyType(MirzaTokens.Type.body1); setTextColor(MirzaTokens.textPrimary) },
+                LayoutParams(0, WRAP, 1f).apply { marginStart = context.dp(8) })
+        })
     }
 }
 

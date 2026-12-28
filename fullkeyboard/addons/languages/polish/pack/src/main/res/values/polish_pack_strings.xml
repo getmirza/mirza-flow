@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="polish_dictionary">Polish</string>
+    <string name="polish_dictionary_description">Polish word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="polish_keyboard">Polish</string>
+    <string name="polish_keyboard_description">Polish QWERTY layout (ą ć ę ł ń ó ś ź ż)</string>
+    <string name="main_polish_keyboard_id" translatable="false">70e58fc1-ea67-4bb5-b9aa-e756d8eda594</string>
+
+    <string-array name="polish_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

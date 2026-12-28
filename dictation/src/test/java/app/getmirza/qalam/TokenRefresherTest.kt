@@ -127,4 +127,25 @@ class TokenRefresherTest {
         assertEquals(0, store.signedOut)
         assertEquals("r1", store.refresh)
     }
+
+    @Test
+    fun `a sign-out during the renewal is not undone by its answer`() {
+        // Owner, 16 Dec 2026: signed out, closed and opened the app, and was signed in again.
+        val store = Store()
+        val slow = TokenRefresher(
+            read = { store.access to store.refresh },
+            valid = { it.startsWith("a") },
+            exchange = { store.access = ""; store.refresh = ""; TokenRefresher.Exchange.Ok(UssoTokens("a2", "r2")) },
+            save = { t -> store.access = t.access; store.refresh = t.refresh },
+            signOut = { store.access = ""; store.refresh = "" },
+        )
+        try {
+            slow.accessToken()
+            fail("a signed-out app has no token")
+        } catch (e: ApiException) {
+            assertEquals(401, e.code)
+        }
+        assertEquals("", store.refresh)
+        assertEquals("", store.access)
+    }
 }

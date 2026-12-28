@@ -127,7 +127,7 @@ public class AnyKeyboardViewTest extends AnyKeyboardViewWithMiniKeyboardTest {
     inOrder.verify(mMockKeyboardListener).onPress(KeyCodes.DELETE);
     inOrder
         .verify(
-            mMockKeyboardListener, Mockito.times(35 /*this could change if timeouts are changed*/))
+            mMockKeyboardListener, Mockito.times(34 /*this could change if timeouts are changed: Mirza repeats from 400 ms*/))
         .onKey(eq(KeyCodes.DELETE), same(key), eq(0), any(int[].class), eq(true));
     inOrder.verify(mMockKeyboardListener).onRelease(KeyCodes.DELETE);
     inOrder.verifyNoMoreInteractions();
@@ -197,22 +197,23 @@ public class AnyKeyboardViewTest extends AnyKeyboardViewWithMiniKeyboardTest {
   }
 
   @Test
-  public void testMinimumPadding() {
-    final Resources resources = mViewUnderTest.getContext().getResources();
-    final int minimumBottomPadding =
-        resources.getDimensionPixelOffset(R.dimen.watermark_margin)
-            + resources.getDimensionPixelOffset(R.dimen.watermark_size);
-    Assert.assertTrue(
-        "Expected minimumBottomPadding to be larger than 1, but is " + minimumBottomPadding,
-        1 < minimumBottomPadding);
-
+  public void testBottomPaddingIsTheBarRoomAndTheRoomAboveTheFirstRow() {
+    // Mirza (owner, 14 Dec 2026): no watermark room is kept under the keys; the bottom padding is the system bar's
+    // room plus the room above the first row (top padding and the row gap), for every theme.
     AnyApplication.getKeyboardThemeFactory(mViewUnderTest.getContext())
         .getEnabledAddOns()
         .forEach(
             keyboardTheme -> {
               mViewUnderTest.setKeyboardTheme(keyboardTheme);
               Assert.assertSame(keyboardTheme, mViewUnderTest.getLastSetKeyboardTheme());
-              Assert.assertTrue(mViewUnderTest.getPaddingBottom() >= minimumBottomPadding);
+              for (int bar : new int[] {0, 300}) {
+                mViewUnderTest.setBottomOffset(bar);
+                Assert.assertEquals(
+                    bar
+                        + mViewUnderTest.getPaddingTop()
+                        + (int) mViewUnderTest.getThemedKeyboardDimens().getRowVerticalGap(),
+                    mViewUnderTest.getPaddingBottom());
+              }
             });
   }
 
@@ -703,7 +704,7 @@ public class AnyKeyboardViewTest extends AnyKeyboardViewWithMiniKeyboardTest {
     ViewTestUtils.navigateFromTo(mViewUnderTest, key, key, 1000, true, true);
 
     captor = ArgumentCaptor.forClass(Integer.class);
-    Mockito.verify(mMockKeyboardListener, Mockito.times(16))
+    Mockito.verify(mMockKeyboardListener, Mockito.times(15)) // Mirza: repeats from 400 ms
         .onKey(
             captor.capture(),
             same(key),

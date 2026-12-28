@@ -216,6 +216,8 @@ class MirzaSpaceLanguageSlide(
     /** The space press ended without its release (the slide cancelled it). */
     private val pressCancelled: () -> Unit,
     private val onLanguageSlideEnd: () -> Unit = {},
+    /** A slide that moves the cursor started or ended: the keys fade and «کنترل مکان‌نما» shows meanwhile (Samsung). */
+    private val onCursorSlide: (on: Boolean) -> Unit = {},
     private val switchLanguage: (next: Boolean) -> Boolean,
 ) : AnyKeyboardView.MirzaSpaceSlide {
     /** This touch switches the language (the setting as it was when the slide started). */
@@ -225,7 +227,12 @@ class MirzaSpaceLanguageSlide(
     override fun onSpaceSlideStart(held: Boolean) {
         language = MirzaSpaceLanguage.on && !held
         switched = false
-        if (language) pressCancelled() else cursor.onSpaceSlideStart(held)
+        if (language) {
+            pressCancelled()
+        } else {
+            cursor.onSpaceSlideStart(held)
+            onCursorSlide(true)
+        }
     }
 
     override fun onSpaceSlideLine(up: Boolean) {
@@ -251,6 +258,7 @@ class MirzaSpaceLanguageSlide(
             if (switched) onLanguageSlideEnd()
         } else {
             cursor.onSpaceSlideEnd()
+            onCursorSlide(false)
         }
     }
 

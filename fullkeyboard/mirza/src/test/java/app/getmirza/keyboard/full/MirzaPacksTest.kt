@@ -57,10 +57,10 @@ class MirzaPacksTest {
     }
 
     /** A new start of the app. */
-    private fun store(validate: (MirzaPackKind, ByteArray) -> Boolean = MirzaPacks::valid) = MirzaPackStore(root, validate, MirzaPacks::report, { now })
+    private fun store(validate: (MirzaPackKind, ByteArray) -> Boolean = MirzaPacks::valid) = MirzaPackStore(root, validate, MirzaPacks::report, { now }, keys = TestRemote.KEYS, who = { TestRemote.WHO })
 
     /** A new start, wired as in the app: a pack switched off or taken back is replaced in the running tables. */
-    private fun liveStore() = MirzaPackStore(root, MirzaPacks::valid, MirzaPacks::report, { now }, MirzaPacks::switchedOff)
+    private fun liveStore() = MirzaPackStore(root, MirzaPacks::valid, MirzaPacks::report, { now }, MirzaPacks::switchedOff, TestRemote.KEYS, { TestRemote.WHO })
 
     private fun sync(store: MirzaPackStore, running: Int = 19) =
         MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), store, OkHttpClient(), running, MirzaPacks::report, onNeedsApp = { needsApp++ })
@@ -314,13 +314,13 @@ class MirzaPacksTest {
     fun `bad remote settings keep the last good ones, and before any good ones the defaults`() {
         var s = store()
         assertEquals(MirzaPackPolicy.Settings.DEFAULTS, s.settings)
-        assertFalse("a bad first document", s.acceptSettings("""{"format":1,"switches":{"packs":"off"}}"""))
+        assertFalse("a bad first document", s.acceptSettings(signed("""{"format":9,"switches":{"packs":false}}""")))
         assertTrue(s.settings.switch("packs"))
-        assertTrue(s.acceptSettings("""{"format":1,"switches":{"packs":false},"numbers":{"check_hours":12}}"""))
+        assertTrue(s.acceptSettings(signed("""{"format":1,"switches":{"packs":false},"numbers":{"check_hours":12}}""")))
         assertFalse(s.settings.switch("packs"))
-        assertFalse("not JSON", s.acceptSettings("<html>"))
-        assertFalse("out of range", s.acceptSettings("""{"format":1,"numbers":{"check_hours":100000}}"""))
-        assertFalse("no answer", s.acceptSettings(null))
+        assertFalse("not JSON", s.acceptSettings(signed("<html>")))
+        assertFalse("numbers of the wrong type", s.acceptSettings(signed("""{"format":1,"numbers":[100000]}""")))
+        assertFalse("no answer", s.acceptSettings(signed(null)))
         assertEquals(12, s.settings.number("check_hours"))
         assertTrue(events.toString(), events.count { it.startsWith(MirzaPackPolicy.SETTINGS_REJECTED) } >= 3)
         // The last good document outlives the process.
@@ -328,7 +328,7 @@ class MirzaPacksTest {
         assertFalse(s.settings.switch("packs"))
         assertEquals(12, s.settings.number("check_hours"))
         // A key the document no longer names is back at its default.
-        assertTrue(s.acceptSettings("""{"format":1,"switches":{"packs":false}}"""))
+        assertTrue(s.acceptSettings(signed("""{"format":1,"switches":{"packs":false}}""")))
         assertEquals(6, store().also { it.boot() }.settings.number("check_hours"))
         // A value damaged on the phone: the defaults.
         File(root, "state.properties").writeText("setting.packs=perhaps\n")
@@ -357,7 +357,7 @@ class MirzaPacksTest {
     @Test
     fun `the packs switch off uses the built-in copies from the next start and downloads nothing`() {
         var s = store().take(2, v2).healthy()
-        assertTrue(s.acceptSettings("""{"format":1,"switches":{"packs":false}}"""))
+        assertTrue(s.acceptSettings(signed("""{"format":1,"switches":{"packs":false}}""")))
         s = store()
         assertNull(s.pack())
         assertEquals(builtin(half), text(s))
@@ -365,7 +365,7 @@ class MirzaPacksTest {
         assertEquals(0, sync(s).syncPacks())
         assertEquals(1, site.packRequests)
         // Switched on again: the pack the phone kept is read again, with no download.
-        assertTrue(s.acceptSettings("""{"format":1,"switches":{"packs":true}}"""))
+        assertTrue(s.acceptSettings(signed("""{"format":1,"switches":{"packs":true}}""")))
         s = store()
         assertArrayEquals(v2, s.pack())
         assertTrue("switched off is no failed start", s.boot().trial.isEmpty())
@@ -393,12 +393,12 @@ class MirzaPacksTest {
             u.maybeCheck()
             assertEquals(0, updates.listRequests)
             s.boot()
-            assertTrue(s.acceptSettings("""{"format":1,"switches":{"update_check":false}}"""))
+            assertTrue(s.acceptSettings(signed("""{"format":1,"switches":{"update_check":false}}""")))
             u.maybeCheck()
             // Review 1, finding 5: only the look for a forced update runs; the normal version 18 is not taken in.
             assertEquals(1, updates.listRequests)
             assertNull(u.offer)
-            assertTrue(s.acceptSettings("""{"format":1}"""))
+            assertTrue(s.acceptSettings(signed("""{"format":1}""")))
             now += MirzaUpdatePolicy.CHECK_EVERY_MS
             u.maybeCheck()
             assertEquals(2, updates.listRequests)
@@ -474,10 +474,10 @@ class MirzaPacksTest {
     @Test
     fun `finding 6 - settings with a container of the wrong type are refused, the next document is read`() {
         val s = store()
-        assertTrue(s.acceptSettings("""{"format":1,"switches":{"packs":false}}"""))
-        assertFalse("switches as a list", s.acceptSettings("""{"format":1,"switches":[true]}"""))
-        assertFalse("numbers as text", s.acceptSettings("""{"format":1,"numbers":"6"}"""))
-        assertFalse("switches null", s.acceptSettings("""{"format":1,"switches":null}"""))
+        assertTrue(s.acceptSettings(signed("""{"format":1,"switches":{"packs":false}}""")))
+        assertFalse("switches as a list", s.acceptSettings(signed("""{"format":1,"switches":[true]}""")))
+        assertFalse("numbers as text", s.acceptSettings(signed("""{"format":1,"numbers":"6"}""")))
+        assertFalse("switches null", s.acceptSettings(signed("""{"format":1,"switches":null}""")))
         assertFalse(s.settings.switch("packs"))
         // A bad beta document does not hide a good public one.
         site.betaSettings = """{"format":1,"switches":[]}"""
@@ -505,7 +505,7 @@ class MirzaPacksTest {
             MirzaPacks.useForTests(context, s)
             val pause = """{"format":1,"switches":{"update_check":false}}"""
             val start = now
-            assertTrue(s.acceptSettings(pause))
+            assertTrue(s.acceptSettings(signed(pause)))
             // Paused: a normal update is not taken in.
             updates.publish(18)
             u.maybeCheck()
@@ -522,16 +522,16 @@ class MirzaPacksTest {
             assertEquals(19, u.offer?.versionCode)
             // Review 2: the same document read again, every few hours and in a new start, does not move the end.
             now = start + MirzaPackPolicy.PAUSE_MAX_MS - 1000
-            assertTrue(s.acceptSettings(pause))
+            assertTrue(s.acceptSettings(signed(pause)))
             assertTrue(s.updateLookPaused())
             s = store().also { it.boot() }
-            assertTrue(s.acceptSettings(pause))
+            assertTrue(s.acceptSettings(signed(pause)))
             now = start + MirzaPackPolicy.PAUSE_MAX_MS
             assertFalse(s.updateLookPaused())
             assertFalse(store().also { it.boot() }.updateLookPaused())
             // The server ends the pause and asks for a new one: seven days from that document.
-            assertTrue(s.acceptSettings("""{"format":1}"""))
-            assertTrue(s.acceptSettings(pause))
+            assertTrue(s.acceptSettings(signed("""{"format":1}""")))
+            assertTrue(s.acceptSettings(signed(pause)))
             assertTrue(s.updateLookPaused())
             MirzaUpdater.clearForTests(context)
         }
@@ -667,7 +667,7 @@ class MirzaPacksTest {
         site.publish(half, 4, v4)
         assertEquals(0, sync(s).syncPacks())
         assertFalse(has(MirzaPackPolicy.READY, "version=4"))
-        assertFalse(s.acceptSettings("""{"format":1,"switches":{"packs":false}}"""))
+        assertFalse(s.acceptSettings(signed("""{"format":1,"switches":{"packs":false}}""")))
         assertTrue("settings that could not be kept are not used", s.settings.switch("packs"))
         // The disk works again: the drop is written first, then the file goes.
         blockState(false)
@@ -703,7 +703,7 @@ class MirzaPacksTest {
         site.publish(half, 3, v3)
         assertEquals(0, sync(s).syncPacks())
         assertEquals("nothing is downloaded into a state that cannot be read", 1, site.packRequests)
-        assertFalse(s.acceptSettings("""{"format":1}"""))
+        assertFalse(s.acceptSettings(signed("""{"format":1}""")))
         // Readable again: everything is as it was, and the left-over file goes.
         state.writeText(good)
         assertArrayEquals(v2, store().pack())
@@ -799,6 +799,29 @@ class MirzaPacksTest {
         assertTrue("not waited for", System.nanoTime() - started < 10_000_000_000L)
     }
 
+    @Test
+    fun `pack download reports progress percentages up to 100 and clears on completion`() {
+        val s = store()
+        val bigPack = buildString {
+            repeat(2_000) { append("واژه$it\tواژه‌$it\n") }
+        }.toByteArray()
+        site.publish(half, 2, bigPack)
+        val reported = mutableListOf<Int?>()
+        val progressSync = MirzaPackSync(
+            MirzaPackConfig.build(true, "stable", site.base),
+            s,
+            OkHttpClient(),
+            19,
+            MirzaPacks::report,
+            onNeedsApp = { needsApp++ },
+            onProgress = { kind, pct -> if (kind == half) reported += pct },
+        )
+        assertEquals(1, progressSync.syncPacks())
+        assertTrue("reported progress: $reported", reported.any { it != null && it in 1..100 })
+        assertEquals("reaches 100%", 100, reported.filterNotNull().lastOrNull())
+        assertNull("cleared on completion", reported.lastOrNull())
+    }
+
     // ---- Review 3 (PR #79) ----
 
     @Test
@@ -865,7 +888,11 @@ class MirzaPacksTest {
         assertEquals(setOf(half), s.boot().trial)
         val app = File("src/main/java/app/getmirza/keyboard/full/MirzaFullKeyboardApp.kt").readText()
         val service = File("src/main/java/app/getmirza/keyboard/full/MirzaFullKeyboardService.kt").readText()
-        assertFalse("the app class reads no table", ".install(this)" in app || "installTables()" in app)
+        // As strict as the first rule (no `.install(this)` at all): every install the app class makes is listed here, and
+        // each listed one reads no file at the start (MirzaLanguageDicts only sets where a word list would be found).
+        val installs = Regex("""(\w+)\.install\(this""").findAll(app).map { it.groupValues[1] }.toSet()
+        assertEquals("the app class installs only what reads no table: $installs", emptySet<String>(), installs - setOf("MirzaLanguageDicts", "QualityHub"))
+        assertFalse("the app class reads no pack table", "installTables()" in app)
         assertTrue("the keyboard service does", "MirzaPacks.installTables()" in service)
     }
 
@@ -910,21 +937,32 @@ class PackTestServer : Closeable {
     }
     private val files = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
     private val entries = java.util.concurrent.ConcurrentHashMap<String, String>()
-    @Volatile var settings = """{"format":1}"""
+    /** The settings body; the site serves it signed, with a new serial whenever it is set. */
+    var settings = """{"format":1}"""
+        set(value) { field = value; settingsFile = TestRemote.signed(MirzaRemoteDoc.SETTINGS, value) }
+    @Volatile private var settingsFile = TestRemote.signed(MirzaRemoteDoc.SETTINGS, settings)
+    /** The kill list body, served signed; null: the site has none (404). */
+    var kill: String? = null
+        set(value) { field = value; killFile = value?.let { TestRemote.signed(MirzaRemoteDoc.KILL, it) } }
+    @Volatile private var killFile: String? = null
     @Volatile var settingsStatus = 200
     /** The beta settings file (`beta-settings.json`, read before the public one in [betaConfig]). */
-    @Volatile var betaSettings = """{"format":1}"""
+    var betaSettings = """{"format":1}"""
+        set(value) { field = value; betaSettingsFile = TestRemote.signed(MirzaRemoteDoc.SETTINGS, value) }
+    @Volatile private var betaSettingsFile = TestRemote.signed(MirzaRemoteDoc.SETTINGS, betaSettings)
     @Volatile var packRequests = 0
     /** Requests to where the redirect points: a client that follows no redirect never comes. */
     @Volatile var elsewhereRequests = 0
     /** Answers with no length (chunked), so only the client's own cap stops a long one. */
     @Volatile var chunked = false
-    /** The manifest as the site serves it, instead of the published entries. */
+    /** The manifest's body as the site signs and serves it, instead of the published entries. */
     @Volatile var manifest: String? = null
+    /** The whole manifest file as the site serves it (signed or not), instead of [manifest]. */
+    @Volatile var manifestFile: String? = null
     val base get() = "http://127.0.0.1:${server.address.port}/"
 
     /** A beta build's order: the beta settings first, then the public ones. */
-    val betaConfig get() = MirzaPackConfig(listOf("${base}packs/manifest.json" to MirzaUpdateFeed.TEST), listOf("${base}beta-settings.json", "${base}settings.json"), base.trimEnd('/'))
+    val betaConfig get() = MirzaPackConfig(listOf("${base}remote/packs.json" to MirzaUpdateFeed.TEST), listOf("${base}beta-settings.json", "${base}remote/settings.json"), base.trimEnd('/'))
 
     /** The answer's bytes are sent but its end is not, until the server closes (a connection that never finishes). */
     @Volatile var withholdEnd = false
@@ -942,23 +980,29 @@ class PackTestServer : Closeable {
 
     init {
         server.createContext("/packs/") { ex ->
-            val name = ex.requestURI.path.removePrefix("/packs/")
-            val body = if (name == "manifest.json") (manifest ?: """{"format":1,"packs":[${entries.values.joinToString(",")}]}""").toByteArray()
-            else files[name]?.also { packRequests++ }
+            val body = files[ex.requestURI.path.removePrefix("/packs/")]?.also { packRequests++ }
             if (body == null) { ex.sendResponseHeaders(404, -1); ex.close(); return@createContext }
-            send(ex, 200, body, withholdEnd || (withholdEndOfPacks && name != "manifest.json"))
+            send(ex, 200, body, withholdEnd || withholdEndOfPacks)
         }
-        server.createContext("/settings.json") { ex ->
+        // The manifest is signed anew at every request: the same serial, or a later one, is always taken.
+        server.createContext("/remote/packs.json") { ex ->
+            send(ex, 200, (manifestFile ?: TestRemote.signed(MirzaRemoteDoc.PACKS, manifest ?: """{"format":1,"packs":[${entries.values.joinToString(",")}]}""")).toByteArray())
+        }
+        server.createContext("/remote/kill.json") { ex ->
+            val body = killFile
+            if (body == null) { ex.sendResponseHeaders(404, -1); ex.close() } else send(ex, 200, body.toByteArray())
+        }
+        server.createContext("/remote/settings.json") { ex ->
             if (settingsStatus == 302) {
                 ex.responseHeaders.add("Location", "/elsewhere.json")
                 ex.sendResponseHeaders(302, -1)
                 ex.close()
-            } else send(ex, settingsStatus, settings.toByteArray())
+            } else send(ex, settingsStatus, settingsFile.toByteArray())
         }
-        server.createContext("/beta-settings.json") { ex -> send(ex, 200, betaSettings.toByteArray()) }
+        server.createContext("/beta-settings.json") { ex -> send(ex, 200, betaSettingsFile.toByteArray()) }
         server.createContext("/elsewhere.json") { ex ->
             elsewhereRequests++
-            send(ex, 200, """{"format":1,"switches":{"packs":false}}""".toByteArray())
+            send(ex, 200, TestRemote.signed(MirzaRemoteDoc.SETTINGS, """{"format":1,"switches":{"packs":false}}""").toByteArray())
         }
         server.start()
     }
@@ -973,6 +1017,15 @@ class PackTestServer : Closeable {
         files[name] = bytes
         val sha = sha256 ?: MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         entries[kind.id] = """{"name":"${kind.id}","version":$version,"url":"${base}packs/$name","size_bytes":${size ?: bytes.size},"sha256":"$sha","min_version_code":$minVersionCode}"""
+    }
+
+    /** Lists the sticker pack [id] (a zip of `stickers.json` and its images) in the manifest; [zip] null takes it off the list. */
+    fun publishSticker(id: String, version: Int, zip: ByteArray?, sha256: String? = null, minVersionCode: Int = 0) {
+        if (zip == null) { entries.remove("stickers:$id"); return }
+        val name = "stickers-$id-$version.zip"
+        files[name] = zip
+        val sha = sha256 ?: MessageDigest.getInstance("SHA-256").digest(zip).joinToString("") { "%02x".format(it) }
+        entries["stickers:$id"] = """{"name":"stickers","id":"$id","version":$version,"url":"${base}packs/$name","size_bytes":${zip.size},"sha256":"$sha","min_version_code":$minVersionCode}"""
     }
 
     override fun close() {

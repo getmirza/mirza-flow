@@ -1,0 +1,812 @@
+{
+ "id": "iran",
+ "version": 1,
+ "title": {
+  "fa": "ایرانی",
+  "en": "Iranian"
+ },
+ "items": [
+  {
+   "id": "kabab_koobideh",
+   "file": "kabab_koobideh.webp",
+   "fa": "کباب کوبیده",
+   "en": "Kabab koobideh",
+   "tags": [
+    "food",
+    "کباب",
+    "kebab"
+   ]
+  },
+  {
+   "id": "joojeh_kabab",
+   "file": "joojeh_kabab.webp",
+   "fa": "جوجه‌کباب",
+   "en": "Joojeh kabab",
+   "tags": [
+    "food",
+    "کباب",
+    "مرغ",
+    "chicken",
+    "kebab"
+   ]
+  },
+  {
+   "id": "kabab_bakhtiari",
+   "file": "kabab_bakhtiari.webp",
+   "fa": "کباب بختیاری",
+   "en": "Kabab bakhtiari",
+   "tags": [
+    "food",
+    "کباب",
+    "kebab"
+   ]
+  },
+  {
+   "id": "ghormeh_sabzi",
+   "file": "ghormeh_sabzi.webp",
+   "fa": "قورمه‌سبزی",
+   "en": "Ghormeh sabzi",
+   "tags": [
+    "food",
+    "خورش",
+    "stew"
+   ]
+  },
+  {
+   "id": "gheymeh",
+   "file": "gheymeh.webp",
+   "fa": "قیمه",
+   "en": "Gheymeh",
+   "tags": [
+    "food",
+    "خورش",
+    "stew"
+   ]
+  },
+  {
+   "id": "fesenjan",
+   "file": "fesenjan.webp",
+   "fa": "فسنجان",
+   "en": "Fesenjan",
+   "tags": [
+    "food",
+    "خورش",
+    "stew",
+    "گردو"
+   ]
+  },
+  {
+   "id": "abgoosht",
+   "file": "abgoosht.webp",
+   "fa": "آبگوشت (دیزی)",
+   "en": "Abgoosht (dizi)",
+   "tags": [
+    "food",
+    "دیزی",
+    "dizi"
+   ]
+  },
+  {
+   "id": "sabzi_polo_mahi",
+   "file": "sabzi_polo_mahi.webp",
+   "fa": "سبزی‌پلو با ماهی",
+   "en": "Sabzi polo with fish",
+   "tags": [
+    "food",
+    "ماهی",
+    "fish",
+    "نوروز"
+   ]
+  },
+  {
+   "id": "tahdig",
+   "file": "tahdig.webp",
+   "fa": "ته‌دیگ",
+   "en": "Tahdig",
+   "tags": [
+    "food",
+    "برنج",
+    "rice"
+   ]
+  },
+  {
+   "id": "zereshk_polo",
+   "file": "zereshk_polo.webp",
+   "fa": "زرشک‌پلو",
+   "en": "Zereshk polo",
+   "tags": [
+    "food",
+    "برنج",
+    "rice",
+    "مرغ"
+   ]
+  },
+  {
+   "id": "ash_reshteh",
+   "file": "ash_reshteh.webp",
+   "fa": "آش رشته",
+   "en": "Ash reshteh",
+   "tags": [
+    "food",
+    "آش",
+    "soup"
+   ]
+  },
+  {
+   "id": "kashk_bademjan",
+   "file": "kashk_bademjan.webp",
+   "fa": "کشک بادمجان",
+   "en": "Kashk bademjan",
+   "tags": [
+    "food",
+    "بادمجان",
+    "eggplant"
+   ]
+  },
+  {
+   "id": "sholeh_zard",
+   "file": "sholeh_zard.webp",
+   "fa": "شله‌زرد",
+   "en": "Sholeh zard",
+   "tags": [
+    "food",
+    "نذری",
+    "dessert",
+    "دسر"
+   ]
+  },
+  {
+   "id": "nan_sangak",
+   "file": "nan_sangak.webp",
+   "fa": "نان سنگک",
+   "en": "Sangak bread",
+   "tags": [
+    "food",
+    "نان",
+    "bread"
+   ]
+  },
+  {
+   "id": "nan_barbari",
+   "file": "nan_barbari.webp",
+   "fa": "نان بربری",
+   "en": "Barbari bread",
+   "tags": [
+    "food",
+    "نان",
+    "bread"
+   ]
+  },
+  {
+   "id": "chai",
+   "file": "chai.webp",
+   "fa": "چای و قند",
+   "en": "Tea with sugar cubes",
+   "tags": [
+    "food",
+    "چای",
+    "tea",
+    "استکان"
+   ]
+  },
+  {
+   "id": "bastani",
+   "file": "bastani.webp",
+   "fa": "بستنی سنتی",
+   "en": "Persian ice cream",
+   "tags": [
+    "food",
+    "بستنی",
+    "ice cream",
+    "زعفران"
+   ]
+  },
+  {
+   "id": "faloodeh",
+   "file": "faloodeh.webp",
+   "fa": "فالوده",
+   "en": "Faloodeh",
+   "tags": [
+    "food",
+    "دسر",
+    "dessert"
+   ]
+  },
+  {
+   "id": "sohan",
+   "file": "sohan.webp",
+   "fa": "سوهان",
+   "en": "Sohan",
+   "tags": [
+    "food",
+    "شیرینی",
+    "sweet",
+    "قم"
+   ]
+  },
+  {
+   "id": "gaz",
+   "file": "gaz.webp",
+   "fa": "گز",
+   "en": "Gaz",
+   "tags": [
+    "food",
+    "شیرینی",
+    "sweet",
+    "اصفهان"
+   ]
+  },
+  {
+   "id": "azadi",
+   "file": "azadi.webp",
+   "fa": "برج آزادی",
+   "en": "Azadi Tower",
+   "tags": [
+    "place",
+    "تهران",
+    "Tehran"
+   ]
+  },
+  {
+   "id": "milad",
+   "file": "milad.webp",
+   "fa": "برج میلاد",
+   "en": "Milad Tower",
+   "tags": [
+    "place",
+    "تهران",
+    "Tehran"
+   ]
+  },
+  {
+   "id": "hor_statue",
+   "file": "hor_statue.webp",
+   "fa": "مجسمه‌ی میدان حر",
+   "en": "Hor Square statue",
+   "tags": [
+    "place",
+    "تهران",
+    "گرشاسب",
+    "اژدها",
+    "dragon"
+   ]
+  },
+  {
+   "id": "mother_statue",
+   "file": "mother_statue.webp",
+   "fa": "مجسمه‌ی مادر",
+   "en": "Mother statue",
+   "tags": [
+    "place",
+    "مادر",
+    "mother"
+   ]
+  },
+  {
+   "id": "imam_reza",
+   "file": "imam_reza.webp",
+   "fa": "حرم امام رضا",
+   "en": "Imam Reza Shrine",
+   "tags": [
+    "place",
+    "مشهد",
+    "Mashhad",
+    "حرم",
+    "shrine"
+   ]
+  },
+  {
+   "id": "ali_qapu",
+   "file": "ali_qapu.webp",
+   "fa": "عالی‌قاپو",
+   "en": "Ali Qapu",
+   "tags": [
+    "place",
+    "اصفهان",
+    "Isfahan",
+    "کاخ"
+   ]
+  },
+  {
+   "id": "si_o_se_pol",
+   "file": "si_o_se_pol.webp",
+   "fa": "سی‌وسه‌پل",
+   "en": "Si-o-se Pol",
+   "tags": [
+    "place",
+    "اصفهان",
+    "Isfahan",
+    "پل",
+    "bridge"
+   ]
+  },
+  {
+   "id": "khaju",
+   "file": "khaju.webp",
+   "fa": "پل خواجو",
+   "en": "Khaju Bridge",
+   "tags": [
+    "place",
+    "اصفهان",
+    "Isfahan",
+    "پل",
+    "bridge"
+   ]
+  },
+  {
+   "id": "persepolis",
+   "file": "persepolis.webp",
+   "fa": "تخت جمشید",
+   "en": "Persepolis",
+   "tags": [
+    "place",
+    "شیراز",
+    "هخامنشی",
+    "Achaemenid"
+   ]
+  },
+  {
+   "id": "chogha_zanbil",
+   "file": "chogha_zanbil.webp",
+   "fa": "زیگورات چغازنبیل",
+   "en": "Chogha Zanbil ziggurat",
+   "tags": [
+    "place",
+    "خوزستان",
+    "زیگورات",
+    "ziggurat"
+   ]
+  },
+  {
+   "id": "sheikh_lotfollah",
+   "file": "sheikh_lotfollah.webp",
+   "fa": "مسجد شیخ لطف‌الله",
+   "en": "Sheikh Lotfollah Mosque",
+   "tags": [
+    "place",
+    "مسجد",
+    "mosque",
+    "اصفهان"
+   ]
+  },
+  {
+   "id": "nasir_al_molk",
+   "file": "nasir_al_molk.webp",
+   "fa": "مسجد نصیرالملک",
+   "en": "Nasir al-Mulk Mosque",
+   "tags": [
+    "place",
+    "مسجد",
+    "mosque",
+    "شیراز",
+    "مسجد صورتی"
+   ]
+  },
+  {
+   "id": "arg_bam",
+   "file": "arg_bam.webp",
+   "fa": "ارگ بم",
+   "en": "Arg-e Bam",
+   "tags": [
+    "place",
+    "کرمان",
+    "قلعه",
+    "citadel"
+   ]
+  },
+  {
+   "id": "hafez_tomb",
+   "file": "hafez_tomb.webp",
+   "fa": "آرامگاه حافظ",
+   "en": "Tomb of Hafez",
+   "tags": [
+    "place",
+    "شیراز",
+    "حافظ",
+    "Hafez"
+   ]
+  },
+  {
+   "id": "saadi_tomb",
+   "file": "saadi_tomb.webp",
+   "fa": "آرامگاه سعدی",
+   "en": "Tomb of Saadi",
+   "tags": [
+    "place",
+    "شیراز",
+    "سعدی",
+    "Saadi"
+   ]
+  },
+  {
+   "id": "ferdowsi_tomb",
+   "file": "ferdowsi_tomb.webp",
+   "fa": "آرامگاه فردوسی",
+   "en": "Tomb of Ferdowsi",
+   "tags": [
+    "place",
+    "توس",
+    "فردوسی",
+    "Ferdowsi",
+    "شاهنامه"
+   ]
+  },
+  {
+   "id": "damavand",
+   "file": "damavand.webp",
+   "fa": "دماوند",
+   "en": "Mount Damavand",
+   "tags": [
+    "place",
+    "کوه",
+    "mountain"
+   ]
+  },
+  {
+   "id": "golestan",
+   "file": "golestan.webp",
+   "fa": "کاخ گلستان",
+   "en": "Golestan Palace",
+   "tags": [
+    "place",
+    "تهران",
+    "کاخ",
+    "palace"
+   ]
+  },
+  {
+   "id": "badgir",
+   "file": "badgir.webp",
+   "fa": "بادگیر یزد",
+   "en": "Yazd windcatcher",
+   "tags": [
+    "place",
+    "یزد",
+    "Yazd",
+    "بادگیر",
+    "windcatcher"
+   ]
+  },
+  {
+   "id": "boteh",
+   "file": "boteh.webp",
+   "fa": "بته‌جقه",
+   "en": "Boteh jegheh (paisley)",
+   "tags": [
+    "art",
+    "paisley",
+    "طرح"
+   ]
+  },
+  {
+   "id": "muqarnas",
+   "file": "muqarnas.webp",
+   "fa": "مقرنس",
+   "en": "Muqarnas",
+   "tags": [
+    "art",
+    "معماری",
+    "architecture"
+   ]
+  },
+  {
+   "id": "khatam",
+   "file": "khatam.webp",
+   "fa": "خاتم‌کاری",
+   "en": "Khatam inlay",
+   "tags": [
+    "art",
+    "صنایع دستی",
+    "handicraft"
+   ]
+  },
+  {
+   "id": "minakari",
+   "file": "minakari.webp",
+   "fa": "میناکاری",
+   "en": "Minakari enamel",
+   "tags": [
+    "art",
+    "صنایع دستی",
+    "handicraft",
+    "اصفهان"
+   ]
+  },
+  {
+   "id": "farsh",
+   "file": "farsh.webp",
+   "fa": "فرش",
+   "en": "Persian carpet",
+   "tags": [
+    "art",
+    "قالی",
+    "rug",
+    "carpet"
+   ]
+  },
+  {
+   "id": "farshbafi",
+   "file": "farshbafi.webp",
+   "fa": "فرش‌بافی",
+   "en": "Carpet weaving",
+   "tags": [
+    "art",
+    "قالی‌بافی",
+    "loom",
+    "weaving"
+   ]
+  },
+  {
+   "id": "gereh_tile",
+   "file": "gereh_tile.webp",
+   "fa": "کاشی گره‌چینی",
+   "en": "Girih tile",
+   "tags": [
+    "art",
+    "کاشی",
+    "tile",
+    "هندسی"
+   ]
+  },
+  {
+   "id": "termeh",
+   "file": "termeh.webp",
+   "fa": "ترمه",
+   "en": "Termeh",
+   "tags": [
+    "art",
+    "پارچه",
+    "fabric",
+    "یزد"
+   ]
+  },
+  {
+   "id": "ghalamkar",
+   "file": "ghalamkar.webp",
+   "fa": "قلمکار",
+   "en": "Ghalamkar",
+   "tags": [
+    "art",
+    "پارچه",
+    "fabric",
+    "اصفهان"
+   ]
+  },
+  {
+   "id": "pottery",
+   "file": "pottery.webp",
+   "fa": "سفال لالجین",
+   "en": "Lalejin pottery",
+   "tags": [
+    "art",
+    "سفال",
+    "pottery",
+    "همدان"
+   ]
+  },
+  {
+   "id": "samovar",
+   "file": "samovar.webp",
+   "fa": "سماور",
+   "en": "Samovar",
+   "tags": [
+    "culture",
+    "چای",
+    "tea"
+   ]
+  },
+  {
+   "id": "haft_sin",
+   "file": "haft_sin.webp",
+   "fa": "هفت‌سین",
+   "en": "Haft-sin",
+   "tags": [
+    "culture",
+    "نوروز",
+    "Nowruz",
+    "عید"
+   ]
+  },
+  {
+   "id": "sabzeh",
+   "file": "sabzeh.webp",
+   "fa": "سبزه",
+   "en": "Sabzeh",
+   "tags": [
+    "culture",
+    "نوروز",
+    "Nowruz",
+    "عید"
+   ]
+  },
+  {
+   "id": "yalda",
+   "file": "yalda.webp",
+   "fa": "شب یلدا",
+   "en": "Yalda night",
+   "tags": [
+    "culture",
+    "یلدا",
+    "Yalda",
+    "انار",
+    "هندوانه"
+   ]
+  },
+  {
+   "id": "chaharshanbe_suri",
+   "file": "chaharshanbe_suri.webp",
+   "fa": "چهارشنبه‌سوری",
+   "en": "Chaharshanbe Suri",
+   "tags": [
+    "culture",
+    "آتش",
+    "fire",
+    "نوروز"
+   ]
+  },
+  {
+   "id": "sizdah_bedar",
+   "file": "sizdah_bedar.webp",
+   "fa": "سیزده‌به‌در",
+   "en": "Sizdah Bedar",
+   "tags": [
+    "culture",
+    "نوروز",
+    "picnic",
+    "طبیعت"
+   ]
+  },
+  {
+   "id": "simorgh",
+   "file": "simorgh.webp",
+   "fa": "سیمرغ",
+   "en": "Simorgh",
+   "tags": [
+    "culture",
+    "افسانه",
+    "mythology",
+    "پرنده"
+   ]
+  },
+  {
+   "id": "fal_hafez",
+   "file": "fal_hafez.webp",
+   "fa": "فال حافظ",
+   "en": "Fal-e Hafez",
+   "tags": [
+    "culture",
+    "حافظ",
+    "فال",
+    "یلدا"
+   ]
+  },
+  {
+   "id": "goldfish",
+   "file": "goldfish.webp",
+   "fa": "ماهی قرمز",
+   "en": "Nowruz goldfish",
+   "tags": [
+    "culture",
+    "نوروز",
+    "ماهی",
+    "fish"
+   ]
+  },
+  {
+   "id": "painted_eggs",
+   "file": "painted_eggs.webp",
+   "fa": "تخم‌مرغ رنگی",
+   "en": "Painted eggs",
+   "tags": [
+    "culture",
+    "نوروز",
+    "تخم‌مرغ",
+    "eggs"
+   ]
+  },
+  {
+   "id": "espand",
+   "file": "espand.webp",
+   "fa": "اسپند",
+   "en": "Espand",
+   "tags": [
+    "culture",
+    "اسپند دود کردن",
+    "چشم‌زخم"
+   ]
+  },
+  {
+   "id": "meel",
+   "file": "meel.webp",
+   "fa": "میل زورخانه",
+   "en": "Zoorkhaneh clubs",
+   "tags": [
+    "culture",
+    "زورخانه",
+    "ورزش باستانی",
+    "sport"
+   ]
+  },
+  {
+   "id": "korsi",
+   "file": "korsi.webp",
+   "fa": "کرسی",
+   "en": "Korsi",
+   "tags": [
+    "culture",
+    "زمستان",
+    "winter",
+    "یلدا"
+   ]
+  },
+  {
+   "id": "tar",
+   "file": "tar.webp",
+   "fa": "تار",
+   "en": "Tar",
+   "tags": [
+    "music",
+    "ساز",
+    "instrument"
+   ]
+  },
+  {
+   "id": "santur",
+   "file": "santur.webp",
+   "fa": "سنتور",
+   "en": "Santur",
+   "tags": [
+    "music",
+    "ساز",
+    "instrument"
+   ]
+  },
+  {
+   "id": "daf",
+   "file": "daf.webp",
+   "fa": "دف",
+   "en": "Daf",
+   "tags": [
+    "music",
+    "ساز",
+    "instrument"
+   ]
+  },
+  {
+   "id": "kamancheh",
+   "file": "kamancheh.webp",
+   "fa": "کمانچه",
+   "en": "Kamancheh",
+   "tags": [
+    "music",
+    "ساز",
+    "instrument"
+   ]
+  },
+  {
+   "id": "tonbak",
+   "file": "tonbak.webp",
+   "fa": "تنبک",
+   "en": "Tonbak",
+   "tags": [
+    "music",
+    "تمبک",
+    "ساز",
+    "instrument",
+    "drum"
+   ]
+  },
+  {
+   "id": "ney",
+   "file": "ney.webp",
+   "fa": "نی",
+   "en": "Ney",
+   "tags": [
+    "music",
+    "ساز",
+    "instrument",
+    "flute"
+   ]
+  }
+ ]
+}

@@ -230,6 +230,20 @@ class MirzaDigitFieldTest {
         assertEquals(View.VISIBLE, kb.voiceView.visibility)
     }
 
+    /** Owner, 23 Dec 2026: a phone or e-mail field opens with the keys too; the saved mode stays. */
+    @Test
+    fun `a phone and an e-mail field open with the keys, and the next field is in voice again`() {
+        kb.tap(kb.topBar.view, tr("حالت صوتی", "Voice mode"))
+        val email = EditorInfo().apply { packageName = "com.example.mail"; inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS }
+        for (field in listOf(phone, email)) {
+            kb.open(field)
+            assertEquals("keys", View.VISIBLE, kb.keysView.visibility)
+            assertEquals(View.GONE, kb.voiceView.visibility)
+            kb.open(chat)
+            assertEquals("voice again", View.VISIBLE, kb.voiceView.visibility)
+        }
+    }
+
     /** ع۳, ک۴ (owner, 3 Azar): a Persian number pasted into a phone field: Latin first, the original beside it. */
     @Test
     fun `a persian number pasted into a phone field offers latin first and the original too, on the chip and the page`() {

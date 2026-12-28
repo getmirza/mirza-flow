@@ -6,7 +6,6 @@ import app.getmirza.keyboard.full.BidiReading.Field.RIGHT_TO_LEFT
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -88,12 +87,12 @@ class ParenthesesTest {
     }
 
     /**
-     * Case 14 (owner, 7 Dec 2026, replaces the 4 Dec rule): on right-to-left keys in ordinary text the key labelled «(»
+     * Fixed rule: on right-to-left keys in ordinary text the key labelled «(»
      * stores U+0029 and the key labelled «)» stores U+0028, so a right-to-left line draws the shape on the key. In the
      * finished sentence the pair now faces outward; the owner accepted it knowingly (the setting goes back).
      */
     @Test
-    fun `پ۱۴ the key shape rule stores the other parenthesis on right-to-left keys and reads in the typed order`() {
+    fun `پ۱۴ the fixed persian-key rule stores the other parenthesis and reads in the typed order`() {
         assertEquals(')'.code, MirzaParentheses.written('('.code, swapped = true))
         assertEquals('('.code, MirzaParentheses.written(')'.code, swapped = true))
         assertEquals("not swapped: what the key shows", '('.code, MirzaParentheses.written('('.code, swapped = false))
@@ -105,27 +104,6 @@ class ParenthesesTest {
         assertEquals('(', BidiReading.shape(text, 5, FIRST_LETTER))
         assertEquals(')', BidiReading.shape(text, 10, FIRST_LETTER))
         for (f in listOf(FIRST_LETTER, RIGHT_TO_LEFT)) assertEquals("$f", text, BidiReading.fromRight(text, f))
-    }
-
-    @Test
-    fun `پ۱۴ the brackets of a text key are swapped one by one and nothing else changes`() {
-        assertEquals("a)b(c", MirzaParentheses.writtenText("a(b)c", opening = true, closing = true).toString())
-        assertEquals(")(", MirzaParentheses.writtenText("()", opening = true, closing = true).toString())
-        assertEquals("no bracket: the same text", "سلام [x]", MirzaParentheses.writtenText("سلام [x]", opening = true, closing = true).toString())
-        // Review 2 of 9 Dec 2026: «(» and «)» in a text key each follow their own key's rule.
-        assertEquals("a(b(c", MirzaParentheses.writtenText("a(b)c", opening = false, closing = true).toString())
-        assertEquals("a)b)c", MirzaParentheses.writtenText("a(b)c", opening = true, closing = false).toString())
-    }
-
-    @Test
-    fun `پ۱۴ the mark is wanted before the character the opening key stored, whichever it is`() {
-        assertTrue(MirzaParentheses.opensLine(")", ')'))
-        assertTrue(MirzaParentheses.opensLine("سلام\n)", ')'))
-        assertFalse("the character written is the one that counts", MirzaParentheses.opensLine("(", ')'))
-        assertFalse(MirzaParentheses.opensLine(")", '('))
-        assertFalse("a persian letter already turned the line", MirzaParentheses.opensLine("سلام )", ')'))
-        assertTrue(MirzaParentheses.endsWithMarked("$rlm)"))
-        assertFalse(MirzaParentheses.endsWithMarked(")"))
     }
 
     @Test
@@ -190,21 +168,8 @@ class ParenthesesTest {
         for (c in ")]}»”’›\uFD3E،,.:؛!؟-'\" aا۱1\n\u200C\u200F") assertFalse("«$c» does not open", MirzaParentheses.opens(c.code))
     }
 
-    /**
-     * Review 3 of ae70ac73, finding 1: the closing key after a stretch of the other direction writes the bracket and a
-     * direction mark when no bracket alone is right at the line's end, before either script and after a full stop.
-     * Where a bracket alone is right, or marks are not allowed (an address field), no mark.
-     */
     @Test
-    fun `پ۱۴ a closing bracket after a stretch of the other direction takes the mark that keeps the pair together`() {
-        fun choice(before: String, rtlKeys: Boolean, marks: Boolean = true) = MirzaParentheses.choice(before, ')'.code, rtlKeys, marks)!!
-        fun closing(c: MirzaParentheses.Choice) = "${MirzaParentheses.written(')'.code, c.swapped).toChar()}${c.mark ?: ""}"
-        assertEquals("Google سرویس (جیمیل)", "(\u200F", closing(choice("Google سرویس )جیمیل", rtlKeys = true)))
-        assertEquals("سلام (hello)", "(\u200F", closing(choice("سلام )hello", rtlKeys = false)))
-        assertEquals("hi سلام)", ")\u200E", closing(choice("hi سلام", rtlKeys = true)))
-        assertNull("print(x): the pair is right alone", choice("تابع print(x", rtlKeys = false).mark)
-        assertNull("a Persian pair: no stretch of the other direction", choice("سلام )خوبی", rtlKeys = true).mark)
-        assertNull("no mark where marks are not written", choice("Google سرویس )جیمیل", rtlKeys = true, marks = false).mark)
+    fun `پ۱۴ a closing bracket and its keyboard mark are recognized as one backspace unit`() {
         assertTrue(MirzaParentheses.endsWithClosingMark("x(\u200F"))
         assertTrue(MirzaParentheses.endsWithClosingMark("x)\u200E"))
         assertFalse(MirzaParentheses.endsWithClosingMark("\u200F("))

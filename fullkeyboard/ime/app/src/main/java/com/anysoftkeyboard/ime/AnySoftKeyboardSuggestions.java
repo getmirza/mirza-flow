@@ -80,6 +80,8 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   private CandidateView mCandidateView;
   @NonNull private CompletionInfo[] mCompletions = EMPTY_COMPLETIONS;
   private long mLastSpaceTimeStamp = NEVER_TIME_STAMP;
+  // Mirza (owner, 12 Dec 2026): only the first of a run of spaces becomes a full stop; the rest stay spaces.
+  private boolean mDoubleSpacePeriodDone = false;
   private long mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
   private boolean mSkipNextSpaceTimeStamp = false;
   @Nullable private Keyboard.Key mLastKey;
@@ -316,6 +318,9 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     // matches the (empty) buffer of the new composition.
     mPromotedRadicalCandidate = null;
     mPromotedRadicalBuffer = null;
+    // Mirza: a field that lost the composing region is written letter by letter until the next start.
+    mMirzaComposingSuspect = false;
+    mMirzaComposingLost = false;
 
     abortCorrectionAndResetPredictionState(false);
   }
@@ -484,6 +489,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     final int oldCandidateEnd = mGlobalCandidateEndPositionDangerous;
     super.onUpdateSelection(
         oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd);
+    mirzaNoteComposingReport(newSelStart, newSelEnd, candidatesStart, candidatesEnd);
     Logger.v(
         TAG,
         "onUpdateSelection: word '%s', position %d.",
@@ -860,7 +866,45 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     mExpectingSelectionUpdateBy = SystemClock.uptimeMillis() + MAX_TIME_TO_EXPECT_SELECTION_UPDATE;
   }
 
+  /**
+   * Mirza (owner's phone, 12 Dec 2026): the separator the last {@link #handleSeparator} wrote, as the app took it (0:
+   * none), and whether a space went after it. The Mirza service reads that bracket back: some apps mirror it.
+   */
+  protected int mMirzaSeparatorWritten = 0;
+
+  protected boolean mMirzaSeparatorSpaceAfter = false;
+
+  /**
+   * Mirza (owner, 13 Dec 2026): what the next {@link #handleSeparator} commits for the bracket key whose code is {@link
+   * #mMirzaCommitFor} (0: nothing special). {@link #mMirzaCommitAs} is the character committed in the key's place (an app
+   * that flips a bracket gets the pre-mirrored one, so one commit is enough; 0: the key's own). {@link
+   * #mMirzaCommitMark} is a direction mark committed in the same text, right after the bracket (0: none). The rules that
+   * decide what the separator does still see the key's own code.
+   */
+  protected int mMirzaCommitFor = 0;
+
+  protected int mMirzaCommitAs = 0;
+  protected char mMirzaCommitMark = 0;
+
+  /** Out: the mark went in the same commit as the separator. */
+  protected boolean mMirzaSeparatorMarked = false;
+
+  /** Out: commit and delete calls the separator made for the bracket (a joined space costs a delete and a commit). */
+  protected int mMirzaSeparatorEdits = 0;
+
+  private String mirzaSeparatorText(int primaryCode, boolean spaceAfter) {
+    final boolean own = mMirzaCommitFor == primaryCode;
+    final int shown = own && mMirzaCommitAs != 0 ? mMirzaCommitAs : primaryCode;
+    final String mark = own && mMirzaCommitMark != 0 ? String.valueOf(mMirzaCommitMark) : "";
+    mMirzaSeparatorMarked = !mark.isEmpty();
+    return new String(Character.toChars(shown)) + mark + (spaceAfter ? " " : "");
+  }
+
   protected void handleSeparator(int primaryCode) {
+    mMirzaSeparatorWritten = 0;
+    mMirzaSeparatorSpaceAfter = false;
+    mMirzaSeparatorMarked = false;
+    mMirzaSeparatorEdits = 0;
     performUpdateSuggestions();
     // Mirza (spec پ۱۴): the engine no longer reverses the parenthesis on right-to-left keyboards (Issue 146); the
     // Mirza service decides which character a bracket key writes (case 14) and passes it in primaryCode.
@@ -971,7 +1015,9 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
           mSkipNextSpaceTimeStamp = true;
           handledOutputToInputConnection = true;
         } else if (mIsDoubleSpaceChangesToPeriod
+            && !mDoubleSpacePeriodDone
             && !mirzaPlainSeparators()
+            && mirzaDoubleSpacePeriodHere()
             && (SystemClock.uptimeMillis() - mLastSpaceTimeStamp) < mMultiTapTimeout) {
           // current text in the input-box should be something like "word "
           // the user pressed on space again. So we want to change the text in the
@@ -979,31 +1025,66 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
           // into "word "->"word. "
           ic.deleteSurroundingText(1, 0);
           ic.commitText(". ", 1);
+          mDoubleSpacePeriodDone = true;
           isEndOfSentence = true;
           handledOutputToInputConnection = true;
         }
       } else {
+        final boolean dotAfterJoinedDot =
+            mLastSwappedPunctSpaceTime != NEVER_TIME_STAMP
+                && separatorKey == '.'
+                && !newLine
+                && !mirzaPlainSeparators()
+                && endsWithDotSpace(ic);
         mLastSwappedPunctSpaceTime = NEVER_TIME_STAMP;
-        final boolean autoAttachPunct = isMirzaAutoAttachPunctuation(separatorKey);
-        if (!mirzaPlainSeparators()
+        if (dotAfterJoinedDot) {
+          // Mirza (owner, 17 Dec 2026): «word .» became «word. »; the next dot right after it joins the first one
+          // («word..», then «word...») instead of following the space the swap added.
+          ic.deleteSurroundingText(1, 0);
+          mMirzaSeparatorEdits += 2;
+          if (ic.commitText(".", 1)) mMirzaSeparatorWritten = primaryCode;
+          handledOutputToInputConnection = true;
+        }
+        // Mirza (owner, 11 Dec 2026): a closing parenthesis joins the word before a space, as a comma does, also when
+        // the last key was not the space key. It may follow punctuation («(why? )»). The other closing brackets too.
+        final boolean closingParen = mirzaClosingBracketJoins(separatorKey);
+        final boolean autoAttachPunct = closingParen || isMirzaAutoAttachPunctuation(separatorKey);
+        if (!dotAfterJoinedDot
+            && !mirzaPlainSeparators()
             && ((mLastSpaceTimeStamp != NEVER_TIME_STAMP /*meaning the previous key was SPACE*/
                     && (mSwapPunctuationAndSpace || newLine)
                     && isSpaceSwapCharacter(separatorKey)
-                    && (!autoAttachPunct || hasSwappableSpaceBeforeCursor(ic)))
+                    && (!autoAttachPunct || hasSpaceToJoin(ic, closingParen)))
                 || (!wasPredicting
                     && !newLine
                     && autoAttachPunct
-                    && hasSwappableSpaceBeforeCursor(ic)))) {
+                    && hasSpaceToJoin(ic, closingParen)))) {
           // current text in the input-box should be something like "word "
           // the user pressed a punctuation (say ","). So we want to change the text in the
           // input-box
           // into "word "->"word, "
           ic.deleteSurroundingText(1, 0);
-          ic.commitText(new String(new int[] {primaryCode}, 0, 1) + (newLine ? "" : " "), 1);
+          mMirzaSeparatorEdits += 2;
+          if (ic.commitText(mirzaSeparatorText(primaryCode, !newLine), 1)) {
+            mMirzaSeparatorWritten = primaryCode;
+            mMirzaSeparatorSpaceAfter = !newLine;
+          } else {
+            mMirzaSeparatorMarked = false;
+          }
           if (!newLine && autoAttachPunct) {
             mLastSwappedPunctSpaceTime = SystemClock.uptimeMillis();
           }
           handledOutputToInputConnection = true;
+        } else if (closingParen && !mirzaPlainSeparators() && hasSpaceToJoin(ic, true)) {
+          // Mirza (11 Dec 2026): a closing bracket that should have joined the word before the space and did not;
+          // the reason is reported.
+          final CharSequence before = ic.getTextBeforeCursor(3, 0);
+          mirzaBracketNotJoined(
+              before == null ? "" : before,
+              wasPredicting,
+              mLastSpaceTimeStamp != NEVER_TIME_STAMP,
+              isAutoCorrect(),
+              mSwapPunctuationAndSpace);
         }
       }
     } else {
@@ -1013,7 +1094,12 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     if (!handledOutputToInputConnection) {
       if (ic != null) {
         // sendKeyChar's KeyEvent makes some editors re-insert the just-committed word.
-        ic.commitText(new String(Character.toChars(primaryCode)), 1);
+        mMirzaSeparatorEdits += 1;
+        if (ic.commitText(mirzaSeparatorText(primaryCode, false), 1)) {
+          mMirzaSeparatorWritten = primaryCode;
+        } else {
+          mMirzaSeparatorMarked = false;
+        }
       } else {
         for (char c : Character.toChars(primaryCode)) {
           sendKeyChar(c);
@@ -1067,6 +1153,24 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     return primaryCode;
   }
 
+  /** Mirza: a closing bracket that joins the word before a space, as a comma does. */
+  protected boolean mirzaClosingBracketJoins(int separatorKey) {
+    return separatorKey == ')';
+  }
+
+  /** Mirza: a closing bracket typed after a space did not join the word before it; [before] is at most 3 chars. */
+  protected void mirzaBracketNotJoined(
+      @NonNull CharSequence before,
+      boolean wasPredicting,
+      boolean lastKeyWasSpace,
+      boolean autoCorrectOn,
+      boolean swapPunctuationAndSpace) {}
+
+  /** Mirza (owner, 22 Dec 2026): false in a field where two spaces stay two spaces (an address, an e-mail). */
+  protected boolean mirzaDoubleSpacePeriodHere() {
+    return true;
+  }
+
   /** Mirza (spec پ۱۷, code mode): a separator is written where it is typed; no space is moved or added. */
   protected boolean mirzaPlainSeparators() {
     return false;
@@ -1085,11 +1189,37 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
   }
 
   private static boolean isSwappedPunctSpaceBeforeCursor(@NonNull InputConnection ic) {
+    final CharSequence before = ic.getTextBeforeCursor(3, 0);
+    if (before == null) return false;
+    int at = before.length() - 1;
+    if (at < 1 || before.charAt(at) != ' ') return false;
+    char joined = before.charAt(--at);
+    // The direction mark the full keyboard writes after a bracket («word)\u200F »): the bracket is before it.
+    if ((joined == '\u200F' || joined == '\u200E') && at > 0) joined = before.charAt(--at);
+    return ")]}\u00BB".indexOf(joined) >= 0 || isMirzaAutoAttachPunctuation(joined);
+  }
+
+  /**
+   * [hasSwappableSpaceBeforeCursor]; for a closing bracket the punctuation before the space does not matter, but an
+   * opening bracket there does: an empty pair («( )», «- [ ]») stays as typed. A direction mark between them is skipped.
+   */
+  private static boolean hasSpaceToJoin(@NonNull InputConnection ic, boolean closingParen) {
+    if (!closingParen) return hasSwappableSpaceBeforeCursor(ic);
+    final CharSequence before = ic.getTextBeforeCursor(3, 0);
+    if (before == null) return false;
+    int at = before.length() - 1;
+    if (at < 1 || before.charAt(at) != ' ') return false;
+    char joined = before.charAt(--at);
+    if (joined == '\u200F' || joined == '\u200E') {
+      if (at == 0) return false;
+      joined = before.charAt(--at);
+    }
+    return !Character.isWhitespace(joined) && "([{\u00AB".indexOf(joined) < 0;
+  }
+
+  private static boolean endsWithDotSpace(@NonNull InputConnection ic) {
     final CharSequence before = ic.getTextBeforeCursor(2, 0);
-    return before != null
-        && before.length() >= 2
-        && before.charAt(1) == ' '
-        && isMirzaAutoAttachPunctuation(before.charAt(0));
+    return before != null && before.length() == 2 && before.charAt(0) == '.' && before.charAt(1) == ' ';
   }
 
   private static boolean hasSwappableSpaceBeforeCursor(@NonNull InputConnection ic) {
@@ -1572,6 +1702,80 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     return mPredictionOn;
   }
 
+  // Mirza (owner, 22 Dec 2026: Bank Melli's app, a web page's name field; every key wrote the whole word again).
+  // Such a field keeps the text of the word being typed and drops its composing region, so the next
+  // setComposingText is inserted beside the word instead of replacing it.
+  // True: the newest report of the field shows the word's place without a composing region.
+  private boolean mMirzaComposingSuspect;
+  // True: this field lost the composing region; letters are committed one by one until the next start of input.
+  private boolean mMirzaComposingLost;
+
+  /**
+   * Every report of the app. A report with a composing region ends the suspicion (an app may report the cursor first
+   * and the region a moment later). A report without one raises it only when it is the newest state of the field:
+   * the keyboard's own composing word ends at the reported cursor and no own edit waits for its report, so a late
+   * report of an earlier edit never raises it.
+   */
+  private void mirzaNoteComposingReport(int newSelStart, int newSelEnd, int candidatesStart, int candidatesEnd) {
+    if (candidatesStart >= 0 && candidatesEnd > candidatesStart) {
+      mMirzaComposingSuspect = false;
+    } else if (!isOwnSelectionReport()) {
+      mMirzaComposingSuspect =
+          !mMirzaComposingLost
+              && mPredictionOn
+              && newSelStart == newSelEnd
+              && mWord.charCount() > 0
+              && mWord.cursorPosition() == mWord.charCount()
+              && isOwnComposingWordEndingAt(newSelEnd);
+    }
+  }
+
+  /**
+   * Before the next key, pick or swipe changes the word. When the field's newest report had no composing region
+   * for the word being typed, the field is read once: the word must be before the cursor, and a field that can tell
+   * (Android 13 and later) must not hold a composing region. Then the word counts as written: the composer is reset
+   * (no text of the field changes) and this field gets its letters committed one by one, without suggestions,
+   * until the next start of input.
+   */
+  protected final void mirzaCheckComposingLost() {
+    if (!mMirzaComposingSuspect) return;
+    mMirzaComposingSuspect = false;
+    if (mMirzaComposingLost || !mPredictionOn || mWord.charCount() == 0 || hasUnreportedOwnEdits()) return;
+    final InputConnection ic = getEditConnection();
+    if (ic == null) return;
+    final String typed = mWord.getTypedWord().toString();
+    final CharSequence before = ic.getTextBeforeCursor(typed.length(), 0);
+    if (before == null || !typed.contentEquals(before)) return;
+    boolean verified = false;
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+      try {
+        final android.view.inputmethod.TextSnapshot snapshot = ic.takeSnapshot();
+        // The field composes and only its reports leave the region out: nothing is lost.
+        if (snapshot != null && snapshot.getCompositionEnd() > snapshot.getCompositionStart()) return;
+        verified = snapshot != null;
+      } catch (RuntimeException e) {
+        Logger.w(TAG, e, "takeSnapshot failed");
+      }
+    }
+    // The text before the cursor looks the same in a healthy field. Where the field cannot say whether it composes,
+    // only a web page's field (the known fault) is switched.
+    if (!verified) {
+      final android.view.inputmethod.EditorInfo info = getCurrentInputEditorInfo();
+      if (info == null
+          || (info.inputType & android.text.InputType.TYPE_MASK_VARIATION)
+              != android.text.InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT) {
+        return;
+      }
+    }
+    mMirzaComposingLost = true;
+    abortCorrectionAndResetPredictionState(false);
+    mPredictionOn = false;
+    onMirzaComposingLost(verified);
+  }
+
+  /** Mirza: the field in use lost the composing region and is now written letter by letter (once per start of input). */
+  protected void onMirzaComposingLost(boolean verified) {}
+
   /**
    * Mirza (owner, 10 Dec 2026, report A): predictions were turned off by a finished input view, and the field went on
    * (the input restarted) without a new start of the input view. Turns them on again for the current field, as {@link
@@ -1579,7 +1783,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
    * The caller decides that the field is one where predictions belong.
    */
   protected void mirzaRestorePredictionOn() {
-    if (mPredictionOn) return;
+    if (mPredictionOn || mMirzaComposingLost) return;
     mKeyboardHandler.removeMessages(KeyboardUIStateHandler.MSG_CLOSE_DICTIONARIES);
     mPredictionOn = true;
     final KeyboardViewContainerView inputViewContainer = getInputViewContainer();
@@ -1946,6 +2150,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
       mLastSpaceTimeStamp = SystemClock.uptimeMillis();
     } else {
       mLastSpaceTimeStamp = NEVER_TIME_STAMP;
+      mDoubleSpacePeriodDone = false;
     }
   }
 

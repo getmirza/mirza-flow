@@ -22,6 +22,13 @@ class MirzaClipStore(
     private val historyOn: () -> Boolean = { true },
     /** A save that failed: the reason only (an exception class), never any clipboard text. */
     private val onError: (String) -> Unit = {},
+    /**
+     * The file (or a line of it) could not be read: pins may be missing here, and that must not read as «unpinned
+     * here» to the account sync ([MirzaPinSync.forgetClipBase]).
+     */
+    private val onUnreadable: () -> Unit = {},
+    /** Where copied pictures and files are kept ([MirzaClipFiles]); null: this store keeps none. */
+    private val ownFiles: MirzaClipFiles.Dirs? = null,
 ) {
     @Volatile var items: List<ClipItem> = emptyList()
         private set
@@ -34,15 +41,21 @@ class MirzaClipStore(
             // History off: the file goes at start too, so a process that died while switching off leaves nothing.
             if (!historyOn()) {
                 runCatching { file.delete() }
+                ownFiles?.let { runCatching { MirzaClipFiles.sweep(it, emptyList()) } }
                 loaded = true
                 notifyChanged()
                 return@execute
             }
-            val read = runCatching { if (file.isFile) MirzaClipCodec.decode(file.readText()) else emptyList() }.getOrDefault(emptyList())
+            val text = runCatching { if (file.isFile) file.readText() else "" }
+            val read = text.getOrNull()?.let(MirzaClipCodec::decode).orEmpty()
+            if (text.isFailure || read.size < text.getOrDefault("").lineSequence().count { it.isNotBlank() }) runCatching(onUnreadable)
             val pruned = MirzaClipHistory.prune(read, clock())
             items = pruned
             loaded = true
             if (pruned != read) save(pruned)
+            // Copies no item names (an expired item's, or left by a process that ended) go. Not after a failed read:
+            // the items may still be in the file.
+            if (text.isSuccess) ownFiles?.let { dirs -> runCatching { MirzaClipFiles.sweep(dirs, pruned.map { it.uri }) } }
             notifyChanged()
         }
     }
@@ -63,7 +76,20 @@ class MirzaClipStore(
         added.firstOrNull { it.text.trim() == text.trim() }?.let { MirzaClipHistory.pin(added, it.id, true) } ?: list
     }
     fun addShot(uri: String, label: String, takenAt: Long) = change { MirzaClipHistory.addShot(it, uri, label, minOf(takenAt, clock())) }
+    /**
+     * A picture or a file copied in another app: [read] copies its bytes into [ownFiles] on the worker and gives its
+     * item (with the copy's address), or null when it is not kept. A copy that did not become an item is deleted.
+     */
+    fun addCopied(read: (MirzaClipFiles.Dirs) -> ClipItem?) = io.execute {
+        val dirs = ownFiles ?: return@execute
+        if (!historyOn()) return@execute
+        val item = runCatching { read(dirs) }.getOrNull() ?: return@execute
+        update { MirzaClipHistory.addCopied(it, item.copy(copiedAt = minOf(item.copiedAt, clock()))) }
+        if (items.none { it.uri == item.uri }) runCatching { MirzaClipFiles.fileOf(dirs, item.uri)?.delete() }
+    }
     fun addImage(uri: String, label: String, takenAt: Long) = change { MirzaClipHistory.addImage(it, uri, label, minOf(takenAt, clock())) }
+    /** The account's pins, merged by [MirzaPinSync]: the pinned texts become exactly [texts] (with history on only). */
+    fun applyPins(texts: List<String>) = change { MirzaClipHistory.syncPins(it, texts, clock()) }
     fun delete(id: Long) = change { MirzaClipHistory.delete(it, id) }
     fun deleteUnpinned() = change { MirzaClipHistory.deleteUnpinned(it) }
 
@@ -74,16 +100,26 @@ class MirzaClipStore(
     fun clearAll(after: () -> Unit = {}) = io.execute {
         items = emptyList()
         runCatching { file.delete() }
+        ownFiles?.let { runCatching { MirzaClipFiles.sweep(it, emptyList()) } }
         runCatching(after)
         notifyChanged()
     }
 
-    private fun change(edit: (List<ClipItem>) -> List<ClipItem>) = io.execute {
-        if (!historyOn()) return@execute
-        val next = MirzaClipHistory.prune(edit(items), clock())
-        if (next == items && (next.isNotEmpty() || !file.exists())) return@execute
+    private fun change(edit: (List<ClipItem>) -> List<ClipItem>) = io.execute { update(edit) }
+
+    /** On the worker. */
+    private fun update(edit: (List<ClipItem>) -> List<ClipItem>) {
+        if (!historyOn()) return
+        val before = items
+        val next = MirzaClipHistory.prune(edit(before), clock())
+        if (next == before && (next.isNotEmpty() || !file.exists())) return
         items = next
         save(next)
+        // An item that left (expired, deleted, cleared, over the caps) takes its copied picture or file with it.
+        ownFiles?.let { dirs ->
+            val kept = next.mapNotNull { it.uri }.toSet()
+            before.forEach { if (it.uri != null && it.uri !in kept) runCatching { MirzaClipFiles.fileOf(dirs, it.uri)?.delete() } }
+        }
         notifyChanged()
     }
 
@@ -123,6 +159,8 @@ class MirzaClipStore(
                     Handler(Looper.getMainLooper())::post,
                     historyOn = { isHistoryOn(appContext) },
                     onError = { reason -> app.getmirza.qalam.Monitoring.event("keyboard_clipboard_save_failed", mapOf("reason" to reason)) },
+                    onUnreadable = { MirzaPinSync.forgetClipBase(appContext) },
+                    ownFiles = MirzaClipFiles.dirs(appContext),
                 )
             }.also { instance = it }
         }
@@ -146,6 +184,8 @@ class MirzaClipStore(
          */
         fun setHistoryOn(context: Context, on: Boolean) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(HISTORY_ON, on).commit()
+            // Clearing the phone is not deleting the pins on the account: the next sync brings them back.
+            if (!on) MirzaPinSync.forgetClipBase(context)
             if (!on) get(context).clearAll()
         }
 

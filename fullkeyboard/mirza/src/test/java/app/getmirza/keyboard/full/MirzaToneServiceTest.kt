@@ -299,6 +299,7 @@ class MirzaToneServiceTest {
         inApp(office)
         kb.swipeReady(listOf("میخوام"))
         repeat(MirzaTone.MIN_SENTENCES) {
+            kb.service.clearSwipeRejected() // the same word is swiped each round; a deleted swipe is otherwise not offered again
             kb.swipe("میخوام")
             kb.backspace() // a swiped word goes in one backspace (picked words go char by char)
             kb.type("میخ")
@@ -348,7 +349,7 @@ class MirzaToneServiceTest {
         kb.tap(bar, tr("بستن", "Close"))
         // A failed answer (502) may work a little later.
         val later = ownRefused(502, text)
-        assertTrue("502: $later", "کار انجام نشد؛ کمی بعد دوباره بزنید" in later)
+        assertTrue("502: $later", ServerActionState.SERVER_ERROR_FA in later)
         assertEquals("each tap was one request of style own", listOf("own", "own"), sent.map { it.getString("style") })
     }
 
@@ -358,12 +359,12 @@ class MirzaToneServiceTest {
         try {
             app.getmirza.qalam.AppLanguage.current = app.getmirza.qalam.Lang.EN
             assertEquals("This choice is not active on the server yet", ServerActionState.NOT_ON_SERVER)
-            assertEquals("That did not work; tap again in a moment", ServerActionState.messageOf(ServerActionState.Outcome.SERVER_ERROR))
+            assertEquals("Mirza server error; text unchanged", ServerActionState.messageOf(ServerActionState.Outcome.SERVER_ERROR))
         } finally {
             app.getmirza.qalam.AppLanguage.current = was
         }
         assertEquals("این گزینه هنوز روی سرور فعال نیست", ServerActionState.NOT_ON_SERVER)
-        assertEquals("کار انجام نشد؛ کمی بعد دوباره بزنید", ServerActionState.messageOf(ServerActionState.Outcome.SERVER_ERROR))
+        assertEquals(ServerActionState.SERVER_ERROR_FA, ServerActionState.messageOf(ServerActionState.Outcome.SERVER_ERROR))
     }
 
     @Test

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Keyboards>
+    <Keyboard nameResId="@string/swedish_keyboard" iconResId="@drawable/ic_status_swedish"
+              layoutResId="@xml/swedish_qwerty" id="@string/main_swedish_keyboard_id"
+              defaultDictionaryLocale="sv" description="@string/swedish_keyboard_description"
+              index="1" defaultEnabled="false" />
+</Keyboards>

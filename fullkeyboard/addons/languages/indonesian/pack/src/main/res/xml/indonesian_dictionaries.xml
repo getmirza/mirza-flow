@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/indonesian_dictionary_description"
+        downloadedDictionary="true"
+        id="5b078ec0-9a5f-4fb3-bd84-1d4507f40108"
+        initialSuggestions="@array/indonesian_initial_suggestions"
+        locale="id"
+        nameResId="@string/indonesian_dictionary"
+        type="binary_resource" />
+</Dictionaries>

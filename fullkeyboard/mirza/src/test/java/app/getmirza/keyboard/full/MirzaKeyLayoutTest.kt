@@ -417,9 +417,10 @@ class MirzaKeyLayoutTest {
     }
 
     @Test
-    fun `the long-press popups of period, kaf and gaf show each diacritic on a kashida line and type the mark alone`() {
+    fun `the long-press popup of the period shows each diacritic on a kashida line and types the mark alone`() {
         val addOn = AnyApplication.getKeyboardFactory(context).enabledAddOn
-        for (code in listOf('.'.code, 'ک'.code, 'گ'.code)) {
+        // Owner, 14 Dec 2026: the marks are only under «.» now («ک» and «گ» repeated them).
+        for (code in listOf('.'.code)) {
             val characters = keys().first { it.primaryCode == code }.popupCharacters.toString()
             val marks = characters.filter { Character.getType(it) == Character.NON_SPACING_MARK.toInt() }
             assertTrue("${code.toChar()} offers diacritics: $characters", marks.length >= 5)

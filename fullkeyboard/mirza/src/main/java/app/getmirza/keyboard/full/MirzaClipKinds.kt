@@ -4,7 +4,7 @@ package app.getmirza.keyboard.full
  * Kinds of clipboard items (spec ک۲). [IMAGE] is a screenshot (work package B4). [ADDRESS] is a postal address
  * (Persian or English, [MirzaAddress]); a history saved before it existed keeps such items as [TEXT].
  */
-enum class ClipKind { CODE, PHONE, CARD, IBAN, URL, EMAIL, ADDRESS, TEXT, IMAGE }
+enum class ClipKind { CODE, PHONE, CARD, IBAN, URL, EMAIL, ADDRESS, TEXT, IMAGE, FILE }
 
 /** Sorts a copied text into a [ClipKind]. Plain Kotlin, no Android: unit-tested in MirzaClipClassifierTest. */
 object MirzaClipClassifier {

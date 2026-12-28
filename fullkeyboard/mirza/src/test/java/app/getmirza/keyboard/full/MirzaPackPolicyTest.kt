@@ -58,33 +58,38 @@ class MirzaPackPolicyTest {
     @Test
     fun `every pack kind of the spec has an id, and the wired tables ship a built-in copy`() {
         assertEquals(
-            listOf("dictionary", "half_space", "next_words", "letters", "emoji", "stickers", "themes", "voice_commands", "iranian_texts", "language_model", "language_model_pieces"),
+            listOf("dictionary", "half_space", "next_words", "letters", "emoji", "stickers", "themes", "voice_commands", "iranian_texts", "language_model", "language_model_pieces", "language_model_en", "language_model_en_pieces", "ai_row"),
             MirzaPackKind.entries.map { it.id },
         )
-        for (k in listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS)) assertTrue(k.asset.isNotEmpty() && k.builtin >= 1)
+        for (k in listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS, MirzaPackKind.AI_ROW)) assertTrue(k.asset.isNotEmpty() && k.builtin >= 1)
     }
 
-    /** Owner, 1 Dec 2026: every build ships the next-word model, so the site's first model pack is not fetched again. */
+    /** Owner, 15 Dec 2026: no model is built in, so the site's first model pack (version 1) is downloaded. */
     @Test
-    fun `the next-word model is built in, so a pack of the same version is not downloaded`() {
+    fun `the next-word model is not built in, so the first model pack is downloaded`() {
         for (k in listOf(MirzaPackKind.LANGUAGE_MODEL, MirzaPackKind.LANGUAGE_MODEL_PIECES)) {
-            assertTrue(k.id, k.builtin >= 1)
-            val e = MirzaPackEntry(k, k.builtin, "https://getmirza.ir/app/keyboard-full/packs/${k.id}-1.bin", sizeBytes = 1000L, sha256 = "a".repeat(64))
-            assertEquals(k.id, MirzaPackPolicy.Decision.HAVE, MirzaPackPolicy.decide(e, running = 99, have = k.builtin, refused = emptySet(), debugOrigin = null))
+            assertEquals(k.id, 0, k.builtin)
+            val e = MirzaPackEntry(k, 1, "https://getmirza.ir/app/keyboard-full/packs/${k.id}-1.bin", sizeBytes = 1000L, sha256 = "a".repeat(64))
+            assertEquals(k.id, MirzaPackPolicy.Decision.DOWNLOAD, MirzaPackPolicy.decide(e, running = 99, have = k.builtin, refused = emptySet(), debugOrigin = null))
         }
     }
 
     @Test
-    fun `remote settings - a bad document is refused as a whole, unknown keys are ignored, missing keys keep their defaults`() {
+    fun `remote settings - a bad key is refused by itself, unknown keys are ignored, missing keys keep their defaults`() {
         val good = MirzaPackPolicy.settings(1, mapOf("packs" to false, "future_switch" to "x"), mapOf("check_hours" to 12))!!
         assertFalse(good.switch("packs"))
         assertTrue("not said: the default", good.switch("update_check"))
         assertEquals(12, good.number("check_hours"))
         assertNull("another format", MirzaPackPolicy.settings(2, emptyMap(), emptyMap()))
-        assertNull("a switch that is not true or false", MirzaPackPolicy.settings(1, mapOf("packs" to "no"), emptyMap()))
-        assertNull("a number out of range", MirzaPackPolicy.settings(1, emptyMap(), mapOf("check_hours" to 0)))
-        assertNull("a number that is not whole", MirzaPackPolicy.settings(1, emptyMap(), mapOf("check_hours" to 1.5)))
-        assertNull("a number given as text", MirzaPackPolicy.settings(1, emptyMap(), mapOf("check_hours" to "6")))
+        // A switch that is not true or false, a number out of range, not whole, or given as text: each by itself.
+        val bad = ArrayList<String>()
+        val mixed = MirzaPackPolicy.settings(1, mapOf("packs" to "no", "swipe" to false), mapOf("check_hours" to 0, "low_minutes" to 1.5, "plan_low_days" to "6"), bad)!!
+        assertEquals(listOf("packs", "check_hours", "low_minutes", "plan_low_days"), bad)
+        assertTrue("its default", mixed.switch("packs"))
+        assertFalse("the good key counts", mixed.switch("swipe"))
+        assertEquals(6, mixed.number("check_hours"))
+        assertEquals(10, mixed.number("low_minutes"))
+        assertEquals(3, mixed.number("plan_low_days"))
         val d = MirzaPackPolicy.Settings.DEFAULTS
         assertTrue(d.switch("packs") && d.switch("update_check"))
         assertEquals(6, d.number("check_hours"))
@@ -113,7 +118,7 @@ class MirzaPackPolicyTest {
     @Test
     fun `only the kinds with a reader today take packs, each up to its own size`() {
         val readable = MirzaPackKind.entries.filter { it.readable }
-        assertEquals(listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS, MirzaPackKind.LANGUAGE_MODEL, MirzaPackKind.LANGUAGE_MODEL_PIECES), readable)
+        assertEquals(listOf(MirzaPackKind.DICTIONARY, MirzaPackKind.HALF_SPACE, MirzaPackKind.NEXT_WORDS, MirzaPackKind.IRANIAN_TEXTS, MirzaPackKind.LANGUAGE_MODEL, MirzaPackKind.LANGUAGE_MODEL_PIECES, MirzaPackKind.LANGUAGE_MODEL_EN, MirzaPackKind.LANGUAGE_MODEL_EN_PIECES, MirzaPackKind.AI_ROW), readable)
         for (k in MirzaPackKind.entries - readable) {
             val e = MirzaPackEntry(k, 2, "https://getmirza.ir/app/keyboard-full/packs/${k.id}-2.tsv", 1000, sha)
             assertEquals(k.id, Decision.NO_READER, MirzaPackPolicy.decide(e, 19, 1, emptyList(), null))
@@ -124,8 +129,11 @@ class MirzaPackPolicyTest {
         // files (about 15 MB + 2 MB, MIRZA_FORK.md) take the total past the 64 MB of the word tables alone.
         val tables = readable.filterNot { it.isLanguageModel }.sumOf { it.maxBytes } * MirzaPackPolicy.FILES_PER_KIND
         assertTrue("$tables", tables <= 64L shl 20)
-        val model = readable.filter { it.isLanguageModel }.sumOf { it.maxBytes } * MirzaPackPolicy.FILES_PER_KIND
-        assertTrue("$model", model <= 64L shl 20)
+        // Each language's model is a pair of its own (the English one since 21 Dec 2026), under the same bound.
+        for ((language, kinds) in readable.filter { it.isLanguageModel }.groupBy { it.modelLanguage }) {
+            val model = kinds.sumOf { it.maxBytes } * MirzaPackPolicy.FILES_PER_KIND
+            assertTrue("$language: $model", model <= 64L shl 20)
+        }
     }
 
     @Test

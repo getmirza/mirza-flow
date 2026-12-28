@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Keyboards>
+    <Keyboard nameResId="@string/russian_keyboard" iconResId="@drawable/ic_status_russian"
+              layoutResId="@xml/russian_qwerty" id="@string/main_russian_keyboard_id"
+              defaultDictionaryLocale="ru" description="@string/russian_keyboard_description"
+              index="1" defaultEnabled="false" />
+</Keyboards>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Keyboards>
+    <Keyboard nameResId="@string/pashto_keyboard" iconResId="@drawable/ic_status_pashto"
+              layoutResId="@xml/pashto_qwerty" id="@string/main_pashto_keyboard_id"
+              defaultDictionaryLocale="ps" description="@string/pashto_keyboard_description"
+              index="1" defaultEnabled="false" />
+</Keyboards>

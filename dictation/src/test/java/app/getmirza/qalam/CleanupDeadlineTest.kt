@@ -55,7 +55,7 @@ class CleanupDeadlineTest {
     }
 
     @Test
-    fun `the renewal call is handed out, and cancelling it keeps the user signed in`() {
+    fun `the renewal is not handed out, so a cancel or a time limit cannot cut it and lose the new tokens`() {
         val values = mutableMapOf<String, Any?>("usso_access" to jwt(now - 10), "usso_refresh" to "refresh-old")
         val renewing = OkHttpClient.Builder().addInterceptor { chain ->
             if (chain.call().isCanceled()) throw IOException("Canceled")
@@ -65,19 +65,35 @@ class CleanupDeadlineTest {
         }.build()
         val auth = AuthManager(memoryPrefs(values), renewing)
         var handed: okhttp3.Call? = null
-        try {
-            auth.accessToken(onCall = { handed = it; it.cancel() }) // the keyboard's «لغو» or its time limit
-            fail("a cancelled renewal must not return a token")
-        } catch (e: IOException) {
-            assertTrue("a network-side end, not a refusal: ${e.message}", e !is ApiException)
-        }
-        assertTrue("the renewal went through the hook", handed != null)
-        assertEquals("still signed in", "refresh-old", values["usso_refresh"])
+        // The keyboard's «لغو» or its time limit would cancel here; the renewal never reaches the hook.
+        assertTrue(auth.accessToken(onCall = { handed = it; it.cancel() }).isNotEmpty())
+        assertTrue("the renewal was not handed to the hook", handed == null)
+        assertEquals("the new refresh token is saved", "refresh-new", values["usso_refresh"])
         assertTrue(auth.isSignedIn)
+    }
 
-        // Without a hook (the voice keyboard) the same renewal simply works.
-        assertTrue(auth.accessToken().isNotEmpty())
-        assertEquals("refresh-new", values["usso_refresh"])
+    @Test
+    fun `closing the keyboard during a renewal does not lose the new tokens`() {
+        val values = java.util.concurrent.ConcurrentHashMap<String, Any?>(mapOf("usso_access" to jwt(now - 10), "usso_refresh" to "refresh-old"))
+        val sent = java.util.concurrent.CountDownLatch(1)
+        val answer = java.util.concurrent.CountDownLatch(1)
+        val renewing = OkHttpClient.Builder().addInterceptor { chain ->
+            sent.countDown() // the server has the old token: it is used up from here on
+            answer.await() // as a socket wait does, this ends with an exception when its thread is interrupted
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"access_token":"${jwt(now + 3600)}","refresh_token":"refresh-new"}""".toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+        val auth = AuthManager(memoryPrefs(values), renewing)
+        val caller = Thread { runCatching { auth.accessToken() } }
+        caller.start()
+        assertTrue(sent.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        caller.interrupt() // what io.shutdownNow() does when the keyboard or the screen closes
+        caller.join(5_000)
+        answer.countDown()
+        val until = System.currentTimeMillis() + 5_000
+        while (values["usso_refresh"] != "refresh-new" && System.currentTimeMillis() < until) Thread.sleep(20)
+        assertEquals("the new refresh token is saved", "refresh-new", values["usso_refresh"])
     }
 
     private val now = System.currentTimeMillis() / 1000

@@ -11,6 +11,7 @@ import com.anysoftkeyboard.api.KeyCodes
 import com.anysoftkeyboard.ime.AnySoftKeyboardSuggestions
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -48,13 +49,13 @@ class MirzaSpellCheckTest {
 
     @After
     fun tearDown() {
-        MirzaSpellCheck.systemMarksEnabled = true
+        MirzaSpellCheck.systemMarksEnabled = false
         kb.stop()
     }
 
     @Test
-    fun `misspelled underline is on by default and top bar prompts are Persian`() {
-        assertTrue("systemMarksEnabled must default to true", MirzaSpellCheck.systemMarksEnabled)
+    fun `misspelled underline is off by default and top bar prompts are Persian`() {
+        assertFalse("systemMarksEnabled must default to false (owner, 14 Dec 2026)", MirzaSpellCheck.systemMarksEnabled)
         assertEquals("افزودن به واژه‌نامه", context.getString(com.menny.android.anysoftkeyboard.R.string.hint_add_to_dictionary))
         assertEquals("\u200F«\u2068سلام\u2069» ذخیره شد", context.getString(com.menny.android.anysoftkeyboard.R.string.added_word, "سلام"))
         assertEquals("حذف؟", context.getString(com.menny.android.anysoftkeyboard.R.string.revert_added_word_question))

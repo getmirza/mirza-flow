@@ -63,6 +63,8 @@ class MirzaFeatureGuardTest {
             override fun breadcrumb(category: String, message: String) { if (category == "action") events += message }
         }
         Keyboard.sMirzaNumberRowShown = true // as the app reads it at start (MirzaNumberRow.load), default on
+        // The top bar is counted button by button; on an occasion day its chip would be there too (spec ه۳).
+        MirzaOccasions.set(context, false)
         kb.start(corrections)
     }
 
@@ -184,7 +186,7 @@ class MirzaFeatureGuardTest {
         for (b in kb.buttons(bar)) assertTrue("${kb.name(b)} fills the bar's height, its icon centred", b.height == 46 && (b as ImageView).scaleType == ImageView.ScaleType.CENTER)
 
         kb.tap(bar, tr("بیشتر", "More"))
-        val more = listOf(tr("یک‌دستی", "1-hand"), tr("برگرد", "Undo"), tr("دوباره", "Redo"), tr("خصوصی", "Private"), tr("انتخاب", "Select"), tr("صفحه‌ی کد", "Code page"), tr("شعر و پیام", "Verses"), tr("تنظیمات", "Settings"))
+        val more = listOf(tr("یک‌دستی", "1-hand"), tr("برگرد", "Undo"), tr("دوباره", "Redo"), tr("خصوصی", "Private"), tr("انتخاب", "Select"), tr("صفحه‌ی کد", "Code page"), tr("شعر و پیام", "Verses"), MirzaDiagReportActivity.TITLE, tr("تنظیمات", "Settings"))
         assertEquals((more + tr("بستن", "Close") + mic).toSet(), kb.buttons(bar).map(kb::name).toSet())
         kb.tap(bar, tr("خصوصی", "Private"))
         assertTrue("private mode on", kb.service.isPrivateNow())
@@ -336,6 +338,47 @@ class MirzaFeatureGuardTest {
         kb.backspace()
     }
 
+    /**
+     * Owner, 14 Dec 2026: an «ایرانی» tab of Iranian-culture emoji. Standard Unicode only (each one is also in a Unicode
+     * group, so the receiver's own font draws it), none of the left-out ones, and a tap writes it as text.
+     */
+    @Test
+    fun `the «ایرانی» tab lists standard emoji and a tap writes one`() {
+        val shipped = MirzaEmoji.parse(File("src/main/assets/emoji.tsv").readText())
+        val iranian = shipped.getValue(MirzaEmoji.IRANIAN)
+        val unicode = shipped.filterKeys { it != MirzaEmoji.IRANIAN }.values.flatten().toSet()
+        assertTrue("about one hundred and thirty: ${iranian.size}", iranian.size in 100..160)
+        assertEquals("no repeats", iranian.size, iranian.toSet().size)
+        assertEquals("all standard Unicode", emptyList<String>(), iranian.filter { it !in unicode })
+        for (left in listOf("🍷", "🍺", "🐷", "👍", "👌")) assertFalse("$left left out", left in iranian)
+        assertEquals("second tab, after the recent ones", MirzaEmoji.IRANIAN, MirzaEmoji.TABS[1].first)
+        MirzaEmoji::class.java.getDeclaredField("groups").apply { isAccessible = true }.set(MirzaEmoji, shipped)
+        kb.tap(kb.topBar.view, tr("ایموجی", "Emoji"))
+        val page = kb.emojiPanel
+        val grid = kb.views(page.view).filterIsInstance<GridView>().single()
+        // The emoji load on their own thread and then open the first tab; a tap before that would be undone.
+        kb.waitFor("emoji loaded") { grid.adapter.count > 0 }
+        kb.tap(page.view, "ایرانی")
+        kb.waitFor("iranian listed") { grid.adapter.count == iranian.size }
+        assertEquals(iranian.first(), grid.adapter.getItem(0))
+        grid.performItemClick(grid, 0, 0)
+        kb.idle()
+        assertEquals(iranian.first(), kb.field.value)
+        kb.tap(page.view, tr("صفحه‌کلید", "Keyboard"))
+    }
+
+    /** An old phone that cannot draw an emoji (an empty box) does not list it, in the «ایرانی» tab as in the others. */
+    @Test
+    fun `emoji the phone cannot draw are left out of every tab`() {
+        MirzaEmoji::class.java.getDeclaredField("groups").apply { isAccessible = true }.set(MirzaEmoji, null)
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val paint = android.graphics.Paint()
+        val groups = MirzaEmoji.groups(context)
+        assertTrue("the tab is read", MirzaEmoji.IRANIAN in groups)
+        for ((key, list) in groups) assertTrue("$key: only drawable", list.all { paint.hasGlyph(it) })
+        MirzaEmoji::class.java.getDeclaredField("groups").apply { isAccessible = true }.set(MirzaEmoji, null)
+    }
+
     // ---- ب۶, ا۱: the «میرزا» row and its states ----
 
     /** ب۶, ا۱ (owner, 24 Nov): signed out the row offers «ورود»; in private mode «مرتب کن» sends nothing; text kept. */
@@ -348,7 +391,6 @@ class MirzaFeatureGuardTest {
         val status = { kb.views(bar).filterIsInstance<TextView>().map { it.text.toString() } }
         assertTrue("signed out: ${status()}", ServerActionState.messageOf(ServerActionState.Outcome.SIGNED_OUT) in status())
         assertTrue("«ورود» offered", kb.buttons(bar).any { kb.name(it) == ServerActionState.Button.SIGN_IN.label })
-        kb.tap(bar, tr("مرتب کن", "Tidy"))
         assertEquals("سلام ", kb.field.value)
         kb.tap(bar, tr("بستن", "Close"))
         assertEquals("closed: the five buttons", 5, kb.buttons(bar).size)
@@ -380,22 +422,31 @@ class MirzaFeatureGuardTest {
             sections.take(4).map { it.title },
         )
         // Spec ا۲ (owner's spec, 3 Azar): «حریم خصوصی» is its own page, before the licences.
-        assertEquals(6, sections.size)
-        assertEquals(MirzaPrivacyPage.TITLE, sections[4].title)
+        // Owner, 14 Dec 2026: «ارسال گزارش مشکل» after it.
+        // Owner, 15 Dec 2026: «مدل‌های میرزا» after the sound page.
+        assertEquals(8, sections.size)
+        assertEquals(tr("مدل‌های میرزا", "Mirza's models"), sections[4].title)
+        assertEquals(MirzaPrivacyPage.TITLE, sections[5].title)
+        assertEquals(MirzaDiagReportActivity.TITLE, sections[6].title)
         fun rows(i: Int) = kb.views(sections[i].view!!).mapNotNull { it.contentDescription?.toString() }
         assertTrue(rows(0).containsAll(listOf("فارسی", "انگلیسی", "عربی")))
         assertTrue(rows(1).containsAll(listOf(tr("تایپ کشیدنی", "Swipe typing"), tr("پیشنهاد کلمه", "Word suggestions"), tr("اصلاح خودکار", "Auto-correct"), tr("سابقه‌ی کلیپ‌بورد", "Clipboard history"))))
-        assertTrue(rows(2).containsAll(listOf(tr("نمایش حرف بالای کلید", "Show letter above key"), tr("ردیف عدد", "Number row"))))
+        assertTrue(rows(2).containsAll(listOf(tr("نمایش حرف بالای کلید", "Show letter above key")) + MirzaLetterDigits.ORDER.map { tr(it.fa, it.en) }))
         assertTrue(rows(3).containsAll(listOf(tr("لرزش هنگام زدن کلید", "Vibrate on key press"), tr("صدای کلید", "Key sound"))))
     }
 
-    /** Owner, 24 Nov («ردیف عدد»): the real setting takes the number row off the Persian keys at the next open; on puts it back. */
+    /**
+     * Owner, 24 Nov («ردیف عدد»): the real setting takes the number row off the Persian keys at the next open; on puts it
+     * back. Since 17 Dec 2026 it is the «بدون ردیف عدد» choice of «عددها».
+     */
     @Test
     fun `the number row setting takes the persian number row off and puts it back`() {
         assertEquals(5, rows().size)
+        var choice = MirzaLetterDigits.Choice.NO_ROW
         fun flip() {
             val page = settings()[2].view!!
-            kb.views(page).first { it.contentDescription == tr("ردیف عدد", "Number row") }.performClick()
+            kb.views(page).first { it.contentDescription == tr(choice.fa, choice.en) }.performClick()
+            choice = MirzaLetterDigits.Choice.PERSIAN
             kb.settle()
             kb.closeAndOpen() // the settings page is open while the keyboard is closed
         }
@@ -463,7 +514,6 @@ class MirzaFeatureGuardTest {
         assertTrue(kb.field.value.endsWith("متن کپی‌شده"))
         kb.tap(kb.topBar.view, tr("کلیپ‌بورد", "Clipboard"))
         kb.tap(kb.topBar.view, tr("هوش مصنوعی میرزا", "Mirza AI"))
-        kb.tap(kb.topBar.view, tr("مرتب کن", "Tidy"))
         kb.tap(kb.topBar.view, tr("حالت صوتی", "Voice mode"))
         kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
         kb.press(KeyCodes.MODE_ALPHABET)
@@ -557,8 +607,8 @@ class MirzaFeatureGuardTest {
 
     /**
      * ظ۱۰: the app as Android reads it (merged manifest and resources): its id and its name. Owner, 28 Nov: one product,
-     * «کیبرد صوتی میرزا» (Mirza Voice Keyboard), on app.getmirza.keyboard; no separate «full keyboard» any more.
-     * Owner, 1 Dec: the name is «کیبرد صوتی فارسی میرزا» (also in Android's microphone question, which shows the app's
+     * «کیبورد صوتی میرزا» (Mirza Voice Keyboard), on app.getmirza.keyboard; no separate «full keyboard» any more.
+     * Owner, 1 Dec: the name is «کیبورد صوتی فارسی میرزا» (also in Android's microphone question, which shows the app's
      * name); the home-screen icon keeps the short name.
      */
     @Test
@@ -569,8 +619,8 @@ class MirzaFeatureGuardTest {
         val imeLabel = if (ime.labelRes != 0) ime.labelRes else context.applicationInfo.labelRes
         val launcher = context.packageManager.getActivityInfo(android.content.ComponentName(context, app.getmirza.keyboard.KeyboardActivity::class.java), 0)
         for ((language, name, short) in listOf(
-            Triple("fa", "کیبرد صوتی فارسی میرزا", "کیبرد صوتی میرزا"),
-            Triple("en", "کیبرد صوتی فارسی میرزا", "کیبرد صوتی میرزا"),
+            Triple("fa", "کیبورد صوتی فارسی میرزا", "کیبورد صوتی میرزا"),
+            Triple("en", "کیبورد صوتی فارسی میرزا", "کیبورد صوتی میرزا"),
         )) {
             val config = android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale(language)) }
             val res = context.createConfigurationContext(config).resources

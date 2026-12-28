@@ -53,7 +53,7 @@ class KeyboardSettingsCard(
             setOnClickListener { MirzaKeyboard.setUp(activity) }
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(context.text(tr("کیبرد میرزا", "Mirza keyboard"), MirzaTokens.Type.body1))
+                addView(context.text(tr("کیبورد میرزا", "Mirza keyboard"), MirzaTokens.Type.body1))
                 addView(keyboardValue)
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
             addView(IconView(context, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(context.dp(20), context.dp(20)))
@@ -78,7 +78,7 @@ class KeyboardSettingsCard(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = context.dp(MirzaTokens.Size.LIST_ROW)
-            addView(context.text(tr("ظاهر کیبرد", "Keyboard look"), MirzaTokens.Type.body1), LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
+            addView(context.text(tr("ظاهر کیبورد", "Keyboard look"), MirzaTokens.Type.body1), LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(8) })
             addView(segmented(context, listOf(tr("مثل گوشی", "Like phone"), tr("روشن", "Light"), tr("تیره", "Dark")), prefs.keyboardLook.ordinal) { i ->
                 prefs.keyboardLook = KeyboardLook.entries[i]
             })
@@ -126,14 +126,26 @@ class KeyboardSettingsCard(
     fun missing(): String? {
         if (!MirzaKeyboard.isInUse(activity)) {
             // Says what the tap does (owner, 22 Nov: a user who had switched keyboards did not know what to do).
-            return if (MirzaKeyboard.isOn(activity)) tr("کیبرد دیگری انتخاب شده. اینجا بزنید و «${MirzaKeyboard.name()}» را انتخاب کنید.", "Another keyboard is in use. Tap here and pick «${MirzaKeyboard.name()}».")
-            else tr("کیبرد میرزا خاموش است. اینجا بزنید و کلید کنار «${MirzaKeyboard.name()}» را روشن کنید.", "The Mirza keyboard is off. Tap here and switch on «${MirzaKeyboard.name()}».")
+            return if (MirzaKeyboard.isOn(activity)) tr("کیبورد دیگری انتخاب شده. اینجا بزنید و «${MirzaKeyboard.name()}» را انتخاب کنید.", "Another keyboard is in use. Tap here and pick «${MirzaKeyboard.name()}».")
+            else tr("کیبورد میرزا خاموش است. اینجا بزنید و کلید کنار «${MirzaKeyboard.name()}» را روشن کنید.", "The Mirza keyboard is off. Tap here and switch on «${MirzaKeyboard.name()}».")
         }
         // A person who skipped the try screen, or said no once, had no way in the app to allow it (review, 1 Dec).
-        if (micMissing()) return tr("کیبرد هنوز اجازه‌ی میکروفون ندارد. اینجا بزنید و اجازه بدهید.", "The keyboard can't use the microphone yet. Tap here to allow it.")
-        if (!FloatingButton.isAvailable(activity)) return null
-        val bubble = bubbleMissing()
-        return if (prefs.bubbleEnabled && bubble.isNotEmpty()) bubbleLine(bubble) else null
+        if (micMissing()) return tr("کیبورد هنوز اجازه‌ی میکروفون ندارد. اینجا بزنید و اجازه بدهید.", "The keyboard can't use the microphone yet. Tap here to allow it.")
+        if (bubbleNeeded()) return bubbleLine(bubbleMissing())
+        // A processor the voice model cannot run on would be told to do a step it can never finish (review, 16 Dec).
+        return if (OfflineSetup.isSupported()) voiceLine(OwnVoiceStore.isEnrolled(activity), OwnVoiceStore.hasPending(activity)) else null
+    }
+
+    /** «صدای من» is not recorded, or recorded and still waiting for its download (owner, 16 Dec: one action left). */
+    fun voiceMissing() = OfflineSetup.isSupported() && voiceLine(OwnVoiceStore.isEnrolled(activity), OwnVoiceStore.hasPending(activity)) != null
+
+    private var voiceRow: OwnVoiceRow? = null
+
+    /** Opens the recording (the model downloads behind it), or finishes a recording that waits for its download. */
+    fun fixVoice(redraw: () -> Unit) {
+        Monitoring.event("own_voice_from_home", mapOf("pending" to OwnVoiceStore.hasPending(activity)))
+        voiceRow?.detach()
+        OwnVoiceRow(activity, redraw).also { voiceRow = it }.begin(redraw)
     }
 
     fun micMissing() = activity.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -142,10 +154,16 @@ class KeyboardSettingsCard(
      * The tap on the [missing] line: the keyboard's setup, or Android's microphone question ([askMicrophone]; its
      * answer goes to [MicPermission.afterResult], which opens the app's page in Android's settings once it is blocked).
      */
-    fun fixMissing(askMicrophone: () -> Unit) {
+    fun fixMissing(askMicrophone: () -> Unit, redraw: () -> Unit = {}) {
         if (!MirzaKeyboard.isInUse(activity)) MirzaKeyboard.setUp(activity)
         else if (micMissing()) askMicrophone()
+        else if (voiceIsNext()) fixVoice(redraw)
     }
+
+    /** The voice is the one step left on the [missing] line. */
+    fun voiceIsNext() = MirzaKeyboard.isInUse(activity) && !micMissing() && !bubbleNeeded() && voiceMissing()
+
+    private fun bubbleNeeded() = FloatingButton.isAvailable(activity) && prefs.bubbleEnabled && bubbleMissing().isNotEmpty()
 
     private fun bubbleMissing() = listOfNotNull(
         if (!Settings.canDrawOverlays(activity)) tr("نمایش روی برنامه‌ها", "Display over other apps") else null,
@@ -154,4 +172,11 @@ class KeyboardSettingsCard(
 
     private fun bubbleLine(missing: List<String>) =
         tr("برای حباب ${Dates.persianDigits(missing.size.toString())} اجازه مانده", "The bubble needs ${missing.size} more permission(s)")
+}
+
+/** The home's line for «صدای من», or null once it is recorded. */
+internal fun voiceLine(enrolled: Boolean, pending: Boolean): String? = when {
+    enrolled -> null
+    pending -> tr("صدای شما ضبط شده ولی هنوز ثبت نشده. اینجا بزنید تا ثبتش تمام شود.", "Your voice is recorded but not saved yet. Tap here to finish.")
+    else -> tr("صدای خودتان را هنوز ضبط نکرده‌اید. اینجا بزنید و حدود ۱۲ ثانیه حرف بزنید تا میرزا فقط صدای شما را بنویسد.", "You haven't recorded your voice yet. Tap here and speak for about 12 seconds so Mirza writes only your voice.")
 }

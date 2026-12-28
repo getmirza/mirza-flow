@@ -28,6 +28,7 @@ import android.graphics.Paint;
 import android.graphics.Paint.Align;
 import android.graphics.Paint.FontMetrics;
 import android.graphics.Rect;
+import android.graphics.RenderNode;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -91,12 +92,21 @@ import java.util.List;
 import java.util.Map;
 
 public class AnyKeyboardViewBase extends View implements InputViewBinder, PointerTracker.UIProxy {
+  /** Mirza: the floating keyboard's width in pixels; 0 while the keyboard is docked. */
+  public static int sMirzaBoxWidth;
+
 
   /**
    * Mirza (A7 review 1; owner, 27 Nov): how long space is held before its own long press, while a space-bar slide is
    * set. A finger that rests a moment and then slides still slides ("hold the space bar and move").
    */
   public static final int MIRZA_SPACE_HOLD_MS = 600;
+
+  /**
+   * Mirza (owner, 14 Dec 2026): a held key (backspace) repeats no sooner than this, whatever the long-press delay. A
+   * deliberate press of 350 ms deleted two characters. AOSP's keyboard waits 400 ms (config_key_repeat_start_timeout).
+   */
+  static final int MIRZA_KEY_REPEAT_START_MS = 400;
 
   /**
    * Mirza: the key font size setting, a factor on the theme's letter and label size. Read when a theme is set on a
@@ -106,9 +116,18 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   /** Mirza (owner, 6 Dec 2026): show/hide key boxes around letter keys (Samsung default: true, Google default: false). */
   public static volatile boolean sMirzaShowKeyBorders = true;
   private boolean mMirzaLastDrawnKeyBorders = true;
+  private boolean mMirzaLastDrawnSoftIcons = false;
+  private Drawable mMirzaSoftHalfSpace;
   /** Mirza (owner, 6 Dec 2026): draw < > arrows on spacebar only when space-slide switches language (Samsung mode). */
   public static volatile boolean sMirzaShowSpaceLanguageArrows = true;
   private boolean mMirzaLastDrawnSpaceLanguageArrows = true;
+  /**
+   * Mirza (owner, 19 Dec 2026): soft, Samsung-like shift and half-space icons while the Samsung layout template is
+   * chosen. Set by the Mirza app from its settings.
+   */
+  public static volatile boolean sMirzaSoftIcons = false;
+  /** Cache slot of the soft shift icon in {@link #mKeysIcons}, apart from every key code. */
+  private static final int MIRZA_SOFT_SHIFT_SLOT = Integer.MIN_VALUE + 1;
   // Miscellaneous constants
   public static final int NOT_A_KEY = -1;
   static final String TAG = "ASKKbdViewBase";
@@ -449,6 +468,39 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
 
   // Drawing
   private Keyboard.Key[] mKeys;
+
+  /**
+   * Mirza (owner, 14 Dec 2026: drawing as native and fast as possible). Android 10+ with hardware drawing: each key's
+   * drawing is recorded once into its own RenderNode, which Android's native renderer replays; a key press records
+   * only the keys that changed. Before this every frame recorded every key again (the dirty-rectangle code below is
+   * ignored by hardware drawing: the clip is always the whole view), with a new StaticLayout for each long label.
+   */
+  @Nullable private RenderNode[] mKeyNodes;
+  @Nullable private Keyboard.Key[] mKeyNodesFor;
+  @Nullable private boolean[] mKeyNodeDirty;
+  private boolean mKeyNodesAllDirty = true;
+  private int mKeyNodesWidth;
+  private int mKeyNodesHeight;
+
+  /** A plain invalidate() may come from any change: every key is drawn again (invalidateKey marks only its key). */
+  @Override
+  public void invalidate() {
+    mKeyNodesAllDirty = true;
+    super.invalidate();
+  }
+
+  private void markKeyNodeDirty(Keyboard.Key key) {
+    final Keyboard.Key[] keys = mKeyNodesFor;
+    final boolean[] dirty = mKeyNodeDirty;
+    if (keys == null || dirty == null) return;
+    for (int i = 0; i < keys.length; i++) {
+      if (keys[i] == key) {
+        dirty[i] = true;
+        return;
+      }
+    }
+    mKeyNodesAllDirty = true;
+  }
   private KeyPreviewsController mKeyPreviewsManager = new NullKeyPreviewsManager();
   private long mLastTimeHadTwoFingers = 0;
 
@@ -629,9 +681,11 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
             .asObservable()
             .map(Integer::parseInt)
             .subscribe(
-                value ->
-                    mSharedPointerTrackersData.delayBeforeKeyRepeatStart =
-                        mSharedPointerTrackersData.longPressKeyTimeout = value,
+                value -> {
+                  mSharedPointerTrackersData.longPressKeyTimeout = value;
+                  mSharedPointerTrackersData.delayBeforeKeyRepeatStart =
+                      Math.max(value, MIRZA_KEY_REPEAT_START_MS);
+                },
                 GenericOnError.onError("failed to get settings_key_long_press_timeout")));
     mDisposables.add(
         rxSharedPrefs
@@ -641,9 +695,11 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
             .asObservable()
             .map(Integer::parseInt)
             .subscribe(
-                value ->
-                    mSharedPointerTrackersData.delayBeforeKeyRepeatStart =
-                        mSharedPointerTrackersData.longPressKeyTimeout = value,
+                value -> {
+                  mSharedPointerTrackersData.longPressKeyTimeout = value;
+                  mSharedPointerTrackersData.delayBeforeKeyRepeatStart =
+                      Math.max(value, MIRZA_KEY_REPEAT_START_MS);
+                },
                 GenericOnError.onError("failed to get settings_key_long_press_timeout")));
     mDisposables.add(
         rxSharedPrefs
@@ -942,7 +998,10 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     setPadding(padding[0], padding[1], padding[2], padding[3]);
 
     final Resources res = getResources();
-    final int viewWidth = (getWidth() > 0) ? getWidth() : res.getDisplayMetrics().widthPixels;
+    final int viewWidth =
+        sMirzaBoxWidth > 0
+            ? sMirzaBoxWidth
+            : (getWidth() > 0) ? getWidth() : res.getDisplayMetrics().widthPixels;
     mKeyboardDimens.setKeyboardMaxWidth(viewWidth - padding[0] - padding[2]);
     mPaint.setTextSize(mKeyTextSize);
   }
@@ -1190,6 +1249,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     mKeyPressTimingHandler.cancelAllMessages();
     mKeyPreviewsManager.cancelAllPreviews();
     mKeyboard = keyboard;
+    if (!(keyboard instanceof com.anysoftkeyboard.keyboards.AnyPopupKeyboard)) com.anysoftkeyboard.mirza.MirzaDiag.layout(keyboard.getKeyboardName(), keyboard.isAlphabetKeyboard());
     mKeyboardName = spaceKeyName(keyboard);
     mKeys = mKeyDetector.setKeyboard(keyboard, keyboard.getShiftKey());
     mKeyDetector.setCorrection(-getPaddingLeft(), -getPaddingTop() + verticalCorrection);
@@ -1263,6 +1323,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   @Override
   public boolean setShifted(boolean shifted) {
     if (mKeyboard != null && mKeyboard.setShifted(shifted)) {
+      if (!(mKeyboard instanceof com.anysoftkeyboard.keyboards.AnyPopupKeyboard)) com.anysoftkeyboard.mirza.MirzaDiag.shift(shifted ? com.anysoftkeyboard.mirza.MirzaDiag.SHIFT_ON : com.anysoftkeyboard.mirza.MirzaDiag.SHIFT_OFF);
       // The whole keyboard probably needs to be redrawn
       invalidateAllKeys();
       return true;
@@ -1274,6 +1335,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   public boolean setShiftLocked(boolean shiftLocked) {
     AnyKeyboard keyboard = getKeyboard();
     if (keyboard != null && keyboard.setShiftLocked(shiftLocked)) {
+      if (shiftLocked && !(keyboard instanceof com.anysoftkeyboard.keyboards.AnyPopupKeyboard)) com.anysoftkeyboard.mirza.MirzaDiag.shift(com.anysoftkeyboard.mirza.MirzaDiag.SHIFT_LOCK);
       invalidateAllKeys();
       return true;
     }
@@ -1396,11 +1458,14 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
 
   @Override
   @CallSuper
-  public void onDraw(@NonNull final Canvas canvas) {
-    super.onDraw(canvas);
+  public void onDraw(@NonNull final Canvas viewCanvas) {
+    super.onDraw(viewCanvas);
+    Canvas canvas = viewCanvas;
     if (mKeyboardChanged
         || mMirzaLastDrawnKeyBorders != sMirzaShowKeyBorders
+        || mMirzaLastDrawnSoftIcons != sMirzaSoftIcons
         || mMirzaLastDrawnSpaceLanguageArrows != sMirzaShowSpaceLanguageArrows) {
+      mMirzaLastDrawnSoftIcons = sMirzaSoftIcons;
       mMirzaLastDrawnKeyBorders = sMirzaShowKeyBorders;
       mMirzaLastDrawnSpaceLanguageArrows = sMirzaShowSpaceLanguageArrows;
       invalidateAllKeys();
@@ -1440,6 +1505,25 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     final Keyboard.Key[] keys = mKeys;
     final Keyboard.Key invalidKey = mInvalidatedKey;
 
+    final boolean useNodes =
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
+            && viewCanvas.isHardwareAccelerated();
+    if (useNodes
+        && (mKeyNodesFor != keys
+            || mKeyNodes == null
+            || mKeyNodesWidth != getWidth()
+            || mKeyNodesHeight != getHeight())) {
+      mKeyNodesWidth = getWidth();
+      mKeyNodesHeight = getHeight();
+      mKeyNodes = new RenderNode[keys.length];
+      mKeyNodeDirty = new boolean[keys.length];
+      mKeyNodesFor = keys;
+      mKeyNodesAllDirty = true;
+    }
+    final boolean allNodesDirty = mKeyNodesAllDirty;
+    mKeyNodesAllDirty = false;
+    int keyIndex = -1;
+
     boolean drawSingleKey = false;
     // TODO we should use Rect.inset and Rect.contains here.
     // Is clipRegion completely contained within the invalidated key?
@@ -1453,13 +1537,29 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     }
 
     for (Keyboard.Key keyBase : keys) {
+      keyIndex++;
       final AnyKey key = (AnyKey) keyBase;
       final boolean keyIsSpace = isSpaceKey(key);
-
-      if (drawSingleKey && (invalidKey != key)) {
+      RenderNode node = null;
+      if (useNodes) {
+        node = mKeyNodes[keyIndex];
+        if (node == null) {
+          node = new RenderNode("mirza-key");
+          mKeyNodes[keyIndex] = node;
+        }
+        final boolean changed = allNodesDirty || mKeyNodeDirty[keyIndex] || !node.hasDisplayList();
+        mKeyNodeDirty[keyIndex] = false;
+        if (!changed) {
+          viewCanvas.drawRenderNode(node);
+          continue;
+        }
+        node.setPosition(0, 0, getWidth(), getHeight());
+        canvas = node.beginRecording();
+      } else if (drawSingleKey && (invalidKey != key)) {
         continue;
       }
-      if (!mDirtyRect.intersects(
+      try {
+      if (!useNodes && !mDirtyRect.intersects(
           key.x + kbdPaddingLeft,
           key.y + kbdPaddingTop,
           Keyboard.Key.getEndX(key) + kbdPaddingLeft,
@@ -1723,6 +1823,12 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       }
 
       canvas.translate(-key.x - kbdPaddingLeft, -key.y - kbdPaddingTop);
+      } finally {
+        if (node != null) {
+          node.endRecording();
+          viewCanvas.drawRenderNode(node);
+        }
+      }
     }
     mInvalidatedKey = null;
 
@@ -2000,6 +2106,13 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       return key.iconPreview;
     }
     if (key.icon != null) {
+      if (sMirzaSoftIcons && key.getPrimaryCode() == com.anysoftkeyboard.mirza.MirzaKeyIcon.HALF_SPACE) {
+        if (mMirzaSoftHalfSpace == null) {
+          mMirzaSoftHalfSpace = getContext().getDrawable(R.drawable.mirza_soft_half_space);
+          if (mMirzaSoftHalfSpace != null) KeyboardSupport.updateDrawableBounds(mMirzaSoftHalfSpace);
+        }
+        if (mMirzaSoftHalfSpace != null) return mMirzaSoftHalfSpace;
+      }
       return key.icon;
     }
 
@@ -2008,6 +2121,17 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
 
   @Nullable
   public Drawable getDrawableForKeyCode(int keyCode) {
+    if (sMirzaSoftIcons && keyCode == KeyCodes.SHIFT) {
+      Drawable soft = mKeysIcons.get(MIRZA_SOFT_SHIFT_SLOT);
+      if (soft == null) {
+        soft = getContext().getDrawable(R.drawable.mirza_soft_shift_set);
+        if (soft != null) {
+          mThemeOverlayCombiner.applyOnIcon(soft);
+          mKeysIcons.put(MIRZA_SOFT_SHIFT_SLOT, soft);
+        }
+      }
+      if (soft != null) return soft;
+    }
     Drawable icon = mKeysIcons.get(keyCode);
 
     if (icon == null) {
@@ -2150,6 +2274,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       return;
     }
     mInvalidatedKey = key;
+    markKeyNodeDirty(key);
     // TODO we should clean up this and record key's region to use in
     // onBufferDraw.
     mDirtyRect.union(
@@ -2254,6 +2379,26 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     return mPointerTrackers.get(id);
   }
 
+  /**
+   * Mirza (owner, 14 Dec 2026: «گاهی گ الکی روشن میمونه»): once the last finger is up, no key is drawn pressed. Some
+   * paths take the lift away from the key's tracker (a swipe the gesture detector keeps, a page change under the finger),
+   * and the key stayed lit until it was touched again. Runs after every handler, whichever one took the event.
+   */
+  @Override
+  public boolean dispatchTouchEvent(MotionEvent event) {
+    final boolean handled = super.dispatchTouchEvent(event);
+    final int action = event.getActionMasked();
+    if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && mKeyboard != null) {
+      for (Keyboard.Key key : mKeyboard.getKeys()) {
+        if (key.pressed) {
+          key.onReleased();
+          invalidateKey(key);
+        }
+      }
+    }
+    return handled;
+  }
+
   @Override
   public boolean onTouchEvent(@NonNull MotionEvent nativeMotionEvent) {
     if (mKeyboard == null) {
@@ -2265,6 +2410,10 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN
         || action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
       com.anysoftkeyboard.mirza.MirzaSpeed.touched(nativeMotionEvent.getEventTime());
+    }
+    if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+      final int down = nativeMotionEvent.getActionIndex();
+      com.anysoftkeyboard.mirza.MirzaDiag.touch(nativeMotionEvent.getPointerId(down), nativeMotionEvent.getPressure(down), nativeMotionEvent.getSize(down));
     }
     final int pointerCount = nativeMotionEvent.getPointerCount();
     if (pointerCount > 1) {
@@ -2303,7 +2452,11 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       // Key repeating timer will be canceled if 2 or more keys are in
       // action, and current
       // event (UP or DOWN) is non-modifier key.
-      if (pointerCount > 1 && !tracker.isModifier()) {
+      // Mirza (owner, 14 Dec 2026): not the lift of a finger already let go when the repeating key went down
+      // (onDownEvent): a letter thumb lifting must not stop a held backspace.
+      if (pointerCount > 1
+          && !tracker.isModifier()
+          && (action != MotionEvent.ACTION_POINTER_UP || mPointerQueue.lastIndexOf(tracker) >= 0)) {
         mKeyPressTimingHandler.cancelKeyRepeatTimer();
       }
       // Up event will pass through.
@@ -2349,6 +2502,11 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       // already being tracked
       // should be released.
       mPointerQueue.releaseAllPointersExcept(tracker, eventTime);
+    } else if (tracker.isOnRepeatableKey(x, y)) {
+      // Mirza (owner, 14 Dec 2026): a repeatable key (backspace) acts on its down, a letter on its lift. A letter
+      // still held when backspace goes down (fast two-thumb typing) is typed first, so backspace deletes it and not
+      // the character before it. Modifiers stay held (Shift + backspace deletes a word).
+      mPointerQueue.releaseAllPointersOlderThan(tracker, eventTime);
     }
     tracker.onDownEvent(x, y, eventTime);
     mPointerQueue.add(tracker);

@@ -17,10 +17,28 @@ import org.json.JSONObject
 object TelegramSignIn {
     const val CLIENT_ID = "7753546636"
     private const val BASE = "https://oauth.telegram.org"
-    private const val SCOPE = "openid profile"
+    // The phone number too, with the person's yes on Telegram's screen (owner, 16 Dec).
+    private const val SCOPE = "openid profile phone"
     const val RETURN_PATH = "/tglogin"
 
     fun redirectUri(host: String) = "https://$host$RETURN_PATH"
+
+    /**
+     * Android sends https://[host] links to this app, not to the browser: the App Link is verified, or the person
+     * chose this app for it. Android 11 and older ask which app opens it, and this app is in the list.
+     */
+    fun linkOpensHere(context: android.content.Context, host: String): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 31) return true
+        return runCatching {
+            val manager = context.getSystemService(android.content.pm.verify.domain.DomainVerificationManager::class.java)
+            val user = manager.getDomainVerificationUserState(context.packageName) ?: return@runCatching true
+            // «Open supported links» switched off sends every link to the browser, verified or not (review, 16 Dec).
+            if (!user.isLinkHandlingAllowed) return@runCatching false
+            val state = user.hostToStateMap[host]
+            state == android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_VERIFIED ||
+                state == android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_SELECTED
+        }.getOrDefault(true)
+    }
 
     /** The address the Telegram app opens for the yes, or null when Telegram does not answer. Blocking. */
     fun appUrl(http: OkHttpClient, host: String, challenge: String, state: String): String? {

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="hebrew_dictionary">Hebrew</string>
+    <string name="hebrew_dictionary_description">Hebrew word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="hebrew_keyboard">Hebrew</string>
+    <string name="hebrew_keyboard_description">Hebrew layout (right-to-left script)</string>
+    <string name="main_hebrew_keyboard_id" translatable="false">448f35e2-8043-4a14-ba88-a1bb6b5c340a</string>
+
+    <string-array name="hebrew_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

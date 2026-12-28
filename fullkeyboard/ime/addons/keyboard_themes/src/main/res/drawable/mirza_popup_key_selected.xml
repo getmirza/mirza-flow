@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The popup key under the finger (owner, 14 Dec 2026: the marks above «.» had no highlight, so picking one was hard):
+     Mirza's action blue, with white text it is above 4.5:1 in every theme. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#3366FF" />
+    <corners android:radius="7dp" />
+</shape>

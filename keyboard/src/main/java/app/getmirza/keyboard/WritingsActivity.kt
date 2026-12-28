@@ -145,7 +145,7 @@ class WritingsActivity : android.app.Activity() {
             // Signed out: the phone's own dictations, then the line that says the rest comes after signing in.
             !signedIn -> tr("بعد از ورود به حساب، متن‌هایی که با صدا نوشته‌اید اینجا می‌آید.", "After you sign in, what you wrote by voice shows here.")
             none && query.isNotEmpty() -> tr("چیزی پیدا نشد.", "Nothing found.")
-            none -> tr("هنوز نوشته‌ای نیست. در هر برنامه‌ای میکروفون آبی کیبرد میرزا را بزنید و حرف بزنید.", "Nothing yet. In any app, tap the Mirza keyboard's blue microphone and speak.")
+            none -> tr("هنوز نوشته‌ای نیست. در هر برنامه‌ای میکروفون آبی کیبورد میرزا را بزنید و حرف بزنید.", "Nothing yet. In any app, tap the Mirza keyboard's blue microphone and speak.")
             !pager.hasMore -> tr("همه‌ی نوشته‌ها همین‌هاست (${pager.items.size}).", "That is all of it (${pager.items.size}).")
             else -> ""
         }

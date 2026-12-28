@@ -46,6 +46,8 @@ class StatusCard(
     private val onStatus: (DictationSubscription?) -> Unit = {},
     /** Blocking read of the status; the server's by default. */
     private val fetch: () -> DictationSubscription = { api.subscription() },
+    /** On the account page, whose «اشتراک‌ها» row right under it opens the same page as «جزئیات». */
+    private val onAccountPage: Boolean = false,
 ) {
     /** What the card shows now (tests read it). */
     var face: StatusFace? = null
@@ -117,7 +119,7 @@ class StatusCard(
                     addView(IconView(activity, icon, accent).apply { isClickable = false },
                         android.widget.FrameLayout.LayoutParams(activity.dp(18), activity.dp(18), Gravity.CENTER))
                 }, LinearLayout.LayoutParams(activity.dp(32), activity.dp(32)))
-                val summary = listOfNotNull(f.title, f.amount, f.until).filter { it.isNotBlank() }.joinToString(" · ")
+                val summary = listOfNotNull(f.title, f.amount, f.usage, f.until).filter { it.isNotBlank() }.joinToString(" · ")
                 addView(LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(activity.text(tr("اشتراک دیکته", "Dictation plan"), MirzaTokens.Type.label, MirzaTokens.textSecondary))
@@ -156,7 +158,20 @@ class StatusCard(
         f.amount?.let {
             body.addView(activity.text(it, MirzaTokens.Type.h4), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
         }
-        f.progress?.let { body.addView(bar(it, accent), LinearLayout.LayoutParams(MATCH, activity.dp(8)).apply { topMargin = activity.dp(8) }) }
+        if (f.locked) {
+            // Used up (owner, 16 Dec 2026): the quota bar is full, with a lock, and says how much was used.
+            body.addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(IconView(activity, Icon.LOCK, accent).apply { isClickable = false },
+                    LinearLayout.LayoutParams(activity.dp(18), activity.dp(18)).apply { marginEnd = activity.dp(8) })
+                addView(bar(1f, accent), LinearLayout.LayoutParams(0, activity.dp(8), 1f))
+            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
+            f.usage?.let {
+                body.addView(activity.text(it, MirzaTokens.Type.caption, MirzaTokens.textSecondary),
+                    LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(6) })
+            }
+        } else f.progress?.let { body.addView(bar(it, accent), LinearLayout.LayoutParams(MATCH, activity.dp(8)).apply { topMargin = activity.dp(8) }) }
         f.until?.let {
             body.addView(activity.text(it, MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(6) })
         }
@@ -175,16 +190,16 @@ class StatusCard(
                 MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
         }
 
-        val label = StatusCardModel.label(f.action)
+        val label = f.button ?: StatusCardModel.label(f.action)
         val strong = f.action == StatusAction.BUY || f.action == StatusAction.RENEW || f.action == StatusAction.SIGN_IN || f.action == StatusAction.RETRY
         val button: TextView = if (strong) activity.primaryButton(label) { act(f.action, wholeCard = false) }
         else activity.secondaryButton(label) { act(f.action, wholeCard = false) }
         // The card itself is the one button for the screen reader; its inner button would be a second stop to the same place.
         button.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        body.addView(button, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        if (StatusCardModel.showsButton(f.action, onAccountPage)) body.addView(button, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
 
         // One name for the screen reader: what the card says and what a tap does.
-        view.contentDescription = listOfNotNull(app.getmirza.qalam.tr("اشتراک دیکته", "Dictation plan"), f.title, f.amount, f.until, f.note, label).joinToString(tr("، ", ", "))
+        view.contentDescription = listOfNotNull(app.getmirza.qalam.tr("اشتراک دیکته", "Dictation plan"), f.title, f.amount, f.usage, f.until, f.note, label).joinToString(tr("، ", ", "))
     }
 
     private fun act(action: StatusAction?, wholeCard: Boolean) {

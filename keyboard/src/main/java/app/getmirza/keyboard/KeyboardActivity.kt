@@ -115,7 +115,7 @@ class KeyboardActivity : android.app.Activity() {
                 // The first run tried the keyboard and ended on its closing screen (owner, 3 Dec): home opens with its
                 // subscription card in view, no keyboard over it.
                 // The bubble needs two Android permissions; the keyboard page lists the missing ones with «اجازه بده».
-                if (setUpBubble && !bubbleReady()) Snack.show(this, tr("برای دکمه‌ی شناور، دو اجازه‌ی «نمایش روی برنامه‌ها» و «دسترس‌پذیری» را در صفحه‌ی کیبرد بدهید.", "For the floating button, allow «Display over other apps» and «Accessibility» on the keyboard page."), long = true)
+                if (setUpBubble && !bubbleReady()) Snack.show(this, tr("برای دکمه‌ی شناور، دو اجازه‌ی «نمایش روی برنامه‌ها» و «دسترس‌پذیری» را در صفحه‌ی کیبورد بدهید.", "For the floating button, allow «Display over other apps» and «Accessibility» on the keyboard page."), long = true)
             },
             keyboardApp = true,
             welcomeIcon = R.drawable.ic_keyboard_app_icon,
@@ -132,6 +132,8 @@ class KeyboardActivity : android.app.Activity() {
     }
 
     private fun showHome() {
+        // Right after the first run ends this is the first time the home page shows: the full keyboard may offer contact names (once).
+        content.post { afterHome?.invoke(this) }
         // Order of the page: the update (when there is one), what is still off, try it, recent writing.
         val recentCard = RecentWritingsCard(this, api, io).also { recent = it }.view
         (updateCard.view.parent as? android.view.ViewGroup)?.removeView(updateCard.view)
@@ -148,7 +150,7 @@ class KeyboardActivity : android.app.Activity() {
         }
         val page = KeyboardScreen(this, prefs, api, object : KeyboardScreen.Actions {
             override fun askMicrophone() = this@KeyboardActivity.askMicrophone()
-        }, below = recentCard, topCard = top, openSettings = { openSettings() }, micToTry = false, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName, app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openSettings() } })
+        }, below = recentCard, topCard = top, openSettings = { openSettings() }, micToTry = false, headerEnd = { AccountBadge.create(this, api.auth.isSignedIn, app.getmirza.qalam.shownAccountName(prefs.userDisplayName).orEmpty(), app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openSettings() } })
         keyboardPage = page
         content.removeAllViews()
         content.addView(page.view, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -185,7 +187,10 @@ class KeyboardActivity : android.app.Activity() {
         // The site's payment page sends the buyer back with app.getmirza.keyboard:/paid: show the hours on «تنظیمات».
         if (uri.scheme == "app.getmirza.keyboard" && uri.path == "/paid") {
             intent.data = null
-            return openSettings()
+            openSettings()
+            // The full keyboard's home is its settings: this page is not left under it.
+            if (settingsHome && prefs.onboardingCompleted) finish()
+            return
         }
         val done = { error: String? -> main.post { afterSignIn(error) } }
         when {
@@ -202,6 +207,14 @@ class KeyboardActivity : android.app.Activity() {
 
     private fun afterSignIn(error: String?) {
         if (isDestroyed) return
+        // The full keyboard's home is its settings (owner, 16 Dec 2026: after Telegram's sign-in this page showed
+        // instead): the sign-in return opens them, and this page closes.
+        if (settingsHome && prefs.onboardingCompleted && onboarding == null) {
+            android.widget.Toast.makeText(this, error ?: tr("وارد شدید", "Signed in"), android.widget.Toast.LENGTH_LONG).show()
+            openSettings()
+            finish()
+            return
+        }
         if (error != null) return Snack.show(this, error, long = true)
         onboarding?.signedIn() ?: run {
             refresh()
@@ -216,6 +229,13 @@ class KeyboardActivity : android.app.Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_MIC) { onboarding?.refresh(); refresh(); app.getmirza.qalam.MicPermission.afterResult(this) }
+        // «صدای من» on the first run's models page asks for the microphone with its own code.
+        app.getmirza.qalam.OwnVoiceRow.onMicAnswer(this, requestCode)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) onboarding?.stopped()
     }
 
     override fun onResume() {
@@ -223,6 +243,7 @@ class KeyboardActivity : android.app.Activity() {
         if (isFinishing) return // the full keyboard went on to its settings page
         if (Appearance.changed(this, appliedDark)) { recreate(); return }
         if (prefs.onboardingCompleted) SessionNotice.showIfNeeded(this, prefs, api) { afterSignIn(null) }
+        if (prefs.onboardingCompleted) afterHome?.invoke(this)
         // Back from Android's settings (keyboard list, overlay, accessibility): show what is now on.
         onboarding?.refresh()
         refresh()
@@ -249,7 +270,9 @@ class KeyboardActivity : android.app.Activity() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val REQ_MIC = 22
+    companion object {
+        /** A hook of the full keyboard: runs when the home page is on screen (it offers contact names there, once). */
+        @JvmStatic var afterHome: ((android.app.Activity) -> Unit)? = null
+        private const val REQ_MIC = 22
     }
 }

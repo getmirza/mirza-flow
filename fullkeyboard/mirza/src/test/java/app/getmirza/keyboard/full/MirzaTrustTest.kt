@@ -144,15 +144,15 @@ class MirzaTrustTest {
     fun `C2 the privacy page says what goes where, with an on-phone or with-server mark on each line`() {
         val page = privacyPage()
         val lines = kb.views(page).mapNotNull { it.contentDescription?.toString() }
-        for (line in listOf("کلیپ‌بورد: داخل گوشی", "«مرتب کن»: با سرور", "گفتن با میکروفون بدون اینترنت: داخل گوشی", "گزارش استفاده: با سرور", "واژه‌ها برای بهتر شدن کیبرد: با سرور")) {
+        for (line in listOf("کلیپ‌بورد: داخل گوشی", "«مرتب کن»: با سرور", "گفتن با میکروفون بدون اینترنت: داخل گوشی", "گزارش استفاده: با سرور", "واژه‌ها برای بهتر شدن کیبورد: با سرور")) {
             assertTrue("$line in $lines", line in lines)
         }
         val texts = kb.views(page).filterIsInstance<TextView>().map { it.text.toString() }
         assertTrue("private mode explained", MirzaPrivacy.PRIVATE_NOTE in texts)
         assertTrue(lines.containsAll(listOf(MirzaPrivacyPage.USAGE, MirzaPrivacyPage.WORDS, MirzaPrivacyPage.DELETE)))
-        // The licences stay the last page (MirzaLicencesTest).
+        // The licences stay the last page (MirzaLicencesTest), «ارسال گزارش مشکل» between them (owner, 14 Dec 2026).
         val sections = MirzaKeysSettings.sections(Robolectric.buildActivity(Activity::class.java).setup().get())
-        assertEquals(MirzaPrivacyPage.TITLE, sections[sections.size - 2].title)
+        assertEquals(MirzaPrivacyPage.TITLE, sections[sections.size - 3].title)
     }
 
     /** ب۷: «مرتب کن» says, while it runs, that it is done with the server. */
@@ -272,9 +272,11 @@ class MirzaTrustTest {
     fun `C2b the word switch and the delete request in settings`() {
         val page = privacyPage()
         val switch = kb.views(page).filterIsInstance<ToggleRow>().first { it.contentDescription == MirzaPrivacyPage.WORDS }
-        assertFalse("off until «موافقم»", MirzaWordReports.isOn(context))
+        assertTrue("on by default (owner, 22 Dec 2026)", MirzaWordReports.isOn(context))
         switch.performClick()
-        // C2 review 1, finding 5: the switch opens the disclosure; only its «موافقم» turns reports on.
+        assertFalse("switched off at once", MirzaWordReports.isOn(context))
+        switch.performClick()
+        // The switch opens the disclosure; its «باشه» turns reports on again.
         assertFalse("the switch alone does not turn reports on", MirzaWordReports.isOn(context))
         assertFalse(switch.isChecked)
         assertEquals(MirzaWordsConsentActivity::class.java.name, shadowOf(page.context as Activity).nextStartedActivity?.component?.className)
@@ -287,23 +289,20 @@ class MirzaTrustTest {
     }
 
     @Test
-    fun `C2b the settings card asks once after a few days, «موافقم» turns reports on and «نه» leaves them off`() {
-        // Owner, 1 Dec (flow screen 11): no longer a full page right after the first run; a short card on top of
-        // Settings after three days of use. Its «بیشتر بخوانید» still opens the whole disclosure.
+    fun `C2b the settings card says it from the first run, «باشه» keeps reports on and «مخالفم» turns them off`() {
         val home = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val prefs = app.getmirza.qalam.Prefs(context)
-        prefs.firstOpenAtMs = System.currentTimeMillis()
-        assertNull("not in the first days", MirzaWordReports.consentCard(home) {})
-        prefs.firstOpenAtMs = System.currentTimeMillis() - 4 * 24 * 60 * 60 * 1000L
+        assertTrue("on before any answer", MirzaWordReports.isOn(context))
         var answered = false
         val card = MirzaWordReports.consentCard(home) { answered = true }!!
         val texts = kb.views(card).filterIsInstance<TextView>().map { it.text.toString() }
-        assertTrue("says passwords and whole texts are never sent", texts.any { it.contains("متن کامل و رمزها هرگز فرستاده نمی‌شود") })
+        assertTrue("the card shows the owner's text (23 Dec 2026)", MirzaWordReports.CARD_BODY in texts)
         kb.views(card).first { it.contentDescription == MirzaWordReports.MORE }.performClick()
         assertEquals(MirzaWordsConsentActivity::class.java.name, shadowOf(home).nextStartedActivity?.component?.className)
         val screen = Robolectric.buildActivity(MirzaWordsConsentActivity::class.java).setup().get()
         assertTrue("the whole disclosure says the words go to the server for analysis and evaluation",
-            kb.views(screen.window.decorView).filterIsInstance<TextView>().any { it.text.toString().contains("برای تحلیل و ارزیابی به سرور") })
+            kb.views(screen.window.decorView).filterIsInstance<TextView>().any { it.text.toString().contains("به سرور میرزا") })
+        assertTrue("the whole disclosure names the typed word",
+            kb.views(screen.window.decorView).filterIsInstance<TextView>().any { it.text.toString().contains("واژه‌ی تایپ‌شده") })
         kb.views(card).first { it.contentDescription == MirzaWordReports.AGREE }.performClick()
         assertTrue(MirzaWordReports.isOn(context))
         assertTrue("the card goes away", answered)
@@ -312,6 +311,7 @@ class MirzaTrustTest {
         val again = Robolectric.buildActivity(MirzaWordsConsentActivity::class.java).setup().get()
         kb.views(again.window.decorView).first { it.contentDescription == MirzaWordReports.DECLINE }.performClick()
         assertFalse(MirzaWordReports.isOn(context))
+        assertFalse(app.getmirza.qalam.QualityHub.consentOn(context))
     }
 
     // ---- C2 review 1 ----
@@ -438,6 +438,7 @@ class MirzaTrustTest {
         val page = privacyPage()
         kb.views(page).filterIsInstance<ToggleRow>().first { it.contentDescription == MirzaPrivacyPage.WORDS }.performClick()
         assertFalse(MirzaWordReports.isOn(context))
+        assertFalse(app.getmirza.qalam.QualityHub.consentOn(context))
         assertEquals(MirzaWordsConsentActivity::class.java.name, shadowOf(page.context as Activity).nextStartedActivity?.component?.className)
     }
 
@@ -502,5 +503,22 @@ class MirzaTrustTest {
             usage.names += json.optString("event_name", json.optString("pathname"))
         }
         return usage
+    }
+
+    @Test fun wordOnlyOptOutSurvivesRestartWithoutChangingQuality() {
+        MirzaWordReports.migrateChoice(context)
+        MirzaWordReports.setOn(context, false)
+        MirzaWordReports.migrateChoice(context)
+        assertFalse(MirzaWordReports.isOn(context))
+        assertTrue(app.getmirza.qalam.QualityHub.consentOn(context))
+    }
+
+    @Test fun existingRefusalIsMigratedOnlyOnce() {
+        MirzaWordReports.setOn(context, false)
+        MirzaWordReports.migrateChoice(context)
+        assertFalse(app.getmirza.qalam.QualityHub.consentOn(context))
+        app.getmirza.qalam.QualityHub.setConsent(context, true)
+        MirzaWordReports.migrateChoice(context)
+        assertTrue(app.getmirza.qalam.QualityHub.consentOn(context))
     }
 }

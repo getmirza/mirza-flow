@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/polish_dictionary_description"
+        downloadedDictionary="true"
+        id="5c04e7c5-67f2-42c5-975c-0efe6600bb76"
+        initialSuggestions="@array/polish_initial_suggestions"
+        locale="pl"
+        nameResId="@string/polish_dictionary"
+        type="binary_resource" />
+</Dictionaries>

@@ -125,6 +125,10 @@ class MirzaFullKeyboardRegressionTest {
         assertEquals(MirzaEmoji.MAX_RECENT, (1..60).fold(emptyList<String>()) { r, i -> MirzaEmoji.remember(r, "e$i") }.size)
         val groups = MirzaEmoji.parse(File("src/main/assets/emoji.tsv").readText())
         for ((key, _, _) in MirzaEmoji.TABS.drop(1)) assertTrue(key, groups[key].orEmpty().size > 50)
+        assertEquals(listOf("😀", "👍"), MirzaEmoji.togglePin(listOf("😀"), "👍"))
+        assertEquals(listOf("👍"), MirzaEmoji.togglePin(listOf("😀", "👍"), "😀"))
+        val full = (1..MirzaEmoji.MAX_PINNED).map { "e$it" }
+        assertEquals(full, MirzaEmoji.togglePin(full, "new"))
         assertEquals("😀", groups["smileys"]!!.first())
         val tones = (0x1F3FB..0x1F3FF).map { String(Character.toChars(it)) }
         assertTrue(groups.values.flatten().none { e -> tones.any { e.contains(it) } })
@@ -311,14 +315,15 @@ class MirzaFullKeyboardRegressionTest {
         for (name in listOf("SYSTEM_ALERT_WINDOW", "FlowAccessibilityService", "FlowBubbleService")) {
             assertTrue("noFloating removes $name", Regex(Regex.escape(name) + "\"\\s+tools:node=\"remove\"").containsMatchIn(noFloating))
         }
-        assertTrue("contacts permission removed",
-            File("src/full/AndroidManifest.xml").readText().contains("READ_CONTACTS\" tools:node=\"remove\""))
+        // Owner, 20 Dec: store builds offer contact names (opt-in); the site build still drops the permission.
+        assertTrue("contacts permission removed from the site build",
+            File("src/selfUpdate/AndroidManifest.xml").readText().contains("READ_CONTACTS\" tools:node=\"remove\""))
     }
 
     /** Owner, 24 Nov: the keyboard's own settings choose which languages are on. The last one cannot be switched off. */
     @Test
     fun `keyboard languages are persian english arabic and the last one stays on`() {
-        assertEquals(listOf("فارسی", "انگلیسی", "عربی"), MirzaLanguages.ALL.map { it.name })
+        assertEquals(listOf("فارسی", "انگلیسی", "عربی", "آلمانی", "اردو", "اسپانیایی", "اندونزیایی", "اوکراینی", "ایتالیایی", "پرتغالی", "پشتو", "ترکی آذربایجانی", "ترکی استانبولی", "چکی", "روسی", "رومانیایی", "سوئدی", "عبری", "فرانسوی", "کردی سورانی", "لهستانی", "هلندی", "هندی", "یونانی"), MirzaLanguages.ALL.map { it.name })
         val fa = MirzaLanguages.ALL[0].id
         val en = MirzaLanguages.ALL[1].id
         assertTrue(MirzaLanguages.canTurnOff(fa, listOf(fa, en)))
@@ -371,9 +376,10 @@ class MirzaFullKeyboardRegressionTest {
     fun `coming soon languages send only the language code`() {
         val codes = MirzaRequestedLanguages.ALL.map { it.first }
         assertEquals(codes.distinct(), codes)
-        assertFalse("Persian, English and Arabic are real, not coming soon", codes.any { it in listOf("fa", "en", "ar") })
+        assertFalse("Persian, English, Arabic, Turkish and the added packs are real, not coming soon", codes.any { it in listOf("fa", "en", "ar", "tr", "de", "fr", "ru", "az", "ur", "ps", "ckb") })
         assertEquals("keyboard_language_request", MirzaRequestedLanguages.EVENT)
-        assertEquals(mapOf("language" to "ku"), MirzaRequestedLanguages.props("ku"))
+        assertEquals(mapOf("language" to "xx"), MirzaRequestedLanguages.props("xx"))
+        assertTrue("no language is coming soon any more: the settings section stays hidden", codes.isEmpty())
     }
 
     /** Persian weaknesses (24 Nov): «میروم» offers «می‌روم» next to the typed word, and space writes it. */

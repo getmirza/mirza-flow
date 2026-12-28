@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pashto_dictionary">پشتو</string>
+    <string name="pashto_dictionary_description">فهرست واژه‌های پشتو (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="pashto_keyboard">پشتو</string>
+    <string name="pashto_keyboard_description">چیدمان پشتو (ترتیب کلیدهای عربی؛ ټ ډ ړ ږ ڼ ښ ګ ځ څ ې ۍ ۀ با نگه‌داشتن)</string>
+</resources>

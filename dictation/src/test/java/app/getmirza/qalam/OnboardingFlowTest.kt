@@ -3,8 +3,10 @@ package app.getmirza.qalam
 import app.getmirza.qalam.OnboardingStep.BUBBLE
 import app.getmirza.qalam.OnboardingStep.CLOSING
 import app.getmirza.qalam.OnboardingStep.DOWNLOAD
+import app.getmirza.qalam.OnboardingStep.FROM
 import app.getmirza.qalam.OnboardingStep.KEYBOARD
 import app.getmirza.qalam.OnboardingStep.MODE
+import app.getmirza.qalam.OnboardingStep.MODELS
 import app.getmirza.qalam.OnboardingStep.READY
 import app.getmirza.qalam.OnboardingStep.SIGN_IN
 import app.getmirza.qalam.OnboardingStep.TRY
@@ -15,6 +17,51 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OnboardingFlowTest {
+    // ---- «قبلاً با کدام کیبورد تایپ می‌کردید؟» (owner, 15 Dec 2026) ----
+
+    @Test fun `the full keyboard asks which keyboard before, between the keyboard step and the try screen`() {
+        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD, FROM, TRY, CLOSING), OnboardingFlow.shown(tryScreen = true, fromStep = true))
+        assertEquals(FROM, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = false, tryScreen = true, askFrom = true))
+        assertEquals(TRY, OnboardingFlow.afterFrom())
+    }
+
+    @Test fun `once answered, or before the keyboard is on, the question does not come`() {
+        assertEquals(TRY, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = false, tryScreen = true, askFrom = false))
+        assertEquals(KEYBOARD, OnboardingFlow.afterKeyboard(on = true, inUse = false, mic = false, tryScreen = true, askFrom = true))
+        assertEquals(KEYBOARD, OnboardingFlow.afterKeyboard(on = false, inUse = false, mic = false, tryScreen = true, askFrom = true))
+    }
+
+    @Test fun `the voice app never asks it`() {
+        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD), OnboardingFlow.shown(tryScreen = false, fromStep = true))
+    }
+
+    @Test fun `a turn of the phone on the question goes back through the keyboard check`() {
+        assertEquals(KEYBOARD, OnboardingFlow.restore("FROM", signedIn = true, offlineReady = true))
+    }
+
+    // ---- «مدل‌های میرزا» (owner, 15 Dec 2026) ----
+
+    @Test fun `the full keyboard offers the models after the layout question, before the try screen`() {
+        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD, FROM, MODELS, TRY, CLOSING), OnboardingFlow.shown(tryScreen = true, fromStep = true, modelsStep = true))
+        assertEquals(MODELS, OnboardingFlow.afterFrom(askModels = true))
+        assertEquals(TRY, OnboardingFlow.afterModels())
+    }
+
+    @Test fun `with the layout already answered the models page follows the keyboard step`() {
+        assertEquals(MODELS, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = false, tryScreen = true, askFrom = false, askModels = true))
+        assertEquals(FROM, OnboardingFlow.afterKeyboard(on = true, inUse = true, mic = false, tryScreen = true, askFrom = true, askModels = true))
+    }
+
+    @Test fun `answered models are not asked again, and the voice app has no such page`() {
+        assertEquals(TRY, OnboardingFlow.afterFrom(askModels = false))
+        assertEquals(listOf(WELCOME, DOWNLOAD, KEYBOARD), OnboardingFlow.shown(tryScreen = false, modelsStep = true))
+        assertEquals(KEYBOARD, OnboardingFlow.restore("MODELS", signedIn = true, offlineReady = true))
+    }
+
+    @Test fun `the steps keep their order for the progress dots`() {
+        assertTrue(FROM.ordinal < MODELS.ordinal && MODELS.ordinal < TRY.ordinal)
+    }
+
     // ---- Order of the steps -------------------------------------------------------------------------
 
     @Test fun `qalam shows welcome, download and keyboard`() {
@@ -270,5 +317,23 @@ class OnboardingFlowTest {
     fun `a run an older version left on the download starts on Qalam's one page`() {
         assertEquals(WELCOME, OnboardingFlow.restore("DOWNLOAD", signedIn = false, offlineReady = false, onePage = true))
         assertEquals(DOWNLOAD, OnboardingFlow.restore("DOWNLOAD", signedIn = false, offlineReady = false))
+    }
+
+    // ---- Funnel events ------------------------------------------------------------------------------
+
+    @Test fun `first step event has no previous step`() {
+        assertEquals(mapOf("step" to "welcome"), OnboardingFlow.stepProps(WELCOME, null, 0))
+    }
+
+    @Test fun `step event names the step left and the seconds spent on it`() {
+        assertEquals(mapOf("step" to "keyboard", "from" to "download", "prev_s" to 42), OnboardingFlow.stepProps(KEYBOARD, DOWNLOAD, 42_900))
+    }
+
+    @Test fun `a clock that went back never gives negative seconds`() {
+        assertEquals(0, OnboardingFlow.leaveProps(TRY, -5_000)["s"])
+    }
+
+    @Test fun `leave event names the step and the seconds on it`() {
+        assertEquals(mapOf("step" to "try", "s" to 7), OnboardingFlow.leaveProps(TRY, 7_000))
     }
 }

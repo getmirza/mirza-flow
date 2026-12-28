@@ -8,7 +8,7 @@ import java.util.concurrent.Executor
  * the person's choice. Never the field's text, never a sentence.
  *
  * Refused, before anything is kept: no server address (this build: [app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL] is empty), no
- * «موافقم» or the switch off ([consented]), private mode, every field that is not ordinary text (password,
+ * «مخالفم» or the switch off ([consented]), private mode, every field that is not ordinary text (password,
  * one-time code, card and IBAN, phone, number, address, e-mail), and a word that did not come from the keys (a paste,
  * clipboard content, a word the cursor was put on: [notFromKeys]). A "word" with a digit, a space, a sign or more
  * than [MAX_WORD] letters is refused too, so a card number or an IBAN typed in a chat never goes.
@@ -127,6 +127,17 @@ class WordReporter(
      */
     fun reportRestore(typed: String, corrected: String, typedFromKeys: Boolean, field: FieldKind, privateMode: Boolean): Boolean =
         typedFromKeys && keep(Kind.RESTORE, typed, corrected, typed, field, privateMode)
+
+    /**
+     * The keyboard itself took its correction back (a letter right after the dot that made it): the correction's report,
+     * if it still waits here, is dropped. Nothing is recorded in its place; a report already sent stays.
+     */
+    fun takeBack(typed: String, suggested: String) {
+        synchronized(lock) {
+            val at = queue.indexOfLast { it.kind == Kind.AUTO_CORRECT && it.typed == typed && it.suggested == suggested }
+            if (at >= 0) queue.removeAt(at)
+        }
+    }
 
     private fun keep(kind: Kind, typed: String, suggested: String, chosen: String, field: FieldKind, privateMode: Boolean): Boolean {
         if (!active || privateMode || field != FieldKind.TEXT) return false

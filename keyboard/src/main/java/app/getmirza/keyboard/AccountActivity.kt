@@ -42,6 +42,7 @@ import app.getmirza.qalam.dp
 import app.getmirza.qalam.pageHeader
 import app.getmirza.qalam.rowDivider
 import app.getmirza.qalam.scrollPage
+import app.getmirza.qalam.styleMirza
 import app.getmirza.qalam.text
 import app.getmirza.qalam.textButton
 import app.getmirza.qalam.tr
@@ -97,14 +98,14 @@ class AccountActivity : android.app.Activity() {
         subscription = SubscriptionCard(this, api, io)
         status = StatusCard(this, prefs, api, io, onSignIn = { showSignIn() }, onSignedOut = { drawAccount() })
         accountStatus = StatusCard(this, prefs, api, io, onSignIn = { showSignIn() }, onSignedOut = { drawAccount() },
-            onStatus = { accountSub = it; drawMinutes() })
+            onStatus = { accountSub = it; drawMinutes() }, onAccountPage = true)
         if (BuildConfig.IN_APP_UPDATE && KeyboardUpdates.manualCheck == null) updater = AppUpdater(this, io, api)
         supportForm = SupportForm(this, api, io)
         val support = card {
             addView(cardTitle(tr("پشتیبانی", "Support")))
             addView(supportForm.view)
             addView(rowDivider(this@AccountActivity), LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(12) })
-            DiagnosticLogRows.addTo(this, this@AccountActivity, prefs, "$packageName.logs", tr("کیبرد صوتی فارسی میرزا ${BuildConfig.VERSION_NAME}", "Mirza Persian Voice Keyboard ${BuildConfig.VERSION_NAME}"))
+            DiagnosticLogRows.addTo(this, this@AccountActivity, prefs, "$packageName.logs", tr("کیبورد صوتی فارسی میرزا ${BuildConfig.VERSION_NAME}", "Mirza Persian Voice Keyboard ${BuildConfig.VERSION_NAME}"))
         }
         val extras = KeyboardSettingsExtras.sections?.invoke(this)
         // The full keyboard has many settings: a list of pages first, each opening on its own (owner, 24 Nov, like
@@ -128,7 +129,7 @@ class AccountActivity : android.app.Activity() {
             // The keyboard apps (owner, 1 Dec; hero + Settings split: owner + Hamidi, 5 Dec): full keyboard opens on its
             // own home (hero status card, subscription, then «تنظیمات»); account icon sits at the top.
             addView(pageHeader(
-                if (sections != null) tr("کیبرد صوتی میرزا", "کیبرد صوتی میرزا") else tr("تنظیمات", "Settings"),
+                if (sections != null) tr("کیبورد صوتی میرزا", "کیبورد صوتی میرزا") else tr("تنظیمات", "Settings"),
                 if (sections != null) accountSlot else textButton(tr("بستن", "Close")) { finish() },
             ))
             // The full keyboard's app opens here: one clear primary hero card on top (setup CTA when anything is off,
@@ -283,7 +284,7 @@ class AccountActivity : android.app.Activity() {
 
     private fun drawAccountButton() {
         accountSlot.removeAllViews()
-        val badge = AccountBadge.create(this, api.auth.isSignedIn, prefs.userDisplayName, app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openAccount() }
+        val badge = AccountBadge.create(this, api.auth.isSignedIn, app.getmirza.qalam.shownAccountName(prefs.userDisplayName).orEmpty(), app.getmirza.qalam.ProfilePhotoRow.kept(this)) { openAccount() }
         // The badge is 36 dp; the touch target is 48 dp around it, and the whole of it is the button.
         badge.isClickable = false
         badge.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -321,9 +322,10 @@ class AccountActivity : android.app.Activity() {
     private val heroBody by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
     private val setupRow by lazy { card { addView(heroBody) } }
 
-    private fun fixSetup() = settings.fixMissing {
-        requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
-    }
+    private fun fixSetup() = settings.fixMissing(
+        askMicrophone = { requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC) },
+        redraw = { if (!isDestroyed) refreshSetup() },
+    )
 
     private fun refreshSetup() {
         if (!hasHero) return
@@ -337,9 +339,11 @@ class AccountActivity : android.app.Activity() {
             val keyboardOn = app.getmirza.qalam.MirzaKeyboard.isOn(this)
             val keyboardSelected = app.getmirza.qalam.MirzaKeyboard.isInUse(this)
             val (title, cta) = when {
-                !keyboardSelected && keyboardOn -> tr("کیبرد میرزا انتخاب نشده", "Mirza keyboard is not selected") to tr("انتخاب کیبرد میرزا", "Select Mirza keyboard")
-                !keyboardSelected -> tr("کیبرد میرزا روشن نیست", "Mirza keyboard is off") to tr("روشن کردن کیبرد میرزا", "Turn on Mirza keyboard")
+                !keyboardSelected && keyboardOn -> tr("کیبورد میرزا انتخاب نشده", "Mirza keyboard is not selected") to tr("انتخاب کیبورد میرزا", "Select Mirza keyboard")
+                !keyboardSelected -> tr("کیبورد میرزا روشن نیست", "Mirza keyboard is off") to tr("روشن کردن کیبورد میرزا", "Turn on Mirza keyboard")
                 settings.micMissing() -> tr("اجازه‌ی میکروفون داده نشده", "Microphone permission needed") to tr("دادن اجازه‌ی میکروفون", "Allow microphone")
+                settings.voiceIsNext() -> tr("صدای شما هنوز ثبت نشده", "Your voice is not recorded yet") to
+                    if (app.getmirza.qalam.OwnVoiceStore.hasPending(this)) tr("تمام کردن ثبت صدا", "Finish saving my voice") else tr("ضبط صدای من", "Record my voice")
                 else -> tr("تنظیمات حباب کامل نیست", "Bubble setup incomplete") to tr("تنظیم حباب", "Set up bubble")
             }
             val accent = MirzaTokens.Accent.warning
@@ -408,7 +412,7 @@ class AccountActivity : android.app.Activity() {
                     LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(12) },
                 )
             })
-            setupText.text = tr("برو در هر برنامه‌ای که می‌خواهی از کیبرد صوتی میرزا استفاده کن؛ حرف بزن تا تایپ شود.", "Go use Mirza Voice Keyboard in any app; just speak to type.")
+            setupText.text = tr("برو در هر برنامه‌ای که می‌خواهی از کیبورد صوتی میرزا استفاده کن؛ حرف بزن تا تایپ شود.", "Go use Mirza Voice Keyboard in any app; just speak to type.")
             setupText.setTextColor(MirzaTokens.textSecondary)
             heroBody.addView(setupText, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
@@ -422,7 +426,7 @@ class AccountActivity : android.app.Activity() {
         (view.parent?.parent as? View)?.contentDescription = section.title + tr("، ", ", ") + section.caption
     }
 
-    /** A short heading over a group of rows (owner, 3 Dec: «کیبرد»، «دیکته»، «حساب و اشتراک»…). */
+    /** A short heading over a group of rows (owner, 3 Dec: «کیبورد»، «دیکته»، «حساب و اشتراک»…). */
     private fun groupHeading(title: String) = text(title, MirzaTokens.Type.label, MirzaTokens.textSecondary).apply {
         setPadding(dp(8), dp(8), dp(8), dp(6))
         isFocusable = false
@@ -512,8 +516,8 @@ class AccountActivity : android.app.Activity() {
         if (api.auth.isSignedIn) {
             signInPanel?.destroy()
             signInPanel = null
-            val name = prefs.userDisplayName.trim().ifEmpty { tr("حساب میرزا", "Mirza account") }
-            account.addView(text(tr("وارد شده‌اید: $name", "Signed in: $name"), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
+            val name = app.getmirza.qalam.shownAccountName(prefs.userDisplayName)
+            account.addView(text(if (name != null) tr("وارد شده‌اید: $name", "Signed in: $name") else tr("وارد شده‌اید.", "Signed in."), MirzaTokens.Type.body2, MirzaTokens.textSecondary))
             photo.refresh()
             account.addView(photo.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
             drawAccountDetails()
@@ -564,7 +568,7 @@ class AccountActivity : android.app.Activity() {
         account.addView(minutesBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         signInMethod()?.let { (icon, label, value) -> account.addView(infoRow(icon, label, value)) }
         val models = app.getmirza.qalam.OfflineModels.all.filter { app.getmirza.qalam.OfflineModel.isReady(this, it) }
-        account.addView(infoRow(Icon.DOWNLOAD, tr("مدل‌های آفلاین روی این گوشی", "Offline models on this phone"),
+        account.addView(infoRow(Icon.DEVICE, tr("مدل‌های آفلاین روی این گوشی", "Offline models on this phone"),
             if (models.isEmpty()) tr("هیچ‌کدام", "None") else models.joinToString(tr("، ", ", ")) { "${it.label()} (${mb(it.downloadBytes)})" }))
         account.addView(rowDivider(this), LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
         account.addView(linkRow(Icon.CREDIT, tr("اشتراک‌ها", "Subscriptions")) { startActivity(Intent(this, SubscriptionsActivity::class.java)) })
@@ -639,6 +643,8 @@ class AccountActivity : android.app.Activity() {
         super.onResume()
         // Back from Android's settings (keyboard list, overlay, accessibility): show what is now on.
         drawAccount()
+        // The full keyboard's home is this settings page (KeyboardActivity.settingsHome): contact names are offered here, once, after the first run.
+        if (app.getmirza.qalam.Prefs(this).onboardingCompleted) KeyboardActivity.afterHome?.invoke(this)
         if (KeyboardSettingsExtras.sections != null) {
             status.refresh()
             topCards.removeAllViews()
@@ -699,6 +705,14 @@ class AccountActivity : android.app.Activity() {
                 accessibilityLiveRegion = if (look.ring == null) View.ACCESSIBILITY_LIVE_REGION_POLITE else View.ACCESSIBILITY_LIVE_REGION_NONE
             }, LinearLayout.LayoutParams(WRAP, WRAP))
         }, LinearLayout.LayoutParams(WRAP, WRAP))
+        look.ring?.let { r ->
+            updateFooter.addView(android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                styleMirza()
+                isIndeterminate = r == UpdateFooter.TURNING
+                if (r != UpdateFooter.TURNING) progress = r.coerceIn(0, 100)
+            }, LinearLayout.LayoutParams(MATCH, dp(8)).apply { topMargin = dp(8) })
+        }
         look.button?.let { label ->
             updateFooter.addView(textButton(label) {
                 if (look.failed) KeyboardUpdates.retry?.invoke(this) else KeyboardUpdates.install?.invoke(this)
@@ -740,7 +754,7 @@ class AccountActivity : android.app.Activity() {
 private fun AccountActivity.qualityCard() = card {
     addView(cardTitle(tr("آمار کیفیت دیکته و تایپ", "Dictation and typing quality counts")))
     addView(ToggleRow(this@qualityCard, tr("فرستادن شمار و زمان", "Send counts and times"),
-        tr("فقط شمار و زمان، هرگز متن شما و هرگز در کادر رمز. خاموش کنید تا داده‌ی فرستاده‌نشده پاک شود.", "Counts and times only, never your text, never in password fields. Turning it off deletes unsent data.")).apply {
+        tr(app.getmirza.qalam.TraceConsentText.BODY_FA, app.getmirza.qalam.TraceConsentText.BODY_EN)).apply {
         isChecked = QualityHub.consentOn(this@qualityCard)
         onChange = { QualityHub.setConsent(this@qualityCard, it) }
     })
@@ -749,4 +763,4 @@ private fun AccountActivity.qualityCard() = card {
 /** The «تنظیمات دیکته» row's caption names the bubble only in a build that has it (owner, 4 Dec). */
 internal fun dictationSettingsCaption(bubble: Boolean): String =
     if (bubble) tr("حباب، مرتب‌سازی متن، دیکته‌ی آفلاین", "Bubble, text cleanup, offline dictation")
-    else tr("مرتب‌سازی متن، دیکته‌ی آفلاین، ظاهر کیبرد", "Text cleanup, offline dictation, keyboard look")
+    else tr("مرتب‌سازی متن، دیکته‌ی آفلاین، ظاهر کیبورد", "Text cleanup, offline dictation, keyboard look")

@@ -1,0 +1,98 @@
+{
+ "name": "czech",
+ "locale": "cs",
+ "icon": "cs",
+ "english": "Czech",
+ "persian": "چکی",
+ "descEn": "Czech QWERTZ layout (á č ď é ě í ň ó ř š ť ú ů ý ž)",
+ "descFa": "چیدمان QWERTZ چکی (á č ď é ě í ň ó ř š ť ú ů ý ž)",
+ "layoutNote": "standard Czech QWERTZ with the accents on long press",
+ "digits": "latin",
+ "shift": true,
+ "rows": [
+  [
+   "q",
+   "w",
+   [
+    "e",
+    "éě€"
+   ],
+   [
+    "r",
+    "ř"
+   ],
+   [
+    "t",
+    "ť"
+   ],
+   [
+    "z",
+    "ž"
+   ],
+   [
+    "u",
+    "úů"
+   ],
+   [
+    "i",
+    "í"
+   ],
+   [
+    "o",
+    "ó"
+   ],
+   "p"
+  ],
+  [
+   [
+    "a",
+    "á"
+   ],
+   [
+    "s",
+    "š"
+   ],
+   [
+    "d",
+    "ď"
+   ],
+   "f",
+   "g",
+   "h",
+   "j",
+   "k",
+   "l"
+  ],
+  [
+   [
+    "y",
+    "ý"
+   ],
+   "x",
+   [
+    "c",
+    "č"
+   ],
+   "v",
+   "b",
+   [
+    "n",
+    "ň"
+   ],
+   "m"
+  ]
+ ],
+ "corpora": [
+  [
+   "ces_wikipedia_2021_100K",
+   0.5
+  ],
+  [
+   "ces_news_2023_100K",
+   0.5
+  ]
+ ],
+ "letters": "a-záčďéěíňóřšťúůýž",
+ "single": "aikosuvz",
+ "size": 60000
+}

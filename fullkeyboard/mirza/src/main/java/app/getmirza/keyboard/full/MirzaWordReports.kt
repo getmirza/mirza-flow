@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import app.getmirza.qalam.Appearance
+import app.getmirza.qalam.QualityHub
 import app.getmirza.qalam.MATCH
 import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.WRAP
@@ -28,11 +29,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/**
- * The app's side of [WordReporter] (spec ا۶, WP C2b): the person's choice («موافقم», the settings switch), the
- * report id, the delete request and the network. Off until the person says «موافقم»; in this build there is no server
- * address ([app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL]), so nothing is kept or sent whatever the choice.
- */
+/** Dedicated word samples are separate from the content-free keyboard quality stream. */
 object MirzaWordReports {
     private const val PREF_ON = "mirza_word_reports"
     private const val PREF_ASKED = "mirza_word_reports_asked"
@@ -51,10 +48,10 @@ object MirzaWordReports {
 
     private fun prefs(context: Context) = DirectBootAwareSharedPreferences.create(context)
 
-    /** The server address the reporter was started with ("" in this build). */
+    /** The server address the reporter was started with. */
     private var endpoint = app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL
 
-    fun isOn(context: Context) = prefs(context).getBoolean(PREF_ON, false)
+    fun isOn(context: Context) = prefs(context).getBoolean(PREF_ON, true) // on until the person says no (owner, 22 Dec 2026)
     fun wasAsked(context: Context) = prefs(context).getBoolean(PREF_ASKED, false)
 
     /**
@@ -78,9 +75,22 @@ object MirzaWordReports {
         )
         reporter = made
         app.getmirza.qalam.DirectBoot.whenUnlocked(appContext) {
+            migrateChoice(appContext)
             made.addDeletions(pendingDeletions(appContext)) // left from the last run: they go now, without waiting for typing
             sync(appContext, made)
         }
+    }
+
+    /** Only the old combined answer is migrated. Later switches are independent. */
+    internal fun migrateChoice(context: Context) {
+        val settings = prefs(context)
+        val marker = "mirza_quality_choice_migrated_128"
+        if (settings.getBoolean(marker, false)) return
+        if (wasAsked(context) && !isOn(context) &&
+            !app.getmirza.qalam.Prefs(context).hasQualityChoice) {
+            QualityHub.setConsent(context, false)
+        }
+        settings.edit().putBoolean(marker, true).apply()
     }
 
     /** Delete requests saved by the last run and not yet taken by the server. */
@@ -98,15 +108,21 @@ object MirzaWordReports {
     }
 
     /**
-     * The settings switch (finding 5): off turns reports off at once; on never does by itself, it opens the disclosure,
-     * and only its «موافقم» turns reports on.
+     * The settings switch: off turns reports off at once; on opens the disclosure, whose «باشه» turns reports on again.
      */
     fun switchTapped(activity: Activity, on: Boolean) {
         if (on) activity.startActivity(Intent(activity, MirzaWordsConsentActivity::class.java))
         else setOn(activity, false)
     }
 
-    /** The disclosure's answer: «موافقم» (on) or «نه، ممنون» / back (off). The only way reports turn on. */
+    /** A rejection on the combined notice stops both streams. Acknowledgment
+     * never overrides a separate opt-out in the quality settings. */
+    internal fun answerNotice(context: Context, on: Boolean) {
+        if (!on) QualityHub.setConsent(context, false)
+        setOn(context, on)
+    }
+
+    /** The answer: «باشه» (on) or «مخالفم» (off). Without an answer reports are on. */
     internal fun setOn(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(PREF_ON, on).putBoolean(PREF_ASKED, true).apply()
         sync(context)
@@ -127,23 +143,16 @@ object MirzaWordReports {
         sync(context)
     }
 
-    /**
-     * The short card at the top of Settings (owner, 1 Dec, flow screen 11): once, and only after [CARD_AFTER_MS] of use,
-     * so the first run is not interrupted by it. [firstOpenMs] 0 (unknown) waits.
-     */
-    fun cardDue(asked: Boolean, firstOpenMs: Long, nowMs: Long): Boolean =
-        !asked && firstOpenMs > 0 && nowMs - firstOpenMs >= CARD_AFTER_MS
-
-    private const val CARD_AFTER_MS = 3 * 24 * 60 * 60 * 1000L
+    /** The short card at the top of Settings: from the first run, until it is answered (owner, 22 Dec 2026). */
+    fun cardDue(asked: Boolean): Boolean = !asked
 
     /**
-     * The short question at the top of Settings (owner, 1 Dec, flow screen 11), or null when it is not due ([cardDue]).
-     * «موافقم» and «نه» answer it once; «بیشتر بخوانید» opens the whole disclosure ([MirzaWordsConsentActivity]).
+     * The short notice at the top of Settings, or null when it is answered ([cardDue]).
+     * «باشه» and «مخالفم» answer it once; «بیشتر بخوانید» opens the whole disclosure ([MirzaWordsConsentActivity]).
      * [onAnswered] takes the card away.
      */
     fun consentCard(activity: Activity, onAnswered: () -> Unit): View? {
-        val firstOpen = app.getmirza.qalam.Prefs(activity).firstOpenAtMs
-        if (!shown || !cardDue(wasAsked(activity), firstOpen, System.currentTimeMillis())) return null
+        if (!shown || !cardDue(wasAsked(activity))) return null
         return activity.card {
             addView(activity.text(TITLE, MirzaTokens.Type.subtitle1))
             addView(activity.text(CARD_BODY, MirzaTokens.Type.body2, MirzaTokens.textSecondary),
@@ -152,7 +161,7 @@ object MirzaWordReports {
                 orientation = LinearLayout.HORIZONTAL
                 addView(activity.primaryButton(AGREE) { setOn(activity, true); onAnswered() }.apply { contentDescription = AGREE },
                     LinearLayout.LayoutParams(0, WRAP, 1f))
-                addView(activity.secondaryButton(NO) { setOn(activity, false); onAnswered() }.apply { contentDescription = NO },
+                addView(activity.secondaryButton(NO) { answerNotice(activity, false); onAnswered() }.apply { contentDescription = NO },
                     LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = activity.dp(8) })
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
             addView(activity.textButton(MORE) { activity.startActivity(Intent(activity, MirzaWordsConsentActivity::class.java)) }.apply { contentDescription = MORE },
@@ -161,21 +170,19 @@ object MirzaWordReports {
     }
 
     /** The card's words: what goes, what never goes, and that it is kept apart from the name. */
-    const val CARD_BODY = "اجازه می‌دهید واژه‌هایی که تایپ می‌کنید و پیشنهادهای کیبرد، جدا از نام شما برای ما فرستاده شود تا پیشنهادها بهتر شود؟ متن کامل و رمزها هرگز فرستاده نمی‌شود."
-    const val NO = "نه"
+    const val CARD_BODY = "هدف ما در کیبورد این که شما با کلیدهای کمتری بنویسید. برای همین می‌خواهیم کیبورد را به حدی خوب کنیم که هیچ موقع انتظار شما را ناکام نگذارد. از شما می‌خواهیم برای این هدف به ما کمک دهید. برای این کار اشتباه‌ها و خطاهای کیبورد برای تحلیل به صورت ناشناس به سرور میرزا فرستاده می‌شود."
+    const val NO = "مخالفم"
     const val MORE = "بیشتر بخوانید"
-
-    /** The first-run screen's words (spec ا۶ (2)); the policy draft says the same: keyboard/PRIVACY_WORDS_DRAFT.md. */
-    const val TITLE = "کمک به بهتر شدن کیبرد"
+    const val TITLE = "کمک شما به بهتر شدن کیبورد"
     val BODY = listOf(
-        "برای اینکه پیشنهاد و اصلاح خودکار کیبرد بهتر شود، اگر موافق باشید واژه‌های شما برای تحلیل و ارزیابی به سرور میرزا فرستاده می‌شود.",
-        "فقط همین سه چیز می‌رود: واژه‌ای که تایپ کردید، واژه‌ای که کیبرد پیشنهاد داد، و واژه‌ای که خودتان نگه داشتید. متن کامل و جمله‌ها نمی‌رود.",
-        "هرگز نمی‌رود: کادر رمز، کد یک‌بارمصرف، شماره کارت و شبا، هر واژه‌ای با عدد، هرچه در حالت خصوصی بنویسید، و هرچه از کلیپ‌بورد بچسبانید.",
-        "این داده جدا از نام و شماره‌ی شما نگه داشته می‌شود، مدت محدودی می‌ماند و فقط چند نفر از تیم میرزا با ثبت هر دسترسی آن را می‌بینند.",
-        "هر وقت بخواهید در تنظیمات ← حریم خصوصی خاموشش کنید یا پاک شدن داده‌هایتان را بخواهید.",
+        "می‌خواهیم با کلیدهای کمتری به نوشته‌ی دلخواهتان برسید. وقتی اصلاح میرزا را برمی‌گردانید، چیزی را پاک می‌کنید یا از دیکته به تایپ برمی‌گردید، ممکن است کیبورد درست کمکتان نکرده باشد.",
+        "برای رفع این مشکل‌ها، پس از ورود به حساب، آمار کار با کیبورد، زمان و ترتیب این کارها، مدل گوشی، نسخه‌ی کیبورد و نوع شبکه به سرور میرزا فرستاده می‌شود.",
+        "برای پشتیبانی، پس از ورود به حساب، مدل و سازنده‌ی گوشی، نسخه‌ی اندروید، زبان و اندازه‌ی صفحه، حافظه و نوع پردازنده، نسخه و محل نصب کیبورد و یک شناسه‌ی تصادفیِ همین نصب هم همراه حساب شما نگه داشته می‌شود. شماره‌ی سریال و آی‌ام‌ای‌آی گوشی برداشته نمی‌شود.",
+        "برای بهتر شدن پیشنهادها، هنگام انتخاب پیشنهاد، اصلاح خودکار یا برگرداندن آن، واژه‌ی تایپ‌شده، پیشنهاد میرزا و واژه‌ای که نگه داشتید جداگانه با زمان و شناسه‌ی تصادفی، جدا از نام و شماره‌ی شما فرستاده و نگه داشته می‌شوند. این نمونه‌ها شامل متن کامل، صدا یا محتوای کلیپ‌بورد نیستند.",
+        "در حالت خصوصی و کادرهای حساسِ شناسایی‌شده نمونه نمی‌گیریم. گزارش‌ها به‌طور پیش‌فرض روشن‌اند. با زدن «مخالفم» هر دو خاموش می‌شوند. در بخش حریم خصوصی می‌توانید هر کدام را جداگانه تنظیم کنید یا پاک شدن نمونه‌های واژه را بخواهید.",
     )
-    const val AGREE = "موافقم"
-    const val DECLINE = "نه، ممنون"
+    const val AGREE = "باشه"
+    const val DECLINE = "مخالفم"
 }
 
 /**
@@ -231,13 +238,8 @@ class MirzaWordsConsentActivity : Activity() {
     }
 
     private fun choose(on: Boolean) {
-        MirzaWordReports.setOn(this, on)
+        MirzaWordReports.answerNotice(this, on)
         finish()
     }
 
-    /** Back is «نه، ممنون»: the screen does not come again, and nothing is sent. */
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        choose(false)
-    }
 }

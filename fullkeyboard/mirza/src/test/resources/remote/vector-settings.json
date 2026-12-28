@@ -1,0 +1,9 @@
+{
+ "format": 2,
+ "docs": [
+  {
+   "signed": "{\"doc\":\"settings\",\"serial\":42,\"issued_at\":\"2026-12-16T09:55:47Z\",\"expires_at\":\"2036-12-13T09:55:47Z\",\"app\":{\"min_code\":10,\"max_code\":null},\"rollout\":{\"percent\":100,\"salt\":\"vector\"},\"variants\":{\"a\":50,\"b\":50},\"body\":{\"format\":1,\"switches\":{\"swipe\":false,\"future_switch\":true},\"numbers\":{\"low_minutes\":15},\"texts\":{\"no_credit\":{\"fa\":\"زمان دیکته‌ی «آنلاین» تمام شد.\\nاشتراک بگیرید: \\\"میرزا\\\" \\\\ ۱۰۰٪\",\"en\":\"Online time is used up — subscribe.\"}},\"variants\":{\"b\":{\"numbers\":{\"low_minutes\":20}}}}}",
+   "sig": "MEUCIDswEGYOEl8r/frGhPNL7nLt19CfKGDobNifOxHHxtAAAiEA71X0FeoBSQgAnIII/FeowgcFxY9bBhhR4ceRQtJLVqE="
+  }
+ ]
+}

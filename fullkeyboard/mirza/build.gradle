@@ -33,8 +33,8 @@ android {
         applicationId 'app.getmirza.keyboard'
         minSdk 26
         targetSdk sdkTargetVersion
-        versionCode 110
-        versionName '1.1.0'
+        versionCode 270
+        versionName "1.2.11${providers.gradleProperty('versionSuffix').getOrElse('')}" // test builds: -PversionSuffix=-alpha10 so the app, the update check and the logs show the alpha (owner, 22 Dec 2026)
         // The same fields as the voice keyboard app (../keyboard/build.gradle.kts), for its shared screens.
         buildConfigField 'String', 'SENTRY_DSN', "\"${flowProp('sentryDsn')}\""
         buildConfigField 'String', 'USAGE_URL', "\"${flowProp('usageUrl')}\""
@@ -43,11 +43,14 @@ android {
         buildConfigField 'String', 'UPDATE_CHANNEL', "\"${providers.gradleProperty('updateChannel').getOrElse('stable')}\""
         buildConfigField 'boolean', 'IN_APP_UPDATE', store ? 'false' : 'true'
         buildConfigField 'String', 'STORE', "\"${store}\""
-        def telegramLoginHost = providers.gradleProperty('telegramLoginHost').getOrElse('')
+        // Telegram's sign-in in the Telegram app, as in the voice keyboard (owner, 16 Dec 2026: «لاگین با تلگرام می‌ره
+        // داخل سایت»): the same App Link host; its assetlinks.json names this package and the release key.
+        // -PtelegramLoginHost= (empty) falls back to the browser sign-in.
+        def telegramLoginHost = providers.gradleProperty('telegramLoginHost').getOrElse('app3616479706-login.tg.dev')
         buildConfigField 'String', 'TELEGRAM_LOGIN_HOST', "\"${telegramLoginHost}\""
         buildConfigField 'boolean', 'ENGLISH', 'false'
         // Keyboard quality counters (keyboard/QUALITY_TELEMETRY.md): off unless built with -PqualityTelemetry=true.
-        buildConfigField 'boolean', 'QUALITY_TELEMETRY', providers.gradleProperty('qualityTelemetry').getOrElse('false').toBoolean().toString()
+        buildConfigField 'boolean', 'QUALITY_TELEMETRY', providers.gradleProperty('qualityTelemetry').getOrElse('true').toBoolean().toString()
         if (store == 'myket') {
             // Myket's public app key, from ~/.gradle/gradle.properties or -P; never in the source.
             buildConfigField 'String', 'MYKET_RSA_KEY', "\"${providers.gradleProperty('myketRsaKey').getOrElse('')}\""
@@ -55,20 +58,23 @@ android {
             manifestPlaceholders['marketBindAddress'] = 'ir.mservices.market.InAppBillingService.BIND'
             manifestPlaceholders['marketPermission'] = 'ir.mservices.market.BILLING'
         }
-        // Words for analysis (spec ا۶, WordReporter): unset until the server exists and the owner approves the policy
-        // text and the disclosure (plan C2b human gate). Empty = nothing is kept or sent.
-        buildConfigField 'String', 'WORD_REPORT_URL', '""'
+        // Words for analysis (spec ا۶, WordReporter): ALWAYS set, in every build (owner, 21 Dec 2026, a standing rule: it
+        // must be on). Only the person's «موافقم» turns reporting on; the address itself is never empty.
+        buildConfigField 'String', 'WORD_REPORT_URL', '"https://getmirza.ir/api/ai/v1/dictation/words"'
         manifestPlaceholders['telegramLoginHost'] = telegramLoginHost ?: 'unset.invalid'
     }
 
     sourceSets {
         main {
             manifest.srcFile "${kb}/src/main/AndroidManifest.xml"
-            // The next-word model ships in every build (owner, 1 Dec 2026): src/main/assets/nextword_lm.*, checked by
-            // verifyNextWordModel against nextword_lm.sha256 (MIRZA_FORK.md).
+            // The next-word model is not in the release APK (owner, 15 Dec 2026: AI models are downloaded later, never
+            // built in): the phone downloads it as a content pack. Its files stay in src/debug/assets for the tests and
+            // debug builds, checked by verifyNextWordModel against nextword_lm.sha256 (MIRZA_FORK.md).
             java.srcDirs = ["${kb}/src/main/java", 'src/main/java'] + (store ? ["${kb}/src/${store}/java"] : [])
             kotlin.srcDirs = ["${kb}/src/main/java", 'src/main/java'] + (store ? ["${kb}/src/${store}/java"] : [])
             res.srcDirs = ['src/main/res', "${kb}/src/main/res"]
+            // The Rust swipe decoder (swipe-core, NativeSwipeDecoder), built by buildSwipeCore below.
+            jniLibs.srcDirs += [rootProject.file('swipe-core/target/jniLibs')]
         }
         // The keyboard service, app class and full-keyboard strings/defaults override the voice keyboard's.
         debug {
@@ -119,12 +125,25 @@ android {
                 buildConfigField 'boolean', 'IN_APP_UPDATE', 'false'
                 ndk { abiFilters 'arm64-v8a' }
             }
-            minifyEnabled false
+            // R8 shrinks the code and drops unused resources (owner, 30 Nov: a small install file). Rules: proguard-rules.pro
+            // and the engine's own release rules (ime/app/proguard-anysoftkeyboard.txt: log calls removed in release).
+            minifyEnabled true
+            shrinkResources true
+            // Phones only (owner, 30 Nov): the native dictionary libraries for 64-bit and 32-bit ARM. x86 and x86_64 stay in
+            // the debug build for the emulator.
+            ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), "${rootDir}/ime/app/proguard-anysoftkeyboard.txt", 'proguard-rules.pro'
             if (signingProps.getProperty('storeFile')) signingConfig signingConfigs.release
         }
     }
 
     buildFeatures { buildConfig true }
+
+    // The app's own language is Persian (owner, 27 Nov), with English as the fallback. Every other locale's strings
+    // (about 580 values-xx folders from the engine) are left out of the APK, in every build type (owner, 30 Nov).
+    androidResources {
+        localeFilters = ['fa', 'en']
+    }
 
     // Robolectric tests read this app's merged manifest, resources and assets (MirzaMediaFileProviderTest; the
     // typing-quality bench in keyboard/TYPING_BENCH.md needs the Persian layout, dictionary and word tables).
@@ -133,8 +152,35 @@ android {
             includeAndroidResources = true
             all {
                 maxHeapSize = '2048m'
+                systemProperty 'mirza.tidyButton', 'on' // «مرتب کن» is hidden in the app (owner, 20 Dec 2026); its code and tests stay
                 forkEvery = 25
+                maxParallelForks = 4 // one fork took 14 minutes (owner, 11 Dec 2026)
+                // Day-to-day runs: -PskipBench leaves out the typing-quality bench (4 of 14 minutes). CI and releases run it.
+                if (project.hasProperty('skipBench')) exclude '**/bench/**'
+                // The Rust swipe decoder for this machine (scripts/build_swipe_core.sh); NativeSwipeDecoderTest needs it.
+                systemProperty 'mirza.swipe.lib', rootProject.file('swipe-core/target/release/libmirza_swipe_core.so').path
             }
+        }
+    }
+
+    // A JVM loads a native library into one class loader only, and each Robolectric sandbox has its own: when a swipe
+    // test of another sandbox loads the Rust decoder first, NativeSwipeDecoderTest cannot (14 Dec 2026). It runs in a
+    // JVM of its own, after the other tests, with the same classpath and settings.
+    afterEvaluate {
+        def unit = tasks.named('testDebugUnitTest')
+        def nativeSwipe = tasks.register('testNativeSwipeDecoder', Test) {
+            def u = unit.get()
+            testClassesDirs = u.testClassesDirs
+            classpath = u.classpath
+            jvmArgs u.allJvmArgs.findAll { !it.startsWith('-Xmx') }
+            maxHeapSize = '2048m'
+            systemProperties u.systemProperties
+            filter { includeTestsMatching '*.bench.NativeSwipeDecoderTest' }
+            onlyIf { !project.hasProperty('skipBench') }
+        }
+        unit.configure {
+            filter { excludeTestsMatching '*.bench.NativeSwipeDecoderTest'; failOnNoMatchingTests = false }
+            finalizedBy nativeSwipe
         }
     }
 
@@ -166,6 +212,7 @@ android {
 }
 
 dependencies {
+    implementation libs.androidx.autofill // the password manager's inline suggestions
     implementation project(':dictation')
     implementation project(':ime:app')
     implementation project(':api')
@@ -215,11 +262,12 @@ androidComponents {
 }
 
 
-// The next-word model is in every build (owner, 1 Dec 2026). A missing or changed file stops the build: the app must
-// never ship without it, or with a file nobody checked (MIRZA_FORK.md, «Next-word language model»).
+// The next-word model's files (debug builds and tests; owner, 15 Dec 2026: the release downloads it as a pack). A missing or
+// changed file stops the build: the pack on the site is this same file, nobody ships one that was not checked.
+// The release must not carry it: checkReleaseNoModel below.
 def verifyNextWordModel = tasks.register('verifyNextWordModel') {
     def sums = file('nextword_lm.sha256')
-    def assets = file('src/main/assets')
+    def assets = file('src/debug/assets')
     inputs.file(sums)
     inputs.dir(assets)
     doLast {
@@ -235,6 +283,17 @@ def verifyNextWordModel = tasks.register('verifyNextWordModel') {
     }
 }
 tasks.named('preBuild') { dependsOn verifyNextWordModel }
+
+// The Rust swipe decoder (owner, 14 Dec 2026: the keyboard core in Rust). Needs cargo and the NDK; a build without them
+// stops here, so no APK ships without the library by accident (the Java decoder is only the runtime fallback).
+def buildSwipeCore = tasks.register('buildSwipeCore', Exec) {
+    inputs.dir(rootProject.file('swipe-core/src'))
+    inputs.file(rootProject.file('swipe-core/Cargo.toml'))
+    outputs.dir(rootProject.file('swipe-core/target/jniLibs'))
+    outputs.file(rootProject.file('swipe-core/target/release/libmirza_swipe_core.so'))
+    commandLine rootProject.file('scripts/build_swipe_core.sh')
+}
+tasks.named('preBuild') { dependsOn buildSwipeCore }
 
 // Full keyboard publication on uln uses this task. It measures the exact signed APK just assembled.
 tasks.register('checkReleaseSpeed', Exec) {
@@ -257,7 +316,7 @@ def checkReleaseNoDebugMic = tasks.register('checkReleaseNoDebugMic') {
             def zip = new java.util.zip.ZipFile(apk)
             try {
                 // Every entry: its name, and the contents of code, the manifest, resources and every asset (review of
-                // alpha63). Native libraries (.so) and the big model files are names-only: they hold no app strings.
+                // alpha93). Native libraries (.so) and the big model files are names-only: they hold no app strings.
                 zip.entries().each { e ->
                     for (needle in needles) {
                         if (e.name.toLowerCase().contains(needle.toLowerCase()))
@@ -281,8 +340,22 @@ def checkReleaseNoDebugMic = tasks.register('checkReleaseNoDebugMic') {
         println "checkReleaseNoDebugMic: ${apks*.name} carry no debug microphone (every entry scanned)"
     }
 }
+// Owner, 15 Dec 2026: AI models are downloaded later, never built into the app. A release APK with a model file fails.
+def checkReleaseNoModel = tasks.register('checkReleaseNoModel') {
+    doLast {
+        fileTree("${buildDir}/outputs/apk/release") { include '*.apk' }.files.each { apk ->
+            def zip = new java.util.zip.ZipFile(apk)
+            try {
+                zip.entries().each { e ->
+                    if (e.name.endsWith('.onnx') || e.name.endsWith('.ort') || e.name.contains('nextword_lm'))
+                        throw new GradleException("checkReleaseNoModel: ${e.name} in ${apk.name}: models are downloaded, not built in")
+                }
+            } finally { zip.close() }
+        }
+    }
+}
 afterEvaluate {
-    tasks.matching { it.name == 'assembleRelease' }.configureEach { finalizedBy checkReleaseNoDebugMic }
+    tasks.matching { it.name == 'assembleRelease' }.configureEach { finalizedBy checkReleaseNoDebugMic; finalizedBy checkReleaseNoModel }
 }
 
 // Store release gate (owner, 9 Dec: every release is tested and checked before it goes to a store): the signed store

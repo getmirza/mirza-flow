@@ -125,12 +125,12 @@ class MirzaOwner27cTest {
     // ---- 1. The normal state ----
 
     @Test
-    fun `the normal voice screen shows exactly the three dots, the keyboard key, settings, the microphone and backspace`() {
+    fun `the normal voice screen shows exactly the three dots, the keyboard key, the microphone and the bottom row`() {
         kb.start() // the first open is voice
         layout()
         assertEquals(
             "nothing else can be tapped: ${names()}",
-            listOf(delete, dots, keyboard, mic, settings).sorted(),
+            listOf(delete, dots, keyboard, mic, space, enter, english).sorted(),
             names().sorted(),
         )
         val width = kb.voiceView.width
@@ -141,13 +141,12 @@ class MirzaOwner27cTest {
         assertTrue("«⋯» is at the top left: $dotsAt", dotsAt[2] < width / 2 && dotsAt[3] < middle)
         assertTrue("the keyboard key is at the top right: $keyboardAt", keyboardAt[0] > width / 2 && keyboardAt[3] < middle)
         assertEquals("«⋯» and the keyboard key are on one line", dotsAt[1], keyboardAt[1])
-        val settingsAt = box(button(settings))
         val micAt = box(button(mic))
-        val deleteAt = box(button(delete))
-        assertTrue("settings, the microphone, backspace: one row from left to right", settingsAt[2] <= micAt[0] && micAt[2] <= deleteAt[0])
         // Half a pixel: an odd width has no whole middle.
         assertEquals("the microphone is in the middle of the width", width / 2f, (micAt[0] + micAt[2]) / 2, 0.5f)
-        assertTrue("that row is below the top keys", micAt[1] >= dotsAt[3])
+        assertTrue("the microphone is below the top keys", micAt[1] >= dotsAt[3])
+        for (name in listOf(space, enter)) assertTrue("«$name» is below the microphone", box(button(name))[1] >= micAt[3])
+        assertTrue("the language key, the microphone, backspace: one row from left to right", box(button(english))[2] <= micAt[0] && micAt[2] <= box(button(delete))[0])
     }
 
     @Test
@@ -171,7 +170,7 @@ class MirzaOwner27cTest {
             setHeight(percent)
             kb.start()
             val height = layout()
-            val fixed = listOf(mic, settings, delete, dots, keyboard)
+            val fixed = listOf(mic, space, enter, delete, dots, keyboard)
             val before = fixed.associateWith { box(button(it)) }
             kb.tap(kb.voiceView, dots)
             assertEquals("$where: the keyboard keeps its height with the bar open", height, layout())
@@ -187,11 +186,11 @@ class MirzaOwner27cTest {
     // ---- 3. Space and Enter only in the detailed state ----
 
     @Test
-    fun `space and enter are not on the normal screen and appear when the three dots are opened`() {
+    fun `space and enter are on the normal screen and stay when the three dots are opened and closed`() {
         kb.start()
         layout()
-        assertFalse("no space on the normal screen: ${names()}", space in names())
-        assertFalse("no enter on the normal screen: ${names()}", enter in names())
+        assertTrue("space on the normal screen: ${names()}", space in names())
+        assertTrue("enter on the normal screen: ${names()}", enter in names())
         kb.tap(kb.voiceView, dots)
         layout()
         assertTrue("space with the bar open: ${names()}", space in names())
@@ -210,21 +209,20 @@ class MirzaOwner27cTest {
         })
         kb.tap(kb.voiceView, enter)
         assertEquals("enter does the field's action", listOf(EditorInfo.IME_ACTION_SEND), kb.field.editorActions)
-        // Closed again: gone again.
+        // Closed again: they stay (owner, 20 Dec).
         kb.tap(kb.voiceView, dots)
-        assertFalse("no space after the bar is closed: ${names()}", space in names())
-        assertFalse("no enter after the bar is closed: ${names()}", enter in names())
+        assertTrue("space after the bar is closed: ${names()}", space in names())
+        assertTrue("enter after the bar is closed: ${names()}", enter in names())
     }
 
     // ---- 4. «فارسی بگو، انگلیسی بنویس» ----
 
     @Test
-    fun `the persian-to-english key is not on the normal screen and sits left of space with the language sign`() {
+    fun `the persian-to-english key sits left of the microphone with the language sign`() {
         kb.start()
         layout()
         fun cryptic() = (shownTexts() + names()).filter { "EN" in it || "→" in it }
         assertEquals("no «FA→EN» on the normal screen", emptyList<String>(), cryptic())
-        assertFalse("the button is not on the normal screen: ${names()}", english in names())
         kb.tap(kb.voiceView, dots)
         layout()
         assertEquals("no «FA→EN» in the bar either", emptyList<String>(), cryptic())
@@ -233,7 +231,7 @@ class MirzaOwner27cTest {
         assertFalse("no «$englishShort» written in the bar: ${shownTexts()}", englishShort in shownTexts())
         val key = button(english)
         assertTrue("a key with the language sign: $key", key is android.widget.ImageView)
-        assertTrue("left of space: ${box(key)} and ${box(button(space))}", box(key)[2] <= box(button(space))[0])
+        assertTrue("left of the microphone: ${box(key)} and ${box(button(mic))}", box(key)[2] <= box(button(mic))[0])
     }
 
     @Test
@@ -277,10 +275,10 @@ class MirzaOwner27cTest {
     // ---- 5. Status texts ----
 
     @Test
-    fun `before recording the status says to tap the microphone`() {
+    fun `before recording the idle status is the hint of the account state, signed out (owner 13 Dec)`() {
         kb.start()
         layout()
-        assertEquals("برای گفتن، میکروفون را بزن", status().text.toString())
+        assertEquals(app.getmirza.qalam.NoInternet.signedOut(), status().text.toString())
     }
 
     @Test

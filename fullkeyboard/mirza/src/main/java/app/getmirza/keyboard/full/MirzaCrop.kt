@@ -79,6 +79,7 @@ data class CropBox(val left: Float = 0f, val top: Float = 0f, val right: Float =
 object MirzaCrop {
     const val MIME = "image/png"
     private const val PREFIX = "mirza-shot-"
+    private const val FILE_PREFIX = "mirza-file-"
     const val KEEP_MS = 60 * 60 * 1000L
     /** The most pixels decoded for one send (16 MB): a 1080×20000 page is made smaller first. */
     const val MAX_PIXELS = 4 * 1024 * 1024
@@ -126,10 +127,21 @@ object MirzaCrop {
         return file
     }
 
-    /** Deletes sent pictures older than [keepMs]: an app reads a picture soon after it gets it. */
+    /**
+     * Off the main thread: a copy of the copied file [from] under files/media for sending, in a folder of its own, so
+     * the app it goes to sees its [name].
+     */
+    fun copyForSending(context: Context, from: File, name: String): File? {
+        if (!from.isFile) return null
+        val dir = File(File(context.filesDir, "media"), "$FILE_PREFIX${System.nanoTime()}").apply { mkdirs() }
+        return runCatching { from.copyTo(File(dir, MirzaClipFiles.safeName(name)), overwrite = true) }.onFailure { dir.deleteRecursively() }.getOrNull()
+    }
+
+    /** Deletes sent pictures and files older than [keepMs]: an app reads one soon after it gets it. */
     fun sweep(context: Context, keepMs: Long = KEEP_MS) {
         val now = System.currentTimeMillis()
-        File(context.filesDir, "media").listFiles { f -> f.name.startsWith(PREFIX) && now - f.lastModified() >= keepMs }?.forEach { it.delete() }
+        File(context.filesDir, "media").listFiles { f -> (f.name.startsWith(PREFIX) || f.name.startsWith(FILE_PREFIX)) && now - f.lastModified() >= keepMs }
+            ?.forEach { it.deleteRecursively() }
     }
 
     /** [bitmap], scaled down when a decoder gave more than [maxPixels] pixels. */
@@ -143,7 +155,7 @@ object MirzaCrop {
     }
 
     /** Clockwise degrees the picture is turned when seen (EXIF orientation; 0 when it has none). */
-    private fun rotation(input: java.io.InputStream): Int = runCatching {
+    internal fun rotation(input: java.io.InputStream): Int = runCatching {
         when (ExifInterface(input).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
             ExifInterface.ORIENTATION_ROTATE_90 -> 90
             ExifInterface.ORIENTATION_ROTATE_180 -> 180

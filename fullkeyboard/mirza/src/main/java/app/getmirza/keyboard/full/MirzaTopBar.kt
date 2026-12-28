@@ -1,5 +1,6 @@
 package app.getmirza.keyboard.full
 
+import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -82,6 +83,12 @@ class MirzaTopBar(
     private val onCodePage: (() -> Unit)? = null,
     /** A rewrite chip of the «میرزا» row was tapped (V4): a tone, English or bullets. */
     private val onRewrite: (MirzaRewrite) -> Unit = {},
+    /** The languages «ترجمه» offers for the text now in the field (owner, 20 Dec 2026). */
+    private val translateChoices: () -> List<MirzaTranslateTargets.Target> = { emptyList() },
+    /** A language was chosen under «ترجمه». */
+    private val onTranslate: (MirzaTranslateTargets.Target) -> Unit = {},
+    /** «نویسنده»: the kind of text the person picked (a [MirzaAiRow.Kind.WRITER] option). */
+    private val onWrite: (MirzaTranslateTargets.Target) -> Unit = {},
     /** «مثل خودم» is offered now (K3): «لحن‌یاد» is on and this app has enough of the person's typing. */
     private val ownToneOffered: () -> Boolean = { false },
 ) {
@@ -132,10 +139,16 @@ class MirzaTopBar(
     /** The four tone choices, in place of the actions while «لحن» is open. */
     private val aiTones = mutableListOf<TextView>()
     /** «مثل خودم» (K3), after the four tones, only while [ownToneOffered]. */
-    private val aiOwnTone: TextView
+    private var aiOwnTone: TextView? = null
     private val aiAccept: TextView
     private val aiReject: TextView
     private var toneOpen = false
+    /** The language choices under «ترجمه», in place of the actions while open. */
+    private val aiLangs = mutableListOf<TextView>()
+    private val langTargets = arrayOfNulls<MirzaTranslateTargets.Target>(MirzaTranslateTargets.MAX)
+    private var langOpen = false
+    /** What a tap on a language chip does: translate into it, or write a text of that kind. */
+    private var optionPick: (MirzaTranslateTargets.Target) -> Unit = {}
     /** The proposal the row offers now (V4); null: none. */
     private var comparing = false
     private var hasRewrite = false
@@ -151,6 +164,13 @@ class MirzaTopBar(
     private val micButton: ImageView
     /** The start-edge toggle (owner, 26 Nov): between the suggestions and the tool buttons while typing. */
     private val suggestionToggle: ImageView
+    /**
+     * The toggle's two arrows, each made once (owner, 14 Dec 2026: the keys feel slow). They swap at each word: after a
+     * space and at its first letter, inside the key's handling; a new drawable from its resource each time was the
+     * costliest step of the space.
+     */
+    private val chevronEnd by lazy(LazyThreadSafetyMode.NONE) { context.getDrawable(DictR.drawable.sol_chevron_end) }
+    private val chevronStart by lazy(LazyThreadSafetyMode.NONE) { context.getDrawable(DictR.drawable.sol_chevron_start) }
     /** Suggestions can show now (the engine has some and the cursor is on a word). */
     private var suggestionsAllowed = false
     /** The person asked for the tool buttons over the suggestions; the next typed letter gives the suggestions back. */
@@ -175,6 +195,13 @@ class MirzaTopBar(
     /** The occasion's chip row ([MirzaOccasionBar], spec ه۳): after the update chip, before the buttons. */
     private var occasionRow: View? = null
     private var showingOccasion = false
+    /** The store rating strip ([MirzaRatingBar]): lowest priority, after the occasion chip, before the buttons. */
+    private var ratingRow: View? = null
+    private var showingRating = false
+    private var onRatingShown: (() -> Unit)? = null
+    /** The English model's offer ([MirzaEnglishOfferBar]): after the occasion chip, before the rating strip. */
+    private var offerRow: View? = null
+    private var showingOffer = false
     /** The code-mode row (spec پ۱۷): on the code page in place of the symbols, and as an offer in a terminal app. */
     private var codeRow: View? = null
     private var showingCode = false
@@ -238,6 +265,8 @@ class MirzaTopBar(
             LinearLayout.LayoutParams(micSlotWidthPx, LinearLayout.LayoutParams.MATCH_PARENT),
         )
         for (action in MirzaToolbarSpec.OVERFLOW_ACTIONS) {
+            // Floating is for sideways only; while floating, the handle under the box docks the keyboard again.
+            if (action == OverflowAction.FLOATING && (!MirzaFloating.landscape(context) || AnyKeyboardViewBase.sMirzaBoxWidth > 0)) continue
             val btn = makeMoreEntry(labelFor(action), overflowIcon(action), action == OverflowAction.REDO) {
                 closeOverflow()
                 onOverflowAction(action)
@@ -245,6 +274,7 @@ class MirzaTopBar(
             if (action == OverflowAction.INCOGNITO) incognitoView = btn
             if (action == OverflowAction.IRANIAN_TEXTS) iranianTextsView = btn
             if (action == OverflowAction.CODE_PAGE) btn.contentDescription = tr("صفحه‌ی کد", "Code page")
+            if (action == OverflowAction.REPORT_PROBLEM) btn.contentDescription = MirzaDiagReportActivity.TITLE
             overflowContent.addView(
                 btn,
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
@@ -278,16 +308,11 @@ class MirzaTopBar(
         // put back, the status line, then close by the microphone's side. Each chip shows a top icon above its label,
         // matching the «بیشتر» row.
         aiTidy = makeAiEntry(tr("مرتب کن", "Tidy"), rewriteIcon(MirzaRewrite.TIDY)) { onAiAction(AiAction.TIDY) }
-        aiRow.addView(aiTidy, LinearLayout.LayoutParams(context.dp(84), LinearLayout.LayoutParams.MATCH_PARENT))
-        fun rewriteChip(label: String, iconRes: Int, onClick: () -> Unit) = makeAiEntry(label, iconRes, onClick).apply {
-            visibility = View.GONE
-            aiRow.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
-        }
-        aiRewrites += rewriteChip(tr("لحن", "Tone"), DictR.drawable.sol_chat) { toneOpen = true; syncAi() }
-        aiRewrites += rewriteChip(MirzaRewrite.ENGLISH.label, rewriteIcon(MirzaRewrite.ENGLISH)) { onRewrite(MirzaRewrite.ENGLISH) }
-        aiRewrites += rewriteChip(MirzaRewrite.BULLETS.label, rewriteIcon(MirzaRewrite.BULLETS)) { onRewrite(MirzaRewrite.BULLETS) }
-        for (t in MirzaRewrite.TONES) aiTones += rewriteChip(t.label, rewriteIcon(t)) { toneOpen = false; onRewrite(t) }
-        aiOwnTone = rewriteChip(MirzaRewrite.OWN.label, rewriteIcon(MirzaRewrite.OWN)) { toneOpen = false; onRewrite(MirzaRewrite.OWN) }
+        // Owner, 20 Dec 2026: one of the row's chips, same size and spacing as the others, not a separate fixed-width item.
+        aiRow.addView(aiTidy, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+        buildAiChips()
+        // The row's settings can change after the bar is built (an over-the-air pack): its chips are made again.
+        MirzaAiRow.onChange = { android.os.Handler(android.os.Looper.getMainLooper()).post { buildAiChips(); syncAi() } }
         aiAccept = makeAiEntry(tr("بگذار", "Use it"), DictR.drawable.sol_check) { onAiAction(AiAction.ACCEPT) }.apply {
             setTextColor(palette.accent)
             compoundDrawableTintList = android.content.res.ColorStateList.valueOf(palette.accent)
@@ -329,7 +354,7 @@ class MirzaTopBar(
         // The row's last button has the icon of «میرزا», the one that opened it; it closes the row (owner, 26 Nov).
         // From the tone choices it goes back to the actions; a proposal shown when the row closes is «نه» (V4).
         aiRow.addView(
-            makeIconButton(DictR.drawable.sol_sparkles, tr("بستن", "Close")) { if (toneOpen) { toneOpen = false; syncAi() } else closeAi() },
+            makeIconButton(DictR.drawable.sol_sparkles, tr("بستن", "Close")) { if (toneOpen || langOpen) { toneOpen = false; langOpen = false; syncAi() } else closeAi() },
             LinearLayout.LayoutParams(context.dp(40), LinearLayout.LayoutParams.MATCH_PARENT),
         )
         syncAi()
@@ -497,13 +522,43 @@ class MirzaTopBar(
         sync()
     }
 
+    fun setRatingRow(row: View, onShown: (() -> Unit)? = null) {
+        ratingRow?.let { view.removeView(it) }
+        ratingRow = row
+        onRatingShown = onShown
+        view.addView(row, 1, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { rightMargin = micSlotWidthPx })
+        sync()
+    }
+
+    fun showRating(show: Boolean) {
+        if (showingRating == show) return
+        showingRating = show
+        sync()
+    }
+
+    fun setOfferRow(row: View) {
+        offerRow?.let { view.removeView(it) }
+        offerRow = row
+        view.addView(row, 1, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { rightMargin = micSlotWidthPx })
+        sync()
+    }
+
+    /** True when the offer's row is the one in sight now: a row before it (a chip, the tools) may hold the bar. */
+    fun showOffer(show: Boolean): Boolean {
+        if (showingOffer != show) {
+            showingOffer = show
+            sync()
+        }
+        return show && offerRow?.visibility == View.VISIBLE && noticeRow?.visibility != View.VISIBLE
+    }
+
     /**
      * A short line in place of the row (owner, 2 Dec: why swipe does not work here); null takes it away. It wins over
      * every row while it shows, so the person sees it.
      */
     private var noticeRow: TextView? = null
 
-    fun showNotice(text: String?) {
+    fun showNotice(text: String?, onClick: (() -> Unit)? = null) {
         if (text == null) {
             if (noticeRow?.visibility != View.VISIBLE) return
             noticeRow?.visibility = View.GONE
@@ -524,6 +579,9 @@ class MirzaTopBar(
         }.also { noticeRow = it }
         row.text = text
         row.contentDescription = text
+        // A notice with an action (the models reminder) is a button; the others only say something.
+        row.isClickable = onClick != null
+        row.setOnClickListener(onClick?.let { action -> View.OnClickListener { showNotice(null); action() } })
         row.visibility = View.VISIBLE
         row.bringToFront()
         row.announceForAccessibility(text)
@@ -541,11 +599,30 @@ class MirzaTopBar(
         sync()
     }
 
-    /** The AI row's status line ([text] null clears it), whether «برگردان» is offered, and the server button. */
-    fun setAiState(text: String?, canRestore: Boolean, button: ServerActionState.Button = ServerActionState.Button.NONE) {
+    /** Clears the status line [fadeAfterMs] set, unless another state has replaced it since (card 114). */
+    private val fadeStatus = Runnable { setAiState(null, restoreOffered) }
+    private val fadeHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * The AI row's status line ([text] null clears it), whether «برگردان» is offered, and the server button. With
+     * [fadeAfterMs] the line goes away by itself and the row's actions come back (card 114: «اول چیزی بنویسید» stayed
+     * 50 s and hid «لحن», «ترجمه» and «فهرست»).
+     */
+    fun setAiState(
+        text: String?,
+        canRestore: Boolean,
+        button: ServerActionState.Button = ServerActionState.Button.NONE,
+        fadeAfterMs: Long = 0,
+    ) {
+        fadeHandler.removeCallbacks(fadeStatus)
+        if (fadeAfterMs > 0) fadeHandler.postDelayed(fadeStatus, fadeAfterMs)
+        leaveIdea()
+        aiReject.text = tr("نه", "No")
+        aiReject.contentDescription = aiReject.text
         comparing = false
         rewriteRunning = false
         toneOpen = false
+        langOpen = false
         statusText = text.orEmpty()
         restoreOffered = canRestore
         aiServerAction = button
@@ -574,10 +651,45 @@ class MirzaTopBar(
         sync()
     }
 
-    fun showProposal(hasRewrite: Boolean, usePersian: Boolean) {
+    /**
+     * «نویسنده» before any text (owner, 20 Dec 2026, like Samsung's box): the person writes the idea in the field, then
+     * «بنویس» runs it. The row shows what to do, with «بنویس» and «انصراف» where a proposal has «بگذار» and «نه».
+     */
+    fun showIdea(kindLabel: String, typed: String = "") {
+        fadeHandler.removeCallbacks(fadeStatus)
         comparing = true
         rewriteRunning = false
         toneOpen = false
+        langOpen = false
+        hasRewrite = true
+        usePersian = false
+        ideaShown = true
+        statusText = typed.ifEmpty { tr("ایده‌ات را بنویس… ($kindLabel)", "Write your idea… ($kindLabel)") }
+        aiAccept.text = tr("بنویس", "Write")
+        aiAccept.contentDescription = aiAccept.text
+        aiReject.text = tr("انصراف", "Cancel")
+        aiReject.contentDescription = aiReject.text
+        syncAi()
+        sync()
+    }
+
+    private var ideaShown = false
+
+    /** The labels of a proposal's buttons come back when the idea box is left. */
+    private fun leaveIdea() {
+        if (!ideaShown) return
+        ideaShown = false
+        aiAccept.text = tr("بگذار", "Use it")
+        aiAccept.contentDescription = aiAccept.text
+    }
+
+    fun showProposal(hasRewrite: Boolean, usePersian: Boolean) {
+        fadeHandler.removeCallbacks(fadeStatus)
+        leaveIdea()
+        comparing = true
+        rewriteRunning = false
+        toneOpen = false
+        langOpen = false
         this.hasRewrite = hasRewrite
         this.usePersian = usePersian
         aiReject.text = if (usePersian) tr("متن فارسی", "Use Persian") else tr("نه", "No")
@@ -587,10 +699,19 @@ class MirzaTopBar(
     }
 
     /** «لحن», «ترجمه» and «فهرست» are offered (false in private mode or a sensitive field: nothing is sent; V4). */
+    /** The field has no text: only the writer is offered, with a line that says why the others are not (a user, 20 Dec 2026). */
+    fun setFieldEmpty(empty: Boolean) {
+        if (fieldEmpty == empty) return
+        fieldEmpty = empty
+        syncAi()
+    }
+
+    private var fieldEmpty = false
+
     fun setRewritesOffered(offered: Boolean) {
         if (rewritesOffered == offered) return
         rewritesOffered = offered
-        if (!offered) toneOpen = false
+        if (!offered) { toneOpen = false; langOpen = false }
         syncAi()
     }
 
@@ -599,28 +720,99 @@ class MirzaTopBar(
      * shows whole beside its button on a 320 dp phone (MirzaAiRowWidthTest). Without a message the chips share the row.
      */
     private fun syncAi() {
-        val actions = !comparing && !toneOpen
+        val actions = !comparing && !toneOpen && !langOpen
         val quiet = statusText.isEmpty()
+        // No text to work on: the line says so beside «نویسنده», the one option that starts from nothing.
+        val emptyHint = quiet && actions && fieldEmpty && rewritesOffered
         fun View.show(on: Boolean) { visibility = if (on) View.VISIBLE else View.GONE }
-        aiTidy.show(actions)
-        aiRewrites.forEach { it.show(actions && quiet && rewritesOffered) }
+        // Owner, 20 Dec 2026: once any command is chosen (running, a message, a proposal) «مرتب کن» goes; it shows only in the idle row.
+        aiTidy.show(actions && quiet && TIDY_BUTTON)
+        val chips = MirzaAiRow.current.chips
+        aiRewrites.forEachIndexed { i, v ->
+            val writer = chips.getOrNull(i)?.kind == MirzaAiRow.Kind.WRITER
+            v.show(actions && quiet && rewritesOffered && (!fieldEmpty || writer) && chipAllowed(chips.getOrNull(i)?.kind))
+        }
         aiTones.forEach { it.show(toneOpen && !comparing) }
-        aiOwnTone.show(toneOpen && !comparing && ownToneOffered())
+        aiOwnTone?.show(toneOpen && !comparing && ownToneOffered())
+        aiLangs.forEachIndexed { i, v -> v.show(langOpen && !comparing && langTargets[i] != null) }
         aiAccept.show(comparing && hasRewrite)
         aiReject.show(comparing)
         aiServerButton.show((actions || !hasRewrite && comparing) && aiServerAction != ServerActionState.Button.NONE)
         aiRestore.show(actions && restoreOffered)
-        aiStatus.text = statusText
-        aiStatus.show(!toneOpen && !quiet && (!comparing || !hasRewrite))
-        // Beside a message the old fixed widths; without one, every chip takes its text's width and a share of the rest.
-        val share = toneOpen || quiet
-        for (chip in listOf(aiTidy, aiRestore)) {
-            val fixed = context.dp(if (chip === aiTidy) 84 else 72)
-            chip.layoutParams = (chip.layoutParams as LinearLayout.LayoutParams).apply {
-                width = if (share) LinearLayout.LayoutParams.WRAP_CONTENT else fixed
-                weight = if (share) 1f else 0f
+        aiStatus.text = if (emptyHint) tr("برای کارهای دیگر، یک متن اولیه بنویسید", "For other actions, write some starting text") else statusText
+        aiStatus.show(!toneOpen && !langOpen && (!quiet || emptyHint) && (!comparing || !hasRewrite || ideaShown))
+        // «مرتب کن» keeps one width, so it stays in its place with a message or without (card 114: it jumped). «برگردان»
+        // has the old fixed width beside a message; without one it takes its text's width and a share of the rest.
+        val share = toneOpen || langOpen || (quiet && !emptyHint)
+        aiRestore.layoutParams = (aiRestore.layoutParams as LinearLayout.LayoutParams).apply {
+            width = if (share) LinearLayout.LayoutParams.WRAP_CONTENT else context.dp(72)
+            weight = if (share) 1f else 0f
+        }
+    }
+
+    /**
+     * The chips between «مرتب کن» and «بگذار» as [MirzaAiRow.current] describes them: the actions, the languages, the
+     * tones and «مثل خودم». Made once, and again when a new document of the row is read.
+     */
+    /** The server may switch one option off without a new version ([app.getmirza.qalam.RemoteFlags]). */
+    private fun chipAllowed(kind: MirzaAiRow.Kind?): Boolean = when (kind) {
+        MirzaAiRow.Kind.TONE -> app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.AI_TONE)
+        MirzaAiRow.Kind.TRANSLATE -> app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.AI_TRANSLATE)
+        MirzaAiRow.Kind.STYLE -> app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.AI_PROOFREAD)
+        MirzaAiRow.Kind.WRITER -> app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.AI_WRITER)
+        null -> true
+    }
+
+    private fun buildAiChips() {
+        val row = MirzaAiRow.current
+        (aiRewrites + aiLangs + aiTones + listOfNotNull(aiOwnTone)).forEach { aiRow.removeView(it) }
+        aiRewrites.clear(); aiLangs.clear(); aiTones.clear(); aiOwnTone = null
+        toneOpen = false; langOpen = false
+        aiTidy.text = tr(row.tidyFa, row.tidyEn)
+        var at = 1
+        fun rewriteChip(label: String, iconRes: Int, onClick: () -> Unit) = makeAiEntry(label, iconRes, onClick).apply {
+            visibility = View.GONE
+            aiRow.addView(this, at++, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+        }
+        for (c in row.chips) {
+            val label = tr(c.fa, c.en)
+            val icon = iconRes(c.icon)
+            aiRewrites += when (c.kind) {
+                MirzaAiRow.Kind.TONE -> rewriteChip(label, icon) { toneOpen = true; syncAi() }
+                MirzaAiRow.Kind.TRANSLATE -> rewriteChip(label, icon) { openLanguages() }
+                MirzaAiRow.Kind.WRITER -> rewriteChip(label, icon) { openOptions(c.options, onWrite) }
+                MirzaAiRow.Kind.STYLE -> rewriteChip(label, icon) { onRewrite(c.rewrite!!) }
             }
         }
+        for (i in 0 until MirzaTranslateTargets.MAX) {
+            aiLangs += rewriteChip("", iconRes("globe")) {
+                val t = langTargets[i] ?: return@rewriteChip
+                langOpen = false
+                optionPick(t)
+            }
+        }
+        for (t in row.tones) aiTones += rewriteChip(t.label, iconRes(t.icon)) { toneOpen = false; onRewrite(t) }
+        row.own?.let { o -> aiOwnTone = rewriteChip(o.label, iconRes(o.icon)) { toneOpen = false; onRewrite(MirzaRewrite.OWN) } }
+    }
+
+    private fun openLanguages() {
+        val list = translateChoices()
+        if (list.isEmpty()) { onRewrite(MirzaRewrite.ENGLISH); return }
+        openOptions(list, onTranslate)
+    }
+
+    /** The second level under a chip: [list] (at most [MirzaTranslateTargets.MAX]) in place of the actions; a tap calls [pick]. */
+    private fun openOptions(list: List<MirzaTranslateTargets.Target>, pick: (MirzaTranslateTargets.Target) -> Unit) {
+        optionPick = pick
+        for (i in aiLangs.indices) {
+            val t = list.getOrNull(i)
+            langTargets[i] = t
+            aiLangs[i].text = t?.let { MirzaTranslateTargets.label(it) }.orEmpty()
+            aiLangs[i].contentDescription = aiLangs[i].text
+            setEntryIcon(aiLangs[i], iconRes(t?.icon ?: "globe"), false, palette.icon)
+        }
+        langOpen = true
+        syncAi()
     }
 
     private fun closeAi() {
@@ -632,6 +824,8 @@ class MirzaTopBar(
     /** The row closed (any way): the tone choices close, and a proposal it showed is «نه» (nothing written). */
     private fun aiClosed() {
         toneOpen = false
+        langOpen = false
+        langOpen = false
         if (!comparing) return
         comparing = false
         syncAi()
@@ -673,14 +867,6 @@ class MirzaTopBar(
     }
 
     private fun sync() {
-        primaryRow.visibility = View.GONE
-        overflowRow.visibility = View.GONE
-        aiRow.visibility = View.GONE
-        clipRow?.visibility = View.GONE
-        updateRow?.visibility = View.GONE
-        occasionRow?.visibility = View.GONE
-        codeRow?.visibility = View.GONE
-        symbolRow.visibility = View.GONE
         // On a symbols page its row stands where the suggestions would (spec م۲). With no symbols (owner, 28 Nov) the
         // page shows the tools only: no word suggestions and no toggle.
         val symbolRowShown = symbolsOpen && symbols.isNotEmpty()
@@ -700,7 +886,7 @@ class MirzaTopBar(
         val toolsOffered = showSuggestions || ((symbolRowShown || codeBanner) && !toolsOnPurpose && !pageOpen)
         if (toolsOffered != lastToolsOffered) {
             lastToolsOffered = toolsOffered
-            suggestionToggle.setImageResource(if (toolsOffered) DictR.drawable.sol_chevron_end else DictR.drawable.sol_chevron_start)
+            suggestionToggle.setImageDrawable(if (toolsOffered) chevronEnd else chevronStart)
             suggestionToggle.contentDescription = when {
                 toolsOffered -> tr("ابزارها", "Tools")
                 symbolsOpen -> tr("نشانه‌ها", "Symbols")
@@ -710,22 +896,29 @@ class MirzaTopBar(
         }
         val armedRow = showingCode && codeOverSuggestions && codeRow != null
         if (!showingAi && (toneOpen || comparing)) aiClosed()
-        when {
-            showSuggestions -> Unit
-            showingOverflow -> overflowRow.visibility = View.VISIBLE
-            showingAi -> aiRow.visibility = View.VISIBLE
+        val shownRow: View? = when {
+            showSuggestions -> null
+            showingOverflow -> overflowRow
+            showingAi -> aiRow
             // An armed Ctrl or Alt must stay in sight (K1 review 2): it wins over the tools the person chose.
-            armedRow && !pageOpen -> codeRow?.visibility = View.VISIBLE
-            toolsWanted -> primaryRow.visibility = View.VISIBLE
-            showingCode && codeRow != null -> codeRow?.visibility = View.VISIBLE
-            symbolRowShown -> symbolRow.visibility = View.VISIBLE
-            showingClip && clipRow != null -> clipRow?.visibility = View.VISIBLE
-            showingUpdate && updateRow != null -> updateRow?.visibility = View.VISIBLE
-            showingOccasion && occasionRow != null -> occasionRow?.visibility = View.VISIBLE
-            else -> primaryRow.visibility = View.VISIBLE
+            armedRow && !pageOpen -> codeRow
+            toolsWanted -> primaryRow
+            showingCode && codeRow != null -> codeRow
+            symbolRowShown -> symbolRow
+            showingClip && clipRow != null -> clipRow
+            showingUpdate && updateRow != null -> updateRow
+            showingOccasion && occasionRow != null -> occasionRow
+            showingOffer && offerRow != null -> offerRow
+            showingRating && ratingRow != null -> ratingRow
+            else -> primaryRow
+        }
+        // Every keystroke syncs (owner, 14 Dec 2026: the keys feel slow): a view's visibility is set only when it changes.
+        // Hiding every row and showing one again asked for a layout of the whole keyboard window on each key.
+        for (row in listOf(primaryRow, overflowRow, aiRow, clipRow, updateRow, occasionRow, offerRow, ratingRow, codeRow, symbolRow)) {
+            row?.let { setShown(it, it === shownRow) }
         }
         // The toggle is there whenever suggestions can show, except while «بیشتر» or the «میرزا» row is open.
-        suggestionToggle.visibility = if (togglable && !showingOverflow && !showingAi && !pageOpen && !armedRow) View.VISIBLE else View.GONE
+        setShown(suggestionToggle, togglable && !showingOverflow && !showingAi && !pageOpen && !armedRow)
         // The rows start after the toggle's room while suggestions can show, so the layout does not jump between them.
         val start = if (togglable) toggleSlotWidthPx else 0
         startRoom(primaryRow, start)
@@ -735,7 +928,17 @@ class MirzaTopBar(
         clipRow?.let { startRoom(it, start) }
         updateRow?.let { startRoom(it, start) }
         occasionRow?.let { startRoom(it, start) }
+        offerRow?.let { startRoom(it, start) }
+        ratingRow?.let { startRoom(it, start) }
         codeRow?.let { startRoom(it, start) }
+        if (shownRow === ratingRow && ratingRow != null && noticeRow?.visibility != View.VISIBLE) {
+            onRatingShown?.invoke()
+        }
+    }
+
+    private fun setShown(v: View, shown: Boolean) {
+        val wanted = if (shown) View.VISIBLE else View.GONE
+        if (v.visibility != wanted) v.visibility = wanted
     }
 
     private fun startRoom(row: View, start: Int) {
@@ -835,17 +1038,24 @@ class MirzaTopBar(
     private fun makeAiEntry(label: String, iconRes: Int?, onClick: () -> Unit): TextView =
         makeIconEntry(label, iconRes, AI_ENTRY_TAG, mirrored = false, onClick)
 
-    /** Top bar icons for each AI rewrite action in [MirzaRewrite]. */
-    private fun rewriteIcon(style: MirzaRewrite): Int = when (style) {
-        MirzaRewrite.TIDY -> DictR.drawable.sol_pencil
-        MirzaRewrite.ENGLISH -> DictR.drawable.sol_globe
-        MirzaRewrite.BULLETS -> KbR.drawable.mirza_ai_bullets
-        MirzaRewrite.FORMAL -> DictR.drawable.sol_text
-        MirzaRewrite.FRIENDLY -> KbR.drawable.sol_emoji
-        MirzaRewrite.SHORTER -> DictR.drawable.sol_minus
-        MirzaRewrite.REGISTER -> DictR.drawable.sol_refresh
-        MirzaRewrite.OWN -> DictR.drawable.sol_user
+    /** The drawable of an icon name of [MirzaAiRow.ICONS]. */
+    private fun iconRes(name: String): Int = when (name) {
+        "globe" -> DictR.drawable.sol_globe
+        "text" -> DictR.drawable.sol_text
+        "emoji" -> KbR.drawable.sol_emoji
+        "minus" -> DictR.drawable.sol_minus
+        "refresh" -> DictR.drawable.sol_refresh
+        "user" -> DictR.drawable.sol_user
+        "chat" -> DictR.drawable.sol_chat
+        "check" -> DictR.drawable.sol_check
+        "mail" -> DictR.drawable.sol_mail
+        "post" -> DictR.drawable.sol_post
+        "reply" -> DictR.drawable.sol_reply
+        "quote" -> DictR.drawable.sol_quote
+        else -> DictR.drawable.sol_pencil
     }
+
+    private fun rewriteIcon(style: MirzaRewrite): Int = iconRes(style.icon)
 
     private fun makeOverflowChip(label: String, onClick: () -> Unit): TextView = TextView(context).apply {
         text = label
@@ -881,18 +1091,20 @@ class MirzaTopBar(
 
     /** The top bar's icon set (Solar) for each entry of the «…» row. */
     private fun overflowIcon(action: OverflowAction): Int = when (action) {
-        OverflowAction.ONE_HANDED -> DictR.drawable.sol_device
+        OverflowAction.ONE_HANDED, OverflowAction.FLOATING -> DictR.drawable.sol_device
         OverflowAction.UNDO, OverflowAction.REDO -> DictR.drawable.sol_undo
         OverflowAction.INCOGNITO -> DictR.drawable.sol_shield
         OverflowAction.TEXT_SELECT -> DictR.drawable.sol_text
         OverflowAction.CODE_PAGE -> DictR.drawable.sol_keyboard
         OverflowAction.IRANIAN_TEXTS -> DictR.drawable.sol_bubble
         OverflowAction.SETTINGS -> DictR.drawable.sol_settings
+        OverflowAction.REPORT_PROBLEM -> DictR.drawable.sol_bug
         OverflowAction.CONVERT_DIGITS -> DictR.drawable.sol_translate
     }
 
     private fun labelFor(action: OverflowAction): String = when (action) {
         OverflowAction.ONE_HANDED -> tr("یک‌دستی", "1-hand")
+        OverflowAction.FLOATING -> tr("شناور", "Float")
         OverflowAction.UNDO -> tr("برگرد", "Undo")
         OverflowAction.REDO -> tr("دوباره", "Redo")
         OverflowAction.INCOGNITO -> tr("خصوصی", "Private")
@@ -900,11 +1112,20 @@ class MirzaTopBar(
         OverflowAction.CODE_PAGE -> tr("کد", "Code")
         OverflowAction.IRANIAN_TEXTS -> tr("شعر و پیام", "Verses")
         OverflowAction.SETTINGS -> tr("تنظیمات", "Settings")
+        OverflowAction.REPORT_PROBLEM -> tr("گزارش", "Report")
         OverflowAction.CONVERT_DIGITS -> tr("عدد", "Digits")
     }
 
     companion object {
         const val NOTICE_TAG = "notice"
+        /** How long a hint with nothing to do («اول چیزی بنویسید») stays in the «میرزا» row (card 114). */
+        const val AI_HINT_MS = 3_000L
+
+        /**
+         * «مرتب کن» is not in the row (owner, 20 Dec 2026: it overlaps «ویراستاری», which fixes spelling, grammar and
+         * punctuation and shows what it changed). Its code and «برگردان» stay; only unit tests switch the button on.
+         */
+        val TIDY_BUTTON: Boolean = System.getProperty("mirza.tidyButton") == "on"
         /** The tag of each entry of the «…» row (tests find them by it). */
         const val OVERFLOW_TAG = "overflow-entry"
         /** The tag of each entry of the «میرزا» AI row (tests find them by it). */

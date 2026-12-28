@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="hindi_dictionary">Hindi</string>
+    <string name="hindi_dictionary_description">Hindi word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="hindi_keyboard">Hindi</string>
+    <string name="hindi_keyboard_description">Hindi InScript layout (Devanagari)</string>
+    <string name="main_hindi_keyboard_id" translatable="false">7ad2f5fe-8cf1-400c-9100-e6fa7cc4b7b0</string>
+
+    <string-array name="hindi_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 
 /**
  * «حالت دیکته»: online (Mirza account) or offline (on the phone, with a model the user downloads). Shared by the full
@@ -231,6 +232,15 @@ class OfflineCard(
         }
         middle.addView(context.text(Dates.persianDigits(spec.note() + tr("، ", ", ") + size), MirzaTokens.Type.caption, MirzaTokens.textSecondary),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(2) })
+        if (coming) {
+            val pct = busy?.fraction?.let { (it * 100f).toInt().coerceIn(0, 100) }
+            middle.addView(ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                styleMirza()
+                isIndeterminate = pct == null
+                if (pct != null) progress = pct
+            }, LinearLayout.LayoutParams(MATCH, context.dp(6)).apply { topMargin = context.dp(6) })
+        }
         if (OfflineRowLook.Action.SHARE in look.actions) {
             val shareSize = OfflinePackSharing.sizeText(spec)
             middle.addView(context.textButton(tr("ارسال به گوشی دیگر ($shareSize)", "Send to another phone ($shareSize)")) { share(spec) }.apply {

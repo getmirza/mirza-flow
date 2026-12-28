@@ -1,26 +1,26 @@
 {
   "buildFiles": [
-    "/home/mahdi/Projects/mirza-worktrees/release-keyboard-1.0.38/fullkeyboard/ime/dictionaries/jnidictionaryv1/CMakeLists.txt"
+    "/home/mahdi/rjobs/kb-one-package/fullkeyboard/ime/dictionaries/jnidictionaryv1/CMakeLists.txt"
   ],
   "cleanCommandsComponents": [
     [
       "/opt/android-sdk/cmake/3.22.1/bin/ninja",
       "-C",
-      "/home/mahdi/Projects/mirza-worktrees/release-keyboard-1.0.38/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/arm64-v8a",
+      "/home/mahdi/rjobs/kb-one-package/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/arm64-v8a",
       "clean"
     ]
   ],
   "buildTargetsCommandComponents": [
     "/opt/android-sdk/cmake/3.22.1/bin/ninja",
     "-C",
-    "/home/mahdi/Projects/mirza-worktrees/release-keyboard-1.0.38/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/arm64-v8a",
+    "/home/mahdi/rjobs/kb-one-package/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/RelWithDebInfo/631z3rja/arm64-v8a",
     "{LIST_OF_TARGETS_TO_BUILD}"
   ],
   "libraries": {
     "anysoftkey_jni::@6890427a1f51a3e7e1df": {
       "artifactName": "anysoftkey_jni",
       "abi": "arm64-v8a",
-      "output": "/home/mahdi/Projects/mirza-worktrees/release-keyboard-1.0.38/fullkeyboard/ime/dictionaries/jnidictionaryv1/build/intermediates/cxx/RelWithDebInfo/631z3rja/obj/arm64-v8a/libanysoftkey_jni.so",
+      "output": "/home/mahdi/rjobs/kb-one-package/fullkeyboard/ime/dictionaries/jnidictionaryv1/build/intermediates/cxx/RelWithDebInfo/631z3rja/obj/arm64-v8a/libanysoftkey_jni.so",
       "runtimeFiles": []
     }
   }

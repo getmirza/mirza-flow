@@ -11,7 +11,7 @@ package app.getmirza.qalam
  * release: they cannot be taken back safely (review 2; keyboard/VOICE_COMMANDS.md §4, deferred for the owner).
  */
 enum class VoiceCommand {
-    PERIOD, COMMA, QUESTION, NEW_LINE, UNDO;
+    PERIOD, COMMA, QUESTION, EXCLAIM, NEW_LINE, UNDO;
 }
 
 object VoiceCommands {
@@ -20,7 +20,10 @@ object VoiceCommands {
         VoiceCommand.PERIOD to listOf("نقطه", "نقطه بذار", "نقطه بگذار"),
         VoiceCommand.COMMA to listOf("ویرگول", "ویرگول بذار", "کاما"),
         VoiceCommand.QUESTION to listOf("علامت سوال", "علامت سوال بذار"),
-        VoiceCommand.NEW_LINE to listOf("خط بعد", "خط بعدی", "خط جدید", "برو خط بعد", "برو خط بعدی"),
+        VoiceCommand.EXCLAIM to listOf("علامت تعجب", "علامت تعجب بذار", "علامت تعجب بگذار"),
+        VoiceCommand.NEW_LINE to listOf("خط بعد", "خط بعدی", "خط جدید", "برو خط بعد", "برو خط بعدی",
+            "پاراگراف بعد", "پاراگراف بعدی", "برو پاراگراف بعد", "برو پاراگراف بعدی", "پاراگراف جدید",
+            "اینتر", "اینتر بزن", "انتر", "انتر بزن"),
         VoiceCommand.UNDO to listOf("برگردون", "برگردان", "برگردونش"),
     )
 

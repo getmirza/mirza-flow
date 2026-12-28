@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="portuguese_dictionary">Portuguese</string>
+    <string name="portuguese_dictionary_description">Portuguese word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="portuguese_keyboard">Portuguese</string>
+    <string name="portuguese_keyboard_description">Brazilian Portuguese QWERTY layout (ç á à â ã é ê í ó ô õ ú ü)</string>
+    <string name="main_portuguese_keyboard_id" translatable="false">1f22ab59-c341-4c59-8af8-94d10608bbf7</string>
+
+    <string-array name="portuguese_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

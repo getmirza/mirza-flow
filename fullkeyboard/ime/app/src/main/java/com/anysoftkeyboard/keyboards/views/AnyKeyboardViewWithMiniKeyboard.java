@@ -194,6 +194,7 @@ public class AnyKeyboardViewWithMiniKeyboard extends SizeSensitiveAnyKeyboardVie
     mMiniKeyboardPopup.setWidth(contentView.getMeasuredWidth());
     mMiniKeyboardPopup.setHeight(contentView.getMeasuredHeight());
     mMiniKeyboardPopup.showAtLocation(this, Gravity.NO_GRAVITY, x, y);
+    com.anysoftkeyboard.mirza.MirzaDiag.popup(true, mMiniKeyboardPopup.isShowing());
 
     invalidateAllKeys();
   }
@@ -286,6 +287,7 @@ public class AnyKeyboardViewWithMiniKeyboard extends SizeSensitiveAnyKeyboardVie
     if (mMiniKeyboardPopup.isShowing()) {
       if (mMiniKeyboard != null) mMiniKeyboard.resetInputView();
       mMiniKeyboardPopup.dismiss();
+      com.anysoftkeyboard.mirza.MirzaDiag.popup(false, mMiniKeyboardPopup.isShowing());
       mMiniKeyboardOriginX = 0;
       mMiniKeyboardOriginY = 0;
       mPointerQueue.cancelAllPointers();

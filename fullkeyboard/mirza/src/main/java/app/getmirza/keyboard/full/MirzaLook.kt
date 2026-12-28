@@ -37,10 +37,11 @@ object MirzaHighContrast {
     fun set(context: Context, on: Boolean) {
         DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF, on).apply()
         MirzaLook.apply(context)
+        MirzaKeyPreviewStyles.refresh(context)
     }
 }
 
-/** The keys' look: light or dark (the voice panel's «ظاهر کیبرد»), and high contrast or not. */
+/** The keys' look: light or dark (the voice panel's «ظاهر کیبورد»), and high contrast or not. */
 object MirzaLook {
     const val THEME_HIGH_CONTRAST_DARK = "f4b8c1d0-6a9e-4b3a-9d21-100000000003"
     const val THEME_HIGH_CONTRAST_LIGHT = "f4b8c1d0-6a9e-4b3a-9d21-100000000004"

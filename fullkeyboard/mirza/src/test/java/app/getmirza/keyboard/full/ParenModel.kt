@@ -34,66 +34,63 @@ object ParenModel {
     }
 
     /**
-     * Case 14 by the line (owner, 7 Dec 2026; by the line since 9 Dec, reports B–D; two reviews of b4cc47af): the
-     * character the key that shows [shown] («(» or «)») writes, with [before] the text before the cursor. Stated by what
-     * the reader sees, through java.text.Bidi (paired brackets included), not by the keyboard's steps (review 2,
-     * finding 4): of U+0028 and U+0029, the one that draws the key's label
-     * - for the opening key, with a letter typed on the same keys after it (its content);
-     * - for the closing key, at the line's end and with a letter of the line's own script after it.
-     * When both draw it, the one that stays at the level of the letter before it (it belongs to that stretch,
-     * «تابع print(x) را»); when neither does, what the keys in use write in a right-to-left or left-to-right line.
-     * With no letter with a direction in the line yet, an ordinary text field ([textField]) follows the keys in use and
-     * an [address] or e-mail field stays left to right. The code page does not read the line: it follows the keys.
-     * Password, phone, number and code fields, and the setting off: what the key shows.
+     * Owner, 11 Dec 2026: each key writes its label. The one exception: on right-to-left keys in ordinary text (not the
+     * code page, not a text key), the key «)» at the start of a line writes the opening bracket.
+     * Owner, 12 Dec 2026 (alpha15 on his phone): on those keys the glyph drawn is the glyph on the key. After a right-to-left
+     * letter (the nearest letter with a direction on the line) the bracket is drawn mirrored, so the key writes the other one.
+     * Owner, 22 Dec 2026: the same on a line with no letter yet (nothing, or only brackets): the two keys differ there too,
+     * and each bracket is drawn as its key once the line has its Persian letter.
      */
     fun written(
         shown: Char, before: String, rtlKeys: Boolean, textField: Boolean, address: Boolean = false,
-        settingOn: Boolean = true, codePage: Boolean = false,
+        codePage: Boolean = false, textKey: Boolean = false,
     ): Char {
-        if (!settingOn || !(textField || address)) return shown
-        val other = when (shown) { '(' -> ')'; ')' -> '('; else -> return shown }
-        val keys = rtlKeys && !address
+        val persianKeys = rtlKeys && textField && !address && !codePage && !textKey
+        val near = before.substringAfterLast('\n').lastOrNull { dir(it) != null }?.let { dir(it) }
+        if (persianKeys && (near == true || bare(before))) return if (shown == '(') ')' else if (shown == ')') '(' else shown
+        val lineStart = before.isEmpty() || before.last() == '\n'
         val line = before.substringAfterLast('\n')
-        val lineRtl = if (codePage) null else lineRtl(before)
-        if (lineRtl == null) return if (keys) other else shown
-        val at = line.length
-        val after = if (shown == '(') listOf(letter(rtlKeys)) else listOf("", " " + letter(lineRtl))
-        val fits = listOf(shown, other).filter { c -> after.all { drawn(line + c + it, at) == shown } }
-        return when (fits.size) {
-            1 -> fits[0]
-            2 -> fits.firstOrNull { c -> sameLevelAsLetterBefore(line + c + after.last(), at) } ?: fits[0]
-            else -> if (rtlKeys) other else shown
-        }
+        val noneOpen = line.count { it == '(' } <= line.count { it == ')' }
+        val afterWord = line.isNotEmpty() && !line.last().isDigit() && line.last() !in ":;=-" && !(line.length <= 3 && ' ' !in line)
+        // Owner, 12 Dec 2026: after a space or a word it opens too when nothing is open on the line.
+        val opens = lineStart || (noneOpen && (line.last() == ' ' || afterWord))
+        return if (shown == ')' && opens && rtlKeys && textField && !address && !codePage && !textKey) '(' else shown
     }
+
+    /**
+     * The key a writer presses to write [meaning] («(» opening, «)» closing): on the Persian keys in ordinary text after a
+     * right-to-left letter the bracket is drawn mirrored, so the key that shows the wanted glyph is the other one (owner,
+     * 12 Dec 2026, glyph rule), and so it is on a line with no letter yet (owner, 22 Dec 2026); elsewhere the key that
+     * shows [meaning].
+     */
+    fun keyFor(
+        meaning: Char, before: String, rtlKeys: Boolean, textField: Boolean, address: Boolean = false,
+        codePage: Boolean = false, textKey: Boolean = false,
+    ): Char {
+        val persianKeys = rtlKeys && textField && !address && !codePage && !textKey
+        val near = before.substringAfterLast('\n').lastOrNull { dir(it) != null }?.let { dir(it) }
+        return if (persianKeys && (near == true || bare(before))) (if (meaning == '(') ')' else '(') else meaning
+    }
+
+    /** The line [before] ends in holds nothing, or only parentheses. */
+    private fun bare(before: String) = before.substringAfterLast('\n').all { it == '(' || it == ')' }
 
     private fun letter(rtl: Boolean) = if (rtl) "ب" else "x"
 
     /**
-     * What the key writes in all (review 3 of ae70ac73): [written], and for the closing key a direction mark after it
-     * where the bracket alone cannot be right. Stated by what the reader sees: in an ordinary text field ([textField],
-     * not an [address] field, not the code page, setting on), the closing key after a letter whose direction is not the
-     * line's must be right at the line's end, before a letter of either script, and after a full stop before either
-     * («Google سرویس (جیمیل) را», «سلام (hello) world»): it is drawn «)», on the same side (the same direction) as the
-     * bracket it closes, which is still drawn «(», so the pair stays around its words. The bracket it closes is the
-     * last one before it drawn «(» that no later one drawn «)» closes; with none, it goes with the line. First a
-     * bracket alone ([written], then the other), then each with U+200F after it, then each with U+200E. No mark where
-     * the app asked for no [suggestions] (a search or user-name box; review of 0f179489): the bracket alone.
+     * What the key writes in all: [written], and U+200F after it in a line laid out left to right (its first letter is
+     * Latin) when the nearest letter before the cursor is right to left. Not in address fields, on the code page, for
+     * text keys. Whether suggestions are on does not matter (release 1.1.1, review of alpha17, finding 2).
      */
     fun typedBy(
         shown: Char, before: String, rtlKeys: Boolean, textField: Boolean, address: Boolean = false,
-        settingOn: Boolean = true, codePage: Boolean = false, suggestions: Boolean = true,
+        codePage: Boolean = false, textKey: Boolean = false,
     ): String {
-        val plain = written(shown, before, rtlKeys, textField, address, settingOn, codePage)
-        if (shown != ')' || !settingOn || !textField || address || codePage || !suggestions) return plain.toString()
+        val plain = written(shown, before, rtlKeys, textField, address, codePage, textKey)
+        if (!rtlKeys || !textField || address || codePage || textKey) return plain.toString()
         val line = before.substringAfterLast('\n')
-        val lineRtl = lineRtl(before) ?: return plain.toString()
-        val letterRtl = line.lastOrNull { dir(it) != null }?.let { dir(it) } ?: return plain.toString()
-        if (letterRtl == lineRtl) return plain.toString()
-        val other = if (plain == '(') ')' else '('
-        for (mark in listOf("", RLM.toString(), LRM.toString())) for (c in listOf(plain, other)) {
-            if (listOf("", " ب", " x", ". ب", ". x").all { pairRight(line + c + mark + it, line.length) }) return "$c$mark"
-        }
-        return plain.toString()
+        val near = line.lastOrNull { dir(it) != null }?.let { dir(it) }
+        return if (near == true && lineRtl(before) == false) "$plain$RLM" else plain.toString()
     }
 
     /** The closing bracket at [at] in [text] is drawn «)», on the side of the bracket it closes, which is drawn «(». */

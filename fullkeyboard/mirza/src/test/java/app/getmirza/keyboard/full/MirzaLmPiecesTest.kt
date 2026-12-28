@@ -26,7 +26,7 @@ class MirzaLmPiecesTest {
 
     @Test
     fun theGoldenTextsGetTheEncodersPieces() {
-        val pieces = File("src/main/assets/${MirzaNextWordLm.PIECES}")
+        val pieces = File("src/debug/assets/${MirzaNextWordLm.PIECES}")
         val golden = javaClass.getResource("/nextword_lm_golden_pieces.tsv")
         assertTrue("the model's files ship in git (MIRZA_FORK.md); missing here", pieces.isFile && golden != null)
         val encoder = MirzaLmPieces.parse(pieces.readText())

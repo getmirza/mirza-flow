@@ -5,10 +5,12 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
+import app.getmirza.qalam.ConsentCheckRow
 import app.getmirza.qalam.MirzaTokens
 import app.getmirza.qalam.QualityHub
 import app.getmirza.qalam.SettingsSection
 import app.getmirza.qalam.ToggleRow
+import app.getmirza.qalam.TraceConsentText
 import app.getmirza.qalam.card
 import app.getmirza.qalam.cardParams
 import app.getmirza.qalam.dp
@@ -25,8 +27,9 @@ import app.getmirza.qalam.tr
 object MirzaPrivacyPage {
     val TITLE get() = tr("حریم خصوصی", "Privacy")
     val USAGE get() = tr("گزارش استفاده", "Usage reports")
-    val QUALITY get() = tr("آمار کیفیت تایپ و دیکته", "Typing and dictation quality counts")
-    val WORDS get() = tr("فرستادن واژه‌ها برای بهتر شدن کیبرد", "Send words to improve the keyboard")
+    val CONTACTS get() = tr("نام مخاطبین در پیشنهادها", "Contact names in suggestions")
+    val QUALITY get() = tr("آمار کیفیت تایپ و دیکته", "Typing and dictation quality statistics")
+    val WORDS get() = tr("فرستادن واژه‌ها برای بهتر شدن کیبورد", "Send words to improve the keyboard")
     val DELETE get() = tr("درخواست پاک شدن داده‌هایم", "Ask to delete my data")
     val POLICY get() = tr("متن کامل سیاست حریم خصوصی", "Full privacy policy")
 
@@ -54,15 +57,42 @@ object MirzaPrivacyPage {
             isChecked = MirzaPrivacy.usageOn
             onChange = { MirzaPrivacy.setUsage(activity, it) }
         })
-        // Keyboard quality counts (keyboard/QUALITY_TELEMETRY.md): shown only in a build with the flag on, off by default.
-        if (app.getmirza.keyboard.BuildConfig.QUALITY_TELEMETRY) {
-            addView(ToggleRow(activity, QUALITY, tr("شمار و زمان تایپ و دیکته، هرگز متن شما؛ هرگز در کادر رمز. خاموش کنید تا داده‌ی فرستاده‌نشده پاک شود.", "Counts and times of typing and dictation, never your text; never in password fields. Turning it off deletes unsent data.")).apply {
-                isChecked = QualityHub.consentOn(activity)
-                onChange = { QualityHub.setConsent(activity, it) }
+        // Contact names as suggestions: opt-in, store builds only (the site build never declares the permission; owner, 19 Dec 2026).
+        if (MirzaContactsAccess.available) {
+            addView(ToggleRow(activity, CONTACTS, tr("نام‌های مخاطبین در پیشنهادها و سوایپ می‌آیند؛ فقط روی گوشی خوانده می‌شوند و جایی فرستاده نمی‌شوند.", "Names from your contacts appear in suggestions and swipe; read on the phone only, never sent anywhere.")).apply {
+                isChecked = MirzaContactsAccess.isOn(activity)
+                onChange = { on ->
+                    // On without the permission opens the explanation; its answer sets the switch (shown again on return).
+                    if (on && !MirzaContactsAccess.isGranted(activity)) {
+                        isChecked = false
+                        activity.startActivity(MirzaContactsAccessActivity.intent(activity))
+                    } else MirzaContactsAccess.setOn(activity, on)
+                }
+                viewTreeObserver.addOnWindowFocusChangeListener { focused -> if (focused) isChecked = MirzaContactsAccess.isOn(activity) }
+                // The page is built once and stays alive while the person answers Android's question or its settings page, and window focus is not reliably reported back (owner, 19 Dec 2026: the switch stayed off until he left the app and came back). So the switch is re-read on every frame drawn; a no-op when it already matches.
+                viewTreeObserver.addOnPreDrawListener { isChecked = MirzaContactsAccess.isOn(activity); true }
             })
         }
+        // Keyboard quality counts (keyboard/QUALITY_TELEMETRY.md): shown only in a build with the flag on, on by default (owner, 19 Dec 2026).
+        if (app.getmirza.keyboard.BuildConfig.QUALITY_TELEMETRY) {
+            addView(ToggleRow(activity, QUALITY, tr("خاموش کردن، آمار ارسال‌نشده را پاک می‌کند.", "Turning this off clears unsent statistics.")).apply {
+                isChecked = QualityHub.consentOn(activity)
+                onChange = { QualityHub.setConsent(activity, it) }
+                viewTreeObserver.addOnWindowFocusChangeListener { focused -> if (focused) isChecked = QualityHub.consentOn(activity) }
+            })
+            addView(ToggleRow(activity, tr("عیب‌یابی محلی پنج دقیقه‌ای", "Five-minute local diagnostics"),
+                tr("فقط شمارنده‌های مجاز آمار کیفیت در حافظه می‌ماند. برای دیدن نتیجه دوباره این صفحه را باز کنید.",
+                    "Shows enabled quality counters in memory only. Reopen this page to see them.")).apply {
+                isChecked = QualityHub.telemetry?.debugEnabled() == true
+                onChange = { QualityHub.telemetry?.setDebug(it) }
+            })
+            QualityHub.telemetry?.debugReport()?.takeIf { it.isNotBlank() }?.let {
+                addView(activity.text(it, MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            }
+            addView(activity.text(tr(TraceConsentText.BODY_FA, TraceConsentText.BODY_EN), MirzaTokens.Type.caption, MirzaTokens.textSecondary), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(4) })
+        }
         if (MirzaWordReports.shown) {
-            addView(ToggleRow(activity, WORDS, tr("واژه‌ی تایپ‌شده، پیشنهاد کیبرد و انتخاب شما؛ نه متن کامل", "Typed word, suggestion and your choice; never full text")).apply {
+            addView(ToggleRow(activity, WORDS, tr("واژه‌ی تایپ‌شده، پیشنهاد کیبورد و انتخاب شما؛ نه متن کامل", "Typed word, suggestion and your choice; never full text")).apply {
                 isChecked = MirzaWordReports.isOn(activity)
                 // On opens the disclosure; only its «موافقم» turns reports on (C2 review 1, finding 5).
                 onChange = { on ->

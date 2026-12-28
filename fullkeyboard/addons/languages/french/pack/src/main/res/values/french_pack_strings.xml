@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="french_dictionary">French</string>
+    <string name="french_dictionary_description">French word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="french_keyboard">French</string>
+    <string name="french_keyboard_description">French AZERTY layout (é è ê à ç ù â î ô û ë ï œ æ)</string>
+    <string name="main_french_keyboard_id" translatable="false">699d8ac7-25ff-4c58-8d1a-4420783cbd81</string>
+
+    <string-array name="french_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A key of a long-press popup: highlighted while the finger is on it (owner, 14 Dec 2026). -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true" android:drawable="@drawable/mirza_popup_key_selected" />
+    <item android:drawable="@drawable/mirza_dark_key_pressed" />
+</selector>

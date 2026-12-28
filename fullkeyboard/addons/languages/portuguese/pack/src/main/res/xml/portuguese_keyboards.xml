@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Keyboards>
+    <Keyboard nameResId="@string/portuguese_keyboard" iconResId="@drawable/ic_status_portuguese"
+              layoutResId="@xml/portuguese_qwerty" id="@string/main_portuguese_keyboard_id"
+              defaultDictionaryLocale="pt" description="@string/portuguese_keyboard_description"
+              index="1" defaultEnabled="false" />
+</Keyboards>

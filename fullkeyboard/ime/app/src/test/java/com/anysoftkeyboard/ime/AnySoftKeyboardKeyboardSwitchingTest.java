@@ -533,8 +533,9 @@ public class AnySoftKeyboardKeyboardSwitchingTest extends AnySoftKeyboardBaseTes
         Shadows.shadowOf((Application) ApplicationProvider.getApplicationContext())
             .getNextStartedActivity());
 
-    Shadows.shadowOf(GeneralDialogTestUtil.getLatestShownDialog().getListView())
-        .performItemClick(3);
+    // The settings line is the last one (Mirza ships more language packs, so more keyboards are on).
+    final android.widget.ListView list = GeneralDialogTestUtil.getLatestShownDialog().getListView();
+    Shadows.shadowOf(list).performItemClick(list.getAdapter().getCount() - 1);
     Intent settingsIntent =
         Shadows.shadowOf((Application) ApplicationProvider.getApplicationContext())
             .getNextStartedActivity();

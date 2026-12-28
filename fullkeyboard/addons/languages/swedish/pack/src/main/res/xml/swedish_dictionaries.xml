@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/swedish_dictionary_description"
+        downloadedDictionary="true"
+        id="d8b18a4d-842e-4b61-bcb4-bd282288cf1d"
+        initialSuggestions="@array/swedish_initial_suggestions"
+        locale="sv"
+        nameResId="@string/swedish_dictionary"
+        type="binary_resource" />
+</Dictionaries>

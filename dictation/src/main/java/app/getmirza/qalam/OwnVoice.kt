@@ -122,6 +122,13 @@ object OwnVoice {
         }
     }
 
+    /** A waiting recording on disk: 16-bit little-endian samples. */
+    fun pcmBytes(pcm: ShortArray): ByteArray =
+        java.nio.ByteBuffer.allocate(pcm.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN).also { b -> pcm.forEach { b.putShort(it) } }.array()
+
+    fun pcmOf(raw: ByteArray): ShortArray =
+        java.nio.ByteBuffer.wrap(raw).order(java.nio.ByteOrder.LITTLE_ENDIAN).let { b -> ShortArray(raw.size / 2) { b.getShort() } }
+
     fun toBytes(print: FloatArray): ByteArray =
         ByteBuffer.allocate(print.size * 4).order(ByteOrder.LITTLE_ENDIAN).apply { asFloatBuffer().put(print) }.array()
 
@@ -226,6 +233,25 @@ class VoiceModel(
             throw real
         } finally {
             // Reached only when the engine came back, with an answer or an error: not a crash.
+            mark.delete()
+        }
+    }
+
+    /**
+     * Loads the model now, off the main thread, so the first phrase does not wait for it (owner, 14 Dec: fast model
+     * loading). Guarded like [embed]: the mark covers the load, and a failed load is reported once.
+     */
+    @Synchronized
+    fun warm() {
+        if (broken || loaded != null) return
+        try {
+            mark.writeText("")
+            loaded = load(file)
+        } catch (e: Throwable) {
+            broken = true
+            val real = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
+            onProblem("own_voice_load_failed", real)
+        } finally {
             mark.delete()
         }
     }
@@ -358,8 +384,44 @@ object OwnVoiceStore {
 
     fun forget(context: Context) = print(context).forget()
 
+    // A recording made before the model was on the phone (owner, 15 Dec 2026: the download goes on in the
+    // background and only the recording is asked for). It waits here, in storage never backed up, until the model is
+    // downloaded; then the print is made from it and it is deleted ([finishPending]).
+    private fun pendingFile(context: Context) = File(context.applicationContext.noBackupFilesDir, "own-voice-pending.pcm")
+
+    fun hasPending(context: Context): Boolean = pendingFile(context).exists()
+
+    fun savePending(context: Context, pcm: ShortArray) {
+        val file = pendingFile(context)
+        val tmp = File(file.path + ".tmp")
+        tmp.writeBytes(OwnVoice.pcmBytes(pcm))
+        if (!tmp.renameTo(file)) { tmp.delete(); throw IOException("the recording was not saved") }
+    }
+
+    fun dropPending(context: Context) { pendingFile(context).delete() }
+
+    /**
+     * Blocking; off the main thread. A waiting recording and the model on the phone: the print is made and the
+     * recording deleted (kept only when the model failed, for the next download). Null when nothing was done.
+     */
+    @Synchronized
+    fun finishPending(context: Context): OwnVoice.Enrolled? {
+        if (!hasPending(context) || !isModelReady(context)) return null
+        val raw = runCatching { pendingFile(context).readBytes() }.getOrNull() ?: return null.also { dropPending(context) }
+        val pcm = OwnVoice.pcmOf(raw)
+        val result = OwnVoice.enrollAndSave(embedder(context), pcm) { save(context, it) }
+        if (result == OwnVoice.Enrolled.MODEL_FAILED) deleteModel(context) else dropPending(context)
+        Monitoring.event("own_voice_enrolled", mapOf("ok" to (result == OwnVoice.Enrolled.OK), "result" to result.name.lowercase(), "waited" to true))
+        return result
+    }
+
     /** The model as an embedder, or null when it is not on the phone. */
     fun embedder(context: Context): VoiceEmbedder? = model(context).takeIf { isModelReady(context) }?.let { model -> VoiceEmbedder { model.embed(it) } }
+
+    /** Blocking; off the main thread. Loads the voice model ahead of the next offline dictation, when it will be used. */
+    fun prepare(context: Context) {
+        if (enrolled(context) != null && isModelReady(context)) model(context).warm()
+    }
 
     /** The gate for an offline dictation: null (nothing changes) unless the model and an enrollment are on the phone. */
     fun gate(context: Context): VoiceGate? {

@@ -190,7 +190,7 @@ class MirzaSubscriptionsPageTest {
         val ended = statusCard(Executor { it.run() }) { none }.also { it.refresh() }
         assertEquals(StatusKind.ENDED, ended.face!!.kind)
         assertTrue(texts(ended.view).toString(), texts(ended.view).contains("هدیه تمام شد"))
-        assertTrue(texts(ended.view).toString(), texts(ended.view).contains("خرید"))
+        assertTrue(texts(ended.view).toString(), texts(ended.view).contains("خرید بسته‌ی تازه"))
         prefs.accessToken = ""
         val out = statusCard(Executor { it.run() }) { none }.also { it.refresh() }
         assertEquals(View.VISIBLE, out.view.visibility)
@@ -244,8 +244,9 @@ class MirzaSubscriptionsPageTest {
         val page = Robolectric.buildActivity(SubscriptionsActivity::class.java).setup().get()
         val t = texts(page.window.decorView)
         assertTrue(t.toString(), t.contains("دیکته‌ی آنلاین، ماهانه"))
-        assertEquals(t.toString(), 1, t.count { it == "خرید" })
-        assertFalse(t.toString(), t.any { it.contains("سکه") })
+        // The plans and «اعتبار دلخواه» (20 Dec), one buy button each; only the latter names a price in coins.
+        assertEquals(t.toString(), 2, t.count { it == "خرید" })
+        assertEquals(t.toString(), 1, t.count { it.contains("سکه") })
         assertFalse(t.toString(), t.any { it.contains("اشتراک فعالی ندارید") })
         assertFalse(t.toString(), t.any { it.startsWith("•") })
         assertEquals(t.toString(), 1, t.count { it == "دیکته‌ی آنلاین، ماهانه" })

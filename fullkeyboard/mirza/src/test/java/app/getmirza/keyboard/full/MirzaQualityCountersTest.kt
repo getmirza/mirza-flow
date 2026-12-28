@@ -120,6 +120,19 @@ class MirzaQualityCountersTest {
     }
 
     @Test
+    fun `a swipe confirmed by the next swipe is not a suggestion pick and the delete is blamed on the swipe`() {
+        kb.swipeReady()
+        kb.swipe("سلام")
+        kb.swipe("دنیا")
+        kb.backspace()
+        kb.closeAndOpen()
+        val s = typingItems().single()
+        assertEquals(0, s.optInt("suggest_picked", 0))
+        assertEquals(1, s.optInt("del_after_swipe", 0))
+        assertEquals(0, s.optInt("del_after_suggest", 0))
+    }
+
+    @Test
     fun `a tap on a letter is not a swipe attempt`() {
         kb.swipeReady()
         val key = kb.service.keys().keys.first { it.primaryCode == 'س'.code }

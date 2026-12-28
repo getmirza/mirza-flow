@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
  * end of its test, so one run shows every broken combination.
  *
  * - `inventory`: every keyboard, page and pad of every configuration, and every key that types a bracket.
- * - `every road`: every road (code, shifted code, popup character, XML popup, text) types the bracket its key means (case 14: on Persian and Arabic pages of ordinary text the other one; with the setting off, the one it shows).
+ * - `every road`: every road (code, shifted code, popup character, XML popup, text) follows the fixed field/key rule.
  * - `typing sequences`: «(» word «)» and Backspace, in every field kind and place, on every page's own keys.
  * - `reading`: the order a reader sees, for the ordinary text cases.
  * - `pads`: the phone pad, its signs page and the number pads.
@@ -132,10 +132,6 @@ class MirzaParenthesesMatrixTest {
     @Test
     fun `every road that types a bracket types the bracket its key means, in every configuration, field and place`() = runRoads { true }
 
-    /** Case 14 setting off (owner, 7 Dec): every road writes what its label shows again, on both profiles' defaults. */
-    @Test
-    fun `with the setting off every road types the bracket it shows`() { rig.parenByKey = false; runRoads { it.name.endsWith("-default") } }
-
     private fun runRoads(only: (Cfg) -> Boolean) {
         val f = Failures()
         val places = listOf(ParenModel.Place.EMPTY, ParenModel.Place.AFTER_PERSIAN_WORD)
@@ -150,7 +146,8 @@ class MirzaParenthesesMatrixTest {
                     rig.show(lang, page)
                     val want = place.prefix + ParenModel.typedBy(
                         road.ch, place.prefix, rtlKeys = lang != "en", textField = field.textKind, address = field.address,
-                        settingOn = rig.parenByKey, codePage = page == Page.CODE, suggestions = field != ParenRig.Field.NO_SUGGESTIONS,
+                        codePage = page == Page.CODE,
+                        textKey = road.how == How.TEXT,
                     )
                     try { road.type() } catch (gone: ParenRig.RoadGone) { f.check(false) { "${cfg.name} | ${road.name} | $field | $place | ${gone.message}" }; continue }
                     val text = kb.field.value
@@ -197,17 +194,22 @@ class MirzaParenthesesMatrixTest {
         val tag = "${cfg.name} | ${set.name} | $field | $place | $word"
         openField(field)
         kb.field.appReplace(place.prefix); kb.idle()
-        try { pressRoad(set, '(') } catch (gone: ParenRig.RoadGone) { f.check(false) { "$tag | ${gone.message}" }; return }
         val rtlKeys = set.lang != "en"
         val ordinary = field.ordinaryText
-        val marked = ParenModel.marked(place.prefix, rtlKeys, ordinary, set.page == Page.CODE, word.text)
-        if (!typeWord(word)) { f.check(false) { "$tag | the swipe of «${word.text}» wrote no word; field now «${show(kb.field.value)}»" }; return }
-        try { pressRoad(set, ')') } catch (gone: ParenRig.RoadGone) { f.check(false) { "$tag | ${gone.message}" }; return }
         val textKind = field.textKind
         val code = set.page == Page.CODE
-        val openCh = ParenModel.written('(', place.prefix, rtlKeys, textKind, field.address, rig.parenByKey, code)
+        // The writer opens and closes by the glyph drawn (owner, 12 Dec 2026): after a Persian letter on the Persian keys
+        // the key «)» opens and «(» closes ([ParenModel.keyFor]; rewritten from fixed keys «(» then «)»).
+        val openShown = ParenModel.keyFor('(', place.prefix, rtlKeys, textKind, field.address, code, set.how == How.TEXT)
+        try { pressRoad(set, openShown) } catch (gone: ParenRig.RoadGone) { f.check(false) { "$tag | ${gone.message}" }; return }
+        val marked = ParenModel.marked(place.prefix, rtlKeys, ordinary, set.page == Page.CODE, word.text)
+        if (!typeWord(word)) { f.check(false) { "$tag | the swipe of «${word.text}» wrote no word; field now «${show(kb.field.value)}»" }; return }
+        val openCh = ParenModel.written(openShown, place.prefix, rtlKeys, textKind, field.address, code, set.how == How.TEXT)
         val closeBefore = place.prefix + (if (marked) ParenModel.RLM.toString() else "") + openCh + word.text
-        val closeCh = ParenModel.typedBy(')', closeBefore, rtlKeys, textKind, field.address, rig.parenByKey, code, suggestions = field != ParenRig.Field.NO_SUGGESTIONS)
+        val closeShown = ParenModel.keyFor(')', closeBefore, rtlKeys, textKind, field.address, code, set.how == How.TEXT)
+        try { pressRoad(set, closeShown) } catch (gone: ParenRig.RoadGone) { f.check(false) { "$tag | ${gone.message}" }; return }
+        val closeCh = ParenModel.typedBy(closeShown, closeBefore, rtlKeys, textKind, field.address, code,
+            textKey = set.how == How.TEXT)
         var (want, markAt) = ParenModel.typed(place.prefix, marked, word.text, openCh, closeCh)
         // The swipe engine may leave one space after a swiped word that a closing key then writes behind the bracket
         // («(they) »). That is the swipe's auto-space, not the parentheses rule: it is accepted, noted, and followed.
@@ -227,7 +229,6 @@ class MirzaParenthesesMatrixTest {
 
     @Test fun `typing sequences open, a word, close and Backspace give the exact text in every field and place samsung`() = run0("samsung-default")
     @Test fun `typing sequences open, a word, close and Backspace give the exact text in every field and place google`() = run0("google-default")
-    @Test fun `typing sequences with the setting off give the exact text in every field and place samsung`() { rig.parenByKey = false; run0("samsung-default") }
     private fun run0(profile: String) {
         val f = Failures()
         val started = System.nanoTime()
@@ -251,7 +252,6 @@ class MirzaParenthesesMatrixTest {
 
     @Test fun `reading the bracketed word then a Persian word reads as written on the ordinary text fields samsung`() = run2("samsung-default")
     @Test fun `reading the bracketed word then a Persian word reads as written on the ordinary text fields google`() = run2("google-default")
-    @Test fun `reading with the setting off reads as written on the ordinary text fields samsung`() { rig.parenByKey = false; run2("samsung-default") }
     private fun run2(profile: String) {
         val f = Failures()
         for (cfg in ParenRig.settingsConfigs().filter { it.name == profile }) {
@@ -260,18 +260,25 @@ class MirzaParenthesesMatrixTest {
                 for (field in listOf(Field.TEXT, Field.MULTILINE)) for (place in listOf(ParenModel.Place.EMPTY, ParenModel.Place.AFTER_NEWLINE)) {
                     for (word in ParenModel.Word.entries) {
                         openField(field); kb.field.appReplace(place.prefix); kb.idle()
-                        pressRoad(set, '(')
+                        val textKey = set.how == How.TEXT
+                        // The start of a line, no letter before it: the key that opens there (owner, 22 Dec 2026: «)» on these keys).
+                        val openShown = ParenModel.keyFor('(', "", rtlKeys = true, textField = true, textKey = textKey)
+                        pressRoad(set, openShown)
                         if (!typeWord(word)) { f.check(false) { "${cfg.name} | ${set.name} | $field | $place | $word | the swipe wrote no word" }; continue }
-                        pressRoad(set, ')')
+                        val openCh0 = ParenModel.written(openShown, "", rtlKeys = true, textField = true, textKey = textKey)
+                        val closeBefore0 = (if (word == ParenModel.Word.PERSIAN) "" else ParenModel.RLM.toString()) + openCh0 + word.text
+                        // Closed by the glyph drawn (owner, 12 Dec 2026): after a Persian word the key «(».
+                        val closeShown = ParenModel.keyFor(')', closeBefore0, rtlKeys = true, textField = true, textKey = textKey)
+                        pressRoad(set, closeShown)
                         rig.letters("fa"); kb.space(); kb.type("خوبی")
                         val line = kb.field.value.substringAfterLast('\n')
                         val read = BidiReading.fromRight(line, FIRST_LETTER)
                         // The line is right to left at both keys: empty (Persian keys) at the opening one, and a Persian
                         // word or the mark of rule 3 before a Latin or swiped word at the closing one.
-                        val openCh = ParenModel.written('(', "", rtlKeys = true, textField = true, settingOn = rig.parenByKey)
+                        val openCh = ParenModel.written(openShown, "", rtlKeys = true, textField = true, textKey = textKey)
                         val closeBefore = (if (word == ParenModel.Word.PERSIAN) "" else ParenModel.RLM.toString()) + openCh + word.text
                         // The reading drops the invisible marks: the closing bracket as written, without its mark.
-                        val closeCh = ParenModel.typedBy(')', closeBefore, rtlKeys = true, textField = true, settingOn = rig.parenByKey)
+                        val closeCh = ParenModel.typedBy(closeShown, closeBefore, rtlKeys = true, textField = true, textKey = textKey)
                             .filterNot { it == ParenModel.RLM || it == ParenModel.LRM }
                         val want = "$openCh${word.text}$closeCh خوبی"
                         f.check(read == want) { "${cfg.name} | ${set.name} | $field | $place | $word | read from the right «${show(read)}» expected «$want» (stored «${show(line)}»)" }

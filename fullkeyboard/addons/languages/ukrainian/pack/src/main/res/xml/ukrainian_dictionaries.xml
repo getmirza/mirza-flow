@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dictionaries>
+    <Dictionary
+        description="@string/ukrainian_dictionary_description"
+        downloadedDictionary="true"
+        id="e8c5008d-2cc7-45cc-b93d-ddb46199e251"
+        initialSuggestions="@array/ukrainian_initial_suggestions"
+        locale="uk"
+        nameResId="@string/ukrainian_dictionary"
+        type="binary_resource" />
+</Dictionaries>

@@ -28,6 +28,18 @@ class KeyboardHarness {
         /** The read of the text before a word runs on the main looper after the key, as a worker's answer comes back later. */
         override fun beforeWordReader(): java.util.concurrent.Executor = KeyboardHarness.beforeWordReader
             ?: java.util.concurrent.Executor { android.os.Handler(android.os.Looper.getMainLooper()).post(it) }
+        /** Key latency test: told the name of each engine callback of a key as it starts. */
+        var probe: ((String) -> Unit)? = null
+        override fun onPress(primaryCode: Int) { probe?.invoke("onPress"); super.onPress(primaryCode) }
+        override fun onRelease(primaryCode: Int) { probe?.invoke("onRelease"); super.onRelease(primaryCode) }
+        override fun onKey(primaryCode: Int, key: Keyboard.Key?, multiTapIndex: Int, nearByKeyCodes: IntArray?, fromUI: Boolean) {
+            probe?.invoke("onKey")
+            super.onKey(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI)
+        }
+        override fun onGestureTypingInputStart(x: Int, y: Int, key: AnyKeyboard.AnyKey, eventTime: Long): Boolean {
+            probe?.invoke("gestureStart")
+            return super.onGestureTypingInputStart(x, y, key, eventTime).also { probe?.invoke("gestureStartDone") }
+        }
         /** How long each suggestion update took, in ms (F2 speed guard). */
         val suggestionMs = mutableListOf<Long>()
         /** How many reads of the field each suggestion update made (F2 speed guard: none). */
@@ -51,6 +63,9 @@ class KeyboardHarness {
             super.performRestartWordSuggestion(ic)
         }
         fun privateMode(on: Boolean) = setIncognito(on, true)
+        /** The engine believes a word is still being typed (a state seen only as its effect, on a phone). */
+        var forcePredicting = false
+        override fun isCurrentlyPredicting(): Boolean = forcePredicting || super.isCurrentlyPredicting()
         /** The word being typed (the engine's composer). */
         fun typedNow(): String = currentComposedWord.typedWord.toString()
         /** Every answer the engine got when it asked whether it may learn the word just typed or picked. */

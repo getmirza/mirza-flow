@@ -269,6 +269,7 @@ class MirzaClipboard(
         val clip = readSystemClip()
         if (clip == null) {
             // Cleared, or a clip without text (a file, an image): the chip and its paste go (C3).
+            keepCopiedFiles()
             chip.clear()
             showChip(null)
             onSystemClipChanged.invoke()
@@ -276,6 +277,7 @@ class MirzaClipboard(
         }
         val verdict = verdictFor(clip, heard = true)
         keep(clip, verdict)
+        keepCopiedFiles()
         if (inputShown) showChip(chip.onCopied(clip.toChip(verdict), System.currentTimeMillis(), chipHidden(clip, verdict)))
         onSystemClipChanged.invoke()
     }
@@ -329,6 +331,44 @@ class MirzaClipboard(
         store.add(clip.text, clip.copiedAt, clip.formatted)
     }
 
+    /**
+     * Copied pictures and files (owner, 19 Dec 2026: «عکس کپی‌شده در کلیپ‌بورد نمی‌آید»; then files too): the clip's
+     * items that are an address (content:// or file://) with no text. Kept only when the keyboard heard the copy and
+     * the rules for a copied text allow it (history on, not private, not marked sensitive, not in a sensitive field);
+     * one first seen at a keyboard open is not taken. Another app's address can be read only while its clip is the
+     * system clip, so the bytes are copied now, on the store's worker ([MirzaClipFiles]); one that is too large or
+     * cannot be read is left out without a word. Nothing of the content or the name is logged or sent.
+     */
+    private fun keepCopiedFiles() {
+        val clip = runCatching { manager?.primaryClip }.getOrNull() ?: return
+        val uris = (0 until clip.itemCount).mapNotNull { i ->
+            clip.getItemAt(i).takeIf { it.text == null }?.uri?.takeIf { it.scheme == "content" } // not file://: a path into this app's own folders must not become a tile (review of 1.2.6)
+        }.distinct().take(MAX_COPIED_FILES)
+        if (uris.isEmpty()) return
+        val description = clip.description
+        val stamp = description?.timestamp ?: 0
+        val sensitive = description?.extras?.getBoolean(EXTRA_IS_SENSITIVE) == true
+        val copiedAt = wallTime(stamp, System.currentTimeMillis(), SystemClock.elapsedRealtime())
+        val verdict = verdictFor(SystemClip("", copiedAt, sensitive, false, "$stamp:files:${uris.hashCode()}", stamp), heard = true)
+        if (verdict != Verdict.SAVE || isPrivate() || !MirzaClipStore.isHistoryOn(context)) return
+        val declaredImage = description?.hasMimeType("image/*") == true
+        val declared = description?.takeIf { it.mimeTypeCount > 0 }?.getMimeType(0)?.takeUnless { it.startsWith("text/") }
+        val resolver = context.contentResolver
+        for (uri in uris) store.addCopied { dirs ->
+            val type = runCatching { resolver.getType(uri) }.getOrNull()
+            val image = type?.startsWith("image/") ?: declaredImage
+            val address = resolver.openInputStream(uri)?.use { MirzaClipFiles.save(dirs, it, image) } ?: return@addCopied null
+            if (image) return@addCopied ClipItem(0, tr("تصویر", "Image"), ClipKind.IMAGE, copiedAt, uri = address)
+            val name = runCatching {
+                resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull() ?: uri.lastPathSegment
+            ClipItem(
+                0, MirzaClipFiles.safeName(name), ClipKind.FILE, copiedAt, uri = address,
+                mime = type ?: declared ?: "application/octet-stream", size = MirzaClipFiles.fileOf(dirs, address)?.length() ?: 0,
+            )
+        }
+    }
+
     /** A used or dismissed chip stays gone after a restart; only for a clip that may be kept on disk (C2, C3). */
     private fun markChipDone(c: MirzaClipChip.Clip) {
         val verdict = verdicts[c.key]
@@ -350,7 +390,7 @@ class MirzaClipboard(
     /** The system clip's text: every text item, joined by line breaks (C5). Null when it holds no text. */
     private fun readSystemClip(): SystemClip? {
         val clip = runCatching { manager?.primaryClip }.getOrNull() ?: return null
-        val texts = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).text }
+        val texts = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).let { item -> item.text ?: webLink(item.uri) } }
         if (texts.isEmpty()) return null // an image or a file: work package B4
         val text = texts.joinToString("\n")
         if (text.isBlank()) return null
@@ -365,6 +405,13 @@ class MirzaClipboard(
 
     companion object {
         const val EVENT = "keyboard_clipboard"
+
+        /**
+         * A copied link that came as a link item with no text (owner, 16 Dec 2026: «چرا گاهی کپی تو نوار بالا نمیاد؟
+         * مخصوصا لینک»): an http(s) link is its own text. Other links (content://, files) are not read.
+         */
+        fun webLink(uri: android.net.Uri?): String? =
+            uri?.takeIf { it.scheme.equals("http", true) || it.scheme.equals("https", true) }?.toString()
         /**
          * A copied secret, by its look alone (review of alpha54): one token without spaces of 6–128 characters with at
          * least 3 of lower case, upper case, digits and symbols (a password), or 4–8 digits only (a one-time code).
@@ -394,6 +441,8 @@ class MirzaClipboard(
         /** ClipDescription.EXTRA_IS_SENSITIVE (Android 13); password managers set it on what they copy, also before 13. */
         const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
         private const val MAX_VERDICTS = 32
+        /** One copy of several files (a file manager): at most this many are kept. */
+        private const val MAX_COPIED_FILES = 8
         private const val MAX_GUARD_LOG = 64
         /** How long after a copy a change of field or of private mode still counts for it. */
         const val GUARD_SLACK_MS = 1_000L
@@ -427,6 +476,7 @@ class MirzaClipboard(
             ClipKind.ADDRESS -> KbR.drawable.mirza_pin
             ClipKind.TEXT -> DictR.drawable.sol_text
             ClipKind.IMAGE -> DictR.drawable.sol_gallery
+            ClipKind.FILE -> DictR.drawable.sol_files
         }
 
         fun nameOf(kind: ClipKind): String = when (kind) {
@@ -439,6 +489,7 @@ class MirzaClipboard(
             ClipKind.ADDRESS -> tr("نشانی", "Address")
             ClipKind.TEXT -> tr("متن", "Text")
             ClipKind.IMAGE -> tr("تصویر", "Image")
+            ClipKind.FILE -> tr("فایل", "File")
         }
     }
 }

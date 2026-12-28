@@ -300,12 +300,21 @@ class SignInPanel(
         val host = AppIdentity.telegramLoginHost
         // No Telegram link in this build yet: the browser sign-in is the way.
         if (host.isEmpty()) return leaveForBrowser("telegram")
+        // Telegram's answer comes back only through the App Link; while Android has not confirmed the link for this app
+        // (it checks on its own, and some phones never get the check through), the answer opened in the browser and
+        // never came back (Rybbit, 16 Dec 2026: a Samsung phone, two tries, no return). The browser sign-in returns
+        // through the app's own scheme, which needs no check.
+        if (!TelegramSignIn.linkOpensHere(activity, host)) {
+            Monitoring.event("sign_in_telegram_link_unverified")
+            return leaveForBrowser("telegram")
+        }
         val verifier = Pkce.generateVerifier()
         val challenge = Pkce.generateChallenge(verifier)
         val state = Pkce.generateState()
         // Kept in the settings, not in memory: the app may be closed while the person is in Telegram.
         prefs.oauthCodeVerifier = verifier
         prefs.oauthState = state
+        prefs.telegramSignInAt = System.currentTimeMillis()
         setBusy(tr("در حال باز کردن تلگرام…", "Opening Telegram…"))
         io.execute {
             val telegramUrl = runCatching { api.nativeSignIn.telegramAppUrl(host, challenge, state) }.getOrNull()
@@ -355,6 +364,9 @@ class SignInPanel(
         stopWatch()
         Monitoring.event("sign_in_step", mapOf("provider" to provider, "step" to "done", "ok" to true))
         Monitoring.event("sign_in")
+        // On its own thread after the screen has moved on: a slow server must not hold «در حال ورود…».
+        val app = activity.applicationContext
+        kotlin.concurrent.thread { DeviceReport.sendIfChanged(app, prefs, api::reportDevice) }
         if (!activity.isDestroyed) onSignedIn()
     }
 

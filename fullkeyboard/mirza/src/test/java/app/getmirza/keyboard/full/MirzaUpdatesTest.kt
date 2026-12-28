@@ -249,5 +249,29 @@ class MirzaUpdatesTest {
         assertTrue(texts().toString(), texts().any { "تازه‌ترین" in it })
     }
 
+    @Test
+    fun `tapping download immediately switches to downloading and shows a progress bar on settings`() {
+        server.publish(18)
+        val u = updater()
+        MirzaUpdates.instance = u
+        MirzaUpdates.installSettingsHook()
+        var notified = 0
+        val listener: () -> Unit = { notified++ }
+        u.addListener(listener)
+        assertEquals(Answer.FOUND, check(u))
+        assertEquals(Phase.IDLE, u.phase)
+        u.startDownload(userAsked = true)
+        assertEquals(Phase.DOWNLOADING, u.phase)
+        assertTrue("listener notified immediately on user tap", notified > 0)
+        assertEquals(listOf(false, true), scheduled)
+        val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(
+            "progress bar visible on AccountActivity while downloading",
+            views(activity.window.decorView).any { it is android.widget.ProgressBar && it.visibility == View.VISIBLE },
+        )
+        u.removeListener(listener)
+    }
+
     private fun views(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
 }

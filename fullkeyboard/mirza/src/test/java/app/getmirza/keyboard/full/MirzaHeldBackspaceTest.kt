@@ -45,6 +45,7 @@ class MirzaHeldBackspaceTest {
         TestRxSchedulers.drainAllTasks()
         runCatching { service.showWindow(true) }
         TestRxSchedulers.drainAllTasks()
+        MirzaDeleteSpeed.set(service, MirzaDeleteSpeed.MIDDLE)
     }
 
     private fun textField() = EditorInfo().apply {
@@ -124,34 +125,99 @@ class MirzaHeldBackspaceTest {
         assertEquals(listOf("j", "i"), removed(LETTERS, changes))
     }
 
+    /** Owner, 14 Dec 2026: the letters at one steady pace (before, a burst and then pauses felt jumpy). */
     @Test
-    fun `the repeat of a held backspace gets faster`() {
+    fun `a held backspace deletes ten letters at one steady pace`() {
         fieldHas("$WORDS $LETTERS")
         val changes = hold(5_000)
         val steps = removed("$WORDS $LETTERS", changes)
         val letters = steps.takeWhile { it.length == 1 }
-        assertEquals("letters before the words: $steps", 8, letters.size)
+        assertEquals("letters before the words: $steps", MirzaHeldDelete.LETTERS, letters.size)
         // Gaps between the repeats (the first gap is the long-press delay, not a repeat gap).
         val gaps = (2 until letters.size).map { changes[it].at - changes[it - 1].at }
-        assertTrue("never slower again: $gaps", gaps.zipWithNext().all { (a, b) -> b <= a })
-        assertTrue("faster at the end than at the start: $gaps", gaps.last() < gaps.first())
-        assertTrue("the slow start can be stopped in time: $gaps", gaps.first() >= 100)
-        assertTrue("the fast end is at least 15 letters a second: $gaps", gaps.last() <= 66)
+        assertEquals("one pace: $gaps", setOf(MirzaHeldDelete.LETTER_MS), gaps.toSet())
     }
 
     @Test
-    fun `after eight letters a held backspace deletes whole words, each with its space`() {
+    fun `after ten letters a held backspace deletes whole words, each with its space, with no pause between`() {
         fieldHas("$WORDS $LETTERS")
         val changes = hold(5_000)
         val steps = removed("$WORDS $LETTERS", changes)
-        assertEquals(listOf("j", "i", "h", "g", "f", "e", "d", "c"), steps.take(8))
-        // «ab» is what is left of the last word; then one word with the space after it, each time.
-        assertEquals(listOf("ab", "world ", "hello ", "دنیا ", "سلام "), steps.drop(8))
+        assertEquals(LETTERS.reversed().map { it.toString() }, steps.take(10))
+        assertEquals(listOf("world ", "hello ", "دنیا ", "سلام "), steps.drop(10))
         assertEquals("", field.value)
-        // A word step is slower than a letter step, so the person can stop on the word they want.
-        val wordGaps = (9 until changes.size).map { changes[it].at - changes[it - 1].at }
-        assertTrue("word steps are 100 ms apart or more: $wordGaps", wordGaps.all { it >= 100 })
-        assertTrue("and 4 words a second or more: $wordGaps", wordGaps.all { it <= 250 })
+        val switchGap = changes[10].at - changes[9].at
+        assertTrue("no pause where the words start: $switchGap", switchGap <= MirzaHeldDelete.WORD_MS)
+        val wordGaps = (11 until changes.size).map { changes[it].at - changes[it - 1].at }
+        assertTrue("the first word steps can be stopped on a word: $wordGaps", wordGaps.all { it == MirzaHeldDelete.WORD_MS })
+    }
+
+    /** Owner, 14 Dec 2026: over a long hold Mirza was the slowest of four keyboards; after a few words it speeds up. */
+    @Test
+    fun `after the first words a long hold goes faster, ten words a second`() {
+        val text = "$WORDS ".repeat(4) + LETTERS
+        fieldHas(text)
+        val changes = hold(5_000)
+        val steps = removed(text, changes)
+        assertTrue("all deleted: «${field.value}»", field.value.isEmpty())
+        val gaps = (11 until changes.size).map { changes[it].at - changes[it - 1].at }
+        assertEquals("the first words: $gaps", List(MirzaHeldDelete.FIRST_WORDS - 1) { MirzaHeldDelete.WORD_MS }, gaps.take(MirzaHeldDelete.FIRST_WORDS - 1))
+        assertEquals("then faster: $gaps", setOf(MirzaHeldDelete.WORD_FAST_MS), gaps.drop(MirzaHeldDelete.FIRST_WORDS).toSet())
+        assertTrue(steps.size > 20)
+    }
+
+    // ---- The «سرعت پاک کردن» slider (owner, 15 Dec 2026) ----
+
+    /** Characters an 8-second hold deletes at slider [stop], from a long text. */
+    private fun deletedIn8s(stop: Int): Int {
+        MirzaDeleteSpeed.set(service, stop)
+        val text = "$WORDS ".repeat(300) + LETTERS
+        fieldHas(text)
+        hold(8_000)
+        return text.length - field.value.length
+    }
+
+    @Test
+    fun `the slider middle keeps the measured pace, its left end deletes less and its right end more`() {
+        val slow = deletedIn8s(0)
+        val middle = deletedIn8s(MirzaDeleteSpeed.MIDDLE)
+        val fast = deletedIn8s(MirzaDeleteSpeed.STOPS - 1)
+        assertTrue("slow $slow < middle $middle < fast $fast", slow < middle && middle < fast)
+        // Each stop faster deletes more, none the same as the stop before.
+        val all = (0 until MirzaDeleteSpeed.STOPS).map(::deletedIn8s)
+        assertTrue("every stop faster than the one before: $all", all.zipWithNext().all { (a, b) -> a < b })
+        assertEquals(middle, all[MirzaDeleteSpeed.MIDDLE])
+    }
+
+    @Test
+    fun `the middle of the slider is the pace of the tests above, unchanged`() {
+        assertEquals(1f, MirzaDeleteSpeed.speedOf(MirzaDeleteSpeed.MIDDLE))
+        assertEquals(0.5f, MirzaDeleteSpeed.speedOf(0))
+        assertEquals(2f, MirzaDeleteSpeed.speedOf(MirzaDeleteSpeed.STOPS - 1))
+    }
+
+    @Test
+    fun `a pace between two repeats of the view comes out right on average`() {
+        val stop = MirzaDeleteSpeed.MIDDLE + 2 // 1.41 times the middle: a fast word step every 71 ms on 50 ms repeats
+        MirzaDeleteSpeed.set(service, stop)
+        val text = "$WORDS ".repeat(40) + LETTERS
+        fieldHas(text)
+        val changes = hold(5_000)
+        val words = changes.drop(MirzaHeldDelete.LETTERS + MirzaHeldDelete.FIRST_WORDS)
+        val average = (words.last().at - words.first().at).toDouble() / (words.size - 1)
+        val want = MirzaHeldDelete.WORD_FAST_MS / MirzaDeleteSpeed.speedOf(stop)
+        assertTrue("average gap $average, wanted about $want", kotlin.math.abs(average - want) < 5)
+    }
+
+    @Test
+    fun `the slider position is kept and read back when the keyboard starts again`() {
+        MirzaDeleteSpeed.set(service, 7)
+        com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences.create(service).edit().putInt("mirza_delete_speed", 2).commit()
+        MirzaDeleteSpeed.load(service)
+        assertEquals(2, MirzaDeleteSpeed.stop)
+        com.anysoftkeyboard.prefs.DirectBootAwareSharedPreferences.create(service).edit().remove("mirza_delete_speed").commit()
+        MirzaDeleteSpeed.load(service)
+        assertEquals("no choice yet: the middle", MirzaDeleteSpeed.MIDDLE, MirzaDeleteSpeed.stop)
     }
 
     @Test
@@ -159,14 +225,14 @@ class MirzaHeldBackspaceTest {
         val text = "من کتاب‌هایم را نمی‌خواهم $LETTERS"
         fieldHas(text)
         val steps = removed(text, hold(5_000))
-        assertEquals(listOf("ab", "نمی‌خواهم ", "را ", "کتاب‌هایم ", "من "), steps.drop(8))
+        assertEquals(listOf("نمی‌خواهم ", "را ", "کتاب‌هایم ", "من "), steps.drop(MirzaHeldDelete.LETTERS))
     }
 
     @Test
     fun `a word with vowel marks and an english word next to persian go whole`() {
         val text = "مُحَمَّد PDF رو $LETTERS"
         fieldHas(text)
-        assertEquals(listOf("ab", "رو ", "PDF ", "مُحَمَّد "), removed(text, hold(5_000)).drop(8))
+        assertEquals(listOf("رو ", "PDF ", "مُحَمَّد "), removed(text, hold(5_000)).drop(MirzaHeldDelete.LETTERS))
     }
 
     @Test
@@ -174,7 +240,7 @@ class MirzaHeldBackspaceTest {
         val family = "👨‍👩‍👧" // man, woman, girl joined
         val thumb = "👍🏽" // thumbs up with a skin tone
         val flag = "🇮🇷" // the flag of Iran
-        val smiles = "😀".repeat(8)
+        val smiles = "😀".repeat(MirzaHeldDelete.LETTERS)
         val text = "سلام $flag$thumb $family $smiles"
         fieldHas(text)
         val changes = hold(6_000)
@@ -182,8 +248,8 @@ class MirzaHeldBackspaceTest {
             assertTrue("no half of an emoji is left in «${c.text}»", c.text.isEmpty() || !Character.isHighSurrogate(c.text.last()))
         }
         val steps = removed(text, changes)
-        assertEquals("letter steps take one emoji each", List(8) { "😀" }, steps.take(8))
-        assertEquals(listOf("$family ", "$thumb ", flag, "سلام "), steps.drop(8))
+        assertEquals("letter steps take one emoji each", List(MirzaHeldDelete.LETTERS) { "😀" }, steps.take(MirzaHeldDelete.LETTERS))
+        assertEquals(listOf("$family ", "$thumb ", flag, "سلام "), steps.drop(MirzaHeldDelete.LETTERS))
     }
 
     // ---- 2. Release, the start of the field, a selection ----
@@ -278,10 +344,10 @@ class MirzaHeldBackspaceTest {
         field.nullReplies = true
         val changes = hold(2_000)
         val steps = removed(text, changes)
-        assertTrue("more than the eight letters went: ${steps.size}", steps.size > 20)
+        assertTrue("more than the first letters went: ${steps.size}", steps.size > 20)
         assertTrue("one character each: $steps", steps.all { it.length == 1 })
         // One word step is tried and fails; from then on the hold is as fast as its letters were.
-        val gaps = (10 until changes.size).map { changes[it].at - changes[it - 1].at }
+        val gaps = (12 until changes.size).map { changes[it].at - changes[it - 1].at }
         assertTrue("letter speed after the failed word step: $gaps", gaps.all { it <= 66 })
     }
 
@@ -293,7 +359,7 @@ class MirzaHeldBackspaceTest {
         val changes = hold(2_000)
         val steps = removed(text, changes)
         assertTrue("one character each: $steps", steps.all { it.length == 1 })
-        val gaps = (10 until changes.size).map { changes[it].at - changes[it - 1].at }
+        val gaps = (12 until changes.size).map { changes[it].at - changes[it - 1].at }
         assertTrue("letter speed after the failed word step: $gaps", gaps.all { it <= 66 })
     }
 
@@ -303,8 +369,8 @@ class MirzaHeldBackspaceTest {
         fieldHas(text)
         field.noSurroundingText = true
         val whole = field.extractedReads
-        val steps = removed(text, hold(1_500))
-        assertEquals(listOf("ab", "world ", "hello "), steps.drop(8).take(3))
+        val steps = removed(text, hold(2_000))
+        assertEquals(listOf("world ", "hello "), steps.drop(MirzaHeldDelete.LETTERS).take(2))
         assertEquals("the whole field was not read", whole, field.extractedReads)
         assertTrue("each word step read the look-behind only", (field.beforeReads[MirzaHeldDelete.LOOK_BEHIND] ?: 0) >= 3)
     }

@@ -50,7 +50,7 @@ open class VoiceKeyboardService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         voice.onStartInputView(restarting)
-        QualityHub.telemetry?.inputStarted(voice.keepsNothing() || !QualityFieldGate.countsAllowed(info?.inputType))
+        QualityHub.telemetry?.inputStarted(voice.keepsNothing() || !QualityFieldGate.safeText(info?.inputType, info?.hintText), lang = "unknown")
     }
     override fun onFinishInputView(finishingInput: Boolean) {
         voice.onFinishInputView()
@@ -110,6 +110,20 @@ class VoicePanel(
     var offlineWritten: () -> Unit = {}
     /** Called with each dictation's text right after it is written (the full keyboard's «آمار من», spec م۹). */
     var dictationWritten: (String) -> Unit = {}
+    /** Non-blocking store rating offer shown in the fixed status slot when idle after a clean win. */
+    class RatingOffer(
+        val text: String,
+        val rateLabel: String,
+        val laterLabel: String,
+        val onRate: () -> Unit,
+        val onLater: () -> Unit,
+        val onShown: () -> Unit,
+    )
+    var ratingOffer: (() -> RatingOffer?)? = null
+    /** Called when dictation fails or is cancelled by the user (local rating-prompt cooldown). */
+    var onDictationFriction: (() -> Unit)? = null
+    /** Called when backspace is pressed on the voice panel (local immediate-edit check). */
+    var onVoiceDelete: (() -> Unit)? = null
     /** Voice commands (spec ص۷, keyboard/VOICE_COMMANDS.md): the full keyboard turns them on; the voice keyboard does not. */
     var voiceCommands = false
 
@@ -216,7 +230,7 @@ class VoicePanel(
     private var recordSession = -1
 
     private val commands by lazy {
-        VoiceCommandRunner(field = ::commandField, postDelayed = { ms, block -> main.postDelayed(block, ms) }, changed = { render(controller.state) })
+        VoiceCommandRunner(field = ::commandField, postDelayed = { ms, block -> main.postDelayed(block, ms) }, changed = { render(controller.shown) })
     }
 
     /**
@@ -229,12 +243,21 @@ class VoicePanel(
     private val main = Handler(Looper.getMainLooper())
     // Parallel: an upload given up at its deadline must not hold up the next dictation.
     private val io = Executors.newCachedThreadPool()
+    private var developerAsked = false
+    private var deviceAsked: String? = null
     private lateinit var prefs: Prefs
     private lateinit var api: MirzaApi
     private lateinit var controller: DictationController
     private var mic: MicRecorder? = null
 
     private var statusView: TextView? = null
+    /** The line under the microphone: why this wait is unusual ([WaitReason]); its room is always kept. */
+    private var waitView: TextView? = null
+    /** This keyboard session chose the free offline model after the online time ran out ([WaitReason.NO_CREDIT]). */
+    private var offlineAfterNoCredit = false
+    /** The connecting or sending step being timed for [WaitReason.SLOW_LINK], and since when. */
+    private var slowStep: String? = null
+    private var slowSince = 0L
     private var micButton: ImageView? = null
     private var theme = KeyboardTheme.LIGHT
     private var keyboardRoot: View? = null
@@ -312,6 +335,10 @@ class VoicePanel(
                 }
 
                 override fun timing(data: Map<String, Any?>) = sendTiming(data)
+                override fun link(data: Map<String, Any?>) {
+                    DevReport.record(prefs, data)
+                    sendTiming(data)
+                }
                 override fun notice(message: String) = Snack.show(this@VoicePanel, message, long = true)
 
                 override fun commit(text: String) = commit(text, TextOrigin.SERVER)
@@ -335,6 +362,11 @@ class VoicePanel(
                     if (insertDictation(written) && origin.onDevice) offlineWritten()
                 }
 
+                override fun writeEarly(text: String, origin: TextOrigin) = writeLiveEarly(text, origin)
+                override fun growEarly(text: String, origin: TextOrigin) = growLiveEarly(text)
+                override fun releaseEarly() = letGoEarly()
+                override fun replaceEarly(text: String, origin: TextOrigin) = replaceLiveEarly(text)
+
                 override fun post(block: () -> Unit) {
                     main.post(block)
                 }
@@ -345,7 +377,7 @@ class VoicePanel(
 
                 override fun onPhoneByChoice() = prefs.useOfflineModel
                 override fun openOnPhone(listener: RealtimeListener): RealtimeSession? = DictationEngines.openOnPhone(this@VoicePanel, listener)
-                override fun online() = OfflineEngine.isOnline(this@VoicePanel)
+                override fun online() = DictationEngines.serverUsable(this@VoicePanel)
 
                 override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
                     io.execute { done(runCatching { api.transcribeBatch(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId) }) }
@@ -359,6 +391,8 @@ class VoicePanel(
             matchCommand = ::commandFor,
             // Private mode or a sensitive field when recording starts: no audio on the disk, no later try (C2 review 2).
             protectedNow = ::keepsNothing,
+            // Live text that is or may become a command stays in the panel ([showLiveInField]): it is not written early.
+            mayBeCommand = { voiceCommands && !liveInField && englishRecordSession == null && VoiceCommands.couldBe(it) },
         )
         if (keysClipboard == null) runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
         else clips = emptyList() // copies an older build kept here without the keys' privacy gate go
@@ -442,19 +476,48 @@ class VoicePanel(
      */
     fun onSelectionReported(start: Int, end: Int, composingStart: Int = -2) {
         if (ready && voiceCommands) commands.selectionReported(start, end)
+        // A report never clears the live text written at release: the reports of the write itself come late, with the
+        // cursor of its steps, and the better text was refused in about half of the owner's dictations (Loki, 16 Dec:
+        // live_text_final dropped with the cleanup done). [replaceLiveEarly] checks the field itself at that moment.
         if (!liveInField || composingStart == -2) return
         if (composingStart >= 0) { liveSeen = true; return }
         if (!liveSeen) return
         liveSeen = false
-        val waiting = controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }
-        // During the wait and the tidy, a chat app that only settled the live text keeps it: the final text takes its
-        // place ([replaceLive], P0 review 1). Gone from the field, or not readable: the app sent it, so nothing goes in.
-        if (waiting && fieldHoldsLive()) { liveSettled = true; return }
-        liveTaken()
+        // While recording, during the wait and the tidy, a chat app that only settled the live text keeps it: the next
+        // words or the final text take its place ([replaceLive], P0 review 1; card 117 for the recording). Gone from the
+        // field, or not readable: the app sent it, so nothing goes in.
+        val (holds, why) = readLive()
+        if (liveTextReport(controller.state, holds) == LiveTextReport.SETTLED) { liveSettled = true; return }
+        liveTaken(why)
     }
 
-    /** The field, as the app shares it, still has the live text in it. Not readable counts as gone. */
-    private fun fieldHoldsLive() = currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0)?.text?.toString()?.contains(liveText) == true
+    /**
+     * The field still has the live text in it: in the text the app shares, or just before the cursor when it shares
+     * none (owner, 16 Dec 2026: in Telegram, Bale and others the recording ended at stop with no tidy; card 117 read
+     * only the shared text, and an app that shares none counted as having sent it).
+     */
+    private fun fieldHoldsLive(): Boolean = readLive().first
+
+    /**
+     * Reads the field once: whether it holds the live text, and if not why, for the timing record only (lengths and a
+     * word, never the text).
+     */
+    private fun readLive(): Pair<Boolean, String> {
+        val ic = currentInputConnection ?: return false to "no_connection"
+        val shared = ic.getExtractedText(ExtractedTextRequest(), 0)?.text?.toString()
+        val before = beforeCursor(ic)
+        if (liveStillInField(shared, before, liveText)) return true to "held"
+        return false to when {
+            shared == null && before == null -> "not_shared"
+            shared?.isEmpty() == true || before?.isEmpty() == true -> "field_empty"
+            else -> "changed:shared=${shared?.length ?: -1},before=${before?.length ?: -1},live=${liveText.length}"
+        }
+    }
+
+    /** The text just before the cursor, as long as the live text; null when the app does not say. */
+    private fun beforeCursor(ic: android.view.inputmethod.InputConnection) =
+        if (liveText.isEmpty()) null else ic.getTextBeforeCursor(liveText.length, 0)?.toString()
+
 
     /**
      * The live text in the field is no longer composing text, or may not be: the app settled it, or its input restarted
@@ -468,14 +531,14 @@ class VoicePanel(
      * on, and its result goes to Recent Dictations only, which the panel says once the wait is over (P0 review 2:
      * never silent).
      */
-    private fun liveTaken() {
-        dropLive()
+    private fun liveTaken(why: String) {
+        dropLive("taken:$why")
         if (!ready) return
         if (controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }) {
             controller.leaveField()
             notWritten = notWrittenNote(keysRow != null, !keepsNothing() && !attemptProtected())
         } else {
-            controller.acceptNow(write = false)
+            controller.acceptNow(write = false, why = why)
         }
     }
 
@@ -484,14 +547,17 @@ class VoicePanel(
      * or the field was emptied. Whatever the dictation still produces goes to Recent Dictations only ([insertDictation]),
      * and nothing more is shown in the field ([showLiveInField]). Owner, 4 Dec: «I tapped send and the text was typed again».
      */
-    private fun dropLive() {
+    private fun dropLive(why: String) {
         liveInField = false
         liveSeen = false
         liveDropped = true
+        dropWhy = why
     }
 
     /** The dictation's result must not reach the field: set by [dropLive], cleared when the next dictation starts. */
     private var liveDropped = false
+    /** Why [dropLive] was called last, for the event of a better text kept out: a word and lengths, never the text. */
+    private var dropWhy = ""
 
     /**
      * The input session changed (another field, or the same field restarted without the live text in it) while a
@@ -500,14 +566,14 @@ class VoicePanel(
      */
     private fun listening() = controller.state.let { it == DictationState.Connecting || it is DictationState.Recording || it is DictationState.AsyncRecording }
 
-    private fun dropForNewInput() {
+    private fun dropForNewInput(why: String) {
         val state = controller.state
         if (state is DictationState.Idle || state is DictationState.Failed) return
-        dropLive()
+        dropLive(why)
         val waiting = state is DictationState.Finishing || state == DictationState.Cleaning
         if (waiting) controller.leaveField()
         // The dictation goes on and its text will be kept only: the panel says so once it is over, never silent.
-        if (waiting || !controller.acceptNow(write = false)) notWritten = notWrittenNote(keysRow != null, !keepsNothing() && !attemptProtected())
+        if (waiting || !controller.acceptNow(write = false, why = why)) notWritten = notWrittenNote(keysRow != null, !keepsNothing() && !attemptProtected())
     }
 
     /** Counts the recordings: work put off for one dictation never acts on the next ([showLiveInField]). */
@@ -520,22 +586,25 @@ class VoicePanel(
     fun writeUnreviewed(text: String) {
         if (insertDictation(text, recent = false) && reviewOnDevice) offlineWritten()
         reviewOnDevice = false
-        statusView?.showTail(UNREVIEWED, STATUS_LINES)
+        statusView?.showTail(UNREVIEWED, statusLines)
     }
 
     /** Writes one dictation's text into the field: the dictation insert path. Never a command. True when it was written. */
-    fun insertDictation(text: String, recent: Boolean = true): Boolean {
+    fun insertDictation(dictated: String, recent: Boolean = true, hold: Boolean = false): Boolean {
         if (voiceCommands) commands.textWritten()
-        if (recent) keepInRecent(text)
+        if (recent) keepInRecent(dictated)
+        val text = currentInputEditorInfo?.let { forSearchField(dictated, it.inputType, it.imeOptions) } ?: dictated
         // The app took the live text, or the input session changed: the result stays in Recent Dictations only ([dropLive]).
         if (liveDropped) return false
         val ic = currentInputConnection
         val written = if (liveInField && ic != null) {
             liveInField = false
             // A final text that is not the live text and found no place: the panel says so, never silent (P0 review 2).
-            replaceLive(ic, text).also {
+            replaceLive(ic, text, hold).also {
                 if (!it && text != liveText) notWritten = notWrittenNote(keysRow != null, !keepsNothing() && !attemptProtected())
             }
+        } else if (hold) {
+            (ic?.setComposingText(text, 1) == true).also { earlyHeld = it }
         } else {
             ic?.commitText(text, 1) == true
         }
@@ -549,29 +618,205 @@ class VoicePanel(
         return written
     }
 
+    /** What [writeLiveEarly] wrote, until the better text comes ([replaceLiveEarly] checks the field then). */
+    private var earlyText: String? = null
+    /** Why [earlyText] was given up before its better text came ([forgetEarly]), for the event; a word, never the text. */
+    private var earlyGoneWhy = ""
+
+    /** The input left the field of [earlyText]: its better text goes to Recent Dictations only, never into another field. */
+    private fun forgetEarly(why: String) {
+        letGoEarly()
+        if (earlyText == null) return
+        earlyText = null
+        earlyGoneWhy = why
+        controller.leaveEarly() // the wait goes on unseen: the panel is idle
+    }
+    /**
+     * The person tapped a key that writes (the panel's space and signs here; the full keyboard tells of its keys): the
+     * words written at release are theirs now, and no late word or tidied text takes their place (owner, 28 Nov and
+     * 17 Dec 2026). A space the person typed must not pass for one the app added ([EarlyPlace]).
+     */
+    fun personTyped() = forgetEarly("typed")
+
+    /**
+     * [earlyText] is in the field as composing text (underlined): the words are still the keyboard's, from the stop
+     * until the tidied text is written or given up (owner, 17 Dec 2026, as in 1.1: «the underline must stay after the
+     * stop»). Nothing of the keyboard changes the words once they are let go ([letGoEarly]), but the tidied text
+     * written in the same step.
+     */
+    private var earlyHeld = false
+
+    /** The held words are settled as the field has them: once for each hold, however the dictation ends. */
+    private fun letGoEarly() {
+        if (!earlyHeld) return
+        earlyHeld = false
+        ims.currentInputConnection?.finishComposingText()
+    }
+
+    /** Where [earlyText] ended right after it was written (the cursor then); -1 when the app does not say. */
+    private var earlyEnd = -1
+    /** How often words that came after the stop took the place of [earlyText] ([growLiveEarly]), for the events. */
+    private var earlyTail = 0
+    /** This dictation's event of words found past what the app added ([EarlyPlace.tolerated]) was sent: one is enough. */
+    private var earlyToleratedTold = false
+
+    /** The cursor of a field with no selection, as the app shares it; -1 when it does not, or text is selected. */
+    private fun cursorAt(ic: android.view.inputmethod.InputConnection): Int {
+        val read = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return -1
+        if (read.selectionStart != read.selectionEnd || read.selectionEnd < 0) return -1
+        return read.startOffset + read.selectionEnd
+    }
+
+    /**
+     * The live text goes into the field at release (owner, 14 Dec 2026), through the dictation insert path. Not in
+     * English mode (its review), for text decoded on the phone, or when the result must not reach the field.
+     */
+    private fun writeLiveEarly(text: String, origin: TextOrigin): Boolean {
+        earlyText = null
+        earlyGoneWhy = ""
+        earlyTail = 0
+        earlyToleratedTold = false
+        letGoEarly()
+        if (origin.onDevice || englishRecordSession != null || liveDropped || !ready) return false
+        val ic = currentInputConnection ?: return false
+        val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
+        voiceTurn?.result()
+        if (!insertDictation(text, hold = true)) {
+            // Nothing was written in the live text's place: the final text is kept only, as it was before.
+            letGoEarly()
+            dropLive("early_not_written")
+            return false
+        }
+        earlyText = written
+        earlyEnd = cursorAt(ic)
+        return true
+    }
+
+    /** [earlyText], or null with the [event] that says why it is gone. */
+    private fun earlyOr(event: String): String? = earlyText ?: run {
+        Monitoring.event(event, mapOf("why" to if (earlyGoneWhy.isEmpty()) "no_early_text" else "no_early_text:$earlyGoneWhy"))
+        null
+    }
+
+    /**
+     * Words that came after the stop: [text], all the words heard so far, takes the place of [earlyText] in the field
+     * and is the text to replace from now on (owner, 17 Dec 2026: the last words did not show until the end, or not at
+     * all). Under the same checks as the better text ([putOverEarly]). False: the field keeps what it has.
+     */
+    private fun growLiveEarly(text: String): Boolean {
+        val old = earlyOr("keyboard_early_tail") ?: return false
+        val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
+        if (!putOverEarly(old, written, "keyboard_early_tail", release = false)) return false
+        earlyText = written
+        earlyTail++
+        return true
+    }
+
+    /**
+     * The better [text] takes the place of [earlyText] ([putOverEarly]); the field at that moment decides, not the
+     * editor's reports. False: the field keeps what it has. Either way [text] is in Recent Dictations.
+     */
+    private fun replaceLiveEarly(text: String): Boolean {
+        keepInRecent(text)
+        val old = earlyOr("keyboard_early_not_replaced") ?: return false
+        earlyText = null
+        val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
+        // Written or refused, the wait is over: the words are let go, as the field has them when nothing was written.
+        return putOverEarly(old, written, "keyboard_early_not_replaced", release = true).also { letGoEarly() }
+    }
+
+    /**
+     * Writes [written] in the place of [old], the words of this dictation in the field, only while the field holds them
+     * just before the cursor and the cursor is where they left it. A space or half-space the app put after them, or
+     * another kind of space among them, does not count as a change ([EarlyPlace]; owner, 17 Dec 2026): exactly the
+     * words are replaced, and what the app added stays after them. Text selected, changed or gone (sent), or a cursor
+     * elsewhere: nothing is written, and [event] says why with lengths and counts, never the text.
+     *
+     * The words written stay composing text while they are held and not [release]d ([earlyHeld]); an app that settled
+     * them by itself gets them marked again. With [release] they are settled in the same step.
+     */
+    private fun putOverEarly(old: String, written: String, event: String, release: Boolean): Boolean {
+        fun no(why: String, shape: Map<String, Any?> = emptyMap()): Boolean {
+            Monitoring.event(event, mapOf("why" to why) + shape)
+            return false
+        }
+        val ic = currentInputConnection ?: return no("no_connection")
+        if (liveDropped) return no("live_dropped:$dropWhy")
+        if (!ic.getSelectedText(0).isNullOrEmpty()) return no("selection")
+        val before = ic.getTextBeforeCursor(EarlyPlace.readLength(old), 0)?.toString()
+        val place = EarlyPlace.find(old, before)
+        val cursor = cursorAt(ic)
+        val delta = if (cursor >= 0 && earlyEnd >= 0) cursor - earlyEnd else null
+        val shape = place.shape(delta) + ("tail" to earlyTail)
+        if (!place.found) return no("text_changed", shape)
+        // The cursor may be further on only by what the app added: the same words elsewhere in the text are not these.
+        if (delta != null && delta != place.length - old.length + place.trailing) return no("cursor_moved", shape)
+        val hold = earlyHeld && !release
+        // What the app added after the words; with no cursor told it is written again with them.
+        val whole = written + before!!.takeLast(place.trailing)
+        ic.beginBatchEdit()
+        val done = if (cursor >= 0) {
+            val start = cursor - place.trailing - place.length
+            val end = start + whole.length
+            (ic.setComposingRegion(start, start + place.length) && ic.setComposingText(written, 1)).also {
+                if (!hold) ic.finishComposingText()
+                // The cursor goes back behind what the app added after the words.
+                if (it && place.trailing > 0) ic.setSelection(end, end)
+                if (it) earlyEnd = start + written.length
+            }
+        } else {
+            // The app does not share its text: the words just before the cursor, checked above, are the ones replaced.
+            val was = before.substring(place.start)
+            earlyEnd = -1
+            // Still composing, the delete would skip the words and take the text before them: they are settled first.
+            ic.finishComposingText()
+            // Let go, only the end that differs is deleted and written: the words before it are not taken out and typed
+            // again (owner, 22 Dec 2026). Held words are written whole, so that all of them stay marked.
+            val same = if (hold) 0 else was.commonPrefixWith(whole).length
+            (same == was.length || ic.deleteSurroundingText(was.length - same, 0)) &&
+                ((if (hold) ic.setComposingText(whole, 1) else same == whole.length || ic.commitText(whole.substring(same), 1)) ||
+                    ic.commitText(was.substring(same), 1).let { false })
+        }
+        ic.endBatchEdit()
+        if (release) earlyHeld = false
+        // No cursor told, so nothing else shows where the words are: a field that did not take them as written is left
+        // alone from here on (review of alpha3).
+        if (done && cursor < 0 && ic.getTextBeforeCursor(whole.length, 0)?.toString() != whole) {
+            forgetEarly("not_as_written")
+            return no("not_as_written")
+        }
+        if (done && place.tolerated && !earlyToleratedTold) {
+            earlyToleratedTold = true
+            Monitoring.event("keyboard_early_tolerated", shape)
+        }
+        return done
+    }
+
     /**
      * Puts the final [text] in place of the live text already in the field. The place is read from the field, not
      * taken from the composing state: a chat app settles the composing text by itself and the person moves the cursor,
      * and the final text then landed beside the live text (P0 review 1, finding 4). A field that no longer holds the
      * live text keeps what it has: nothing is replaced, and [text] is in Recent Dictations.
      */
-    private fun replaceLive(ic: android.view.inputmethod.InputConnection, text: String): Boolean {
+    private fun replaceLive(ic: android.view.inputmethod.InputConnection, text: String, hold: Boolean = false): Boolean {
         val read = ic.getExtractedText(ExtractedTextRequest(), 0)
         val whole = read?.text?.toString()
         if (whole == null) {
             // The app does not share its text: the composing text is replaced, as before.
-            return ic.setComposingText(text, 1).also { ic.finishComposingText() }
+            return ic.setComposingText(text, 1).also { if (hold && it) earlyHeld = true else ic.finishComposingText() }
         }
         val length = liveText.length
         val at = livePlace(whole, read.selectionEnd)
+        val start = read.startOffset + at
         if (at < 0 || text == liveText) {
-            ic.finishComposingText()
+            // [hold]: the words stay composing text, marked again where the app settled them ([earlyHeld]).
+            earlyHeld = hold && at >= 0 && ic.setComposingRegion(start, start + length)
+            if (!earlyHeld) ic.finishComposingText()
             return at >= 0
         }
-        val start = read.startOffset + at
         ic.beginBatchEdit()
         val done = ic.setComposingRegion(start, start + length) && ic.setComposingText(text, 1)
-        ic.finishComposingText()
+        if (hold && done) earlyHeld = true else ic.finishComposingText()
         ic.endBatchEdit()
         return done
     }
@@ -594,7 +839,16 @@ class VoicePanel(
     private fun composeOverLive(ic: android.view.inputmethod.InputConnection, live: String): Boolean {
         val read = ic.getExtractedText(ExtractedTextRequest(), 0)
         val at = read?.text?.toString()?.let { livePlace(it, read.selectionEnd) } ?: -1
-        if (at < 0) return false
+        if (at < 0) {
+            // An app that shares no text, or the words twice: the live text right before the cursor is the place.
+            if (beforeCursor(ic) != liveText) return false
+            ic.beginBatchEdit()
+            // Still composing, the delete would skip it and take earlier words: it is settled first (review).
+            ic.finishComposingText()
+            val done = ic.deleteSurroundingText(liveText.length, 0) && ic.setComposingText(live, 1)
+            ic.endBatchEdit()
+            return done
+        }
         val start = read!!.startOffset + at
         ic.beginBatchEdit()
         val done = ic.setComposingRegion(start, start + liveText.length) && ic.setComposingText(live, 1)
@@ -620,8 +874,14 @@ class VoicePanel(
      * is not a cancel. The turn is captured now, so a new dictation started meanwhile is not touched.
      */
     private fun cancelWait() {
+        // The wait for the tidy of words the keyboard holds: they are settled as they are, and the tidy is kept only.
+        if (controller.awaitingBetterText) {
+            forgetEarly("cancelled")
+            controller.leaveEarly() // also when the words were given up before: the cancel never stays on the panel
+            return
+        }
         val turn = voiceTurn
-        controller.cancelProcessing()
+        if (!controller.cancelProcessing()) return // a tap just after a silence end: the stop the person meant
         if (turn != null) {
             main.postDelayed({ if (!controller.cancelPending && controller.state == DictationState.Idle) turn.cancel() }, DictationController.UNDO_MS + 100)
         }
@@ -662,10 +922,16 @@ class VoicePanel(
         // A dictation that is recording now becomes protected: the audio it already put on the disk goes.
         if (ready && keepsNothing()) controller.protect()
         // Private mode or a sensitive field: no English mode, and it stays off after (V4).
+        var rerender = false
         if (keepsNothing() && englishOn) {
             englishOn = false
-            if (ready) render(controller.state)
+            rerender = true
         }
+        if (keepsNothing() && ratingRow?.visibility == View.VISIBLE) {
+            showRatingPrompt(null)
+            rerender = true
+        }
+        if (rerender && ready) render(controller.shown)
         showEnglish()
         val off = noHintsNow()
         if (off) privacyEpoch++
@@ -814,21 +1080,42 @@ class VoicePanel(
     }
 
     fun onStartInputView(restarting: Boolean) {
-        // A new field: Android has already settled any live text left in the old one.
-        if (!restarting) { liveInField = false; closeTools() }
+        ratingWindowOpen = true
+        if (!restarting) ratingShownLogged = false
+        // The live link's token and connection, ready before the mic is pressed (MirzaApi.prepareRealtime).
+        if (::api.isInitialized) {
+            api.prepareRealtime()
+            // The phone and app of each account signed in on this phone, told once while the keyboard runs.
+            if (api.auth.isSignedIn && deviceAsked != prefs.userId) {
+                deviceAsked = prefs.userId
+                io.execute { DeviceReport.sendIfChanged(ims, prefs, api::reportDevice) }
+            }
+            // The developer switch of the account, asked once while the keyboard runs.
+            if (!developerAsked && api.auth.isSignedIn) {
+                developerAsked = true
+                io.execute { DevReport.refresh(api, prefs) }
+            }
+            // The phone's speech model too, when the next dictation will use it (DictationEngines.prepareAhead).
+            DictationEngines.prepareAhead(ims, prefs, api.auth.isSignedIn)
+        }
+        // A new field: Android has already settled any live text left in the old one. The text written at release
+        // ([earlyText]) is given up at the input's own end where the service tells of it ([onInputRestarted]): the
+        // keyboard closed and opened again in the same input is the same field (owner, 17 Dec 2026).
+        if (!restarting) { liveInField = false; if (!inputTold) forgetEarly("new_field"); closeTools() }
         // Every start, restarting or not: a chat app may reuse one text box for another chat (review 2, finding 2).
         if (ready) leaveField()
         // The same field restarted its input and still has the live text (a chat app restarts on each text change): the
         // dictation goes on. The words there are no longer composing text for sure ([liveSettled]); review of 4 Dec.
-        if (ready && restarting && liveInField && fieldHoldsLive()) { liveSettled = true; liveSeen = false }
+        val read = if (ready && restarting && liveInField) readLive() else null
+        if (read?.first == true) { liveSettled = true; liveSeen = false }
         // The same field restarted with nothing of the dictation in it yet (no words, or words shown in the panel only),
         // and the person still speaks: nothing of theirs was taken, so the dictation goes on (review 2 of 4 Dec).
         else if (ready && restarting && !liveInField && !liveDropped && listening()) Unit
-        else if (ready) dropForNewInput()
+        else if (ready) dropForNewInput(if (!restarting) "new_field" else "restart:" + (read?.second ?: "no_live"))
         // The look was changed in settings (or the phone's mode): rebuild with the new colours.
         if (ready && keyboardRoot != null && theme != resolveTheme()) rebuild()
         syncEnter()
-        // Locked: only the message and «کیبرد دیگر». No switch by itself: a switch made now stays after the unlock and
+        // Locked: only the message and «کیبورد دیگر». No switch by itself: a switch made now stays after the unlock and
         // Mirza would no longer be the phone's keyboard (tested 21 Nov).
         if (DirectBoot.locked(this)) return
         if (!ready) { setUp(); rebuild() }
@@ -836,6 +1123,7 @@ class VoicePanel(
         refreshHints()
         showLanguage()
         if (keysClipboard == null) readClip() // the keyboard in use may read the clipboard; a copy made in another app shows up here
+        if (!restarting && controller.shown == DictationState.Idle) render(controller.shown)
     }
 
     /**
@@ -844,10 +1132,12 @@ class VoicePanel(
      */
     fun startListening() {
         if (!ready) return
-        if (controller.state == DictationState.Idle || controller.state is DictationState.Failed) startDictation()
+        // Never while the held words are tidied: a new dictation would drop the tidy without a word (owner, 17 Dec 2026).
+        if (controller.shown == DictationState.Idle || controller.shown is DictationState.Failed) startDictation()
     }
 
     fun onFinishInputView() {
+        ratingWindowOpen = false
         endVoiceTurn()
         stopDeleting()
         if (!ready) return
@@ -859,17 +1149,32 @@ class VoicePanel(
         // result is kept in Recent Dictations only, never written into the next field (owner, 4 Dec).
         // The words shown were settled above; words the recogniser still sends are not drawn into the field again
         // ([dropLive]; review of 4 Dec: they stood there twice).
-        val waiting = controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }
-        if (waiting && !controller.cancelPending) { dropLive(); controller.leaveField() } else controller.cancel()
+        // The live text written at release ([writeLiveEarly]) stays, and the wait for its better text goes on: a closed
+        // keyboard changes nothing in the field, and [replaceLiveEarly] writes only into a field that is exactly as it
+        // was left (owner, 17 Dec 2026: every tidied text was kept out, with the words unchanged in the field). Another
+        // field ends it ([forgetEarly]). The voice keyboard does not tell of another field while it is closed
+        // ([inputTold]): there the better text goes to Recent Dictations only, as before.
+        // The words held since the stop stay held there, and are let go with the better text or when it is given up.
+        if (controller.awaitingBetterText && inputTold) return
+        letGoEarly()
+        controller.leaveEarly()
+        val waiting = controller.awaitingBetterText || controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }
+        if (waiting && !controller.cancelPending) { dropLive("keyboard_closed"); controller.leaveField() } else controller.cancel()
     }
 
     /**
      * The input session started again or finished ([InputMethodService.onStartInput], `onFinishInput`), shown or not:
      * a command's undo ends here, even when the editor and its text look the same (review 2, finding 2).
      */
-    fun onInputRestarted() {
+    fun onInputRestarted(restarting: Boolean = false) {
+        inputTold = true
+        // Shown or not: with the keyboard closed no view starts in the next field, and only this call tells of it.
+        if (!restarting) forgetEarly("input_changed")
         if (ready) leaveField()
     }
+
+    /** The service calls [onInputRestarted] (the full keyboard does; the voice keyboard tells of a new field by its view only). */
+    private var inputTold = false
 
     /** Another field, the same field restarted, the keyboard hidden or gone: a command's undo ends here. */
     private fun leaveField() {
@@ -915,6 +1220,8 @@ class VoicePanel(
         if (DirectBoot.locked(this)) return lockedView()
         setUp()
         val row = keysRow
+        val compact = compact
+        var keysKey: View? = null
         // In the keys' frame (the full keyboard) the height is the keys': small margins leave the room to the content.
         val topPad = if (row == null) 16 else FRAME_PAD_DP
         val bottomPad = if (row == null) BOTTOM_PAD_DP else FRAME_PAD_DP
@@ -947,7 +1254,9 @@ class VoicePanel(
                 WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout() or
                     WindowInsetsCompat.Type.tappableElement() or WindowInsetsCompat.Type.mandatorySystemGestures(),
             )
-            v.setPadding(dp(20) + nav.left, dp(topPad), dp(20) + nav.right, dp(bottomPad) + nav.bottom)
+            // In the floating box the frame around it keeps clear of the system's bar.
+            if (boxed) v.setPadding(dp(20), dp(topPad), dp(20), dp(bottomPad))
+            else v.setPadding(dp(20) + nav.left, dp(topPad), dp(20) + nav.right, dp(bottomPad) + nav.bottom)
             insets
         }
 
@@ -989,7 +1298,9 @@ class VoicePanel(
                     showKeys()
                 }
             }
-            root.addView(LinearLayout(this).apply {
+            keysKey = keys
+            if (compact) root.addView(tools, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TOOL_DP)))
+            else root.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 addView(more, LinearLayout.LayoutParams(dp(CORNER_DP), ViewGroup.LayoutParams.MATCH_PARENT))
@@ -1012,8 +1323,8 @@ class VoicePanel(
             textSize = 14f
             setTextColor(theme.statusText)
             gravity = Gravity.CENTER
-            minLines = STATUS_LINES
-            maxLines = STATUS_LINES
+            minLines = statusLines
+            maxLines = statusLines
             textDirection = View.TEXT_DIRECTION_ANY_RTL
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
@@ -1029,7 +1340,7 @@ class VoicePanel(
             }
         }
         area.addView(FrameLayout(this).apply {
-            addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (row == null) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (row == null || compact) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT).apply {
                 if (row == null) { marginStart = dp(MORE_DP); marginEnd = dp(MORE_DP) }
             })
             if (row == null) addView(more, FrameLayout.LayoutParams(dp(MORE_DP), dp(MORE_DP), Gravity.TOP or Gravity.END))
@@ -1042,14 +1353,16 @@ class VoicePanel(
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             addView(signInButton().also { signInRow = it },
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            addView(ratingButtons().also { ratingRow = it },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             // In the keys' frame the status line gives way first: its room shrinks (weight), the gap under it stays.
-            if (row != null) setPadding(0, 0, 0, dp(STATUS_GAP_DP))
+            if (row != null) setPadding(0, 0, 0, dp(if (compact) FRAME_PAD_DP / 2 else STATUS_GAP_DP))
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             // The full keyboard: the status keeps one height whatever it says, so no text moves the microphone under it
             // (lines of some letters are taller than others; seen on the emulator, O27C). It still gives way first.
-            if (row == null) ViewGroup.LayoutParams.WRAP_CONTENT else status.lineHeight * STATUS_LINES + dp(STATUS_GAP_DP),
-            if (row == null) 0f else 1f,
+            if (row == null || compact) ViewGroup.LayoutParams.WRAP_CONTENT else status.lineHeight * STATUS_LINES + dp(STATUS_GAP_DP),
+            if (row == null || compact) 0f else 1f,
         ).apply { if (row == null) bottomMargin = dp(STATUS_GAP_DP) })
         statusView = status
 
@@ -1078,7 +1391,7 @@ class VoicePanel(
                 it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 if (controller.cancelPending) { controller.undoCancel(); return@setOnClickListener }
                 if (voiceCommands && commands.undoOpen) { commands.undo(); return@setOnClickListener }
-                when (controller.state) {
+                when (controller.shown) {
                     DictationState.Connecting, is DictationState.Recording, is DictationState.AsyncRecording -> controller.release()
                     DictationState.Idle, is DictationState.Failed -> startDictation()
                     else -> cancelWait() // finishing / cleaning: the button is "cancel"
@@ -1091,22 +1404,49 @@ class VoicePanel(
                 openSettings()
             }
         }
-        hero.addView(cell(settings, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
-        hero.addView(cell(fab, Gravity.CENTER), cellParams())
+        // Full keyboard (Hamidi meeting, owner, 20 Dec 2026): the language key takes settings' place; settings live in the «⋯» tools.
+        val leftKey = if (row == null) settings else sideButton(R.drawable.sol_globe, tr("زبان", "Language")).apply {
+            languageKey = this
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                switchWrittenLanguage()
+            }
+        }
+        if (!compact) {
+            hero.addView(cell(leftKey, Gravity.CENTER_VERTICAL or Gravity.START), cellParams())
+            hero.addView(cell(fab, Gravity.CENTER), cellParams())
+        }
         val backspace = sideButton(R.drawable.sol_backspace, tr("پاک کردن", "Delete")).also(::attachRepeatDelete)
-        hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
-        area.addView(hero, LinearLayout.LayoutParams(
+        if (!compact) hero.addView(cell(backspace, Gravity.CENTER_VERTICAL or Gravity.END), cellParams())
+        if (!compact) area.addView(hero, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(FAB_DP + 8),
         ))
         micButton = fab
+        // 2b. Under the microphone: only why an unusual wait is slow (owner, 16 Dec). One line, always there (invisible
+        // when empty), so it never moves the microphone.
+        val wait = TextView(this).apply {
+            textSize = 12f
+            setTextColor(theme.statusText)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            visibility = View.INVISIBLE
+            includeFontPadding = false
+            setPadding(dp(8), 0, dp(8), 0)
+        }
+        // One fixed height, whatever letters it shows (review: a wrapped line moved the microphone).
+        area.addView(wait, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(WAIT_DP)))
+        waitView = wait
         val panels = FrameLayout(this)
         // The panel takes exactly the dictation area's height, so opening it never changes the keyboard's size.
         val stage = object : FrameLayout(this) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
                 val exact = MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY
                 val offered = MeasureSpec.getSize(heightSpec)
-                if (row == null || !exact) {
+                if (row == null || compact || !exact) {
                     area.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                     super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(stageHeight(exact, offered, area.measuredHeight), MeasureSpec.EXACTLY))
                     return
@@ -1115,7 +1455,8 @@ class VoicePanel(
                 // pushed out of the frame. The status line shrinks to fit (its weight). A frame too short even for one
                 // status line and the microphone gets them at that least size, drawn smaller ([onLayout]).
                 super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(offered, MeasureSpec.EXACTLY))
-                val least = maxOf(dp(MORE_DP), status.lineHeight) + dp(STATUS_GAP_DP + FAB_DP + 8)
+                val least = maxOf(dp(MORE_DP), status.lineHeight) + dp(STATUS_GAP_DP + FAB_DP + 8) +
+                    dp(WAIT_DP)
                 if (offered < least) {
                     area.measure(
                         MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
@@ -1127,7 +1468,7 @@ class VoicePanel(
             override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
                 super.onLayout(changed, left, top, right, bottom)
                 // Centred and taller than the stage: drawn smaller around its middle, it fits exactly.
-                val fit = if (area.height > height && area.height > 0) height.toFloat() / area.height else 1f
+                val fit = if (!compact && area.height > height && area.height > 0) height.toFloat() / area.height else 1f
                 area.scaleX = fit
                 area.scaleY = fit
             }
@@ -1157,14 +1498,8 @@ class VoicePanel(
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER_VERTICAL
-            visibility = if (row == null) View.GONE else if (toolsOpen) View.VISIBLE else View.INVISIBLE
-            if (row != null) addView(sideButton(R.drawable.sol_globe, tr("زبان", "Language")).apply {
-                languageKey = this
-                setOnClickListener {
-                    it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    switchWrittenLanguage()
-                }
-            }, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { rightMargin = dp(12) })
+            visibility = if (row == null) View.GONE else View.VISIBLE // Hamidi meeting, 20 Dec 2026: space and Enter show by default
+
             addView(space, LinearLayout.LayoutParams(0, dp(KEY_H_DP), 1f))
             addView(rowDelete, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { leftMargin = dp(12) })
             if (row != null) addView(sideButton(R.drawable.sol_enter, tr("اینتر", "Enter")).apply {
@@ -1177,18 +1512,29 @@ class VoicePanel(
                 }
             }, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { leftMargin = dp(12) })
         }
+        // Sideways, everything is in this one row: «⋯», language, space, microphone, delete, Enter, keys.
+        if (compact) {
+            space.layoutParams = LinearLayout.LayoutParams(0, dp(KEY_H_DP), 1f)
+            fun key(view: View, at: Int) = bottom.addView(view, at, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { rightMargin = dp(12) })
+            key(more, 0)
+            key(leftKey, 1)
+            key(fab, bottom.indexOfChild(space) + 1)
+            (space.layoutParams as LinearLayout.LayoutParams).rightMargin = dp(12)
+            keysKey?.let { bottom.addView(it, LinearLayout.LayoutParams(dp(SIDE_DP), dp(SIDE_DP)).apply { leftMargin = dp(12) }) }
+        }
+
         // Delete beside the microphone is covered by an open page: then the row has one. The voice keyboard shows the
         // whole row only then.
         toolsRow = bottom.takeIf { row != null }
         syncLanguageKey()
-        panelBackspace = if (row == null) bottom else rowDelete
+        panelBackspace = if (row == null) bottom else rowDelete.takeUnless { compact }
         syncEnter()
         root.addView(bottom, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply { topMargin = dp(if (row == null) 16 else FRAME_PAD_DP) })
 
-        render(controller.state)
+        render(controller.shown)
         keyboardRoot = root
         showPanel(openPanel)
         return root
@@ -1197,9 +1543,18 @@ class VoicePanel(
     /** To the keys (the full keyboard). Speech already said is kept: a running dictation ends and its text is still written. */
     private fun showKeys() {
         stopDeleting()
+        // Monitoring (Hamidi meeting, 20 Dec 2026): what the person was doing when they went back to the keys. No text.
+        if (usageAllowed() && QualityHub.consentOn(this)) api.logTelemetry("voice_to_keys", mapOf(
+            "state" to (controller.state::class.simpleName ?: "unknown"),
+            "tools_open" to toolsOpen.toString(),
+            "panel" to (openPanel?.name ?: "none"),
+        ))
         // The words shown are written as they are and the dictation ends: a tidy or a final text that came later was
         // written into the middle of what the person typed next (owner, 28 Nov).
         val accepted = settleDictation()
+        // Words still held after the stop are the person's from here, as they are (as in 1.1): the keys write with
+        // composing text of their own, which would take the place of the held words.
+        forgetEarly("keys")
         if (!accepted && controller.state.let { s -> s is DictationState.Recording || s is DictationState.Connecting || s is DictationState.AsyncRecording }) {
             controller.release()
         }
@@ -1236,13 +1591,13 @@ class VoicePanel(
         setBackgroundColor(theme.background)
         setPadding(dp(20), dp(20), dp(20), dp(BOTTOM_PAD_DP))
         addView(TextView(context).apply {
-            text = "قفل گوشی را باز کنید؛ بعد کیبرد میرزا کار می‌کند.\nUnlock the phone first; then the Mirza keyboard works."
+            text = "قفل گوشی را باز کنید؛ بعد کیبورد میرزا کار می‌کند.\nUnlock the phone first; then the Mirza keyboard works."
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(theme.statusText)
         })
         addView(TextView(context).apply {
-            text = "کیبرد دیگر · Other keyboard"
+            text = "کیبورد دیگر · Other keyboard"
             textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(theme.keyText)
@@ -1293,10 +1648,25 @@ class VoicePanel(
         add(toolIcon(R.drawable.sol_wave, recent, KeyboardTools.Panel.RECENT))
         add(toolText("😊", tr("شکلک", "Emoji"), KeyboardTools.Panel.EMOJI))
         add(toolIcon(R.drawable.sol_copy, tr("کلیپ‌بورد", "Clipboard"), KeyboardTools.Panel.CLIPBOARD))
+        add(toolIcon(R.drawable.sol_settings, tr("تنظیمات", "Settings")) { openSettings() })
     }
 
     /** The tools when closed: gone in the voice keyboard; in the full keyboard hidden with their room kept. */
-    private fun closedTools() = if (keysRow == null) View.GONE else View.INVISIBLE
+    private fun closedTools() = if (keysRow == null || compact) View.GONE else View.INVISIBLE
+
+    /**
+     * The full keyboard on a phone held sideways (owner, 22 Dec 2026, after a user: «کل اسکرینم فدای ۴ تا دونه دکمه
+     * کردی»): the voice screen is the status line and one row of keys, not the height of the keys.
+     */
+    /** The keyboard floats in a narrow box: no room for the system's bar is kept inside it. */
+    var boxed = false
+
+    private val compact get() = keysRow != null && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    /** The keys' frame takes this screen's own height: sideways, with no page open over it (a page needs the room). */
+    val ownHeight get() = compact && openPanel == null
+
+    private val statusLines get() = if (compact) COMPACT_STATUS_LINES else STATUS_LINES
 
     private fun toolIcon(icon: Int, description: String, panel: KeyboardTools.Panel? = null, onTap: (() -> Unit)? = null) =
         ImageView(this).apply {
@@ -1336,7 +1706,6 @@ class VoicePanel(
     private fun setToolsOpen(open: Boolean) {
         toolsOpen = open
         toolsBar?.visibility = if (open) View.VISIBLE else closedTools()
-        toolsRow?.visibility = if (open) View.VISIBLE else View.INVISIBLE
         if (!open) {
             stopDeleting()
             showPanel(null)
@@ -1346,11 +1715,11 @@ class VoicePanel(
         if (keysRow != null && open && englishOffered() && !prefs.englishToolExplained) {
             prefs.englishToolExplained = true
             status.setTextColor(theme.statusText)
-            status.showTail(ENGLISH_HINT, STATUS_LINES)
+            status.showTail(ENGLISH_HINT, statusLines)
         } else if (status.text.toString() == ENGLISH_HINT) {
             // The explanation goes with the tools: the status says again what the microphone does now.
             val state = controller.state.takeUnless { it is DictationState.Failed } ?: DictationState.Idle
-            status.showTail(if (state == DictationState.Idle && englishActive()) ENGLISH_ON else statusText(state, DictationEngines.lastWasOffline, keysRow != null), STATUS_LINES)
+            status.showTail(if (state == DictationState.Idle && englishActive()) ENGLISH_ON else statusText(state, DictationEngines.lastWasOffline, keysRow != null), statusLines)
         }
     }
 
@@ -1477,6 +1846,14 @@ class VoicePanel(
     private fun englishOffered() = reviewEnglishTranscript != null && !keepsNothing()
 
     /** The on-phone model has more than one spoken language to choose from. */
+    /** Owner, 21 Dec 2026: which language people dictate in, online or on the phone's model, to decide on more models. No text. */
+    private fun logSpokenLanguage() {
+        if (keepsNothing()) return
+        val offline = prefs.useOfflineModel
+        val lang = if (offline) OfflineModels.language(this) else if (englishOn) "en" else "fa"
+        Monitoring.event("voice_lang", mapOf("lang" to lang, "mode" to if (offline) "offline" else "online"))
+    }
+
     private fun spokenLanguages() = prefs.useOfflineModel && OfflineModels.languages.size > 1
 
     /**
@@ -1516,7 +1893,7 @@ class VoicePanel(
         if (reviewEnglishTranscript == null || keepsNothing()) return
         if (controller.state != DictationState.Idle && controller.state !is DictationState.Failed) return
         if (on && !api.auth.isSignedIn) {
-            statusView?.showTail(tr("برای این کار وارد حساب شوید", "Sign in to use this feature"), STATUS_LINES)
+            statusView?.showTail(tr("برای این کار وارد حساب شوید", "Sign in to use this feature"), statusLines)
             englishButton?.apply {
                 text = tr("ورود", "Sign in")
                 contentDescription = text
@@ -1525,7 +1902,7 @@ class VoicePanel(
             return
         }
         if (on && !OfflineEngine.isOnline(this)) {
-            statusView?.showTail(tr("این کار اینترنت می‌خواهد", "This needs an internet connection"), STATUS_LINES)
+            statusView?.showTail(tr("این کار اینترنت می‌خواهد", "This needs an internet connection"), statusLines)
             return
         }
         englishOn = on
@@ -1562,7 +1939,7 @@ class VoicePanel(
         if (usageAllowed()) api.logTelemetry("keyboard_language_switched", mapOf("language" to language, "model" to model.id))
         showLanguage()
         showPanel(null)
-        statusView?.showTail(tr("زبان گفتار: $name", "Spoken language: $name"), STATUS_LINES)
+        statusView?.showTail(tr("زبان گفتار: $name", "Spoken language: $name"), statusLines)
     }
 
     /** Whether the on-phone engine is downloaded; tests replace it. */
@@ -1632,12 +2009,13 @@ class VoicePanel(
             addView(button(tr("دیکته‌ی آفلاین رایگان", "Free offline dictation")) {
                 if (offlineReady()) {
                     prefs.useOfflineModel = true
+                    offlineAfterNoCredit = true
                     Monitoring.event("keyboard_no_credit_offline", mapOf("engine_ready" to true))
                     // The no-credit failure is over: a later redraw must not bring it back (review, 1 Dec, finding 3).
                     controller.clearFailure()
                     showNoCredit(false)
                     statusView?.setTextColor(theme.statusText)
-                    statusView?.showTail(OFFLINE_ON, STATUS_LINES)
+                    statusView?.showTail(OFFLINE_ON, statusLines)
                 } else {
                     Monitoring.event("keyboard_no_credit_offline", mapOf("engine_ready" to false))
                     runCatching { startActivity(subscriptionsPage(true)) }
@@ -1801,6 +2179,99 @@ class VoicePanel(
         statusView?.visibility = if (on) View.INVISIBLE else View.VISIBLE
     }
 
+    /** Non-blocking store rating strip in the fixed status slot above the mic; never shifts the microphone. */
+    private var ratingRow: View? = null
+    private var ratingMessage: TextView? = null
+    private var ratingRateButton: TextView? = null
+    private var ratingLaterButton: TextView? = null
+    private var activeRatingOffer: RatingOffer? = null
+    private var ratingShownLogged = false
+    private var ratingWindowOpen = false
+    private var lastFailedForFriction: DictationState.Failed? = null
+    private var cancelFrictionLogged = false
+
+    private fun ratingButtons(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        visibility = View.GONE
+        ratingMessage = TextView(context).apply {
+            textSize = 12f
+            setTextColor(theme.statusText)
+            gravity = Gravity.CENTER
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+            setPadding(dp(8), 0, dp(8), 0)
+        }
+        addView(ratingMessage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val buttons = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        ratingRateButton = TextView(context).apply {
+            textSize = 13f
+            setTextColor(MIRZA_CYAN)
+            gravity = Gravity.CENTER
+            minHeight = dp(32)
+            setPadding(dp(16), 0, dp(16), 0)
+            background = GradientDrawable().apply {
+                setColor(theme.key)
+                setStroke(dp(1), MIRZA_CYAN)
+                cornerRadius = dp(16).toFloat()
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                val offer = activeRatingOffer
+                showRatingPrompt(null)
+                offer?.onRate?.invoke()
+                if (ready) render(controller.shown)
+            }
+        }
+        buttons.addView(ratingRateButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        ratingLaterButton = TextView(context).apply {
+            textSize = 12f
+            setTextColor(theme.statusText)
+            gravity = Gravity.CENTER
+            minHeight = dp(32)
+            setPadding(dp(12), 0, dp(12), 0)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                val offer = activeRatingOffer
+                showRatingPrompt(null)
+                offer?.onLater?.invoke()
+                if (ready) render(controller.shown)
+            }
+        }
+        buttons.addView(ratingLaterButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+        addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+    }
+
+    private fun showRatingPrompt(offer: RatingOffer?): Boolean {
+        val row = ratingRow ?: return false
+        if (offer == null) {
+            activeRatingOffer = null
+            if (row.visibility == View.VISIBLE) {
+                row.visibility = View.GONE
+                statusView?.visibility = View.VISIBLE
+            }
+            return false
+        }
+        activeRatingOffer = offer
+        ratingMessage?.text = offer.text
+        ratingRateButton?.apply { text = offer.rateLabel; contentDescription = offer.rateLabel }
+        ratingLaterButton?.apply { text = offer.laterLabel; contentDescription = offer.laterLabel }
+        row.visibility = View.VISIBLE
+        if (!ratingShownLogged) {
+            ratingShownLogged = true
+            offer.onShown()
+        }
+        return true
+    }
+
     /** Shows flow screen 10 in place of the status line, or the status line again. */
     private fun showNoCredit(on: Boolean) {
         noCreditRow?.visibility = if (on) View.VISIBLE else View.GONE
@@ -1852,7 +2323,7 @@ class VoicePanel(
             noInternetRow?.visibility = View.GONE
             statusView?.visibility = View.VISIBLE
             statusView?.setTextColor(theme.statusText)
-            statusView?.showTail(tr("با وصل شدن به وای‌فای دانلود می‌شود.", "Will download on Wi-Fi."), STATUS_LINES)
+            statusView?.showTail(tr("با وصل شدن به وای‌فای دانلود می‌شود.", "Will download on Wi-Fi."), statusLines)
         }
         noInternetImportBtn = button(tr("دریافت از گوشی دیگر", "Get from another phone")) {
             if (!keepsNothing()) Monitoring.event("offline_pack_import_opened", mapOf("from" to "keyboard_no_internet"))
@@ -2003,6 +2474,7 @@ class VoicePanel(
                 MotionEvent.ACTION_DOWN -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     downAt = e.eventTime
+                    controller.fingerHeld = true // a held button is never ended by silence (card 141)
                     wasListening = controller.state.let { it is DictationState.Recording || it is DictationState.Connecting || it is DictationState.AsyncRecording }
                     when {
                         // Inside the second after a cancel the button takes the cancel back (owner, 21 Nov).
@@ -2010,16 +2482,17 @@ class VoicePanel(
                         // Inside the three seconds after a voice command the button takes it back (plan V5).
                         voiceCommands && commands.undoOpen -> { wasListening = true; commands.undo() }
                         wasListening -> Unit
-                        controller.state == DictationState.Idle || controller.state is DictationState.Failed -> startDictation()
+                        controller.shown == DictationState.Idle || controller.shown is DictationState.Failed -> startDictation()
                         else -> { wasListening = true; cancelWait() } // finishing or cleaning: cancel
                     }
                 }
                 MotionEvent.ACTION_UP -> {
+                    controller.fingerHeld = false
                     val held = e.eventTime - downAt >= HOLD_MS
                     val listening = controller.state.let { it is DictationState.Recording || it is DictationState.Connecting || it is DictationState.AsyncRecording }
                     if (listening && (wasListening || held)) controller.release()
                 }
-                MotionEvent.ACTION_CANCEL -> if (!wasListening) controller.release()
+                MotionEvent.ACTION_CANCEL -> { controller.fingerHeld = false; if (!wasListening) controller.release() }
             }
             return true
         }
@@ -2032,6 +2505,12 @@ class VoicePanel(
             render(DictationState.Failed(SIGN_IN_SHORT, signIn = true))
             return
         }
+        // The server switched online dictation off (RemoteFlags): with the engine on the phone it writes; without it
+        // no link is opened, and «دانلود» opens its download.
+        if (!RemoteFlags.on(RemoteFlags.DICTATION_ONLINE) && !prefs.isOfflineModelDownloaded()) {
+            render(DictationState.Failed(tr("dictation_off", "دیکته‌ی آنلاین موقتاً در دسترس نیست. دیکته‌ی آفلاین رایگان را دانلود کنید.", "Online dictation is off for now. Download the free offline dictation."), action = DictationState.FailAction.DOWNLOAD))
+            return
+        }
         // Offline chosen and the engine not on the phone: «دانلود» opens its download (alpha62), not a detour.
         if (prefs.useOfflineModel && !offlineReady()) {
             render(DictationState.Failed(tr("دیکته‌ی آفلاین هنوز روی گوشی نیست.", "Offline dictation isn't on the phone yet."), action = DictationState.FailAction.DOWNLOAD))
@@ -2040,7 +2519,7 @@ class VoicePanel(
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             // The keyboard app's try screen is open: Android's question comes there (owner, 1 Dec: no page of its own).
             if (MicRequest.onTry?.invoke() == true) {
-                statusView?.showTail(tr("اجازه‌ی میکروفون را بدهید و دوباره میکروفون را بزنید.", "Allow the microphone, then tap the microphone again."), STATUS_LINES)
+                statusView?.showTail(tr("اجازه‌ی میکروفون را بدهید و دوباره میکروفون را بزنید.", "Allow the microphone, then tap the microphone again."), statusLines)
                 return
             }
             // One short line and «اجازه», which asks Android itself (alpha62: no "in the phone's settings").
@@ -2051,9 +2530,11 @@ class VoicePanel(
         markRecordStart()
         endVoiceTurn() // a turn still open from before is not cancelled: it ended with no insert and no cancel
         voiceTurn = QualityHub.telemetry?.voiceTurn()?.also { it.start() }
+        logSpokenLanguage()
         controller.press()
-        // The engine is picked as the recording starts, after its first drawing: the no-internet line is due now.
-        if (DictationEngines.lastNoInternet) render(controller.state)
+        // The engine is picked as the recording starts, after its first drawing: the no-internet line and the line under
+        // the microphone are due now, never the last dictation's (review).
+        render(controller.shown)
     }
 
     /** True while live text of the current dictation sits in the field as composing text. */
@@ -2075,6 +2556,8 @@ class VoicePanel(
     /** Live text in the field itself ([AppIdentity.liveTextInField]); taken out again only by the person's own cancel. */
     private fun showLiveInField(state: DictationState) {
         if (!AppIdentity.liveTextInField || englishRecordSession != null) return
+        // The words written at release are in the field, held: only [growLiveEarly] and [replaceLiveEarly] write there.
+        if (controller.awaitingBetterText) return
         // Taken by the app (sent): the words are not put back while the wait goes on (owner, 4 Dec).
         if (liveDropped) return
         val ic = currentInputConnection ?: return
@@ -2106,9 +2589,9 @@ class VoicePanel(
             if (live == liveText) return
             // Not there any more: the app took the words. This drawing is the controller's own call, so its end waits a turn.
             if (!composeOverLive(ic, live)) {
-                dropLive()
+                dropLive("not_at_place")
                 val record = recordCount
-                main.post { if (record == recordCount) liveTaken() }
+                main.post { if (record == recordCount) liveTaken("not_at_place") }
                 return
             }
         } else {
@@ -2125,6 +2608,9 @@ class VoicePanel(
      * model writes it, else what to do. Null when there is internet or the line is not due now.
      */
     private fun noInternetLine(state: DictationState): String? {
+        if (DictationEngines.lastServerFallback && DictationEngines.lastWasOffline &&
+            (state == DictationState.Connecting || state is DictationState.Recording && state.live.isEmpty())
+        ) return NoInternet.serverFailedOffline()
         if (!DictationEngines.lastNoInternet) return null
         return when {
             state == DictationState.Connecting || (state is DictationState.Recording && state.live.isEmpty()) ->
@@ -2135,12 +2621,22 @@ class VoicePanel(
         }
     }
 
+    /** The full keyboard's hint under the idle microphone: signed out, or no offline model on the phone (owner, 13 Dec). */
+    private fun idleHint(state: DictationState): String? {
+        if (state != DictationState.Idle || keysRow == null) return null
+        return NoInternet.idleHint(api.auth.isSignedIn, prefs.isOfflineModelDownloaded())
+    }
+
     private fun render(state: DictationState) {
+        if (state is DictationState.Failed) voiceTurn?.failed()
         showLiveInField(state)
+        val heldWait = controller.awaitingBetterText && (state is DictationState.Finishing || state == DictationState.Cleaning)
         keyboardRoot?.keepScreenOn = keyboardKeepsScreenAwake(state)
         // The English mode says it is on, so the person never gets English by surprise (V4).
         val label = if (state == DictationState.Idle && englishActive()) ENGLISH_ON
-            else noInternetLine(state) ?: statusText(state, DictationEngines.lastWasOffline, keysRow != null)
+            else noInternetLine(state) ?: idleHint(state) ?: statusText(
+                // The held words are in the field: the panel says they are being prepared, and does not show them again.
+                if (heldWait && state is DictationState.Finishing) DictationState.Cleaning else state, DictationEngines.lastWasOffline, keysRow != null)
         val recording = state == DictationState.Connecting || state is DictationState.Recording || state is DictationState.AsyncRecording
         if (keysRow != null) blinkMic(recording)
         val commandUndo = voiceCommands && !controller.cancelPending && commands.undoOpen
@@ -2154,11 +2650,33 @@ class VoicePanel(
             (state as? DictationState.Failed)?.takeIf { it.action != DictationState.FailAction.NONE && !it.signIn && !undo }
         } else null
         showFailureAction(failureAction)
-        statusView?.visibility = if (noCredit || signIn || noInternet || failureAction != null) View.INVISIBLE else View.VISIBLE
-        statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, STATUS_LINES)
+        if (state is DictationState.Failed && !undo) {
+            if (lastFailedForFriction !== state) {
+                lastFailedForFriction = state
+                onDictationFriction?.invoke()
+            }
+        } else if (state == DictationState.Idle) {
+            lastFailedForFriction = null
+        }
+        if (controller.cancelPending) {
+            if (!cancelFrictionLogged) {
+                cancelFrictionLogged = true
+                onDictationFriction?.invoke()
+            }
+        } else {
+            cancelFrictionLogged = false
+        }
+        val rating = if (ratingWindowOpen && state == DictationState.Idle && !undo && note == null && !noCredit && !signIn && !noInternet && failureAction == null && !englishActive()) {
+            showRatingPrompt(ratingOffer?.invoke())
+        } else {
+            showRatingPrompt(null)
+        }
+        statusView?.visibility = if (noCredit || signIn || noInternet || failureAction != null || rating) View.INVISIBLE else View.VISIBLE
+        statusView?.showTail(if (controller.cancelPending) UNDO_TEXT else note ?: label, statusLines)
         statusView?.setTextColor(
             if (state is DictationState.Failed && !undo) theme.error else theme.statusText,
         )
+        showWaitReason(state, undo)
         if (undo) {
             // Cancelled: for one second the button takes it back (owner, 21 Nov).
             micButton?.apply {
@@ -2176,11 +2694,46 @@ class VoicePanel(
                 setColor(when { processing -> PROCESSING_GREY; recording -> RECORDING_RED; else -> MIRZA_CYAN })
             }
             setImageResource(when { processing -> R.drawable.sol_close; recording -> R.drawable.sol_stop; else -> R.drawable.mirza_mic_filled })
-            contentDescription = micLabel(state)
+            contentDescription = if (heldWait) KEEP_LABEL else micLabel(state)
         }
     }
 
+    /** Fills the line under the microphone ([WaitReason]); a connecting or sending step is timed to see if it is slow. */
+    private fun showWaitReason(state: DictationState, undo: Boolean) {
+        val step = when {
+            state == DictationState.Connecting -> "connecting"
+            state is DictationState.Finishing && (state.live == DictationController.CONNECTING_AFTER_RELEASE || state.live == DictationController.SENDING_AUDIO) -> state.live
+            else -> null
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (step != slowStep) {
+            slowStep = step
+            slowSince = now
+            // Look again when the step would count as slow; a later state makes this redraw harmless.
+            if (step != null) main.postDelayed({ if (slowStep == step) render(controller.shown) }, WaitReason.SLOW_MS)
+        }
+        if (!prefs.useOfflineModel) offlineAfterNoCredit = false
+        val reason = if (undo) null else WaitReason.of(
+            state,
+            offline = DictationEngines.lastWasOffline,
+            noInternet = DictationEngines.lastNoInternet,
+            serverFallback = DictationEngines.lastServerFallback,
+            afterNoCredit = offlineAfterNoCredit,
+            slowLink = step != null && now - slowSince >= WaitReason.SLOW_MS,
+        )
+        val text = reason?.text
+        waitView?.apply {
+            if (text != null && this.text.toString() != text) this.text = text
+            visibility = if (text == null) View.INVISIBLE else View.VISIBLE
+        }
+        if (reason != null && reason != lastWaitReason) Monitoring.event("keyboard_wait_reason", mapOf("reason" to reason.name))
+        lastWaitReason = reason
+    }
+
+    private var lastWaitReason: WaitReason? = null
+
     private fun commit(text: String) {
+        personTyped()
         QualityHub.telemetry?.typed(text)
         currentInputConnection?.commitText(text, 1)
     }
@@ -2215,7 +2768,9 @@ class VoicePanel(
     }
 
     private fun deleteBack() {
+        personTyped() // held words are let go first: the delete would skip them and take the text before them
         val ic = currentInputConnection ?: return
+        onVoiceDelete?.invoke()
         QualityHub.telemetry?.deleted(1)
         if (ic.getSelectedText(0).isNullOrEmpty()) ic.deleteSurroundingText(1, 0)
         else ic.commitText("", 1)
@@ -2223,13 +2778,15 @@ class VoicePanel(
 
     /** The word before the cursor, with the spaces after it; a selection goes first, as with one character. */
     private fun deleteWord() {
+        personTyped()
+        onVoiceDelete?.invoke()
         val ic = currentInputConnection ?: return
         if (!ic.getSelectedText(0).isNullOrEmpty()) { QualityHub.telemetry?.deleted(1); ic.commitText("", 1); return }
         val before = (ic.getTextBeforeCursor(WORD_LOOKBACK, 0) ?: return).toString()
         val n = DeleteHold.wordLength(before)
         if (n > 0) {
             // A whole word counts its grapheme clusters (a Persian letter with ZWNJ, an emoji: one each), not UTF-16 units.
-            QualityHub.telemetry?.deleted(QualityAccumulator.clusterCount(before.takeLast(n)))
+            QualityHub.telemetry?.deleted(QualityAccumulator.clusterCount(before.takeLast(n)), word = true)
             ic.deleteSurroundingText(n, 0)
         }
     }
@@ -2313,6 +2870,8 @@ class VoicePanel(
         /** The gap between the status line and the microphone's row. */
         private const val STATUS_GAP_DP = 12
         private const val FAB_DP = 68
+        /** The line under the microphone ([WaitReason]). */
+        private const val WAIT_DP = 20
         private const val HOLD_MS = 400L
         /** How much text before the cursor is read to find where the word before it starts. */
         private const val WORD_LOOKBACK = 200
@@ -2323,6 +2882,7 @@ class VoicePanel(
         private const val KEY_H_DP = 48
         /** The panel's top, bottom and row margins inside the full keyboard's fixed frame. */
         private const val FRAME_PAD_DP = 8
+        private const val COMPACT_STATUS_LINES = 1
         private const val TOOL_DP = 40
         private const val MORE_DP = 32
         /** The width of the full keyboard's two top keys (the keyboard key and «⋯»): the keys' microphone slot's. */
@@ -2348,6 +2908,8 @@ class VoicePanel(
         private val IDLE_LABEL: String get() = tr("شروع دیکته", "Start dictation")
         private val RECORDING_LABEL: String get() = tr("پایان دیکته", "Stop dictation")
         private val CANCEL_LABEL: String get() = tr("لغو؛ چیزی نوشته نمی‌شود", "Cancel; nothing is written")
+        /** The cancel of the wait for the tidy of words already in the field: they stay as they are. */
+        private val KEEP_LABEL: String get() = tr("لغو مرتب‌کردن؛ متن همین می‌ماند", "Cancel the tidy; the text stays as it is")
         private val UNDO_LABEL: String get() = tr("بازگرداندن دیکته", "Undo the cancel")
         private val COMMAND_UNDO_LABEL: String get() = tr("برگرداندن فرمان", "Undo the command")
         private const val HINTS_EVERY_MS = 10 * 60_000L
@@ -2384,4 +2946,24 @@ private object ClipHistory {
         context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
             .putString(KEY, org.json.JSONArray(items).toString()).apply()
     }
+}
+
+/** What a field report that the live text is no composing text any more means ([VoicePanel.onSelectionReported]). */
+enum class LiveTextReport { SETTLED, TAKEN }
+
+/**
+ * The app settled the live text and it is still in the field: [LiveTextReport.SETTLED], the dictation goes on and its
+ * next words take its place by reading the field. Gone, or no dictation under way: the app took it. Also while
+ * recording (card 117, 14 Dec): before, any settle ended the recording and left the raw live text, never cleaned.
+ */
+/**
+ * The live text is still in the field: in the text the app shares, or just before the cursor (an app may share none,
+ * or only part of a long text).
+ */
+fun liveStillInField(shared: String?, beforeCursor: String?, live: String): Boolean =
+    live.isNotEmpty() && (shared?.contains(live) == true || beforeCursor == live)
+
+fun liveTextReport(state: DictationState, fieldHoldsLive: Boolean): LiveTextReport {
+    val running = state is DictationState.Recording || state is DictationState.Finishing || state == DictationState.Cleaning
+    return if (running && fieldHoldsLive) LiveTextReport.SETTLED else LiveTextReport.TAKEN
 }

@@ -41,3 +41,20 @@ dependencies {
     // android.jar stubs org.json on the JVM; use the real one in unit tests.
     testImplementation("org.json:json:20240303")
 }
+
+// Owner, 14 Dec 2026: the voice path native. Needs cargo and the NDK (run on uln); a build without them stops here.
+val buildVoiceCore = tasks.register<Exec>("buildVoiceCore") {
+    inputs.dir("native/voice-core/src")
+    inputs.file("native/voice-core/Cargo.toml")
+    outputs.dir("native/voice-core/target/jniLibs")
+    outputs.files(fileTree("src/main/jniLibs") { include("**/libmirza_voice_core.so") })
+    commandLine(file("../fullkeyboard/scripts/build_swipe_core.sh").path, file("native/voice-core").path)
+    // Into src/main/jniLibs (git-ignored copies): this build's AGP refuses a second jniLibs folder in Kotlin script.
+    doLast {
+        copy {
+            from("native/voice-core/target/jniLibs")
+            into("src/main/jniLibs")
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(buildVoiceCore) }

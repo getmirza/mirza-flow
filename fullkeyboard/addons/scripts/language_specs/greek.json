@@ -1,0 +1,80 @@
+{
+ "name": "greek",
+ "locale": "el",
+ "icon": "el",
+ "english": "Greek",
+ "persian": "یونانی",
+ "descEn": "Greek layout (ά έ ή ί ό ύ ώ ς)",
+ "descFa": "چیدمان یونانی (ά έ ή ί ό ύ ώ ς)",
+ "layoutNote": "standard Greek layout; accented vowels on long press",
+ "digits": "latin",
+ "shift": true,
+ "rows": [
+  [
+   ";",
+   "ς",
+   [
+    "ε",
+    "έ€"
+   ],
+   "ρ",
+   "τ",
+   [
+    "υ",
+    "ύϋΰ"
+   ],
+   "θ",
+   [
+    "ι",
+    "ίϊΐ"
+   ],
+   [
+    "ο",
+    "ό"
+   ],
+   "π"
+  ],
+  [
+   [
+    "α",
+    "ά"
+   ],
+   "σ",
+   "δ",
+   "φ",
+   "γ",
+   [
+    "η",
+    "ή"
+   ],
+   "ξ",
+   "κ",
+   "λ"
+  ],
+  [
+   "ζ",
+   "χ",
+   "ψ",
+   [
+    "ω",
+    "ώ"
+   ],
+   "β",
+   "ν",
+   "μ"
+  ]
+ ],
+ "corpora": [
+  [
+   "ell_wikipedia_2021_100K",
+   0.5
+  ],
+  [
+   "ell_news_2023_100K",
+   0.5
+  ]
+ ],
+ "letters": "α-ωάέήίόύώϊϋΐΰ",
+ "single": "ηο",
+ "size": 60000
+}

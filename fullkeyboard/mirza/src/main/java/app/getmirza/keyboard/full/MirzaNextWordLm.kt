@@ -13,7 +13,8 @@ import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 /**
- * Persian next words and completions from Mirza's small language model, shipped in every build (MIRZA_FORK.md).
+ * Persian next words and completions from Mirza's small language model, shipped in every build (MIRZA_FORK.md);
+ * since 21 Dec 2026 also English ones, from a second model of its own pack ([MirzaLmLanguage], [Model], [english]).
  * After a word and space, and while a word is typed, the strip shows the tables' words at once
  * ([MirzaNextWords], the person's own next words); the model's words for the same text come from [worker] a few
  * milliseconds later and take the first places. The model only adds words to the strip: what space writes is the
@@ -49,7 +50,6 @@ object MirzaNextWordLm {
 
     /** The model's real answers on this phone that are timed once per start and reported as one [SPEED_EVENT]. */
     const val SPEED_RUNS = 100
-    private const val PREFS = "mirza_nextword_lm"
 
     fun interface Words {
         /** The model's words after [context] that start with the letters [prefix], best first. Runs on [worker]. */
@@ -97,8 +97,10 @@ object MirzaNextWordLm {
         File(app.applicationInfo.nativeLibraryDir ?: "", "libonnxruntime.so").isFile
     }
 
-    /** The loaded model; null: not loaded (yet), or off. Tests put their own here. */
-    @Volatile var words: Words? = null
+    /** The loaded Persian model; null: not loaded (yet), or off ([Model.words]). Tests put their own here. */
+    var words: Words?
+        get() = persian.words
+        set(value) { persian.words = value }
 
     /**
      * The personal layer ([MirzaPersonalLm], card 133dcxZR): mixed into every answer of the model (the strip, the swipe's
@@ -280,7 +282,6 @@ object MirzaNextWordLm {
     /** The one thread that reads the words before the cursor and runs the model: a key press never waits for it. */
     @Volatile var worker: Executor = Executor { defaultWorker.execute(it) }
     private val defaultWorker by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "mirza-nextword-lm").apply { isDaemon = true } } }
-    private var started = false
 
     /** The speed gate's measure (nanoseconds per run, after a warm-up); tests put their own here. */
     @Volatile var gate: (Engine) -> Speed = { lm -> lm.benchmark(); speed(lm.benchmark()) }
@@ -313,43 +314,185 @@ object MirzaNextWordLm {
         data class Ready(val generation: Int) : State
     }
 
-    private val lock = Any()
-    /** Counts the loads and the switch-offs; a load or an answer of an older generation is dropped. Guarded by [lock]. */
-    private var generation = 0
-    @Volatile var state: State = State.Off
-        private set
+    /**
+     * One language's model in this process: its loader's state and its words. The Persian one ([persian]) is what the
+     * object's own [words], [state], [ready], [start] and [load] speak of, as before there was a second language; the
+     * English one ([english], owner 21 Dec 2026) is loaded when the English keys first come up, from its own pack, and
+     * runs without the personal layer. Both run on the one [worker].
+     */
+    class Model internal constructor(val language: MirzaLmLanguage) {
+        private val lock = Any()
+        /** Counts the loads and the switch-offs; a load or an answer of an older generation is dropped. Guarded by [lock]. */
+        private var generation = 0
+        @Volatile var state: State = State.Off
+            private set
 
-    /** The loaded model and the generation it belongs to; null: nothing to ask. */
-    fun ready(): Pair<Int, Words>? = synchronized(lock) { words?.let { generation to it } }
+        /** The loaded model; null: not loaded (yet), or off. Tests put their own here. */
+        @Volatile var words: Words? = null
+        private var started = false
 
-    /** An answer or a load of generation [gen] is still wanted: the model was not switched off or loaded again since. */
-    fun isCurrent(gen: Int): Boolean = synchronized(lock) { gen == generation }
+        /** The loaded model and the generation it belongs to; null: nothing to ask. */
+        fun ready(): Pair<Int, Words>? = synchronized(lock) { words?.let { generation to it } }
 
-    /** Stops asking the model (a pack in use was switched off or taken back); the tables stay. A load still in its start is dropped. */
-    fun unload() = synchronized(lock) {
-        generation++
-        state = State.Off
-        words = null
+        /** An answer or a load of generation [gen] is still wanted: the model was not switched off or loaded again since. */
+        fun isCurrent(gen: Int): Boolean = synchronized(lock) { gen == generation }
+
+        /** Stops asking the model (a pack in use was switched off or taken back); the tables stay. A load still in its start is dropped. */
+        fun unload() = synchronized(lock) {
+            generation++
+            state = State.Off
+            words = null
+        }
+
+        /** Loads the model off the main thread, once per process; the first start after a download runs the speed gate. */
+        fun start(context: Context) {
+            if (!allowed || started) return
+            started = true
+            val app = context.applicationContext
+            // Its settings are in storage that opens with the phone's first unlock.
+            DirectBoot.whenUnlocked(app) {
+                worker.execute {
+                    runCatching { load(app) }.onFailure { android.util.Log.w(TAG, "not loaded, the tables stay: ${it.javaClass.simpleName}: ${it.message}") }
+                }
+            }
+        }
+
+        /** A model pack came into use in this process ([MirzaPacks.activateFirstModel]): it is loaded now. */
+        fun reload(context: Context) {
+            if (!allowed) return
+            started = true
+            val app = context.applicationContext
+            worker.execute { runCatching { load(app) }.onFailure { android.util.Log.w(TAG, "not loaded, the tables stay: ${it.javaClass.simpleName}: ${it.message}") } }
+        }
+
+        internal fun load(app: Context) {
+            val gen = synchronized(lock) {
+                generation++
+                generation.also { state = State.Loading(it) }
+            }
+            try {
+                loadModel(app, gen)
+            } finally {
+                synchronized(lock) { if (state == State.Loading(gen)) state = State.Off }
+            }
+        }
+
+        private fun loadModel(app: Context, gen: Int) {
+            val prefs = app.getSharedPreferences(language.prefs, Context.MODE_PRIVATE)
+            if (!hasEngine(app)) {
+                android.util.Log.i(TAG, "no engine on this phone: the tables stay")
+                reportOnce(prefs, NO_ENGINE_EVENT, "install", mapOf("abi" to abi()))
+                return
+            }
+            // The pack in use (its refs only), else this build's copy. The counters are checked before any file is read.
+            val refs = MirzaPacks.modelInUse(language)
+            // No pack yet and no built-in copy (the release, owner 15 Dec 2026): the tables until the pack comes. Not a try.
+            if (refs == null && !(language == MirzaLmLanguage.PERSIAN && hasAsset(app))) {
+                android.util.Log.i(TAG, "no model yet: the tables stay until the pack is downloaded")
+                return
+            }
+            val key = refs?.let { "pack:${it.modelRef}" } ?: assetKey(app)
+            val slow = if (prefs.getString("slow_key", null) == key) prefs.getInt("slow", 0) else 0
+            if (slow >= MAX_SLOW) {
+                android.util.Log.i(TAG, "off for this file: too slow $slow times (last p95 ${prefs.getFloat("p95_ms", 0f)} ms)")
+                return
+            }
+            val tries = if (prefs.getString("tried", null) == key) prefs.getInt("tries", 0) else 0
+            if (tries >= MAX_TRIES) {
+                android.util.Log.w(TAG, "off for this file: $tries starts ended without an answer")
+                reportOnce(prefs, EXHAUSTED_EVENT, key, mapOf("kind" to language.model.id, "tries" to tries))
+                refs?.let { MirzaPacks.modelFailed(it.modelRef, "unanswered", language) }
+                return
+            }
+            val pack = if (refs != null) MirzaPacks.modelFiles(refs, language) ?: return else null
+            prefs.edit().putString("tried", key).putInt("tries", tries + 1).commit()
+            val lm = try {
+                // The model's buffer and the pieces' text are this call's only: nothing keeps them once the session is made.
+                openEngine(app, pack, key, language) ?: return
+            } catch (t: Throwable) {
+                // The start ended with an answer (an error), not a dead process: it is not an unanswered start.
+                prefs.edit().putInt("tries", 0).commit()
+                // Out of memory is the phone's, not the file's: the pack is dropped, and may be downloaded again.
+                pack?.let { MirzaPacks.modelFailed(it.modelRef, if (t is OutOfMemoryError) "memory" else "unreadable", language) }
+                throw t
+            }
+            // The pack's files read and the engine made a session: the start counts as good (the way back is confirmed later).
+            pack?.let { MirzaPacks.modelLoaded(it.modelRef, it.piecesRef, language) }
+            val measured = prefs.getString("measured", null) == key && prefs.getBoolean("fast", false)
+            if (!measured) {
+                // Measured once the keyboard has settled, after a warm-up: a busy start is not the phone's speed.
+                Thread.sleep(gateDelayMs)
+                val speed = gate(lm)
+                val fast = on(speed)
+                val count = if (fast) 0 else slow + 1
+                prefs.edit().putString("measured", key).putBoolean("fast", fast).putFloat("p95_ms", speed.p95Ms.toFloat())
+                    .putFloat("mean_ms", speed.meanMs.toFloat()).putString("slow_key", key).putInt("slow", count).putInt("tries", 0).apply()
+                android.util.Log.i(TAG, "speed gate (${if (fast) "on" else "slow $count of $MAX_SLOW"}, limit p95 $MAX_P95_MS ms): $speed")
+                report(GATE_EVENT to mapOf("kind" to language.model.id, "result" to if (fast) "on" else "slow",
+                    "p50_ms" to round2(speed.p50Ms), "p95_ms" to round2(speed.p95Ms), "max_ms" to round2(speed.maxMs),
+                    "slow_count" to count, "abi" to abi()))
+                if (fast) runCatching { if (language == MirzaLmLanguage.PERSIAN) lookups(lm) else speed(replay(lm, language = language)) }.getOrNull()?.let { l ->
+                    prefs.edit().putFloat("lookup_p50_ms", l.p50Ms.toFloat()).putFloat("lookup_p95_ms", l.p95Ms.toFloat()).putFloat("lookup_max_ms", l.maxMs.toFloat()).apply()
+                    android.util.Log.i(TAG, "whole answers at the gate (telemetry only): $l")
+                }
+                if (!fast) {
+                    lm.close()
+                    // The last slow answer: the downloaded model goes and is not downloaded again; the tables stay.
+                    if (count >= MAX_SLOW) pack?.let { MirzaPacks.modelFailed(it.modelRef, "slow", language) }
+                    return
+                }
+            }
+            prefs.edit().putInt("tries", 0).apply()
+            synchronized(lock) {
+                // Switched off during the gate (or loaded again): this model is not used, and nothing is set.
+                if (generation != gen) {
+                    lm.close()
+                    android.util.Log.i(TAG, "switched off while loading: not used")
+                    return
+                }
+                val lookup = if (prefs.contains("lookup_p95_ms")) mapOf("gate_lookup_p50_ms" to round2(prefs.getFloat("lookup_p50_ms", 0f).toDouble()),
+                    "gate_lookup_p95_ms" to round2(prefs.getFloat("lookup_p95_ms", 0f).toDouble()), "gate_lookup_max_ms" to round2(prefs.getFloat("lookup_max_ms", 0f).toDouble())) else emptyMap()
+                // The personal layer is the Persian model's: the English one answers alone (its report names its kind).
+                if (language == MirzaLmLanguage.PERSIAN) loadPersonal(app)
+                words = if (language == MirzaLmLanguage.PERSIAN) wrap(lm, lookup) else wrap(lm, lookup + ("kind" to language.model.id), layer = false)
+                state = State.Ready(gen)
+            }
+            android.util.Log.i(TAG, "ready")
+        }
     }
+
+    val persian = Model(MirzaLmLanguage.PERSIAN)
+    val english = Model(MirzaLmLanguage.ENGLISH)
+
+    /** The model of [language] in this process. */
+    fun of(language: MirzaLmLanguage): Model = if (language == MirzaLmLanguage.ENGLISH) english else persian
+
+    val state: State get() = persian.state
+
+    /** The loaded Persian model and the generation it belongs to; null: nothing to ask. */
+    fun ready(): Pair<Int, Words>? = persian.ready()
+
+    /** [Model.isCurrent] of the Persian model. */
+    fun isCurrent(gen: Int): Boolean = persian.isCurrent(gen)
+
+    /** [Model.unload] of the Persian model. */
+    fun unload() = persian.unload()
+
+    /** [Model.start] of the Persian model: with the keyboard service. */
+    fun start(context: Context) = persian.start(context)
+
+    /** [Model.reload] of the Persian model. */
+    fun reload(context: Context) = persian.reload(context)
+
+    internal fun load(app: Context) = persian.load(app)
 
     /** The files the model runs from, and the key its speed gate is kept under: a pack's file, else the build's assets. */
     private class Files(val key: String, val pack: MirzaPacks.ModelFiles?, val model: ByteBuffer, val pieces: String)
 
-    /** Loads the model off the main thread, once per process; the first start after a download runs the speed gate. */
-    fun start(context: Context) {
-        if (!allowed || started) return
-        started = true
-        val app = context.applicationContext
-        // Its settings are in storage that opens with the phone's first unlock.
-        DirectBoot.whenUnlocked(app) {
-            worker.execute {
-                runCatching { load(app) }.onFailure { android.util.Log.w(TAG, "not loaded, the tables stay: ${it.javaClass.simpleName}: ${it.message}") }
-            }
-        }
-    }
-
     /** The key the counters are kept under for this build's copy in its assets (every build ships one). */
     private fun assetKey(app: Context) = "asset:${BuildConfig.VERSION_CODE}:${app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime}"
+
+    private fun hasAsset(app: Context) = runCatching { app.assets.list("")?.contains(MODEL) == true }.getOrDefault(false)
 
     private fun assetFiles(app: Context, key: String): Files? {
         val model = runCatching { mapAsset(app) }.getOrNull() ?: return null
@@ -391,98 +534,9 @@ object MirzaNextWordLm {
         report(event to props)
     }
 
-    internal fun load(app: Context) {
-        val gen = synchronized(lock) {
-            generation++
-            generation.also { state = State.Loading(it) }
-        }
-        try {
-            loadModel(app, gen)
-        } finally {
-            synchronized(lock) { if (state == State.Loading(gen)) state = State.Off }
-        }
-    }
-
-    private fun loadModel(app: Context, gen: Int) {
-        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (!hasEngine(app)) {
-            android.util.Log.i(TAG, "no engine on this phone: the tables stay")
-            reportOnce(prefs, NO_ENGINE_EVENT, "install", mapOf("abi" to abi()))
-            return
-        }
-        // The pack in use (its refs only), else this build's copy. The counters are checked before any file is read.
-        val refs = MirzaPacks.modelInUse()
-        val key = refs?.let { "pack:${it.modelRef}" } ?: assetKey(app)
-        val slow = if (prefs.getString("slow_key", null) == key) prefs.getInt("slow", 0) else 0
-        if (slow >= MAX_SLOW) {
-            android.util.Log.i(TAG, "off for this file: too slow $slow times (last p95 ${prefs.getFloat("p95_ms", 0f)} ms)")
-            return
-        }
-        val tries = if (prefs.getString("tried", null) == key) prefs.getInt("tries", 0) else 0
-        if (tries >= MAX_TRIES) {
-            android.util.Log.w(TAG, "off for this file: $tries starts ended without an answer")
-            reportOnce(prefs, EXHAUSTED_EVENT, key, mapOf("kind" to MirzaPackKind.LANGUAGE_MODEL.id, "tries" to tries))
-            refs?.let { MirzaPacks.modelFailed(it.modelRef, "unanswered") }
-            return
-        }
-        val pack = if (refs != null) MirzaPacks.modelFiles(refs) ?: return else null
-        prefs.edit().putString("tried", key).putInt("tries", tries + 1).commit()
-        val lm = try {
-            // The model's buffer and the pieces' text are this call's only: nothing keeps them once the session is made.
-            openEngine(app, pack, key) ?: return
-        } catch (t: Throwable) {
-            // The start ended with an answer (an error), not a dead process: it is not an unanswered start.
-            prefs.edit().putInt("tries", 0).commit()
-            // Out of memory is the phone's, not the file's: the pack is dropped, and may be downloaded again.
-            pack?.let { MirzaPacks.modelFailed(it.modelRef, if (t is OutOfMemoryError) "memory" else "unreadable") }
-            throw t
-        }
-        // The pack's files read and the engine made a session: the start counts as good (the way back is confirmed later).
-        pack?.let { MirzaPacks.modelLoaded(it.modelRef, it.piecesRef) }
-        val measured = prefs.getString("measured", null) == key && prefs.getBoolean("fast", false)
-        if (!measured) {
-            // Measured once the keyboard has settled, after a warm-up: a busy start is not the phone's speed.
-            Thread.sleep(gateDelayMs)
-            val speed = gate(lm)
-            val fast = on(speed)
-            val count = if (fast) 0 else slow + 1
-            prefs.edit().putString("measured", key).putBoolean("fast", fast).putFloat("p95_ms", speed.p95Ms.toFloat())
-                .putFloat("mean_ms", speed.meanMs.toFloat()).putString("slow_key", key).putInt("slow", count).putInt("tries", 0).apply()
-            android.util.Log.i(TAG, "speed gate (${if (fast) "on" else "slow $count of $MAX_SLOW"}, limit p95 $MAX_P95_MS ms): $speed")
-            report(GATE_EVENT to mapOf("kind" to MirzaPackKind.LANGUAGE_MODEL.id, "result" to if (fast) "on" else "slow",
-                "p50_ms" to round2(speed.p50Ms), "p95_ms" to round2(speed.p95Ms), "max_ms" to round2(speed.maxMs),
-                "slow_count" to count, "abi" to abi()))
-            if (fast) runCatching { lookups(lm) }.getOrNull()?.let { l ->
-                prefs.edit().putFloat("lookup_p50_ms", l.p50Ms.toFloat()).putFloat("lookup_p95_ms", l.p95Ms.toFloat()).putFloat("lookup_max_ms", l.maxMs.toFloat()).apply()
-                android.util.Log.i(TAG, "whole answers at the gate (telemetry only): $l")
-            }
-            if (!fast) {
-                lm.close()
-                // The last slow answer: the downloaded model goes and is not downloaded again; the tables stay.
-                if (count >= MAX_SLOW) pack?.let { MirzaPacks.modelFailed(it.modelRef, "slow") }
-                return
-            }
-        }
-        prefs.edit().putInt("tries", 0).apply()
-        synchronized(lock) {
-            // Switched off during the gate (or loaded again): this model is not used, and nothing is set.
-            if (generation != gen) {
-                lm.close()
-                android.util.Log.i(TAG, "switched off while loading: not used")
-                return
-            }
-            val lookup = if (prefs.contains("lookup_p95_ms")) mapOf("gate_lookup_p50_ms" to round2(prefs.getFloat("lookup_p50_ms", 0f).toDouble()),
-                "gate_lookup_p95_ms" to round2(prefs.getFloat("lookup_p95_ms", 0f).toDouble()), "gate_lookup_max_ms" to round2(prefs.getFloat("lookup_max_ms", 0f).toDouble())) else emptyMap()
-            loadPersonal(app)
-            words = wrap(lm, lookup)
-            state = State.Ready(gen)
-        }
-        android.util.Log.i(TAG, "ready")
-    }
-
-    private fun openEngine(app: Context, pack: MirzaPacks.ModelFiles?, key: String): Engine? {
+    private fun openEngine(app: Context, pack: MirzaPacks.ModelFiles?, key: String, language: MirzaLmLanguage): Engine? {
         val files = (if (pack != null) Files(key, pack, pack.model, pack.pieces) else assetFiles(app, key)) ?: return null
-        return engine(files.model, MirzaLmPieces.parse(files.pieces))
+        return engine(files.model, MirzaLmPieces.parse(files.pieces, language.wordMarks))
     }
 
     private fun abi() = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
@@ -493,13 +547,15 @@ object MirzaNextWordLm {
      * (numbers and the phone's ABI only): the real per-key time on users' phones, which the release gate on the
      * emulator cannot measure (keyboard/SPEED.md). Runs on [worker] only, so the counter needs no lock.
      */
-    internal fun wrap(lm: Engine, lookup: Map<String, Any?> = emptyMap()): Words {
+    internal fun wrap(lm: Engine, lookup: Map<String, Any?> = emptyMap(), layer: Boolean = true): Words {
         val times = LongArray(SPEED_RUNS)
         var n = 0
+        // Without the layer (the English model): the model's own answers.
+        fun mine() = if (layer) personal else null
         return object : Words {
             override fun words(context: List<String>, prefix: String): List<String> {
                 val t0 = System.nanoTime()
-                val p = personal
+                val p = mine()
                 val out = if (p == null) lm.predict(context, prefix) else mixed(lm, p, context, prefix)
                 if (n < SPEED_RUNS) {
                     times[n++] = System.nanoTime() - t0
@@ -516,14 +572,14 @@ object MirzaNextWordLm {
                 val s = lm.score(context, words, deadline)
                 // Past the deadline the model's answer goes as it is: the layer adds nothing late.
                 if (s == null || System.nanoTime() >= deadline) return s
-                return personal?.mixScores(context, words, s) ?: s
+                return mine()?.mixScores(context, words, s) ?: s
             }
 
-            override fun wrote(context: List<String>, word: String) { personal?.wrote(context, word) }
+            override fun wrote(context: List<String>, word: String) { mine()?.wrote(context, word) }
 
             override fun completions(context: List<String>, prefix: String): List<Pair<String, Double>> {
                 val s = lm.search(context, prefix)
-                return personal?.mix(context, prefix, s) ?: s
+                return mine()?.mix(context, prefix, s) ?: s
             }
         }
     }
@@ -554,21 +610,21 @@ object MirzaNextWordLm {
      * The whole-answer measure ([lookups], telemetry only; keyboard/SPEED.md): [GATE_TEXT] typed letter by letter,
      * and after each letter and each space the question the keyboard asks there ([Engine.predict] with the words
      * before the cursor and the letters typed, read as the service reads them: [context], [prefix]). This is the
-     * call that [SPEED_EVENT] times on real typing. Returns the first [runs] times (ns).
+     * call that [SPEED_EVENT] times on real typing. Returns the first [runs] times (ns). Another [language]: its own text.
      */
-    fun replay(lm: Engine, runs: Int = SPEED_RUNS): LongArray {
+    fun replay(lm: Engine, runs: Int = SPEED_RUNS, language: MirzaLmLanguage = MirzaLmLanguage.PERSIAN): LongArray {
         val times = LongArray(runs)
         var n = 0
         val text = StringBuilder()
         while (n < runs) {
-            for (word in GATE_TEXT.split(' ')) {
+            for (word in language.gateText.split(' ')) {
                 for (k in 0..word.length) {
                     if (k > 0) text.append(word[k - 1])
                     val typed = word.substring(0, k)
                     val asked = LOOK_BEHIND + typed.length
                     val before = text.substring(maxOf(0, text.length - asked))
-                    val context = context(before, typed, cut = before.length >= asked) ?: continue
-                    val letters = prefix(typed) ?: continue
+                    val context = language.context(before, typed, cut = before.length >= asked) ?: continue
+                    val letters = language.prefix(typed) ?: continue
                     val t0 = System.nanoTime()
                     lm.predict(context, letters)
                     times[n++] = System.nanoTime() - t0
@@ -592,75 +648,19 @@ object MirzaNextWordLm {
     }
 
     // ---- The text the model is asked about (the bench's ngram.runs: the same cleaning the model was trained with) ----
-
-    private const val ZW = '\u200c'
-    private const val PUNCTUATION = ".!?\u061f\u061b:\n\u00ab\u00bb()\"\u060c,"
-
-    private fun isArabicBlock(c: Char) = c in '\u0600'..'\u06ff' || c == ZW
-
-    /** Arabic-block punctuation and digits: a "word" with one of them ends the run. */
-    private fun notWord(c: Char) = c in '\u0600'..'\u061f' || c in '\u0660'..'\u0669' || c in '\u06f0'..'\u06f9' || c == '\u06d4'
+    // Each language's own ([MirzaLmLanguage]); these are the Persian ones, as before there was a second language.
 
     /** [text] with the letter forms the model was trained on (Persian yeh and kaf, no vowel marks). */
-    fun clean(text: CharSequence): String {
-        val out = StringBuilder(text.length)
-        for (c in text) {
-            when (c) {
-                'ي', 'ى' -> out.append('ی')
-                'ك' -> out.append('ک')
-                'ۀ', 'ة' -> out.append('ه')
-                '\u200d', '\u200e', '\u200f', '\u0670', '\u0640', '\u0654' -> {}
-                in '\u064b'..'\u0652' -> {}
-                else -> out.append(c)
-            }
-        }
-        return out.toString()
-    }
+    fun clean(text: CharSequence): String = MirzaLmLanguage.PERSIAN.clean(text)
 
     /** The letters typed of a word, as the model takes them (no half-space); null: not a Persian word, the model is not asked. */
-    fun prefix(typed: CharSequence): String? =
-        clean(typed).replace(ZW.toString(), "").takeIf { p -> p.all { it in '\u0600'..'\u06ff' && !notWord(it) } }
+    fun prefix(typed: CharSequence): String? = MirzaLmLanguage.PERSIAN.prefix(typed)
 
-    /**
-     * The run of Persian words that ends at the word being typed: [before] is the text before the cursor, which ends
-     * with [typed] (the word being typed, or nothing after a finished word). Punctuation, a line end and a Persian
-     * digit end a run; other characters (Latin letters) are skipped, as in the model's training text. [cut]: [before]
-     * may start inside a word. Null: the field does not show this state (another key came since), nobody is asked.
-     */
-    /**
-     * The words before the cursor up to the last word written, with the spaces and punctuation after it left out
-     * («…می‌روم.» ends with «می‌روم»; re-review F4): where the personal layer finds the word the person just wrote.
-     */
-    fun written(before: CharSequence, typed: CharSequence, cut: Boolean): List<String>? {
-        if (!before.endsWith(typed)) return null
-        val text = before.subSequence(0, before.length - typed.length).trimEnd { it.isWhitespace() || it in PUNCTUATION }
-        return context("$text ", "", cut)
-    }
+    /** [MirzaLmLanguage.written] in Persian. */
+    fun written(before: CharSequence, typed: CharSequence, cut: Boolean): List<String>? = MirzaLmLanguage.PERSIAN.written(before, typed, cut)
 
-    fun context(before: CharSequence, typed: CharSequence, cut: Boolean): List<String>? {
-        if (!before.endsWith(typed)) return null
-        var text = before.subSequence(0, before.length - typed.length)
-        // Letters glued to the cursor are a word of their own that the engine is not typing: no next word there.
-        if (text.lastOrNull()?.let { it.isLetterOrDigit() || it == ZW } == true) return null
-        if (cut) text = text.indexOfFirst { it.isWhitespace() }.let { if (it < 0) "" else text.subSequence(it + 1, text.length) }
-        val s = clean(text)
-        val run = ArrayList<String>()
-        var i = 0
-        while (i < s.length) {
-            val c = s[i]
-            if (isArabicBlock(c)) {
-                var j = i
-                while (j < s.length && isArabicBlock(s[j])) j++
-                val word = s.substring(i, j).trim(ZW)
-                if (word.isEmpty() || word.any(::notWord)) run.clear() else run += word
-                i = j
-                continue
-            }
-            if (c in PUNCTUATION) run.clear()
-            i++
-        }
-        return run
-    }
+    /** [MirzaLmLanguage.context] in Persian. */
+    fun context(before: CharSequence, typed: CharSequence, cut: Boolean): List<String>? = MirzaLmLanguage.PERSIAN.context(before, typed, cut)
 
     /** The tables' completions of the word being typed that the model ranks, at most this many (MirzaCompletion, owner 3 Dec 2026). */
     const val COMPLETIONS = 6
@@ -668,14 +668,16 @@ object MirzaNextWordLm {
     /**
      * The words the model ranks for the strip: its own [own] words, then the tables' completions of [typed] in [list]
      * (at most [COMPLETIONS]; not the typed word, not the word space writes at [highlighted], only words that start
-     * with the letters typed). After a finished word ([typed] empty): the model's own words only.
+     * with the letters typed). After a finished word ([typed] empty): the model's own words only. English: a word the
+     * tables write with other capitals than the model's own is the same word.
      */
-    fun toRank(list: List<CharSequence>, highlighted: Int, typed: CharSequence, own: List<String>): List<String> {
-        val letters = prefix(typed)
+    fun toRank(list: List<CharSequence>, highlighted: Int, typed: CharSequence, own: List<String>, language: MirzaLmLanguage = MirzaLmLanguage.PERSIAN): List<String> {
+        val letters = language.prefix(typed)
         if (typed.isEmpty() || letters == null) return own
+        val caseless = language == MirzaLmLanguage.ENGLISH
         val tables = list.asSequence().withIndex()
-            .filter { (i, w) -> i != highlighted && w.toString() != typed.toString() && prefix(w)?.let { it.length > letters.length && it.startsWith(letters) } == true }
-            .map { it.value.toString() }.filter { it !in own }.distinct().take(COMPLETIONS).toList()
+            .filter { (i, w) -> i != highlighted && w.toString() != typed.toString() && language.prefix(w)?.let { it.length > letters.length && it.startsWith(letters) } == true }
+            .map { it.value.toString() }.filter { w -> own.none { it.equals(w, ignoreCase = caseless) } }.distinct().take(COMPLETIONS).toList()
         return own + tables
     }
 

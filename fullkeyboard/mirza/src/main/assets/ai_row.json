@@ -1,0 +1,107 @@
+{
+ "version": 1,
+ "tidy": {
+  "fa": "مرتب کن",
+  "en": "Tidy"
+ },
+ "chips": [
+  {
+   "kind": "tone",
+   "fa": "لحن",
+   "en": "Tone",
+   "icon": "chat"
+  },
+  {
+   "kind": "translate",
+   "fa": "ترجمه",
+   "en": "Translate",
+   "icon": "globe"
+  },
+  {
+   "kind": "style",
+   "id": "proofread",
+   "wire": "proofread",
+   "fa": "ویراستاری",
+   "en": "Proofread",
+   "icon": "check",
+   "restore": true
+  },
+  {
+   "kind": "writer",
+   "fa": "نویسنده",
+   "en": "Writer",
+   "icon": "text",
+   "options": [
+    {
+     "code": "message",
+     "icon": "chat",
+     "fa": "پیام",
+     "en": "Message"
+    },
+    {
+     "code": "email",
+     "icon": "mail",
+     "fa": "ایمیل",
+     "en": "Email"
+    },
+    {
+     "code": "post",
+     "icon": "post",
+     "fa": "پست",
+     "en": "Post"
+    },
+    {
+     "code": "reply",
+     "icon": "reply",
+     "fa": "پاسخ",
+     "en": "Reply"
+    },
+    {
+     "code": "quote",
+     "icon": "quote",
+     "fa": "مستند",
+     "en": "Quote"
+    }
+   ]
+  }
+ ],
+ "tones": [
+  {
+   "id": "formal",
+   "wire": "formal",
+   "fa": "رسمی",
+   "en": "Formal",
+   "icon": "text",
+   "restore": true
+  },
+  {
+   "id": "friendly",
+   "wire": "friendly",
+   "fa": "دوستانه",
+   "en": "Friendly",
+   "icon": "emoji",
+   "restore": true
+  },
+  {
+   "id": "shorter",
+   "wire": "shorter",
+   "fa": "کوتاه‌تر",
+   "en": "Shorter",
+   "icon": "minus",
+   "restore": true
+  },
+  {
+   "id": "register",
+   "wire": "register",
+   "fa": "محاوره ↔ نوشتاری",
+   "en": "Casual ↔ Formal",
+   "icon": "refresh",
+   "restore": true
+  }
+ ],
+ "own": {
+  "fa": "مثل خودم",
+  "en": "Like me",
+  "icon": "user"
+ }
+}

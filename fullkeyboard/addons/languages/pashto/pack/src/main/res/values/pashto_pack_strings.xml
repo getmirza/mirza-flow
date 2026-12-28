@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="pashto_dictionary">Pashto</string>
+    <string name="pashto_dictionary_description">Pashto word list (Leipzig Corpora Collection, CC BY 4.0)</string>
+    <string name="pashto_keyboard">Pashto</string>
+    <string name="pashto_keyboard_description">Pashto layout (Arabic key order; ټ ډ ړ ږ ڼ ښ ګ ځ څ ې ۍ ۀ on long press)</string>
+    <string name="main_pashto_keyboard_id" translatable="false">1a2ec7bf-a8fe-4c36-8b58-469692a997d1</string>
+
+    <string-array name="pashto_initial_suggestions" translatable="false">
+        <item>!</item>
+        <item>\?</item>
+        <item>,</item>
+        <item>\"</item>
+        <item>\'</item>
+        <item>:</item>
+        <item>(</item>
+        <item>)</item>
+        <item>-</item>
+        <item>/</item>
+        <item>\@</item>
+        <item>_</item>
+    </string-array>
+</resources>

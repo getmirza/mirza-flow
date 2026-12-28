@@ -20,6 +20,13 @@ GROUPS = {
     "Symbols": "symbols",
     "Flags": "flags",
 }
+# Owner, 14 Dec 2026: one tab of Iranian-culture emoji, first after the recent ones. Standard Unicode only (the
+# receiver sees them in its own font); hand-picked, in this order: Nowruz and the year's feasts (haft-sin, Chaharshanbe
+# Suri, Sizdah-bedar, Yalda), food, fruit and nuts, religious and cultural, nature and animals (the Persian cheetah,
+# Damavand, the desert, the sea), crafts, writing, music and games. 🍋 stands for ترنج.
+# Left out: 🍷 🍺 🐷, 👍 👌 (rude in some places), 🥟 🍰 🍬 🍭 🚌 (weak link), the flag (in the flags tab), and every
+# look-alike for what has no emoji (paisley, mina, khatam, landmarks, pomegranate): that needs custom art.
+IRANIAN = "🌱 🐟 🐠 🍎 🧄 🪙 🥚 🍯 🪞 🕯️ 🌷 💐 🌸 🎁 🔥 🎆 🥄 🧺 🏞️ 🍉 🌌 🍚 🍢 🍖 🥩 🍗 🥙 🧆 🍲 🥘 🍛 🥣 🍜 🫘 🍳 🫓 🍞 🥔 🥕 🥬 🌿 🥗 🥒 🍅 🍆 🧅 🌶️ 🌽 🍠 🧀 🥛 🍮 🍪 🍦 🍨 🍵 🫖 ☕ 🍋 🍋‍🟩 🍊 🍇 🍈 🍑 🍐 🥭 🍒 🍓 🫐 🍌 🍍 🥝 🫒 🥜 🌰 🕌 🕋 🌙 ☪️ 📿 🤲 🙏 📖 🕊️ 💚 🧕 ⛺ 🖤 🏴 🚩 💧 🐑 🐪 🌹 🌺 🌲 🏔️ 🏜️ 🌊 ☀️ ☁️ 💨 🌬️ 🌪️ 🐆 🦁 🐎 🦚 🐈 🧶 🪡 🏺 🧿 📜 ✒️ 🖋️ 🎶 🎼 🎵 🪕 🎻 🥁 🪘 🪈 🎲 ♟️ 🪁 ❤️ ⚽ 🤼"
 TONES = {chr(c) for c in range(0x1F3FB, 0x1F400)}
 
 
@@ -35,6 +42,7 @@ def main(path):
         if not TONES & set(emoji):
             groups.setdefault(current, []).append(emoji)
     with open(OUT, "w", encoding="utf-8") as out:
+        out.write("iranian\t" + IRANIAN + "\n")
         for key in GROUPS.values():
             out.write(key + "\t" + " ".join(groups[key]) + "\n")
     print({k: len(v) for k, v in groups.items()}, file=sys.stderr)

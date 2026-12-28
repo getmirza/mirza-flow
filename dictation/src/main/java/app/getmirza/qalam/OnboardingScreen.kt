@@ -4,6 +4,7 @@ import app.getmirza.dictation.R
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -12,6 +13,8 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -50,7 +53,7 @@ class OnboardingScreen(
     private val askMicrophone: () -> Unit,
     /** [setUpBubble]: the user chose the floating bubble; the Activity turns it on and opens its setup. */
     private val onDone: (setUpBubble: Boolean) -> Unit,
-    /** The keyboard app: the free week at sign-in and the last «کیبرد را امتحان کنید» screen. Qalam keeps its own first run. */
+    /** The keyboard app: the free week at sign-in and the last «کیبورد را امتحان کنید» screen. Qalam keeps its own first run. */
     private val keyboardApp: Boolean = false,
     /** The keyboard app's own icon on its welcome screen (owner, 1 Dec); 0 keeps Mirza's mark. */
     private val welcomeIcon: Int = 0,
@@ -63,6 +66,8 @@ class OnboardingScreen(
     private val onePage: Boolean = false,
 ) {
     private var step = OnboardingStep.WELCOME
+    /** When the current step appeared, for the seconds spent on it in the funnel events. */
+    private var stepShownAtMs = 0L
     /** The language and quality chooser of the offline step, while it shows. */
     private var chooser: OfflineCard? = null
     private val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -94,6 +99,8 @@ class OnboardingScreen(
     /** Signing in finished (the browser came back): on to the keyboard. */
     fun signedIn() {
         FirstRun.of(prefs).step(FirstRun.Step.SIGN_IN, FirstRun.Result.DONE)
+        // The account's keyboard settings are read while the person turns the keyboard on (see [accountSettings]).
+        KeyboardSettingsExtras.accountSettings?.prefetch(activity)
         if (step == OnboardingStep.WELCOME || step == OnboardingStep.SIGN_IN) show(OnboardingFlow.afterSignIn())
     }
 
@@ -113,6 +120,16 @@ class OnboardingScreen(
         if (step == OnboardingStep.CLOSING) fallbackCard?.refresh()
     }
 
+    /**
+     * The Activity went out of sight (home button, another app, the phone locked) while the first run showed: the
+     * step and the seconds on it say where people give up or go to Android's settings and do not come back.
+     * Not sent for a turn of the phone, which builds the page again (the Activity checks that).
+     */
+    fun stopped() {
+        if (stepShownAtMs == 0L) return
+        Monitoring.event("onboarding_leave", OnboardingFlow.leaveProps(step, System.currentTimeMillis() - stepShownAtMs))
+    }
+
     fun destroy() {
         hideKeyboard()
         MicRequest.onTry = null
@@ -120,6 +137,7 @@ class OnboardingScreen(
         chooser?.destroy()
         signInPanel?.destroy()
         signInPanel = null
+        KeyboardSettingsExtras.models?.detach()
         fallbackCard?.destroy()
         fallbackCard = null
     }
@@ -127,22 +145,28 @@ class OnboardingScreen(
     private fun show(requested: OnboardingStep) {
         // The keyboard step passes on by itself when all three are already done (after a restore, or the last one just turned on).
         val next = if (requested == OnboardingStep.KEYBOARD) {
-            OnboardingFlow.afterKeyboard(MirzaKeyboard.isOn(activity), MirzaKeyboard.isInUse(activity), micAllowed(), keyboardApp, keyboardStep)
+            OnboardingFlow.afterKeyboard(MirzaKeyboard.isOn(activity), MirzaKeyboard.isInUse(activity), micAllowed(), keyboardApp, keyboardStep,
+                askFrom = KeyboardSettingsExtras.previousKeyboard?.answered(activity) == false, askModels = askModels())
         } else requested
         // The try screen shares a small phone with the open keyboard: less room around the page there (review, 3 Dec).
         val pad = activity.dp(24)
         val edge = if (next == OnboardingStep.TRY) activity.dp(8) else pad
         view.setPadding(pad, edge, pad, edge)
+        // Leaving the models page: a voice download still running must not open its recording over the next page.
+        if (step == OnboardingStep.MODELS && next != OnboardingStep.MODELS) KeyboardSettingsExtras.models?.detach()
         if (next != OnboardingStep.TRY) { hideKeyboard(); MicRequest.onTry = null; TryMark.onWritten = null; TryMark.reset(); TryMark.listening = true; keptTryText = "" }
         signInPanel?.destroy()
         signInPanel = null
         fallbackCard?.destroy()
         fallbackCard = null
         val changed = next != step || body.childCount == 0
+        val from = if (stepShownAtMs == 0L) null else step
+        val spent = if (stepShownAtMs == 0L) 0L else System.currentTimeMillis() - stepShownAtMs
         step = next
+        if (changed) stepShownAtMs = System.currentTimeMillis()
         prefs.onboardingStep = next.name
         if (changed) {
-            Monitoring.event("onboarding_step", mapOf("step" to next.name.lowercase()))
+            Monitoring.event("onboarding_step", OnboardingFlow.stepProps(next, from, spent))
             // The funnel (owner, 2 Dec): the try screen comes only once the keyboard is on and chosen.
             if (next == OnboardingStep.TRY) FirstRun.of(prefs).apply {
                 step(FirstRun.Step.ENABLE_KEYBOARD, FirstRun.Result.DONE)
@@ -156,6 +180,8 @@ class OnboardingScreen(
             OnboardingStep.WELCOME, OnboardingStep.MODE, OnboardingStep.SIGN_IN -> welcome()
             OnboardingStep.DOWNLOAD -> download()
             OnboardingStep.KEYBOARD -> keyboard()
+            OnboardingStep.FROM -> from()
+            OnboardingStep.MODELS -> models()
             OnboardingStep.TRY -> tryScreen()
             OnboardingStep.CLOSING -> closing()
             // The run is done (DONE: the «عالی شد!» page of 1 Dec, dropped the same day): straight to the home page, which has the try-out field and offers the floating button
@@ -167,7 +193,7 @@ class OnboardingScreen(
     private fun renderDots() {
         dots.removeAllViews()
         if (onePage) return
-        OnboardingFlow.shown(keyboardApp, keyboardStep).forEach { s ->
+        OnboardingFlow.shown(keyboardApp, keyboardStep, fromStep = KeyboardSettingsExtras.previousKeyboard != null, modelsStep = KeyboardSettingsExtras.models != null).forEach { s ->
             val on = s.ordinal <= step.ordinal
             dots.addView(View(activity).apply {
                 background = UiStyle.rect(if (on) MirzaTokens.Accent.primary else MirzaTokens.divider, activity.dp(3))
@@ -310,6 +336,7 @@ class OnboardingScreen(
         })
         // The terms line at the very bottom of the screen, under both ways (owner, 4 Dec, after alpha75).
         column.addView(signInTermsLine(activity), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        // The quality-counts text and its switch live only in the privacy page (owner, 22 Dec 2026), not on this screen.
         body.addView(android.widget.ScrollView(activity).apply {
             isFillViewport = true
             addView(column)
@@ -402,38 +429,145 @@ class OnboardingScreen(
         val card = when {
             !on -> KeyboardStepCard(
                 tr("مرحله‌ی ۱ از ۲", "Step 1 of 2"),
-                if (keyboardApp) tr("روشن کردن $keyboardName", "Turn on $keyboardName") else tr("روشن کردن کیبرد میرزا", "Turn on the Mirza keyboard"),
+                if (keyboardApp) tr("روشن کردن $keyboardName", "Turn on $keyboardName") else tr("روشن کردن کیبورد میرزا", "Turn on the Mirza keyboard"),
                 tr("در صفحه‌ی بعد کلید کنار «$keyboardName» را روشن کنید. اندروید یک هشدار عمومی نشان می‌دهد؛ «تأیید» را بزنید و با دکمه‌ی برگشت به اینجا بیایید.", "On the next screen, switch on “$keyboardName”. Android shows a general warning; tap OK, then come back here with the back button."),
                 switchRow(keyboardName),
             )
             !inUse -> KeyboardStepCard(
                 tr("مرحله‌ی ۲ از ۲", "Step 2 of 2"),
-                if (keyboardApp) tr("انتخاب $keyboardName", "Choose $keyboardName") else tr("انتخاب کیبرد میرزا", "Choose the Mirza keyboard"),
+                if (keyboardApp) tr("انتخاب $keyboardName", "Choose $keyboardName") else tr("انتخاب کیبورد میرزا", "Choose the Mirza keyboard"),
                 tr("در پنجره‌ای که باز می‌شود «$keyboardName» را انتخاب کنید.", "In the window that opens, choose “$keyboardName”."),
                 radioRow(keyboardName, selected = false),
             )
             else -> KeyboardStepCard(
                 tr("مرحله‌ی ۲ از ۲", "Step 2 of 2"),
                 tr("اجازه‌ی میکروفون", "Allow the microphone"),
-                tr("میرزا فقط از وقتی میکروفون کیبرد را می‌زنید تا وقتی دوباره آن را بزنید صدا را می‌شنود.", "Mirza only hears you from when you tap the keyboard's microphone until you tap it again."),
+                tr("میرزا فقط از وقتی میکروفون کیبورد را می‌زنید تا وقتی دوباره آن را بزنید صدا را می‌شنود.", "Mirza only hears you from when you tap the keyboard's microphone until you tap it again."),
                 radioRow(keyboardName, selected = true),
             )
         }
         body.addView(stepBadge(card.badge), LinearLayout.LayoutParams(WRAP, WRAP))
         body.addView(title(card.label), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
         body.addView(line(card.help), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
-        body.addView(activity.card { addView(card.picture) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
-        // Keyboard on and chosen: Android's microphone question comes by itself, once, without a tap (owner, 21 Nov).
-        // The keyboard app asks on its try screen instead, at the first tap of the keyboard's microphone (owner, 1 Dec).
-        if (!keyboardApp && on && inUse && !mic && !micAsked) { micAsked = true; body.post { askMicrophone() } }
-        body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
-        body.addView(activity.primaryButton(card.label) {
+        val act = {
             when {
                 !on -> { Monitoring.event("onboarding_keyboard_list_opened"); MirzaKeyboard.openList(activity) }
                 !inUse -> { Monitoring.event("onboarding_keyboard_picker_opened"); MirzaKeyboard.openPicker(activity) }
                 else -> askMicrophone()
             }
+        }
+        // The picture of the row looks like the row of Android's list: a tap on it does what the button does (owner,
+        // 15 Dec 2026: «روی کیبورد صوتی میرزا میزنم، تنظیمات باز نمی‌شود»).
+        body.addView(activity.card { addView(card.picture) }.apply {
+            isClickable = true
+            foreground = pressable(activity) // the card keeps its own background
+            contentDescription = card.label
+            setOnClickListener { act() }
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        // Keyboard on and chosen: Android's microphone question comes by itself, once, without a tap (owner, 21 Nov).
+        // The keyboard app asks on its try screen instead, at the first tap of the keyboard's microphone (owner, 1 Dec).
+        if (!keyboardApp && on && inUse && !mic && !micAsked) { micAsked = true; body.post { askMicrophone() } }
+        body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
+        body.addView(activity.primaryButton(card.label) { act() }, LinearLayout.LayoutParams(MATCH, WRAP))
+    }
+
+    /** «قبلاً با کدام کیبورد تایپ می‌کردید؟» (owner, 15 Dec 2026; see [OnboardingFlow.afterFrom]). */
+    private fun from() {
+        val page = KeyboardSettingsExtras.previousKeyboard ?: return show(OnboardingFlow.afterFrom())
+        val offer = KeyboardSettingsExtras.accountSettings
+        if (offer != null && api.auth.isSignedIn && accountOffer != false) return accountSettings(offer)
+        body.addView(title(tr("با کدام چیدمان کیبورد راحت‌ترید؟", "Which keyboard layout do you find easiest?")), LinearLayout.LayoutParams(MATCH, WRAP))
+        body.addView(line(tr("کیبورد را شبیه آن می‌چینیم تا مطابق همان عادت تایپ کنید. (بعداً هم می‌توانید در تنظیمات اپ این انتخاب را تغییر دهید)", "We lay out the keyboard like it, so you type the way you are used to. (You can change this later in the app settings.)")),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        body.addView(activity.card { addView(page.choices(activity)) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
+        body.addView(activity.primaryButton(tr("ادامه", "Continue")) {
+            page.done(activity) // it reports the choice, and whether it was the keyboard the phone used before
+            show(OnboardingFlow.afterFrom(askModels()))
         }, LinearLayout.LayoutParams(MATCH, WRAP))
+    }
+
+    /** Whether the account's settings are offered in place of the layout question; null until the account answered. */
+    private var accountOffer: Boolean? = null
+
+    /**
+     * «استفاده از تنظیمات حسابم» (owner, 22 Dec 2026): a signed-in person whose account already keeps keyboard settings
+     * is not asked the layout question. The account's settings are offered, chosen by default, with «تنظیم از نو»
+     * under them. An account with none, no network or any failure goes on to the question: nothing here can hold the
+     * first run ([AccountSettingsOffer] answers within seconds).
+     */
+    private fun accountSettings(offer: AccountSettingsOffer) {
+        fun back() { if (step == OnboardingStep.FROM && !activity.isDestroyed) show(OnboardingStep.FROM) }
+        body.addView(title(tr("تنظیمات کیبورد", "Keyboard settings")), LinearLayout.LayoutParams(MATCH, WRAP))
+        if (accountOffer == null) {
+            body.addView(line(tr("در حال خواندن تنظیمات حساب شما…", "Reading your account's settings…")), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+            return offer.available(activity) { has -> accountOffer = has; back() }
+        }
+        body.addView(line(tr("تنظیمات کیبورد شما روی حسابتان ذخیره است. می‌توانید همان‌ها را روی این گوشی هم داشته باشید.", "Your keyboard settings are saved on your account. You can have the same ones on this phone.")),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        var useAccount = true
+        fun choice(text: String, account: Boolean) = RadioButton(activity).apply {
+            id = View.generateViewId()
+            this.text = text
+            setTextColor(MirzaTokens.textPrimary)
+            textSize = 16f
+            minHeight = activity.dp(48)
+            buttonTintList = ColorStateList.valueOf(MirzaTokens.Accent.primary)
+            isChecked = account
+            setOnClickListener { useAccount = account }
+        }
+        body.addView(activity.card {
+            addView(RadioGroup(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(choice(tr("استفاده از تنظیمات حسابم", "Use my account's settings"), account = true), LinearLayout.LayoutParams(MATCH, WRAP))
+                addView(choice(tr("تنظیم از نو", "Set up from scratch"), account = false), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+            })
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
+        var busy = false
+        body.addView(activity.primaryButton(tr("ادامه", "Continue")) {
+            if (busy) return@primaryButton
+            if (!useAccount) {
+                offer.fresh(activity)
+                accountOffer = false
+                return@primaryButton back()
+            }
+            busy = true
+            offer.use(activity) { ok ->
+                accountOffer = false
+                if (step != OnboardingStep.FROM || activity.isDestroyed) return@use
+                // Taken: the layout question is answered. Not taken: the question is asked, as without an account.
+                if (ok) show(OnboardingFlow.afterFrom(askModels()))
+                else { Snack.show(activity, tr("تنظیمات حساب خوانده نشد. همین‌جا تنظیم کنید.", "Could not read your account's settings. Set up here.")); back() }
+            }
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+    }
+
+    private fun askModels() = KeyboardSettingsExtras.models?.answered(activity) == false
+
+    /** «مدل‌های میرزا» (owner, 15 Dec 2026; see [OnboardingFlow.afterModels]). */
+    private fun models() {
+        val page = KeyboardSettingsExtras.models ?: return show(OnboardingFlow.afterModels())
+        body.addView(title(tr("مدل‌های میرزا", "Mirza's models")), LinearLayout.LayoutParams(MATCH, WRAP))
+        body.addView(line(tr("با این‌ها سوایپ و پیشنهاد کلمه دقیق‌تر می‌شود و دیکته فقط صدای شما را می‌نویسد. روی همین گوشی می‌مانند.",
+            "With these, swipe and word suggestions get more accurate and dictation writes only your voice. They stay on this phone.")),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
+        val rows = activity.card()
+        fun fill() { rows.removeAllViews(); rows.addView(page.view(activity) { if (step == OnboardingStep.MODELS) fill() }) }
+        fill()
+        body.addView(rows, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
+        body.addView(View(activity), LinearLayout.LayoutParams(MATCH, 0, 1f))
+        var started = false
+        body.addView(activity.primaryButton(tr("دانلود و ادامه", "Download and continue")) {
+            if (started) return@primaryButton
+            started = true
+            // The voice model downloads and the recording opens; the run goes on when that is over (owner, 15 Dec 2026).
+            page.download(activity) { if (step == OnboardingStep.MODELS) show(OnboardingFlow.afterModels()) }
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+        body.addView(activity.textButton(tr("بعداً", "Later")) {
+            page.later(activity)
+            show(OnboardingFlow.afterModels())
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })
     }
 
     /**
@@ -567,7 +701,7 @@ class OnboardingScreen(
             gravity = Gravity.CENTER
             androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(16) })
-        column.addView(activity.text(tr("کیبرد میرزا حالا در همه‌ی برنامه‌ها کار می‌کند: تلگرام، واتس‌اپ، یادداشت و مرورگر.", "Mirza now works in every app: Telegram, WhatsApp, notes and the browser."),
+        column.addView(activity.text(tr("کیبورد میرزا حالا در همه‌ی برنامه‌ها کار می‌کند: تلگرام، واتس‌اپ، یادداشت و مرورگر.", "Mirza now works in every app: Telegram, WhatsApp, notes and the browser."),
             MirzaTokens.Type.body1, MirzaTokens.textSecondary).apply {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(8) })

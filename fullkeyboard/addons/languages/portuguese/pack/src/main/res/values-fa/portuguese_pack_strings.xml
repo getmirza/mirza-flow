@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="portuguese_dictionary">پرتغالی</string>
+    <string name="portuguese_dictionary_description">فهرست واژه‌های پرتغالی (پیکره‌ی لایپزیگ، CC BY 4.0)</string>
+    <string name="portuguese_keyboard">پرتغالی</string>
+    <string name="portuguese_keyboard_description">چیدمان QWERTY پرتغالی برزیلی (ç á à â ã é ê í ó ô õ ú ü)</string>
+</resources>

@@ -34,7 +34,9 @@
         <item name="keyVerticalGap">6dp</item>
         <item name="android:paddingLeft">3dp</item>
         <item name="android:paddingRight">3dp</item>
-        <item name="android:paddingTop">4dp</item>
+        <!-- Owner, 14 Dec 2026: the room above the first row is the row gap alone (was 4dp more), and the view keeps the
+             same room under the last row, above the system bar (AnyKeyboardView.mirzaBottomPadding). -->
+        <item name="android:paddingTop">0dp</item>
         <item name="android:paddingBottom">6dp</item>
 
         <item name="keyTextSize">22sp</item>
@@ -94,7 +96,7 @@
 
     <style name="MirzaDarkPopup" parent="@style/AnyKeyboardPopupBaseTheme">
         <item name="android:background">@drawable/mirza_dark_popup_bg</item>
-        <item name="keyBackground">@drawable/mirza_dark_key_pressed</item>
+        <item name="keyBackground">@drawable/mirza_dark_popup_key</item>
         <item name="keyTextStyle">normal</item>
         <item name="shadowRadius">0px</item>
         <item name="keyTextColor">#FFFFFF</item>
@@ -120,10 +122,10 @@
 
     <style name="MirzaLightPopup" parent="@style/AnyKeyboardPopupBaseTheme">
         <item name="android:background">@drawable/mirza_light_popup_bg</item>
-        <item name="keyBackground">@drawable/mirza_light_key_normal</item>
+        <item name="keyBackground">@drawable/mirza_light_popup_key</item>
         <item name="keyTextStyle">normal</item>
         <item name="shadowRadius">0px</item>
-        <item name="keyTextColor">#202124</item>
+        <item name="keyTextColor">@color/mirza_light_popup_text</item>
     </style>
 
     <!-- High contrast (spec م۸, ا۵): white on black and black on white, each key with a 1dp edge (WCAG 1.4.11). -->
@@ -140,7 +142,7 @@
     </style>
 
     <style name="MirzaHighContrastDarkPopup" parent="MirzaDarkPopup">
-        <item name="keyBackground">@drawable/mirza_hc_dark_key_pressed</item>
+        <item name="keyBackground">@drawable/mirza_hc_dark_popup_key</item>
     </style>
 
     <style name="MirzaHighContrastLightTheme" parent="MirzaLightTheme">
@@ -158,6 +160,7 @@
 
     <style name="MirzaHighContrastLightPopup" parent="MirzaLightPopup">
         <item name="android:background">@drawable/mirza_hc_light_popup_bg</item>
-        <item name="keyBackground">@drawable/mirza_hc_light_key_normal</item>
+        <item name="keyBackground">@drawable/mirza_hc_light_popup_key</item>
+        <item name="keyTextColor">@color/mirza_hc_light_popup_text</item>
     </style>
 </resources>

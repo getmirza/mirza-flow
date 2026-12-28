@@ -50,27 +50,32 @@ class MirzaParenthesesCorrectionTest {
         kb.press(key.primaryCode)
     }
 
-    /** The same without a mark (a Persian line): the undo as after any separator, for comparison. */
+    /**
+     * Owner, 12 Dec 2026 (glyph rule): on the Persian keys after a Persian letter «)» opens and «(» closes (rewritten: the
+     * keys were pressed the other way round). Backspace after the closing bracket undoes the correction.
+     */
     @Test
-    fun `پ۱۴ Backspace after a closing bracket without a mark undoes the auto-correction of the word`() {
-        letters("fa"); kb.type("سلام"); kb.space(); symbol('('); kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+    fun `پ۱۴ Backspace after a closing bracket undoes the auto-correction of the word`() {
+        letters("fa"); kb.type("سلام"); kb.space(); symbol(')'); kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         kb.type("جیم")
         val typed = kb.field.value
-        symbol(')')
-        assertTrue("corrected and closed, no mark: «${kb.field.value}»", kb.field.value.endsWith("جیمیل("))
+        symbol('(')
+        assertTrue("corrected and closed: «${kb.field.value}»", kb.field.value.endsWith("جیمیل)"))
         kb.backspace()
         assertEquals(typed, kb.field.value)
     }
 
+    /** A line that starts in English: both brackets carry U+200F, and the undo still works. */
     @Test
-    fun `پ۱۴ Backspace after a closing bracket with a mark undoes the auto-correction of the word`() {
-        letters("en"); kb.type("google"); kb.space(); letters("fa"); kb.type("سرویس"); kb.space(); symbol('('); kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
+    fun `پ۱۴ Backspace after a closing bracket in a line that starts in english undoes the auto-correction`() {
+        letters("en"); kb.type("google"); kb.space(); letters("fa"); kb.type("سرویس"); kb.space(); symbol(')'); kb.press(KeyCodes.KEYBOARD_MODE_CHANGE)
         kb.type("جیم")
         val typed = kb.field.value
-        symbol(')')
+        assertTrue("the opening bracket carries its mark: «$typed»", typed.contains("(${MirzaParentheses.RLM}"))
+        symbol('(')
         val closed = kb.field.value
-        assertTrue("corrected, closed and marked: «$closed»", closed.contains("جیمیل") && (closed.last() == MirzaParentheses.RLM || closed.last() == MirzaParentheses.LRM))
+        assertTrue("corrected, closed and marked: «$closed»", closed.endsWith("جیمیل)${MirzaParentheses.RLM}"))
         kb.backspace()
-        assertEquals("the typed word is back, without the bracket and its mark", typed, kb.field.value)
+        assertEquals("the typed word is back, without the bracket", typed, kb.field.value)
     }
 }

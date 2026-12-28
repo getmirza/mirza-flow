@@ -57,12 +57,12 @@ class MirzaAiIconsTest {
             // None of the AI chips still carry the old «انگلیسی» label.
             assertFalse("old «انگلیسی» label removed", chips.any { it.text.toString() == "انگلیسی" })
 
-            // Main AI row actions: مرتب کن، لحن، ترجمه، فهرست + برگردان
+            // Main AI row actions: مرتب کن، لحن، ترجمه، ویراستاری + برگردان
             val mainLabels = listOf(
                 tr("مرتب کن", "Tidy"),
                 tr("لحن", "Tone"),
                 tr("ترجمه", "Translate"),
-                tr("فهرست", "Bullets"),
+                tr("ویراستاری", "Proofread"),
                 tr("برگردان", "Undo"),
             )
             for (label in mainLabels) {
@@ -114,7 +114,8 @@ class MirzaAiIconsTest {
             assertEquals(ServerActionState.Button.CANCEL.label, cancelBtn.contentDescription.toString())
 
             bar.setAiState(null, canRestore = false, button = ServerActionState.Button.NONE)
-            val clearedBtn = chips.single { it.text.isEmpty() }
+            // The language chips are empty until «ترجمه» opens them; the server button is the one with no icon.
+            val clearedBtn = chips.single { it.text.isEmpty() && it.compoundDrawablesRelative[1] == null }
             assertNull("NONE clears server button icon", clearedBtn.compoundDrawablesRelative[1])
         }
     }

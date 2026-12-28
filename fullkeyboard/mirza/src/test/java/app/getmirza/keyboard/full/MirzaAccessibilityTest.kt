@@ -94,7 +94,8 @@ class MirzaAccessibilityTest {
         val root = keyView().accessibilityNodeProvider!!.createAccessibilityNodeInfo(View.NO_ID)!!
         val left = keyView().paddingLeft
         val top = keyView().paddingTop
-        assertTrue("$page: the key view has padding (else this check proves nothing)", left > 0 && top > 0)
+        // The top padding is 0 since 14 Dec 2026 (the row gap alone above the first row); the left one proves the offset.
+        assertTrue("$page: the key view has padding (else this check proves nothing)", left > 0)
         assertEquals("$page: one node per key", keys().size, root.childCount)
         keys().forEachIndexed { i, key ->
             val info = node(i)
@@ -224,11 +225,11 @@ class MirzaAccessibilityTest {
 
     @Test
     fun `ا۵ the characters of a long press are named actions of the key for the screen reader`() {
-        assertEquals("«ا» offers its four forms", listOf("نوشتن آ", "نوشتن أ", "نوشتن إ", "نوشتن ء"), longPressActions('ا'.code).keys.toList())
+        assertEquals("«ا» offers its four forms and the small alef", listOf("نوشتن آ", "نوشتن أ", "نوشتن إ", "نوشتن ء", "نوشتن الف کوچک"), longPressActions('ا'.code).keys.toList())
         assertEquals("«ه»", listOf("نوشتن ۀ", "نوشتن ة"), longPressActions('ه'.code).keys.toList())
-        // A bare vowel mark has no sound of its own for a voice: each one has a spoken name.
-        val marks = longPressActions('ک'.code).keys
-        for (name in listOf("نوشتن فتحه", "نوشتن کسره", "نوشتن ضمه", "نوشتن تشدید", "نوشتن سکون")) assertTrue("«ک» offers «$name»: $marks", name in marks)
+        // A bare vowel mark has no sound of its own for a voice: each one has a spoken name. The marks live only under «.» (owner, 14 Dec).
+        val marks = longPressActions('.'.code).keys
+        for (name in listOf("نوشتن فتحه", "نوشتن کسره", "نوشتن ضمه", "نوشتن تشدید", "نوشتن سکون")) assertTrue("«.» offers «$name»: $marks", name in marks)
         assertTrue("a key without a long press offers nothing more: ${longPressActions('ب'.code)}", longPressActions('ب'.code).isEmpty())
 
         // Every long-press character of every key on every page is offered, each under its own name.
@@ -269,7 +270,7 @@ class MirzaAccessibilityTest {
     @Test
     fun `ا۵ choosing a long-press action writes that character, and the capital on a shifted english key`() {
         choose('ا'.code, "نوشتن آ")
-        choose('ک'.code, "نوشتن تشدید")
+        choose('.'.code, "نوشتن تشدید")
         assertEquals("آّ", kb.field.value)
 
         // The English «e» takes its long press from a popup keyboard file, not from a list of characters.

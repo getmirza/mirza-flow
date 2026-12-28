@@ -55,11 +55,14 @@ class SubscriptionsActivity : android.app.Activity() {
         val buyPlan = KeyboardPlansCard.defaultBuy(this, api, io)
         // Signed out, «خرید» goes to the sign-in first: the hours are added to an account.
         val plans = KeyboardPlansCard(this) { plan -> if (api.auth.isSignedIn) buyPlan(plan) else signIn() }
+        val credit = CustomCreditCard(this, api, io, signedIn = { api.auth.isSignedIn }, onSignIn = signIn)
         offline = OfflineCard(this, prefs, compact = true, modelsAlways = true)
         val page = scrollPage {
             addView(pageHeader(tr("اشتراک‌ها", "Subscriptions"), textButton(tr("بستن", "Close")) { finish() }))
             addView(status.view)
             addView(plans.view)
+            // Owner, 20 Dec 2026: below the packages, with a gap.
+            addView(credit.view, android.widget.LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(16) })
             addView(card {
                 offlineCard = this
                 // Owner, 3 Dec: the offline models and the online/offline choice, here too.

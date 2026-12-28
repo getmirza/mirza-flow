@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Keyboards>
+    <Keyboard nameResId="@string/hindi_keyboard" iconResId="@drawable/ic_status_hindi"
+              layoutResId="@xml/hindi_qwerty" id="@string/main_hindi_keyboard_id"
+              defaultDictionaryLocale="hi" description="@string/hindi_keyboard_description"
+              index="1" defaultEnabled="false" />
+</Keyboards>

@@ -256,4 +256,79 @@ class QualityAccumulatorTest {
         assertFalse(s.flags["swipe_supported"] == true)
         assertEquals(0L, s.n("swipe_inserted"))
     }
+
+    // --- Why a delete began: the thing done last (counts only) ---
+
+    @Test fun deleteAfterLetterSwipeSuggestionVoiceAndPasteAreToldApart() {
+        val a = full()
+        clock.now = 0; a.typed("ب")
+        clock.now = 300; a.deleted(1)                    // after a letter
+        clock.now = 5_000; a.swipeAttempt(); a.swipeInserted(4)
+        clock.now = 5_400; a.deleted(4)                  // after a swipe
+        clock.now = 9_000; a.suggestionPicked(3)
+        clock.now = 9_500; a.deleted(3)                  // after a suggestion
+        clock.now = 15_000; a.voiceInserted("سلام")
+        clock.now = 15_500; a.deleted(4)                 // after voice
+        clock.now = 20_000; a.pasted("متن")
+        clock.now = 20_400; a.deleted(3)                 // after a paste
+        val s = a.flush()!!
+        assertEquals(1L, s.n("del_after_letter"))
+        assertEquals(1L, s.n("del_after_swipe"))
+        assertEquals(1L, s.n("del_after_suggest"))
+        assertEquals(1L, s.n("del_after_voice"))
+        assertEquals(1L, s.n("del_after_paste"))
+        assertEquals(0L, s.n("del_after_other"))
+        assertEquals(1L, s.n("suggest_picked"))
+    }
+
+    @Test fun aRunOfBackspacesHasOneCauseAndALongWaitIsOther() {
+        val a = full()
+        clock.now = 0; a.typed("ب")
+        clock.now = 200; a.deleted(1); clock.now = 350; a.deleted(1); clock.now = 500; a.deleted(1)
+        clock.now = 30_000; a.deleted(1) // nothing typed for a long time: not blamed on the letter
+        val s = a.flush()!!
+        assertEquals(1L, s.n("del_after_letter"))
+        assertEquals(1L, s.n("del_after_other"))
+    }
+
+    @Test fun letterBackspaceLetterQuicklyIsAQuickFix() {
+        val a = full()
+        clock.now = 0; a.typed("ب")
+        clock.now = 400; a.deleted(1)
+        clock.now = 900; a.typed("پ")
+        clock.now = 5_000; a.typed("ا")
+        clock.now = 5_300; a.deleted(1)
+        clock.now = 9_000; a.typed("ن") // too late: a change of mind, not a slip
+        val s = a.flush()!!
+        assertEquals(1L, s.n("quick_fixes"))
+    }
+
+    @Test fun suggestionPickLeavesAPEventInTheTraceWithoutText() {
+        val a = full()
+        clock.now = 0; a.suggestionPicked(5)
+        val t = a.takeTrace()!!
+        assertEquals(listOf("P02"), t.events)
+        assertTrue(QualityJson.serialise(t) != null)
+    }
+
+    @Test fun deleteInsertDeleteGivesEachDeleteItsOwnCause() {
+        val a = full()
+        clock.now = 0; a.swipeAttempt(); a.swipeInserted(4)
+        clock.now = 400; a.deleted(4)
+        clock.now = 1_000; a.swipeAttempt(); a.swipeInserted(3)
+        clock.now = 1_400; a.deleted(3)
+        clock.now = 2_000; a.voiceInserted("سلام"); clock.now = 2_300; a.deleted(4)
+        val s = a.flush()!!
+        assertEquals(2L, s.n("del_after_swipe"))
+        assertEquals(1L, s.n("del_after_voice"))
+    }
+
+    @Test fun aPickBetweenLetterAndBackspaceIsNotAQuickFix() {
+        val a = full()
+        clock.now = 0; a.typed("ب")
+        clock.now = 200; a.suggestionPicked(3)
+        clock.now = 400; a.deleted(1)
+        clock.now = 700; a.typed("پ")
+        assertEquals(0L, a.flush()!!.n("quick_fixes"))
+    }
 }

@@ -36,6 +36,12 @@ class TokenRefresher(
     private fun renew(refresh: String, retriesLeft: Int): String {
         when (val answer = exchange(refresh)) {
             is Exchange.Ok -> {
+                // Signed out (or signed in anew) while the server answered (owner, 16 Dec 2026: «خروج می‌زنم، اپ را
+                // می‌بندم و باز می‌کنم، هنوز لاگینم»): the old session's tokens are not written back.
+                if (read().second != refresh) {
+                    runCatching { Monitoring.event("auth_renewal_after_sign_out") }
+                    throw ApiException(401, tr("وارد نشده‌اید", "You're not signed in"))
+                }
                 save(answer.tokens)
                 return answer.tokens.access
             }

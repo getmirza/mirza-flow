@@ -69,8 +69,15 @@ fun extractUserDisplayName(token: String): String? {
         ?: json.optString("preferred_username").takeIf { it.isNotBlank() }
         ?: json.optString("phone_number").takeIf { it.isNotBlank() }
         ?: json.optString("email").takeIf { it.isNotBlank() }
-        ?: json.optString("sub").takeIf { it.isNotBlank() }
 }
+
+private val ACCOUNT_ID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+/**
+ * The name the account page shows, or null for none. The account id is never shown (owner, 18 Dec 2026: an id
+ * under «وارد شده‌اید» confuses people); earlier builds saved it as the name when the token had no other claim.
+ */
+fun shownAccountName(saved: String): String? = saved.trim().takeIf { it.isNotEmpty() && !ACCOUNT_ID.matches(it) }
 
 /** Parses tokens from OAuth standard response or legacy response. */
 fun parseOAuthTokens(raw: String): UssoTokens? = try {
@@ -108,7 +115,11 @@ fun cookieValue(cookies: String?, name: String): String? =
  * Access tokens are signed JWTs valid for ~1 hour. Refresh tokens allow
  * seamless offline renewal without re-prompting the user.
  */
-class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
+class AuthManager(
+    private val prefs: Prefs,
+    private val http: OkHttpClient,
+    private val dpop: Dpop = Dpop(AndroidDpopKeys(prefs), prefs),
+) {
     val isSignedIn: Boolean get() = prefs.refreshToken.isNotEmpty() || prefs.accessToken.isNotEmpty()
 
     /** [clientId] is given by a new sign-in only; a renewal keeps the one the session already has. */
@@ -134,17 +145,23 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
 
     fun signOut() {
         QualityHub.signedOut()
-        prefs.accessToken = ""
-        prefs.refreshToken = ""
-        prefs.sessionClientId = ""
+        // The proof key goes with the session ([Dpop]): the next sign-in is bound to a new one. Not while a sign-in's
+        // proof is at the server: that session is about to be bound to this key. [SESSION] is never held over the
+        // network, so signing out (on the main thread) never waits for a request.
+        synchronized(SESSION) {
+            prefs.clearSession()
+            if (exchanging == 0) dpop.forget()
+        }
         prefs.userDisplayName = ""
         prefs.userId = ""
         prefs.subscriptionCache = ""
         prefs.alphaUpdatesFor = ""
+        prefs.developer = false
+        prefs.devLinks = ""
         prefs.subscriptionEnded = ""
         Monitoring.setUser(null)
-        prefs.oauthState = ""
-        prefs.oauthCodeVerifier = ""
+        // A sign-in under way (the person is in Telegram or the browser) is kept: a renewal refused meanwhile signed out
+        // and wiped it, and Telegram's answer then said «ورود منقضی شد» (owner, 16 Dec 2026). Its return clears it, once.
     }
 
     /**
@@ -186,62 +203,118 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
             .add("code_verifier", verifier)
             .build()
 
-        val req = Request.Builder()
-            .url(TOKEN_URL)
-            .header("User-Agent", USER_AGENT)
-            .post(form)
-            .build()
-
-        http.newCall(req).execute().use { res ->
-            val raw = res.body?.string().orEmpty()
-            if (!res.isSuccessful) {
+        synchronized(SESSION) { exchanging++ }
+        try {
+            val res = postToken(form, "authorization_code")
+            if (res.code !in 200..299) {
                 throw ApiException(res.code, tr("ورود انجام نشد؛ دوباره امتحان کنید.", "Sign-in failed; try again."))
             }
-            val tokens = parseOAuthTokens(raw) ?: throw ApiException(502, tr("پاسخ ورود معتبر نبود", "The sign-in response wasn't valid"))
-            save(tokens, CLIENT_ID)
+            val tokens = parseOAuthTokens(res.raw) ?: throw ApiException(502, tr("پاسخ ورود معتبر نبود", "The sign-in response wasn't valid"))
+            synchronized(SESSION) { save(tokens, CLIENT_ID) }
             return tokens
+        } finally {
+            synchronized(SESSION) { exchanging-- }
+        }
+    }
+
+    private class TokenAnswer(val code: Int, val raw: String)
+
+    /**
+     * One request to the token endpoint — the only place that sends one, so every sign-in way and every renewal carries
+     * its proof ([Dpop]). A server that refuses the proof itself (it wants its nonce in it, or the phone's clock is
+     * off) has not looked at the code or the refresh token yet: the request is sent once more when the answer gave
+     * something new to put in the proof, and never a third time. A proof still refused is network-like trouble
+     * (IOException), never a sign-out: the session was not refused.
+     */
+    private fun postToken(form: FormBody, grant: String): TokenAnswer {
+        var retried = false
+        while (true) {
+            val req = Request.Builder()
+                .url(TOKEN_URL)
+                .header("User-Agent", USER_AGENT)
+                .header("DPoP", dpop.proof("POST", TOKEN_URL))
+                .post(form)
+                .build()
+
+            var error = ""
+            var changed: String? = null
+            val answer = http.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) error = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
+                changed = dpop.heard(res.headers.getDate("Date"), res.header("DPoP-Nonce"))
+                TokenAnswer(res.code, raw)
+            }
+            if (error != "use_dpop_nonce" && error != "invalid_dpop_proof") return answer
+            if (retried || changed == null) {
+                dpop.event("auth_dpop_proof_refused", mapOf("why" to error, "grant" to grant))
+                throw java.io.IOException("the sign-in server refused the proof ($error)")
+            }
+            retried = true
+            dpop.event("auth_dpop_retry", mapOf("why" to changed, "grant" to grant))
         }
     }
 
     /**
-     * Blocking. Returns an access token valid for at least a minute, or throws ApiException(401). [onCall] gets the
-     * renewal's call before it is sent, so a caller with a time limit can bound or cancel it (the full keyboard).
+     * Blocking. Returns an access token valid for at least a minute, or throws ApiException(401). [onCall] is kept for
+     * the callers' signature only: the renewal is not handed to it (see below), so no time limit or cancel can cut it.
      */
-    fun accessToken(nowSeconds: Long = System.currentTimeMillis() / 1000, onCall: (okhttp3.Call) -> Unit = {}): String =
-        TokenRefresher(
-            read = { prefs.accessToken to prefs.refreshToken },
-            valid = { token -> jwtExpiry(token)?.let { it - nowSeconds > 60 } == true },
-            exchange = { exchange(it, onCall) },
-            save = ::save,
-            signOut = ::endedByServer,
-        ).accessToken()
+    fun accessToken(nowSeconds: Long = System.currentTimeMillis() / 1000, onCall: (okhttp3.Call) -> Unit = {}): String {
+        val saved = prefs.accessToken
+        if (saved.isNotEmpty() && (jwtExpiry(saved) ?: 0L) - nowSeconds > 60) return saved
+        // The renewal runs on its own thread: a caller that is interrupted (the keyboard or a screen closing calls
+        // shutdownNow) stops waiting, and the renewal still finishes and saves the new tokens.
+        val renewal = RENEWALS.submit(java.util.concurrent.Callable {
+            try {
+                TokenRefresher(
+                    read = { prefs.accessToken to prefs.refreshToken },
+                    valid = { token -> jwtExpiry(token)?.let { it - nowSeconds > 60 } == true },
+                    // The renewal is never handed to [onCall] (owner, 22 Dec 2026: «لاگین بود، نباید لاگ‌اوت می‌شد»): the
+                    // sign-in server uses each refresh token once, so a renewal cut off after the server answered loses
+                    // the new tokens, the next one is refused and the person is signed out.
+                    exchange = ::exchange,
+                    save = ::save,
+                    signOut = ::endedByServer,
+                ).accessToken()
+            } catch (e: java.io.IOException) {
+                // Counted so a lost renewal is visible before the sign-out that may follow it. No token, no address.
+                runCatching { Monitoring.event("auth_renewal_failed", mapOf("why" to e.javaClass.simpleName)) }
+                throw e
+            }
+        })
+        return try {
+            renewal.get()
+        } catch (e: java.util.concurrent.ExecutionException) {
+            throw e.cause ?: e
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw java.io.InterruptedIOException("the caller was closed; the renewal goes on")
+        }
+    }
 
     /** One renewal at the sign-in server. Network trouble throws (never a sign-out); a refused token is [TokenRefresher.Exchange.Rejected]. */
-    private fun exchange(refreshToken: String, onCall: (okhttp3.Call) -> Unit): TokenRefresher.Exchange {
+    private fun exchange(refreshToken: String): TokenRefresher.Exchange {
         val form = FormBody.Builder()
             .add("grant_type", "refresh_token")
             .add("client_id", prefs.sessionClientId.ifEmpty { LEGACY_CLIENT_ID })
             .add("refresh_token", refreshToken)
             .build()
 
-        val req = Request.Builder()
-            .url(TOKEN_URL)
-            .header("User-Agent", USER_AGENT)
-            .post(form)
-            .build()
-
-        val call = http.newCall(req)
-        onCall(call)
-        call.execute().use { res ->
-            val raw = res.body?.string().orEmpty()
-            if (res.code == 400 || res.code == 401 || res.code == 403) return TokenRefresher.Exchange.Rejected
-            if (!res.isSuccessful) throw ApiException(res.code, "")
-            val tokens = parseOAuthTokens(raw) ?: throw ApiException(502, tr("پاسخ تمدید معتبر نبود", "The renewal response wasn't valid"))
-            return TokenRefresher.Exchange.Ok(tokens)
-        }
+        val res = postToken(form, "refresh_token")
+        if (res.code == 400 || res.code == 401 || res.code == 403) return TokenRefresher.Exchange.Rejected
+        if (res.code !in 200..299) throw ApiException(res.code, "")
+        // A server that binds the token sends no new one: [Prefs.saveSession] then keeps the one the phone has.
+        val tokens = parseOAuthTokens(res.raw) ?: throw ApiException(502, tr("پاسخ تمدید معتبر نبود", "The renewal response wasn't valid"))
+        return TokenRefresher.Exchange.Ok(tokens)
     }
 
     companion object {
+        private val RENEWALS = java.util.concurrent.Executors.newCachedThreadPool { r ->
+            Thread(r, "mirza-token-renewal").apply { isDaemon = true }
+        }
+        /** One for the app: guards [exchanging] against a sign-out; held only for moments, never over the network. */
+        private val SESSION = Any()
+        /** Code exchanges under way: their proof key must outlive a sign-out. */
+        private var exchanging = 0
         /** This app's name at the sign-in server: used for a new sign-in and saved with the session. */
         val CLIENT_ID: String get() = AppIdentity.clientId
         /** The name every session had before the keyboard app got its own; a session with no saved name renews with it. */

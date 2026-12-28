@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Manifest overlay for «کیبرد کامل میرزا» (app.getmirza.keyboard.full).
+  Manifest overlay for «کیبورد کامل میرزا» (app.getmirza.keyboard.full).
   Replaces the voice-only service and app class with the combined voice + AnySoftKeyboard service,
   and removes AnySoftKeyboard's standalone IME service and launcher icon so only one app icon and
   one keyboard entry appear on the phone.
@@ -8,10 +8,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Google Play Protect refused to install a side-loaded keyboard that can also read contacts (owner, 24 Nov).
-         AnySoftKeyboard's contacts word list checks this permission and simply stays empty. The floating button's
-         permissions are switched off by the floatingButton flag in build.gradle, as in the voice keyboard. -->
-    <uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />
+    <!-- Google Play Protect refused to install a side-loaded keyboard that can also read contacts (owner, 24 Nov), so the site
+         build removes READ_CONTACTS (src/selfUpdate). The Bazaar and Myket builds keep it: contact names as suggestions are
+         opt-in there (owner, 19 Dec 2026; MirzaContactsAccess). The floating button's permissions are switched off by the
+         floatingButton flag in build.gradle, as in the voice keyboard. -->
     <!-- The app's own install parts (UPDATE_PACKAGES_WITHOUT_USER_ACTION, MirzaUpdateReceiver) are in
          src/selfUpdate/AndroidManifest.xml, added to every build except the store builds (U3, build.gradle). -->
     <!-- Screenshots in the clipboard (spec ک۵, MirzaShots): asked only at first use, from the clipboard page
@@ -21,6 +21,20 @@
          the keyboard counts it as no access and does not ask again (MirzaImageAccess.isPartial). -->
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+
+    <!-- The anti-phishing warning (MirzaCardGuard.reader) may ask which store installed an app that reads the screen or
+         the notifications. Nothing wider than these two kinds of app becomes visible. -->
+    <queries>
+        <intent>
+            <action android:name="android.accessibilityservice.AccessibilityService" />
+        </intent>
+        <intent>
+            <action android:name="android.service.notification.NotificationListenerService" />
+        </intent>
+    </queries>
+
+    <!-- The phone's lock before a kept password is filled (MirzaUnlock). -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application
         android:name="app.getmirza.keyboard.full.MirzaFullKeyboardApp"
@@ -59,9 +73,29 @@
             android:name="app.getmirza.keyboard.full.MirzaWordsConsentActivity"
             android:exported="false" />
 
+        <!-- «رمزها و پشتیبان», opened from Mirza's settings. -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaVaultActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaUnlockActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- «فرهنگ واژه‌ی شخصی», opened from the keys section of Mirza's settings. -->
         <activity
             android:name="app.getmirza.keyboard.full.MirzaUserWordsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <!-- «چیدن نمادها» (owner, 23 Dec 2026), opened from the keys section of Mirza's settings. -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaSymbolsEditorActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
@@ -78,9 +112,37 @@
             android:exported="false"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- «ارسال گزارش مشکل»: the consent text and the keys' diagnostic report, over whatever is open (MirzaDiagLog). -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaDiagReportActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- «گزارش توسعه‌دهنده», for developer accounts (DevReport). -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaDevReportActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.Light" />
         <!-- Image access at first use, with a plain explanation, over whatever is open (spec ک۵). -->
         <activity
             android:name="app.getmirza.keyboard.full.MirzaImageAccessActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Contact names as suggestions: a plain explanation, then Android asks (store builds only; the site build never shows it). -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaContactsAccessActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- The models page from the keyboard's reminder (MirzaModelsReminder), over whatever is open. -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaModelsActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:taskAffinity=""
@@ -141,6 +203,16 @@
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/log_paths" />
+        </provider>
+        <!-- WorkManager starts on first use (MirzaFullKeyboardApp). Its startup initializer stays out: a process started
+             before the first unlock gets this provider only at the unlock, when a first use may already have run, and
+             a second initialize throws. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data android:name="androidx.work.WorkManagerInitializer" android:value="androidx.startup" tools:node="remove" />
         </provider>
     </application>
 </manifest>

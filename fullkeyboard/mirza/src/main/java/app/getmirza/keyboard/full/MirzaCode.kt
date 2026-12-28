@@ -46,6 +46,22 @@ object MirzaCodeKeys {
     private const val PERSIAN = "ضصثقفغعهخحشسیبلاتنمظطزرذدپ"
     private const val PERSIAN_LATIN = "qwertyuiopasdfghjklzxcvbnm"
 
+    /**
+     * Ctrl and a letter in a text field (owner, 14 Dec 2026: Ctrl+A, Ctrl+C, Ctrl+V did nothing in many apps): the
+     * app's own menu action, which every text field has, in place of a key event that only some apps read. A terminal
+     * (a raw field) gets the key event, where Ctrl+C stops a program. Null: send the key event.
+     */
+    fun shortcut(keyCode: Int, ctrl: Boolean, alt: Boolean, shift: Boolean, rawField: Boolean): EditAction? {
+        if (!ctrl || alt || shift || rawField) return null
+        return when (keyCode) {
+            KeyEvent.KEYCODE_A -> EditAction.SELECT_ALL
+            KeyEvent.KEYCODE_C -> EditAction.COPY
+            KeyEvent.KEYCODE_X -> EditAction.CUT
+            KeyEvent.KEYCODE_V -> EditAction.PASTE
+            else -> null
+        }
+    }
+
     /** The key that types [code] (a character, or one of the keyboard's own keys); null: no PC key types it. */
     fun stroke(code: Int): Stroke? = when (code) {
         in 'a'.code..'z'.code -> Stroke(KeyEvent.KEYCODE_A + (code - 'a'.code), false)
@@ -185,7 +201,16 @@ object MirzaCodeModeStore {
  * The code-mode row of the top bar (spec پ۱۷): one switch, «حالت کد در این برنامه», with its state. On the code page it
  * is the person's switch for the app; in a terminal app it is the keyboard's offer, with a close button.
  */
-class MirzaCodeChipView(context: Context, palette: TopBarPalette, onToggle: () -> Unit, onClose: () -> Unit) {
+class MirzaCodeChipView(
+    context: Context,
+    private val palette: TopBarPalette,
+    onToggle: () -> Unit,
+    onClose: () -> Unit,
+    /** A key of the code keys row: one of the keyboard's key codes (Esc, Tab, Ctrl, Alt, the arrows). */
+    onKey: (Int) -> Unit = {},
+    /** A shortcut of the code keys row: select all, copy, cut, paste, undo. */
+    onEdit: (EditAction) -> Unit = {},
+) {
     private val switch = TextView(context).apply {
         textSize = 13f
         maxLines = 1
@@ -207,6 +232,46 @@ class MirzaCodeChipView(context: Context, palette: TopBarPalette, onToggle: () -
         setOnClickListener { onClose() }
     }
 
+    /**
+     * The code keys row (owner, 14 Dec 2026: "with code on, a bar of special keys above the keyboard, and Ctrl+C,
+     * Ctrl+V, Ctrl+A that work"): while code mode is on, the keys a PC keyboard has and a phone keyboard lacks, one tap
+     * each, left to right as on a PC. It scrolls sideways when the screen is narrow.
+     */
+    private val keyButtons = LinkedHashMap<Int, TextView>()
+    private val keysRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    private val keys = android.widget.HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        visibility = View.GONE
+        addView(keysRow)
+    }
+
+    init {
+        fun button(label: String, name: String, onTap: () -> Unit) = TextView(context).apply {
+            text = label
+            contentDescription = name
+            textSize = 13f
+            maxLines = 1
+            gravity = Gravity.CENTER
+            setTextColor(palette.icon)
+            minWidth = context.dp(44)
+            setPadding(context.dp(10), 0, context.dp(10), 0)
+            isClickable = true
+            isFocusable = true
+            background = GradientDrawable().apply { cornerRadius = context.dp(8).toFloat(); setColor(palette.pill) }
+            setOnClickListener { it.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); onTap() }
+        }
+        fun add(v: View) = keysRow.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(34)).apply {
+            marginStart = context.dp(3); marginEnd = context.dp(3)
+        })
+        for ((code, label, name) in KEYS) add(button(label, name) { onKey(code) }.also { keyButtons[code] = it })
+        for ((action, label) in SHORTCUTS) add(button(label, label) { onEdit(action) })
+    }
+
     val view: LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -214,11 +279,43 @@ class MirzaCodeChipView(context: Context, palette: TopBarPalette, onToggle: () -
         setBackgroundColor(palette.background)
         visibility = View.GONE
         addView(switch, LinearLayout.LayoutParams(0, context.dp(30), 1f).apply { marginStart = context.dp(8); marginEnd = context.dp(8) })
+        addView(keys, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
         addView(close, LinearLayout.LayoutParams(context.dp(40), LinearLayout.LayoutParams.MATCH_PARENT))
     }
 
+    /**
+     * Code mode is on (the code page, or the person's choice for the app): the code keys follow the switch, which
+     * shrinks to «کد» (its full name stays for the screen reader); Ctrl and Alt are lit while armed. Call after [bind].
+     */
+    fun bindKeys(codeChoice: Boolean, ctrl: Boolean, alt: Boolean) {
+        showKeys(true)
+        switch.text = if (codeChoice) tr("کد ✓", "Code ✓") else tr("کد", "Code")
+        light(MirzaCodeKeys.CTRL, ctrl)
+        light(MirzaCodeKeys.ALT, alt)
+    }
+
+    private fun showKeys(on: Boolean) {
+        keys.visibility = if (on) View.VISIBLE else View.GONE
+        switch.layoutParams = (switch.layoutParams as LinearLayout.LayoutParams).apply {
+            width = if (on) LinearLayout.LayoutParams.WRAP_CONTENT else 0
+            weight = if (on) 0f else 1f
+        }
+        switch.setPadding(if (on) switch.context.dp(12) else 0, 0, if (on) switch.context.dp(12) else 0, 0)
+    }
+
+    private fun light(code: Int, on: Boolean) {
+        val b = keyButtons[code] ?: return
+        (b.background as? GradientDrawable)?.setColor(if (on) palette.icon else palette.pill)
+        b.setTextColor(if (on) palette.background else palette.icon)
+        b.isSelected = on
+    }
+
+    /** The code keys row's buttons, for tests: name to view. */
+    internal fun keyViews(): List<TextView> = (0 until keysRow.childCount).map { keysRow.getChildAt(it) as TextView }
+
     /** [on]: code mode is the person's choice for this app; [offer]: shows the close button (to dismiss an offer or turn code mode off). */
     fun bind(on: Boolean, offer: Boolean) {
+        showKeys(false)
         val text = name(on)
         switch.text = text
         switch.contentDescription = text
@@ -228,6 +325,7 @@ class MirzaCodeChipView(context: Context, palette: TopBarPalette, onToggle: () -
 
     /** Ctrl or Alt waits on the letters (spec پ۱۶): the row names it, and a tap on it or on «✕» cancels. */
     fun bindArmed(ctrl: Boolean, alt: Boolean) {
+        showKeys(false)
         switch.text = tr("کلید بعدی با ", "Next key with ") + listOfNotNull("Ctrl".takeIf { ctrl }, "Alt".takeIf { alt }).joinToString("+")
         switch.contentDescription = armedName(ctrl, alt)
         close.contentDescription = tr("لغو", "Cancel")
@@ -235,6 +333,28 @@ class MirzaCodeChipView(context: Context, palette: TopBarPalette, onToggle: () -
     }
 
     companion object {
+        /** The code keys row's keys: key code, label, name for the screen reader. */
+        val KEYS = listOf(
+            Triple(KeyCodes.ESCAPE, "Esc", "Esc"),
+            Triple(KeyCodes.TAB, "Tab", "Tab"),
+            Triple(MirzaCodeKeys.CTRL, "Ctrl", "Ctrl"),
+            Triple(MirzaCodeKeys.ALT, "Alt", "Alt"),
+            Triple(KeyCodes.ARROW_LEFT, "←", tr("چپ", "Left")),
+            Triple(KeyCodes.ARROW_DOWN, "↓", tr("پایین", "Down")),
+            Triple(KeyCodes.ARROW_UP, "↑", tr("بالا", "Up")),
+            Triple(KeyCodes.ARROW_RIGHT, "→", tr("راست", "Right")),
+            Triple(KeyCodes.MOVE_HOME, "Home", "Home"),
+            Triple(KeyCodes.MOVE_END, "End", "End"),
+        )
+        /** The shortcuts after the keys, the same app menu actions as the edit page. */
+        val SHORTCUTS = listOf(
+            EditAction.SELECT_ALL to tr("انتخاب همه", "Select all"),
+            EditAction.COPY to tr("کپی", "Copy"),
+            EditAction.CUT to tr("برش", "Cut"),
+            EditAction.PASTE to tr("چسباندن", "Paste"),
+            EditAction.UNDO to tr("برگرد", "Undo"),
+        )
+
         /** What the screen reader says for the waiting Ctrl or Alt; the tap cancels. */
         fun armedName(ctrl: Boolean, alt: Boolean): String {
             val keys = listOfNotNull(tr("کنترل", "Control").takeIf { ctrl }, tr("آلت", "Alt").takeIf { alt }).joinToString(tr(" و ", " and "))
