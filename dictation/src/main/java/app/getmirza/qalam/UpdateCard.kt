@@ -83,7 +83,7 @@ class UpdateCard(
             UpdateDownloads.Phase.FAILED -> state.error.orEmpty().ifEmpty { tr("دریافت کامل نشد.", "The download didn't finish.") }
             UpdateDownloads.Phase.IDLE ->
                 tr("نسخه‌ی ${Dates.persianDigits(offer.version)}", "Version ${Dates.persianDigits(offer.version)}") +
-                    (if (offer.channel == UpdateCheck.BETA) tr(" (آزمایشی)", " (test)") else "") +
+                    UpdateCheck.label(offer.channel) +
                     tr(" · بی‌آنکه چیزی از ${kept.first} پاک شود.", " · none of ${kept.second} ${kept.third} removed.")
         }
     }

@@ -148,6 +148,14 @@ class Prefs(private val context: Context) {
         get() = prefs.getString("subscription_cache", "").orEmpty()
         set(value) = prefs.edit().putString("subscription_cache", value).apply()
 
+    /** The account ([userId]) offered the alpha versions too (owner, 28 Dec 2026), as the server last said it; empty: none. */
+    var alphaUpdatesFor: String
+        get() = prefs.getString("alpha_updates_for", "").orEmpty()
+        set(value) = prefs.edit().putString("alpha_updates_for", value).apply()
+
+    /** The account signed in now is offered the alpha versions. */
+    val alphaUpdates: Boolean get() = userId.isNotEmpty() && alphaUpdatesFor == userId
+
     /**
      * The gift («gift») or a package («plan») ran out since it was last seen active; empty otherwise. The keyboard
      * app's Settings shows a card about it until «اشتراک‌ها» is opened (owner, 1 Dec).

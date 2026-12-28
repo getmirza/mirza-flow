@@ -86,6 +86,16 @@ if [ -f "$DEST/latest.json" ]; then
     exit 1
   fi
 fi
+# A phone on a nightly version (scripts/publish-nightly.sh) must be able to move on to this one: another name, and a higher
+# name needs a higher code. An older line (a public fix below the nightly) is fine: those phones are not offered it.
+nightly=${MIRZA_DOWNLOADS_DIR:-/home/mahdi/Projects/mirza/mirza-web/downloads}/beta/alpha.json
+if [ "$module" = app ] && [ -f "$nightly" ]; then
+  n_version=$(jq -r .latest_version "$nightly"); n_code=$(jq -r .version_code "$nightly")
+  v=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts); c=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
+  if [ "$v" = "$n_version" ] || { [ "$(printf '%s\n' "$v" "$n_version" | sort -V | tail -1)" = "$v" ] && [ "$c" -le "$n_code" ]; }; then
+    echo "bump first: $v ($c) does not follow the nightly $n_version ($n_code)" >&2; exit 1
+  fi
+fi
 # The shared module's tests (sign-in, dictation, keyboard) run for either app.
 ./gradlew --no-daemon -q -PupdateChannel="$channel" :dictation:testDebugUnitTest :$module:testDebugUnitTest :$module:assembleRelease
 

@@ -140,6 +140,7 @@ class AuthManager(private val prefs: Prefs, private val http: OkHttpClient) {
         prefs.userDisplayName = ""
         prefs.userId = ""
         prefs.subscriptionCache = ""
+        prefs.alphaUpdatesFor = ""
         prefs.subscriptionEnded = ""
         Monitoring.setUser(null)
         prefs.oauthState = ""

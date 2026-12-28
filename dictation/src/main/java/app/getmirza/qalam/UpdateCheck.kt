@@ -21,6 +21,8 @@ object UpdateCheck {
 
     const val STABLE = "stable"
     const val BETA = "beta"
+    /** The nightly versions: only for accounts the server names, whatever build they run (never a store build). */
+    const val ALPHA = "alpha"
 
     /**
      * Whether the app reads its test list ([AppIdentity.betaUpdateUrl]): test builds do, and so does every app with
@@ -29,6 +31,13 @@ object UpdateCheck {
      * به‌روزرسانی» said at once to check the internet (owner, 16 Nov).
      */
     fun readsTestList(channel: String, hasPublicRelease: Boolean): Boolean = channel == BETA || !hasPublicRelease
+
+    /** What follows the version of an offer that is not public, for the user; empty for a public one. */
+    fun label(channel: String): String = when (channel) {
+        BETA -> tr(" (آزمایشی)", " (test)")
+        ALPHA -> tr(" (شبانه)", " (nightly)")
+        else -> ""
+    }
 
     /** Only our own site may hand out APKs. */
     private val trustedUrl = Regex("^https://getmirza\\.ir/[^\\s]*\\.apk$")

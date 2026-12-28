@@ -30,6 +30,7 @@ class MirzaApp : Application() {
             telegramLoginHost = BuildConfig.TELEGRAM_LOGIN_HOST,
         ))
         AppIdentity.agentUrl = BuildConfig.AGENT_URL
+        AppIdentity.alphaUpdateUrl = "https://getmirza.ir/app/beta/alpha.json"
         // Owner, 27 Dec: the name stays, and says what the app does.
         AppIdentity.tagline = QALAM_TAGLINE
         SignIn.signedInTasks = { SignedInTasks.run(it) }

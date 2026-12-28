@@ -31,6 +31,8 @@ object AppIdentity {
     var updateChannel: String = "stable"
     /** Where this app's test versions are listed. */
     var betaUpdateUrl: String = "https://getmirza.ir/app/beta/latest.json"
+    /** Where this app's nightly versions are listed, read only for accounts the server names ([MirzaApi.switches]); empty: it has none. */
+    var alphaUpdateUrl: String = ""
     /** The server announces a public release of this app (the full app); the keyboard app has none yet. */
     var hasPublicRelease: Boolean = true
     /** Built for a store (Cafe Bazaar, Myket): the store updates and sells; the app points to no outside purchase. */

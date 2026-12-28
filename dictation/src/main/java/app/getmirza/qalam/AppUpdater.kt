@@ -24,7 +24,8 @@ import java.util.concurrent.TimeUnit
  * own «نصب» screen; the very first time it also asks to allow installs from میرزا قلم.
  *
  * Test builds ([AppIdentity.updateChannel] = "beta") also look at the app's own test address ([AppIdentity.betaUpdateUrl]), where test versions are
- * published; ordinary installs only see the public release.
+ * published; ordinary installs only see the public release. An account the server names ([MirzaApi.switches]; owner,
+ * 28 Dec 2026) also sees the nightly versions ([AppIdentity.alphaUpdateUrl]), whatever build it runs.
  */
 class AppUpdater(
     private val activity: Activity,
@@ -47,6 +48,9 @@ class AppUpdater(
     private var dialog: Dialog? = null
     private var offer: UpdateCheck.Offer? = null
     private var lastCheck = 0L
+    private val kept = Prefs(activity)
+    /** The account the nightly [offer] was made to. */
+    private var nightlyFor = ""
 
     /**
      * At app start and when the app comes back ([manual] false: quiet when there is nothing, and no window while
@@ -59,23 +63,33 @@ class AppUpdater(
             val current = AppIdentity.versionName
             // The public release is announced by the server for the full app only; the keyboard app has test builds so far.
             val stableConfig = if (AppIdentity.hasPublicRelease) api.fetchAppConfig() else null
-            val betaConfig = if (UpdateCheck.readsTestList(AppIdentity.updateChannel, AppIdentity.hasPublicRelease)) fetchBeta() else null
+            val betaConfig = if (UpdateCheck.readsTestList(AppIdentity.updateChannel, AppIdentity.hasPublicRelease)) fetchList(AppIdentity.betaUpdateUrl) else null
+            val account = kept.userId
+            val nightly = nightlyAccount(account)
+            val nightlyConfig = if (nightly) fetchList(AppIdentity.alphaUpdateUrl) else null
             val stable = stableConfig?.let { offerFrom(it, current, UpdateCheck.STABLE) }
             val beta = betaConfig?.let { offerFrom(it, current, UpdateCheck.BETA) }
-            val found = UpdateCheck.newest(stable, beta)
+            // A version the public list calls too old stays too old, whichever newer one is offered.
+            val best = UpdateCheck.newest(stable, beta, nightlyConfig?.let { offerFrom(it, current, UpdateCheck.ALPHA) })
+                ?.let { if (stable?.required == true) it.copy(required = true) else it }
             // Nothing answered (no internet, server down): "you have the latest" would be a guess, so it is not said.
-            val reached = stableConfig != null || betaConfig != null
+            val reached = (stableConfig != null || betaConfig != null)
             main.post {
                 onDone()
                 if (activity.isDestroyed || activity.isFinishing) return@post
+                // Signed out, or another account, while it was looking: the nightly version was not for them.
+                val found = best?.takeIf { it.channel != UpdateCheck.ALPHA || kept.userId == account }
+                nightlyFor = account
                 offer = found
                 onOffer(found)
-                if (manual) Monitoring.event("update_check_manual", mapOf("found" to (found != null), "reached" to reached))
+                if (manual) Monitoring.event("update_check_manual", mapOf("found" to (found != null), "reached" to reached, "nightly" to nightly))
                 when {
                     found != null && prefs.getString(KEY_INSTALL_ASKED, null) == found.version && !manual -> Unit // already on its way
                     found != null && (manual || found.required || !snoozed(found)) -> offerDialog(found)
                     found == null && manual && !reached -> Snack.show(activity, tr("بررسی نشد؛ اتصال اینترنت را ببینید و دوباره بزنید.", "Couldn't check; check your connection and try again."), long = true)
-                    found == null && manual -> Snack.show(activity, tr("نسخه‌ی شما (${Dates.persianDigits(current)}) تازه‌ترین است.", "Your version (${Dates.persianDigits(current)}) is the latest."))
+                    found == null && manual && nightly && nightlyConfig == null -> Snack.show(activity, tr("نسخه‌های شبانه بررسی نشد؛ کمی بعد دوباره بزنید.", "Couldn't check the nightly versions; try again in a while."), long = true)
+                    found == null && manual -> Snack.show(activity, tr("نسخه‌ی شما (${Dates.persianDigits(current)}) تازه‌ترین است", "Your version (${Dates.persianDigits(current)}) is the latest") +
+                        (if (nightly) tr("؛ نسخه‌های شبانه هم بررسی شد.", "; nightly versions were checked too.") else "."), long = nightly)
                 }
             }
         }
@@ -122,6 +136,7 @@ class AppUpdater(
     }
 
     fun onResume() {
+        accountChanged()
         UpdateDownloads.addListener(stateListener)
         val now = UpdateDownloads.state(activity)
         onState(now)
@@ -154,9 +169,29 @@ class AppUpdater(
         channel = channel,
     )
 
-    private fun fetchBeta(): JSONObject? = runCatching {
+    /** Whether [account] is offered nightly versions: the server's answer now, else its last one. Blocking. */
+    private fun nightlyAccount(account: String): Boolean {
+        if (AppIdentity.alphaUpdateUrl.isEmpty() || AppIdentity.storeBuild || !api.auth.isSignedIn) return false
+        val now = api.switches()?.alphaUpdates ?: return kept.alphaUpdates
+        kept.alphaUpdatesFor = if (now) account else ""
+        return now
+    }
+
+    /** The account changed or left: a nightly version offered to the one before is not offered (or installed) any more. */
+    fun accountChanged() {
+        val o = offer ?: return
+        if (o.channel != UpdateCheck.ALPHA || kept.userId == nightlyFor) return
+        offer = null
+        prefs.edit().remove(KEY_INSTALL_ASKED).apply()
+        waitingForPermission = null
+        dialog?.dismiss()
+        if (UpdateDownloads.state(activity).version == o.version) UpdateDownloads.cancel(activity)
+        onOffer(null)
+    }
+
+    private fun fetchList(url: String): JSONObject? = runCatching {
         // The time in the address keeps a cache from handing back an old list.
-        val req = Request.Builder().url("${AppIdentity.betaUpdateUrl}?t=${System.currentTimeMillis() / 60_000}").build()
+        val req = Request.Builder().url("$url?t=${System.currentTimeMillis() / 60_000}").build()
         http.newCall(req).execute().use { if (it.isSuccessful) JSONObject(it.body?.string().orEmpty()) else null }
     }.getOrNull()
 
@@ -164,7 +199,7 @@ class AppUpdater(
         if (dialog?.isShowing == true) return
         Monitoring.event("update_offered", mapOf("version" to offer.version, "channel" to offer.channel, "required" to offer.required))
         val message = tr("نسخه‌ی ${Dates.persianDigits(offer.version)} ${AppIdentity.displayName.fa} آماده است.", "${AppIdentity.displayName.en} ${Dates.persianDigits(offer.version)} is ready.") +
-            (if (offer.channel == UpdateCheck.BETA) tr(" (نسخه‌ی آزمایشی)", " (test version)") else "") +
+            UpdateCheck.label(offer.channel) +
             (if (offer.changelog.isNotEmpty()) "\n\n${offer.changelog}" else "") +
             (if (offer.required) tr("\n\nاین نسخه برای ادامه‌ی کار لازم است.", "\n\nThis version is needed to keep using the app.") else "")
         val update = DialogButton(tr("به‌روزرسانی", "Update"), DialogButton.Style.PRIMARY) { start(offer) }

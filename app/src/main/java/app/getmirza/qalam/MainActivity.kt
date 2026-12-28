@@ -585,6 +585,7 @@ class MainActivity : Activity() {
     private val accountActions = object : AccountScreen.Actions {
         override fun signedIn() = afterSignIn(null)
         override fun signedOut() {
+            updater.accountChanged()
             showFiles()
             filesPage.showAccount()
         }
