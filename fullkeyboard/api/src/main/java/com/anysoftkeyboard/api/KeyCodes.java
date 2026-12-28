@@ -45,6 +45,10 @@ public class KeyCodes {
   public static final int DISABLED = 0;
 
   public static final int SPLIT_LAYOUT = -110;
+
+  /** Mirza: opens the number page (a hold of «۱۲۳»); handled by Mirza's service. */
+  public static final int MIRZA_NUMBER_PAGE = -213;
+
   public static final int MERGE_LAYOUT = -111;
   public static final int COMPACT_LAYOUT_TO_LEFT = -112;
   public static final int COMPACT_LAYOUT_TO_RIGHT = -113;

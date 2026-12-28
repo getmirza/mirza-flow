@@ -173,6 +173,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private val modifiers = MirzaModifiers()
     /** Code mode (spec پ۱۷): the code page is open, or the person chose it for this app. Two flags, read on the key path. */
     private var codePageOpen = false
+    /** «صفحه‌ی عددی» ([MirzaNumberPage]) is on the screen. */
+    private val numberPageOpen: Boolean get() = currentKeyboard?.keyboardId == com.anysoftkeyboard.keyboards.KeyboardSwitcher.MIRZA_NUMBER_PAGE_ID
     private var codeChoice = false
     private val codeOn: Boolean get() = codePageOpen || codeChoice
     /** The top bar offers code mode now (a terminal app with no choice yet); gone at the first key. */
@@ -447,7 +449,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (!codePage) disarm()
         setCodePage(codePage)
         if (codePage) showModifiers()
-        keyAccess?.pageShown(if (codePage) tr("صفحه‌ی کد", "Code page") else MirzaKeyNames.symbols())
+        keyAccess?.pageShown(if (codePage) tr("صفحه‌ی کد", "Code page") else if (numberPageOpen) tr("صفحه‌ی عددی", "Number page") else MirzaKeyNames.symbols())
     }
 
     /**
@@ -1087,6 +1089,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // A key that writes: the words of a dictation written at its stop are the person's now (also a space or Enter,
         // and a key the code keys take).
         if (primaryCode > 0) voicePanel.personTyped()
+        if (primaryCode == KeyCodes.MIRZA_NUMBER_PAGE) {
+            // Only that it was opened: no field, no key.
+            if (keyboardSwitcher.mirzaShowNumberPage(currentInputEditorInfo)) Monitoring.event(MirzaNumberPage.OPENED)
+            return
+        }
         if ((primaryCode <= MirzaCodeKeys.CODE_PAGE || modifiers.armed || codeOffered) && codeKey(primaryCode)) return
         if (primaryCode > 0) healPredictions("key")
         // A held backspace (owner, 15 and 26 Nov): this repeat deletes a letter, a word, or waits (constant time).
@@ -1245,7 +1252,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // a Persian number row: the next digits come from it, while the symbols page keeps its Latin digits. Owner, 17 Dec
         // 2026 («۲-3» came out mixed): every sign that sits between numbers, and only when this page's digits are not the
         // shape of the digit before the sign (with the same digits in both places the page stays).
-        if ((primaryCode == KeyCodes.ENTER || (primaryCode in NUMBER_SIGNS && signNeedsLetterDigits(primaryCode.toChar()))) && !isInAlphabetKeyboardMode && !codePageOpen && fieldDigits.field.kind !in PAD_KINDS) {
+        if ((primaryCode == KeyCodes.ENTER || (primaryCode in NUMBER_SIGNS && !numberPageOpen && signNeedsLetterDigits(primaryCode.toChar()))) && !isInAlphabetKeyboardMode && !codePageOpen && fieldDigits.field.kind !in PAD_KINDS) {
             onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true)
         }
         if (afterSlide) lettersAfterSlide(primaryCode)
@@ -4813,7 +4820,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun mirzaPlainSeparators(): Boolean =
         codeOn || currentInputEditorInfo?.let { it.inputType and EditorInfo.TYPE_MASK_CLASS == EditorInfo.TYPE_NULL } == true
 
-    override fun mirzaKeepsPageOnSpace(): Boolean = codePageOpen
+    override fun mirzaKeepsPageOnSpace(): Boolean = codePageOpen || numberPageOpen
 
     /** Owner, 22 Dec 2026: an address or e-mail field (a browser's address bar too) keeps two spaces as two spaces. */
     override fun mirzaDoubleSpacePeriodHere(): Boolean = fieldDigits.field.kind != FieldKind.URL && fieldDigits.field.kind != FieldKind.EMAIL

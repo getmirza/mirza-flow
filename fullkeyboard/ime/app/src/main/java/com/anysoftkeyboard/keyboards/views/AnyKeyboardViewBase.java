@@ -732,6 +732,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
       case "numbers_symbols_keyboard":
       case "datetime_symbols_keyboard":
       case KeyboardSwitcher.MIRZA_PHONE_SYMBOLS_ID:
+      case KeyboardSwitcher.MIRZA_NUMBER_PAGE_ID:
         return "";
       default:
         return keyboard.getKeyboardName();
@@ -2335,9 +2336,16 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
         tagsToast.setGravity(Gravity.CENTER, 0, 0);
         tagsToast.show();
       }
-      if (anyKey.longPressCode != 0) {
+      // Mirza (owner, 28 Dec 2026): with «صفحه‌ی عددی» on, holding «۱۲۳» opens the number page.
+      final int primary = anyKey.getPrimaryCode();
+      final int longPressCode =
+          KeyboardSwitcher.sMirzaNumberPageOnHold
+                  && (primary == KeyCodes.MODE_SYMBOLS || primary == KeyCodes.KEYBOARD_MODE_CHANGE)
+              ? KeyCodes.MIRZA_NUMBER_PAGE
+              : anyKey.longPressCode;
+      if (longPressCode != 0) {
         getOnKeyboardActionListener()
-            .onKey(anyKey.longPressCode, key, 0 /*not multi-tap*/, null, true);
+            .onKey(longPressCode, key, 0 /*not multi-tap*/, null, true);
         if (!anyKey.repeatable) {
           onCancelEvent(tracker);
         }

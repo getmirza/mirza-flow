@@ -32,6 +32,7 @@ object MirzaSettingsSnapshot {
     const val SYMBOLS_LAYOUT = "symbols_layout"
     const val SYMBOLS_CUSTOM = "symbols_custom"
     const val DIGITS = "digits"
+    const val NUMBER_PAGE = "number_page"
     const val DELETE_SPEED = "delete_speed"
     const val PREVIEW_HOLD = "preview_hold"
     const val KEY_PREVIEW = "key_preview"
@@ -74,6 +75,7 @@ object MirzaSettingsSnapshot {
             SYMBOLS_LAYOUT to name(MirzaSymbolsLayout.get(context)),
             SYMBOLS_CUSTOM to MirzaSymbolsLayout.custom(context),
             DIGITS to name(MirzaLetterDigits.choice),
+            NUMBER_PAGE to MirzaNumberPage.isOn(context),
             DELETE_SPEED to MirzaDeleteSpeed.stop,
             PREVIEW_HOLD to MirzaPreviewHold.get(context),
             KEY_PREVIEW to prefs.getBoolean(AskR.string.settings_key_key_press_shows_preview_popup, AskR.bool.settings_default_key_press_shows_preview_popup).get(),
@@ -117,6 +119,7 @@ object MirzaSettingsSnapshot {
         set(SYMBOLS_LAYOUT, { v -> named<MirzaSymbolsLayout.Choice>(v)?.let(::name) }) { MirzaSymbolsLayout.set(context, named<MirzaSymbolsLayout.Choice>(it)!!) }
         set(SYMBOLS_CUSTOM, { v -> (v as? List<*>)?.filterIsInstance<String>()?.takeIf { it.size == 4 } }) { MirzaSymbolsLayout.setCustom(context, it) }
         set(DIGITS, { v -> named<MirzaLetterDigits.Choice>(v)?.let(::name) }) { MirzaLetterDigits.set(context, named<MirzaLetterDigits.Choice>(it)!!) }
+        set(NUMBER_PAGE, switch) { MirzaNumberPage.set(context, it) }
         set(DELETE_SPEED, oneOf((0 until MirzaDeleteSpeed.STOPS).toList())) { MirzaDeleteSpeed.set(context, it) }
         set(PREVIEW_HOLD, { v -> (v as? Int)?.takeIf { it == MirzaPreviewHold.allowed(it) } }) { MirzaPreviewHold.set(context, it) }
         set(KEY_PREVIEW, switch) { prefs.getBoolean(AskR.string.settings_key_key_press_shows_preview_popup, AskR.bool.settings_default_key_press_shows_preview_popup).set(it) }

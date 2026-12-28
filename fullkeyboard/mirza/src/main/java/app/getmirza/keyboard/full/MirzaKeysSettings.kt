@@ -477,6 +477,27 @@ object MirzaDeleteSpeed {
     }
 }
 
+/**
+ * «صفحه‌ی عددی» (owner, 28 Dec 2026, from a person who types PINs all day): a page of big digits on any field, opened
+ * by holding «۱۲۳». Off by default: the hold of that key then opens the language list, as before.
+ */
+object MirzaNumberPage {
+    private const val PREF = "mirza_number_page"
+    const val EVENT = "keyboard_number_page"
+    const val OPENED = "keyboard_number_page_open"
+
+    fun isOn(context: Context) = DirectBootAwareSharedPreferences.create(context).getBoolean(PREF, false)
+
+    fun load(context: Context) {
+        com.anysoftkeyboard.keyboards.KeyboardSwitcher.sMirzaNumberPageOnHold = isOn(context)
+    }
+
+    fun set(context: Context, on: Boolean) {
+        DirectBootAwareSharedPreferences.create(context).edit().putBoolean(PREF, on).apply()
+        com.anysoftkeyboard.keyboards.KeyboardSwitcher.sMirzaNumberPageOnHold = on
+    }
+}
+
 /** The «ردیف عدد» setting: the Persian layout's own number row, and the number row added above English and Arabic. */
 object MirzaNumberRow {
     private const val PREF = "mirza_number_row"
@@ -718,6 +739,10 @@ object MirzaKeysSettings {
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = activity.dp(8) })
             // Always there, so a person finds the editor without first choosing «دلخواه».
             addView(edit)
+        })
+        addView(toggle(activity, tr("صفحه‌ی عددی", "Number page"), tr("کلید ۱۲۳ را نگه دارید تا عددها با کلیدهای بزرگ بیایند؛ مناسب رمز و شماره", "Hold the 123 key for big number keys; good for PINs and numbers"), MirzaNumberPage.isOn(activity)) {
+            MirzaNumberPage.set(activity, it)
+            Monitoring.event(MirzaNumberPage.EVENT, mapOf("on" to it))
         })
         val preview = prefs.getBoolean(AskR.string.settings_key_key_press_shows_preview_popup, AskR.bool.settings_default_key_press_shows_preview_popup)
         addView(toggle(activity, tr("نمایش حرف بالای کلید", "Show letter above key"), tr("هنگام زدن هر کلید، حرفش بزرگ بالای آن دیده می‌شود", "A pressed key shows its letter above it"), preview.get()) { preview.set(it) })

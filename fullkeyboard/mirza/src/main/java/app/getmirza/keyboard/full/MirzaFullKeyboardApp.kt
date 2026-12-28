@@ -56,6 +56,7 @@ class MirzaFullKeyboardApp : AnyApplication(), androidx.work.Configuration.Provi
         MirzaKeyboardProfile.refreshSoftIcons(this)
         MirzaSymbolsLayout.load(this)
         MirzaPreviewHold.load(this)
+        MirzaNumberPage.load(this)
         MirzaDeleteSpeed.load(this)
         // Content packs (U2). The half-space, typo and next-word tables are read when the keyboard service starts
         // (MirzaPacks.installTables), not here: a start for background work reads no pack (keyboard/UPDATES.md).

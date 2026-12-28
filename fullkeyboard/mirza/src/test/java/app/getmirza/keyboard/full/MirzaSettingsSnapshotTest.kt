@@ -28,12 +28,13 @@ class MirzaSettingsSnapshotTest {
         MirzaKeyboardProfile.applyTemplate(context, MirzaKeyboardProfile.Template.SAMSUNG)
         MirzaSymbolsLayout.set(context, MirzaSymbolsLayout.Choice.MIRZA)
         MirzaDeleteSpeed.set(context, MirzaDeleteSpeed.MIDDLE)
+        MirzaNumberPage.set(context, false)
     }
 
     @Test fun `only settings are kept - layout, sizes, look, switches, languages`() {
         assertEquals(
             setOf(
-                "space_slide", "persian_full", "key_borders", "symbols_layout", "symbols_custom", "digits", "delete_speed", "preview_hold", "key_preview", "height",
+                "space_slide", "persian_full", "key_borders", "symbols_layout", "symbols_custom", "digits", "number_page", "delete_speed", "preview_hold", "key_preview", "height",
                 "key_font", "high_contrast", "look", "vibration", "sound", "swipe", "suggestions", "auto_correct", "occasions",
                 "dictation_tidy", "languages", "from_keyboard",
             ),
@@ -55,7 +56,7 @@ class MirzaSettingsSnapshotTest {
     @Test fun `another phone's settings are set here`() {
         val account = mapOf<String, Any>(
             S.SPACE_SLIDE to false, S.PERSIAN_FULL to true, S.KEY_BORDERS to false,
-            S.SYMBOLS_LAYOUT to "google", S.DIGITS to "both_latin", S.DELETE_SPEED to 7, S.HEIGHT to 115, S.KEY_FONT to 115,
+            S.SYMBOLS_LAYOUT to "google", S.DIGITS to "both_latin", S.NUMBER_PAGE to true, S.DELETE_SPEED to 7, S.HEIGHT to 115, S.KEY_FONT to 115,
             S.HIGH_CONTRAST to true, S.LOOK to "dark", S.OCCASIONS to false, S.DICTATION_TIDY to false,
             S.LANGUAGES to listOf(MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, MirzaFullKeyboardApp.ARABIC_KEYBOARD_ID),
             S.FROM_KEYBOARD to "gboard",

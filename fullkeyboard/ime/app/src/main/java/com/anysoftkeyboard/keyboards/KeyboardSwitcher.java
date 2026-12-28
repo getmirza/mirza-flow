@@ -89,7 +89,9 @@ public class KeyboardSwitcher {
   private static final int SYMBOLS_KEYBOARD_DATETIME_INDEX = 5;
   /** Mirza (owner, 5 Dec): the phone pad's second page, the signs of a phone number. */
   private static final int SYMBOLS_KEYBOARD_PHONE_SYMBOLS_INDEX = 6;
-  private static final int SYMBOLS_KEYBOARDS_COUNT = 7;
+  /** Mirza (owner, 28 Dec 2026): «صفحه‌ی عددی», the big digits on any field; holding «۱۲۳» opens it. */
+  private static final int MIRZA_NUMBER_PAGE_INDEX = 7;
+  private static final int SYMBOLS_KEYBOARDS_COUNT = 8;
   private static final String TAG = "ASKKbdSwitcher";
   @NonNull private final KeyboardSwitchedListener mKeyboardSwitchedListener;
   @NonNull private final Context mContext;
@@ -320,6 +322,7 @@ public class KeyboardSwitcher {
       mSymbolsKeyboardsArray[SYMBOLS_KEYBOARD_REGULAR_INDEX] = null;
       mSymbolsKeyboardsArray[SYMBOLS_KEYBOARD_ALT_INDEX] = null;
       mSymbolsKeyboardsArray[MIRZA_CODE_INDEX] = null;
+      mSymbolsKeyboardsArray[MIRZA_NUMBER_PAGE_INDEX] = null; // its letters key names the language
     }
     AnyKeyboard keyboard = mSymbolsKeyboardsArray[keyboardIndex];
     // Mirza (owner, 29 Nov): a number pad built before the keyboard view knew its width (a phone field opened as the
@@ -454,6 +457,17 @@ public class KeyboardSwitcher {
                   "numbers_symbols_keyboard",
                   mKeyboardRowMode);
           break;
+        case MIRZA_NUMBER_PAGE_INDEX:
+          keyboard =
+              createGenericKeyboard(
+                  mDefaultAddOn,
+                  mContext,
+                  R.xml.mirza_number_page,
+                  R.xml.mirza_number_page,
+                  mContext.getString(R.string.symbols_numbers_keyboard),
+                  MIRZA_NUMBER_PAGE_ID,
+                  mKeyboardRowMode);
+          break;
         case SYMBOLS_KEYBOARD_DATETIME_INDEX:
           keyboard =
               createGenericKeyboard(
@@ -476,6 +490,11 @@ public class KeyboardSwitcher {
       final boolean pad = keyboardIndex >= SYMBOLS_KEYBOARD_NUMBERS_INDEX;
       keyboard.loadKeyboard(pad ? mirzaNoGaps(dimens) : dimens);
       if (pad) mirzaFillRows(keyboard);
+      if (persian && keyboardIndex == MIRZA_NUMBER_PAGE_INDEX) {
+        for (Keyboard.Key key : keyboard.getKeys()) {
+          if (key.getPrimaryCode() == com.anysoftkeyboard.api.KeyCodes.KEYBOARD_MODE_CHANGE) key.label = "اب";
+        }
+      }
       mKeyboardSwitchedListener.onSymbolsKeyboardSet(keyboard);
     }
 
@@ -516,7 +535,8 @@ public class KeyboardSwitcher {
     return "phone_symbols_keyboard".equals(id)
         || "numbers_symbols_keyboard".equals(id)
         || "datetime_symbols_keyboard".equals(id)
-        || MIRZA_PHONE_SYMBOLS_ID.equals(id);
+        || MIRZA_PHONE_SYMBOLS_ID.equals(id)
+        || MIRZA_NUMBER_PAGE_ID.equals(id);
   }
 
   /** The phone pad's second page (owner, 5 Dec). */
@@ -979,6 +999,22 @@ public class KeyboardSwitcher {
     AnyKeyboard current = getSymbolsKeyboard(MIRZA_CODE_INDEX);
     current.setImeOptions(mContext.getResources(), currentEditorInfo);
     mKeyboardSwitchedListener.onSymbolsKeyboardSet(current);
+  }
+
+  public static final String MIRZA_NUMBER_PAGE_ID = "mirza_number_page";
+
+  /** Mirza: holding «۱۲۳» (or the key back to the letters) opens the number page; off, the hold is as it was. */
+  public static volatile boolean sMirzaNumberPageOnHold = false;
+
+  /** Mirza: shows the number page. A field with a pad of its own keeps it (false). */
+  public boolean mirzaShowNumberPage(EditorInfo currentEditorInfo) {
+    if (getLockedKeyboard(currentEditorInfo) != null) return false;
+    mLastSelectedSymbolsKeyboard = MIRZA_NUMBER_PAGE_INDEX;
+    mAlphabetMode = false;
+    AnyKeyboard current = getSymbolsKeyboard(MIRZA_NUMBER_PAGE_INDEX);
+    current.setImeOptions(mContext.getResources(), currentEditorInfo);
+    mKeyboardSwitchedListener.onSymbolsKeyboardSet(current);
+    return true;
   }
 
   private AnyKeyboard nextSymbolsKeyboard(EditorInfo currentEditorInfo) {
