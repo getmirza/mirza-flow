@@ -135,6 +135,21 @@ class MirzaDevReportTest {
     }
 
     @Test
+    fun `a release build tries every way for every account of the keyboard, and only the straight one elsewhere`() {
+        prefs.developer = false
+        assertTrue("-alpha" !in AppIdentity.versionName)
+        val was = AppIdentity.findsWay
+        try {
+            assertTrue("the keyboard switches it on at its start", was)
+            assertEquals(4, app.getmirza.qalam.MirzaApi(prefs).wayCount)
+            AppIdentity.findsWay = false
+            assertEquals(1, app.getmirza.qalam.MirzaApi(prefs).wayCount)
+        } finally {
+            AppIdentity.findsWay = was
+        }
+    }
+
+    @Test
     fun `a test build's screen measures nothing by itself and has the switch of the server in Iran`() {
         prefs.developer = true
         val was = AppIdentity.versionName

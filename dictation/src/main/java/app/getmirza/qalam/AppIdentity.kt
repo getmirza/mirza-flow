@@ -40,4 +40,10 @@ object AppIdentity {
      * feedback). False: live text shows only in the keyboard's own status line.
      */
     var liveTextInField: Boolean = false
+
+    /**
+     * True: every account's dictation finds its own way among [Way] (the full keyboard; the owner approved
+     * 1.2.12-alpha10 for release, 28 Dec 2026). False: only a developer's test build does.
+     */
+    var findsWay: Boolean = false
 }

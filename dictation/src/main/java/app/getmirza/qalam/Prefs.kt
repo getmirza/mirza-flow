@@ -348,6 +348,14 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean(KEY_DEBUG_LOG, AppIdentity.debug)
         set(value) = prefs.edit().putBoolean(KEY_DEBUG_LOG, value).apply()
 
+    /**
+     * False only when the phone is on no network. Not Android's own check of the internet: that asks a Google address,
+     * which some lines in Iran do not reach. Unknown counts as a network.
+     */
+    fun hasNetwork(): Boolean = runCatching {
+        context.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null
+    }.getOrDefault(true)
+
     /** True when the model file exists in the external models dir or internal storage. */
     fun isOfflineModelDownloaded(): Boolean = OfflineSetup.isReady(context)
 

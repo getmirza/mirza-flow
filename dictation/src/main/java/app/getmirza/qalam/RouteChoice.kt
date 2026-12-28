@@ -4,14 +4,14 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 
-/** How long after a failed connection the Iran route is left alone. */
-const val IRAN_RETRY_MS = 10 * 60 * 1000L
+/** How long after a failed connection a way is left alone: a change of network breaks a good link too. */
+const val FAILED_RETRY_MS = 10 * 60 * 1000L
 
 /**
- * How long after a stall or a failure the direct route is left alone. It was half an hour, and each try of it after that
+ * How long after a stall (a link that is open and does not take the sound) the direct route is left alone. It was half an hour, and each try of it after that
  * cost the person a dictation (owner, 28 Dec 2026, 15:18 and 17:52), while the relay had carried every one between.
  */
-const val DIRECT_RETRY_MS = 6 * 60 * 60 * 1000L
+const val STALLED_RETRY_MS = 6 * 60 * 60 * 1000L
 
 /** The two ways dictation reaches the server: straight, or through the relay in Iran, which passes it on. */
 object RouteChoice {
@@ -27,6 +27,24 @@ object RouteChoice {
         error is ApiException -> error.code in 502..504 || (way.relay && error.code in listOf(404, 413)) ||
             (way.packets && error.code in listOf(404, 410, 413, 429))
         else -> error is IOException
+    }
+
+    /** Sound did not move over an open link, as on the lines out of Iran; any other failure may pass in a moment. */
+    fun restMs(way: Way, why: String): Long = if (!way.relay && why in listOf("stalled", "behind")) STALLED_RETRY_MS else FAILED_RETRY_MS
+
+    /**
+     * What opening a link says before a dictation: the ways to leave, with the reason. [open] tells how long one side
+     * took, null when it did not answer. A side is left only for one that did better: when neither answers it is the
+     * phone's own network, and nothing is learned (release review of 1.2.12, 28 Dec 2026: a phone in a lift sent its
+     * dictations through Iran for six hours).
+     */
+    fun badAtOpening(way: Way, slowMs: Long, open: (relay: Boolean) -> Long?): List<Pair<Way, String>> {
+        val took = open(way.relay)
+        if (took != null && took <= slowMs) return emptyList()
+        val other = open(!way.relay) ?: return emptyList()
+        if (took != null) return if (other < took) listOf(way to "slow_open") else emptyList()
+        // A server that does not answer at all will not take packets either.
+        return listOf(Way.entries.first { it.packets && it.relay == way.relay } to "no_open", way to "no_open")
     }
 }
 
@@ -59,16 +77,18 @@ enum class Way(val relay: Boolean, val packets: Boolean) {
  */
 class RouteMemory(private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private val poorAt = HashMap<Way, Long>()
+    private val restsUntil = HashMap<Way, Long>()
 
     @Synchronized
-    fun poor(way: Way) { poorAt[way] = nowMs() }
+    fun poor(way: Way, restMs: Long) {
+        poorAt[way] = nowMs()
+        restsUntil[way] = maxOf(restsUntil[way] ?: 0L, nowMs() + restMs)
+    }
 
     /** [ways] with those that did badly lately last, the one that failed longest ago before the others. */
     @Synchronized
     fun order(ways: List<Way>): List<Way> {
-        val (bad, good) = ways.partition { way ->
-            poorAt[way]?.let { nowMs() - it < if (way.relay) IRAN_RETRY_MS else DIRECT_RETRY_MS } == true
-        }
+        val (bad, good) = ways.partition { way -> restsUntil[way]?.let { nowMs() < it } == true }
         return good + bad.sortedBy { poorAt[it] }
     }
 

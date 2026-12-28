@@ -41,11 +41,35 @@ class RouteChoiceTest {
     fun `each way that does badly gives its place to the next, and gets it back later`() {
         for (way in all) {
             assertEquals(way, routes.order(all).first())
-            routes.poor(way); now += 1000
+            routes.poor(way, FAILED_RETRY_MS); now += 1000
         }
         assertEquals("all bad: the one that failed longest ago", Way.DIRECT_LIVE, routes.order(all).first())
-        now += DIRECT_RETRY_MS
+        now += FAILED_RETRY_MS
         assertEquals(all, routes.order(all))
+    }
+
+    @Test
+    fun `a stall rests the direct link for hours, a broken connection for minutes`() {
+        assertEquals(STALLED_RETRY_MS, RouteChoice.restMs(Way.DIRECT_LIVE, "stalled"))
+        assertEquals(FAILED_RETRY_MS, RouteChoice.restMs(Way.RELAY_LIVE, "stalled"))
+        for (why in listOf("link_SocketException", "no_open", "slow_open", "not_open")) assertEquals(why, FAILED_RETRY_MS, RouteChoice.restMs(Way.DIRECT_LIVE, why))
+        routes.poor(Way.DIRECT_LIVE, STALLED_RETRY_MS)
+        routes.poor(Way.DIRECT_LIVE, FAILED_RETRY_MS)
+        now += FAILED_RETRY_MS
+        assertEquals("a later small failure does not shorten the rest", Way.DIRECT_PACKETS, routes.order(all).first())
+        now += STALLED_RETRY_MS
+        assertEquals(all, routes.order(all))
+    }
+
+    @Test
+    fun `opening a link blames a side only when the other did better`() {
+        fun bad(way: Way, direct: Long?, relay: Long?) = RouteChoice.badAtOpening(way, 3_000) { if (it) relay else direct }.map { it.first }
+        assertEquals("no network at the phone", emptyList<Way>(), bad(Way.DIRECT_LIVE, null, null))
+        assertEquals(listOf(Way.DIRECT_PACKETS, Way.DIRECT_LIVE), bad(Way.DIRECT_LIVE, null, 200))
+        assertEquals(listOf(Way.RELAY_PACKETS, Way.RELAY_LIVE), bad(Way.RELAY_LIVE, 200, null))
+        assertEquals(emptyList<Way>(), bad(Way.DIRECT_LIVE, 500, null))
+        assertEquals(listOf(Way.DIRECT_LIVE), bad(Way.DIRECT_LIVE, 5_000, 200))
+        assertEquals("both slow", emptyList<Way>(), bad(Way.DIRECT_LIVE, 5_000, 6_000))
     }
 
     @Test

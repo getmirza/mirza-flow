@@ -71,6 +71,7 @@ class MirzaFullKeyboardApp : AnyApplication(), androidx.work.Configuration.Provi
             Monitoring.event("keyboard_speed", MirzaSpeedReport.props(stats, com.anysoftkeyboard.mirza.MirzaSpeed.frameCounts()))
         }
         DirectBoot.whenUnlocked(this) {
+            AppIdentity.findsWay = true // before the start: it may open the first link
             startMirzaKeyboard(this, betaUpdateUrl = MirzaUpdateConfig.BETA_LIST)
             AppIdentity.displayName = AppName("کیبورد صوتی فارسی میرزا", "کیبورد صوتی فارسی میرزا")
             MirzaUpdates.start(this)

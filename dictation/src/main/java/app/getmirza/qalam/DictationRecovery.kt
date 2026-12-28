@@ -64,6 +64,7 @@ object DictationRecovery {
         running = true
         try {
             return synchronized(this) { sendKept(context, api, prefs, now) }
+                .also { failedAtMs = if (it.left > 0) System.currentTimeMillis() else 0L }
         } finally {
             running = false
         }
@@ -72,6 +73,13 @@ object DictationRecovery {
     /** Kept audio is being sent now: a new request waits for it instead of taking its place. */
     @Volatile var running = false
         private set
+
+    /** When the last run ended with audio it could not send; 0 when it sent everything. */
+    @Volatile private var failedAtMs = 0L
+
+    /** On a line that does not carry it, the kept audio must not go again at every opening of the keyboard. */
+    fun mayNudge(now: Long): Boolean = !running && now - failedAtMs >= AFTER_FAILURE_MS
+    private const val AFTER_FAILURE_MS = 10 * 60_000L
 
     private fun sendKept(context: Context, api: MirzaApi, prefs: Prefs?, now: Long): Outcome {
         val spool = spoolStore(context)
@@ -195,7 +203,7 @@ class DictationRecoveryWorker(context: Context, params: androidx.work.WorkerPara
 
         /** The keyboard opened: audio that waits on the phone is tried again at once. Reads the disk. */
         fun nudge(context: Context, now: Long = System.currentTimeMillis()) {
-            if (DictationRecovery.running || now - nudgedAtMs < NUDGE_EVERY_MS) return
+            if (!DictationRecovery.mayNudge(now) || now - nudgedAtMs < NUDGE_EVERY_MS) return
             if (DictationRecovery.spoolStore(context).orphans(now).isEmpty()) return
             nudgedAtMs = now
             enqueue(context, delayMs = 0)

@@ -72,22 +72,21 @@ class MirzaApi(private val prefs: Prefs) {
     private val socketHttp by lazy { http.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build() }
     private val realtimeWarmer = ConnectionWarmer(Executors.newSingleThreadExecutor()) {
         auth.accessToken()
-        // The way the link will take is tried now; when it does badly, the next one is made ready instead.
-        repeat(2) {
-            val way = ways().first()
-            if (way.packets) return@ConnectionWarmer // every packet opens its own connection
+        val way = ways().first()
+        if (way.packets) return@ConnectionWarmer // every packet opens its own connection
+        if (!routing) return@ConnectionWarmer openLiveConnection(way.relay)
+        // The way the link will take is tried now; when it does badly, another one is made ready instead.
+        RouteChoice.badAtOpening(way, SLOW_OPEN_MS) { relay ->
             val start = System.nanoTime()
-            val answered = runCatching { openLiveConnection(way.relay) }.isSuccess
-            if (!routing) return@ConnectionWarmer
-            if (answered && (System.nanoTime() - start) / 1_000_000 <= SLOW_OPEN_MS) return@ConnectionWarmer
-            // A server that does not answer at all will not take packets either.
-            if (!answered) poorWay(Way.entries.first { it.packets && it.relay == way.relay }, "no_open")
-            poorWay(way, if (answered) "slow_open" else "no_open")
-        }
+            if (runCatching { openLiveConnection(relay) }.isSuccess) (System.nanoTime() - start) / 1_000_000 else null
+        }.forEach { (bad, why) -> poorWay(bad, why) }
     }
 
+    /** Throws when the server does not answer, or answers that it is not there (a relay that was switched off). */
     private fun openLiveConnection(relay: Boolean) =
-        socketHttp.newCall(Request.Builder().url(base(relay).trimEnd('/') + "/health").get().build()).execute().close()
+        socketHttp.newCall(Request.Builder().url(base(relay).trimEnd('/') + "/health").get().build()).execute().use {
+            if (routing && !it.isSuccessful) throw IOException("health ${it.code}")
+        }
 
     /** Each packet has a connection of its own: where a line stops one connection after some tens of kilobytes, the next is fresh. */
     private val packetHttp by lazy {
@@ -131,21 +130,26 @@ class MirzaApi(private val prefs: Prefs) {
     /** The developer's switch: the relay in Iran goes first. */
     private val relayForced get() = prefs.developer && prefs.dictationViaIran
 
-    /** Two ways are in use: a developer's test build chooses by itself; every other build goes straight to the server. */
-    private val routing get() = prefs.developer && (DevReport.testBuild || prefs.dictationViaIran)
+    /** All the ways are tried by themselves: in the full keyboard, and in a developer's test build of any app. */
+    private val auto get() = AppIdentity.findsWay || (prefs.developer && DevReport.testBuild)
 
-    private fun ways() = RouteMemory.shared.order(Way.all(relayForced, routing && DevReport.testBuild))
+    /** More than one way is in use; without it dictation goes straight to the server. */
+    private val routing get() = auto || relayForced
+
+    private fun ways() = RouteMemory.shared.order(Way.all(relayForced, auto))
     private fun base(relay: Boolean) = RouteChoice.base(prefs.apiBase, relay)
 
     /** How many ways a dictation can try before the phone's own engine. */
-    val wayCount: Int get() = Way.all(relayForced, routing && DevReport.testBuild).size
+    val wayCount: Int get() = Way.all(relayForced, auto).size
 
     /** The way the last dictation audio took, for its record. */
     @Volatile var lastWay: Way = Way.DIRECT_LIVE
         private set
 
     private fun poorWay(way: Way, why: String) {
-        RouteMemory.shared.poor(way)
+        // With no network at all it is not the way's fault.
+        if (!prefs.hasNetwork()) return AppLog.d("route", "$way: $why, but the phone has no network")
+        RouteMemory.shared.poor(way, RouteChoice.restMs(way, why))
         val next = ways().first()
         AppLog.d("route", "$way did badly: $why; next $next")
         if (routing) logTelemetry("dictation_route_poor", mapOf("route" to way.route, "transport" to way.transport, "failure_reason" to why,
