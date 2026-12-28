@@ -55,7 +55,8 @@ object GoogleSignIn {
                         // Google's own reason (e.g. "[28444] Developer console is not set up correctly"): no user content.
                         val why = reason(e.type, e.errorMessage?.toString())
                         Monitoring.event("sign_in_step", mapOf("provider" to "google", "step" to "chooser", "ok" to false, "error_code" to why))
-                        Report.problem("sign_in_google", "${e.type}: ${e.errorMessage}", e, mapOf("provider" to "google", "app" to AppIdentity.appId))
+                        // A device without Google's sign-in is not a fault of ours: the step above counts it.
+                        if (!lacksGoogleSignIn(e)) Report.problem("sign_in_google", "${e.type}: ${e.errorMessage}", e, mapOf("provider" to "google", "app" to AppIdentity.appId))
                     }
                     onFailure(messageFor(e))
                 }
@@ -78,13 +79,17 @@ object GoogleSignIn {
         is GetCredentialCancellationException -> null
         // Some devices (a smart TV, GlitchTip MIRZA-QALAM-1K) have Play services but not Google's sign-in. Google answers
         // "no credential" there too, and adding an account would not help: point to the ways that work.
-        is NoCredentialException -> if (e.errorMessage?.contains("API_UNAVAILABLE") == true) {
+        is NoCredentialException -> if (lacksGoogleSignIn(e)) {
             tr("ورود با گوگل روی این دستگاه کار نمی‌کند. با شماره موبایل یا تلگرام وارد شوید.", "Sign-in with Google doesn't work on this device. Use your mobile number or Telegram.")
         } else {
             tr("روی این گوشی حساب گوگل پیدا نشد. یک حساب گوگل به گوشی اضافه کنید.", "No Google account was found on this phone. Add one to the phone.")
         }
         else -> failed()
     }
+
+    /** Play services without Google's sign-in: the device cannot do it, whatever the person or we do. */
+    internal fun lacksGoogleSignIn(e: GetCredentialException) =
+        e is NoCredentialException && e.errorMessage?.contains("API_UNAVAILABLE") == true
 
     private fun failed() = tr("ورود با گوگل انجام نشد؛ دوباره امتحان کنید.", "Sign-in with Google failed; try again.")
 }

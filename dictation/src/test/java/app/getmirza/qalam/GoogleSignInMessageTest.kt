@@ -28,6 +28,14 @@ class GoogleSignInMessageTest {
         assertTrue(message, message.contains(addAccount))
     }
 
+    /** GlitchTip holds faults: this device cannot sign in with Google, and a wrong setup of ours still can be seen. */
+    @Test fun onlyTheDeviceWithoutGoogleSignInIsNotAFault() {
+        assertTrue(GoogleSignIn.lacksGoogleSignIn(NoCredentialException(apiMissing)))
+        assertFalse(GoogleSignIn.lacksGoogleSignIn(NoCredentialException("No credentials available")))
+        assertFalse(GoogleSignIn.lacksGoogleSignIn(NoCredentialException("[28444] Developer console is not set up correctly.")))
+        assertFalse(GoogleSignIn.lacksGoogleSignIn(GetCredentialUnknownException(apiMissing)))
+    }
+
     @Test fun closingTheChooserSaysNothing() = assertNull(GoogleSignIn.messageFor(GetCredentialCancellationException()))
 
     @Test fun otherFailuresAskToTryAgain() = assertEquals(
