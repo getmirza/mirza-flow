@@ -217,6 +217,12 @@ class LibraryDb private constructor(context: Context) : SQLiteOpenHelper(context
         writableDatabase.update("items", ContentValues().apply { put("server_library", libraryId); put("updated_ms", now()) }, "uid = ? AND tombstone = 0", arrayOf(uid))
     }
 
+    /** The account took a new title for an entry that is only there. */
+    @Synchronized
+    fun setServerTitle(uid: String, title: String) {
+        writableDatabase.update("items", ContentValues().apply { put("name", title); put("updated_ms", now()) }, "uid = ? AND tombstone = 0", arrayOf(uid))
+    }
+
     /**
      * An entry that was only in the account now has a file on this phone ([RemoteDownloads]); [pushedSig] says the
      * account already has what the file says. False when the entry is gone or was removed meanwhile.

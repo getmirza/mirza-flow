@@ -230,12 +230,6 @@ class MainActivity : Activity() {
         Monitoring.event("file_open", mapOf("kind" to entry.kind.name.lowercase()))
         // Recordings, links, documents and entries only in the account all open on the library's file page.
         AppLibraryHost.key(entry)?.let { startActivity(LibraryFileActivity.intent(this, it)); return }
-        entry.recording?.let { item ->
-            startActivity(Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, item.id))
-            return
-        }
-        entry.source?.let { startActivity(SourceActivity.intent(this, it.id)); return }
-        entry.remote?.let { openRemote(entry, it); return }
         val text = entry.dictation?.text ?: return
         // A dictation's own page comes with the file page (step 5); until then its text with a copy button.
         MirzaDialog.show(this, entry.title, text, listOf(
@@ -245,33 +239,6 @@ class MainActivity : Activity() {
                 Snack.show(this, tr("کپی شد", "Copied"))
             },
         ))
-    }
-
-    /**
-     * An entry that is only in the account: its text is read from the server (or from the copy kept here) and shown.
-     * Reading it makes nothing again and costs nothing.
-     */
-    private fun openRemote(entry: FileEntry, row: SyncRow) {
-        io.execute {
-            val result = RemoteTexts(this, api).read(row)
-            main.post {
-                if (isDestroyed) return@post
-                val found = (result as? RemoteTexts.Result.Found)?.text
-                val message = found ?: when (result) {
-                    RemoteTexts.Result.Unreachable -> tr("الان نمی‌شود متن را از حساب گرفت؛ اتصال را بررسی کنید و دوباره باز کنید.", "Can't reach the account now; check the connection and open it again.")
-                    else -> tr("برای این مورد هنوز متنی ساخته نشده یا فایلش روی گوشی نیست.", "This one has no text yet, and its file isn't on this phone.")
-                }
-                MirzaDialog.show(this, entry.title, message, listOfNotNull(
-                    DialogButton(tr("بستن", "Close")),
-                    found?.let { text ->
-                        DialogButton(tr("کپی", "Copy"), DialogButton.Style.PRIMARY) {
-                            getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(tr("میرزا", "Mirza"), text))
-                            Snack.show(this, tr("کپی شد", "Copied"))
-                        }
-                    },
-                ))
-            }
-        }
     }
 
     /** Takes an entry that is only in the account out of the library. The account is told; no file is deleted anywhere. */
@@ -445,8 +412,9 @@ class MainActivity : Activity() {
             return
         }
         entry.remote?.let { row ->
-            MirzaSheet.show(this, entry.title, listOf(
+            MirzaSheet.show(this, entry.title, listOfNotNull(
                 SheetItem(Icon.TEXT, tr("باز کردن", "Open")) { openFile(entry) },
+                SheetItem(Icon.RENAME, tr("تغییر نام", "Rename")) { FileActions.askRename(this, io, api, row) { loadFiles() } }.takeIf { !row.clientRef.isNullOrBlank() },
                 SheetItem(Icon.DOWNLOAD, tr("دانلود روی گوشی", "Download to phone"), tr("فقط متن و عنوان", "Only the text and the title")) { downloadRemote(row) },
                 SheetItem(Icon.TRASH, tr("برداشتن از کتابخانه", "Remove from library"), danger = true) { confirmRemoveRemote(row) },
             ))
@@ -455,9 +423,7 @@ class MainActivity : Activity() {
         entry.source?.let { source ->
             val items = ArrayList<SheetItem>()
             items += SheetItem(Icon.TEXT, tr("باز کردن", "Open")) { openFile(entry) }
-            items += SheetItem(Icon.RENAME, tr("تغییر نام", "Rename")) {
-                MirzaDialog.askText(this, tr("تغییر نام", "Rename"), source.title, tr("ذخیره", "Save")) { name -> io.execute { Sources.get(this).rename(source.id, name) } }
-            }
+            items += SheetItem(Icon.RENAME, tr("تغییر نام", "Rename")) { FileActions.askRename(this, io, source) { loadFiles() } }
             items += SheetItem(Icon.SHARE, tr("اشتراک", "Share")) { shareSource(source) }
             source.url?.let { link -> items += SheetItem(Icon.LINK_OUT, tr("باز کردن لینک", "Open link")) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } } }
             if (source.error != null) items += SheetItem(Icon.REFRESH, tr("دوباره امتحان کنید", "Try again")) { io.execute { Sources.get(this).start(source.id) } }
@@ -475,17 +441,8 @@ class MainActivity : Activity() {
         ))
     }
 
-    private fun confirmDeleteSource(source: SourceItem) {
-        MirzaDialog.show(this, tr("حذف؟", "Delete?"), tr("«${source.title}» با متن و خروجی‌هایش از گوشی پاک می‌شود.", "“${source.title}” and its text and outputs will be removed from the phone."), listOf(
-            DialogButton(tr("لغو", "Cancel")),
-            DialogButton(tr("حذف", "Delete"), DialogButton.Style.DANGER) {
-                io.execute {
-                    runCatching { Sources.get(this).delete(source.id) }
-                    main.post { if (!isDestroyed) { loadFiles(); Snack.show(this, tr("حذف شد", "Deleted")) } }
-                }
-            },
-        ))
-    }
+    private fun confirmDeleteSource(source: SourceItem) =
+        FileActions.confirmDelete(this, io, source) { loadFiles(); Snack.show(this, tr("حذف شد", "Deleted")) }
 
     // ---- Adding a link or a file (plan §5.5) -------------------------------------------------------------
 
@@ -622,7 +579,7 @@ class MainActivity : Activity() {
         if (openWhenSaved && state.phase == RecorderHub.Phase.IDLE && state.lastSaved != null) {
             openWhenSaved = false
             // A clip for an earlier recording goes back to that recording's editor.
-            startActivity(if (savedJoins) Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, state.lastSaved.id)
+            startActivity(if (savedJoins) RecordingReviewActivity.intent(this, state.lastSaved.id)
                 else AppLibraryHost.recordingPage(this, state.lastSaved.id, "recorded"))
         }
         lastPhase = state.phase

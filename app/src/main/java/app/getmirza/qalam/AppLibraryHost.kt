@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import app.getmirza.library.DownloadResult
 import app.getmirza.library.FileInfo
+import app.getmirza.library.FileNotice
 import app.getmirza.library.FileState
 import app.getmirza.library.LibraryHost
 import app.getmirza.library.OutputsRow
@@ -63,12 +64,44 @@ class AppLibraryHost(context: Context) : LibraryHost {
             audio = item.uri,
             // The user's own text (it may be edited): its sentences get estimated times, as the recording page does.
             localText = body.takeIf { it.isNotBlank() }?.let { estimated(it, duration) },
-            editLabel = tr("ویرایش صدا، یادداشت‌ها و پردازش", "Edit audio, notes and processing"),
+            meta = meta(FileMeta.whenLabel(FileMeta.madeSec(item.name, item.createdSec), jalali()), Dates.duration(duration)),
+            toolLabel = tr("موج صدا و نشانه‌ها", "Waveform and marks"),
+            // Not while the online text is on its way to replace this one, and only when the text file itself can be read.
+            canEdit = body.isNotBlank() && !job.redo && job.mdUri?.let { TextFiles.read(app, Uri.parse(it)) } != null,
+            notices = notices(job),
             summary = markdown?.let { TranscriptDoc.summary(it) },
             original = OriginalFile.recordingLabel(item),
             textAsk = if (body.isNotBlank()) null else textPlan(item, read)?.ask,
             textInAccount = row?.remoteState == SyncState.TEXT_READY,
         )
+    }
+
+    private fun meta(vararg parts: String) = isolateDigits(parts.filter { it.isNotBlank() }.joinToString(Dates.SEPARATOR))
+
+    /** What happened to the recording that the user may want otherwise: a title taken from the text, a text the phone wrote. */
+    private fun notices(job: TextJob): List<FileNotice> {
+        val title = job.renamedFrom?.let { FileNotice(NOTICE_TITLE, tr("عنوان از متن گذاشته شد", "Title taken from the text"), tr("بازگردانی", "Restore"), closable = true) }
+        val phone = PhoneText.row(job, api.auth.isSignedIn, OfflineEngine.isOnline(app))?.let { FileNotice(NOTICE_PHONE, it.label, it.action, error = it.failed) }
+        return listOfNotNull(title, phone)
+    }
+
+    override fun answerNotice(activity: Activity, key: String, notice: FileNotice, closed: Boolean, changed: () -> Unit) {
+        fun run(what: (LibraryTranscriber, LibraryItem) -> Unit) = Thread({
+            recordingOf(key)?.let { what(LibraryTranscriber.get(app), it) }
+            activity.runOnUiThread { changed() }
+        }, "mirza-notice").start()
+        when {
+            notice.id == NOTICE_TITLE -> run { texts, item -> if (closed) texts.keepTitle(item) else texts.undoTitle(item) }
+            // Said first, because the text on the page is replaced and the account pays for it.
+            notice.id == NOTICE_PHONE -> MirzaDialog.show(
+                activity, tr("دوباره با مدل آنلاین", "Again with the online model"),
+                tr("متن دقیق‌تر آنلاین جای متن فعلی را می‌گیرد و مثل هر متن دیگر از اعتبار حساب شما کم می‌شود. تا آماده شدنش، متن فعلی می‌ماند.", "The more accurate online text takes the place of this one, and uses your account's credit like any other text. Until it is ready, this text stays."),
+                listOf(DialogButton(tr("بماند", "Keep this")), DialogButton(tr("دوباره بنویس", "Write it again")) {
+                    Monitoring.event("text_asked", mapOf("from" to "file", "redo_online" to true))
+                    run { texts, item -> texts.redoOnline(item) }
+                }),
+            )
+        }
     }
 
     private fun textPlan(item: LibraryItem, read: RecordingTexts.Result): TextAsks.Plan? {
@@ -94,8 +127,13 @@ class AppLibraryHost(context: Context) : LibraryHost {
     }
 
     private fun sourcePlan(item: SourceItem): TextAsks.Plan? {
-        val phone = Sources.get(app).isPhoneReadable(item)
-        return TextAsks.ofSource(item.done, item.error, api.auth.isSignedIn, phoneReads = phone && OcrModel.isReady(app), phoneCanRead = phone && OcrModel.isSupported())
+        val sources = Sources.get(app)
+        val phone = sources.isPhoneReadable(item)
+        return TextAsks.ofSource(
+            item.done, item.error, api.auth.isSignedIn, phoneReads = phone && OcrModel.isReady(app), phoneCanRead = phone && OcrModel.isSupported(),
+            working = sources.isWorking(item.id), page = sources.phoneReading(item.id), modelMb = OcrModel.megabytes,
+            downloadPercent = OcrModel.state?.let { (it.fraction * 100).toInt() }, downloadError = OcrModel.error,
+        )
     }
 
     /** The page's «گرفتن متن»: the tap is the user's yes to the credit it costs, as on a row of the library. */
@@ -109,7 +147,7 @@ class AppLibraryHost(context: Context) : LibraryHost {
             Monitoring.event("text_asked", mapOf("from" to "file", "action" to (todo?.name?.lowercase() ?: "none"), "retry" to (error != null)))
             when (todo) {
                 TextAsks.Do.START -> startText(key)
-                TextAsks.Do.PHONE_MODEL -> item?.let {
+                TextAsks.Do.PHONE_MODEL -> if (item == null) OcrModel.download(app) else item.let {
                     val model = OfflineModels.current(app)
                     // The one already on its way serves this recording too.
                     if (ModelDownloads.start(app, model) || ModelDownloads.state?.modelId == model.id) LibraryTranscriber.get(app).awaitModel(it)
@@ -128,7 +166,6 @@ class AppLibraryHost(context: Context) : LibraryHost {
                         }
                     }
                     TextAsks.Do.RESTORE -> item?.let { restore(activity, it, changed) }
-                    TextAsks.Do.SOURCE_PAGE -> openEditor(activity, key)
                     else -> changed()
                 }
             }
@@ -199,7 +236,8 @@ class AppLibraryHost(context: Context) : LibraryHost {
             clientRef = row?.clientRef,
             libraryId = row?.libraryId.orEmpty(),
             localText = body.takeIf { it.isNotBlank() }?.let { SourceText(TextState.READY, null, TextLogic.fromPlain(it)) },
-            editLabel = tr("پردازش و خروجی‌ها", "Processing and outputs"),
+            meta = meta(FileMeta.whenLabel(item.createdSec, jalali()), item.url?.let { SourceLinks.host(it) }.orEmpty()),
+            canEdit = body.isNotBlank(),
             summary = markdown?.let { TranscriptDoc.summary(it) },
             original = OriginalFile.sourceLabel(item),
             textAsk = if (body.isNotBlank()) null else sourcePlan(item)?.ask,
@@ -226,6 +264,7 @@ class AppLibraryHost(context: Context) : LibraryHost {
             serverId = row.serverId,
             clientRef = row.clientRef,
             libraryId = row.libraryId.orEmpty(),
+            meta = meta(FileMeta.whenLabel(row.createdMs / 1000, jalali()), row.durationMs?.takeIf { it > 0 }?.let { Dates.duration(it) }.orEmpty()),
             canRemove = true,
             canDownload = true,
             summary = RemoteDocs.read(app, RemoteDocs.id(uid))?.let { TranscriptDoc.summary(it) },
@@ -240,18 +279,20 @@ class AppLibraryHost(context: Context) : LibraryHost {
         return SourceText(TextState.READY, null, sentences.mapIndexed { i, s -> TextSegment(starts[i], null, s) })
     }
 
-    override fun openEditor(activity: Activity, key: String) {
-        when {
-            key.startsWith("media:") -> key.removePrefix("media:").toLongOrNull()?.let {
-                activity.startActivity(Intent(activity, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, it))
-            }
-            key.startsWith("source:") -> key.removePrefix("source:").toLongOrNull()?.let { activity.startActivity(SourceActivity.intent(activity, it)) }
-        }
+    override fun openTool(activity: Activity, key: String, atMs: Long) {
+        key.removePrefix("media:").toLongOrNull()?.let { activity.startActivity(RecordingReviewActivity.intent(activity, it, atMs)) }
+    }
+
+    override fun editText(activity: Activity, key: String, summary: Boolean) {
+        docId(key)?.let { activity.startActivity(OutputActivity.editIntent(activity, it, if (summary) OutputKind.SUMMARY.id else OutputActivity.TEXT)) }
     }
 
     /** Every file has outputs; one only in the account gets its text file from the page ([RemoteDocs]). */
     override fun outputsRow(activity: Activity, key: String, changed: () -> Unit): OutputsRow? =
-        (if (key.startsWith("remote:")) RemoteDocs.id(key.removePrefix("remote:")) else localId(key))?.let { id -> AppOutputsRow(activity, id, changed) }
+        docId(key)?.let { id -> AppOutputsRow(activity, id, key.takeIf { it.startsWith("remote:") }?.removePrefix("remote:"), changed) }
+
+    /** The id the outputs and the text file of any file are kept under. */
+    private fun docId(key: String): Long? = if (key.startsWith("remote:")) RemoteDocs.id(key.removePrefix("remote:")) else localId(key)
 
     /** The file on this phone when there is one (its own page, with the sound here), else the account-only entry. */
     override fun keyForServerId(serverId: String): String? =
@@ -332,6 +373,8 @@ class AppLibraryHost(context: Context) : LibraryHost {
 
     companion object {
         private const val ASKED_MS = 15 * 60_000L
+        private const val NOTICE_TITLE = "title"
+        private const val NOTICE_PHONE = "phone_text"
 
         /** The page whose text waits for a sign-in; the browser's answer comes to [MainActivity], after that page is gone. */
         private fun askedAt(context: Context) = context.getSharedPreferences("text_after_sign_in", Context.MODE_PRIVATE)

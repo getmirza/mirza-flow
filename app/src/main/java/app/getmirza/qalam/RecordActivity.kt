@@ -336,7 +336,7 @@ class RecordActivity : Activity() {
         if (!active && sawRecording) {
             s.lastSaved?.let { saved ->
                 // A clip goes back to the editor it was asked from; a new recording to its page.
-                startActivity(if (joining) Intent(this, RecordingReviewActivity::class.java).putExtra(RecordingReviewActivity.EXTRA_ID, saved.id)
+                startActivity(if (joining) RecordingReviewActivity.intent(this, saved.id)
                     else AppLibraryHost.recordingPage(this, saved.id, "recorded"))
             }
             finish()

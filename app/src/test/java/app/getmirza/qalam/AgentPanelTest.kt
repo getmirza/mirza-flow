@@ -40,7 +40,6 @@ class AgentPanelTest {
     private object Host : LibraryHost {
         override fun info(key: String): FileInfo? = null
         override fun api(): MirzaApi = error("not here")
-        override fun openEditor(activity: Activity, key: String) {}
         override fun moved(key: String, libraryId: String) {}
         override fun removeFromLibrary(key: String) {}
         override fun exportText(activity: Activity, title: String, text: String) {}

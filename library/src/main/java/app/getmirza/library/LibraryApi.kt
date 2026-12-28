@@ -40,10 +40,15 @@ class LibraryApi(private val api: MirzaApi) {
     }
 
     /** Puts the file with [clientRef] into [libraryId] (an upsert by the file's fixed id: nothing else changes). */
-    fun move(clientRef: String?, libraryId: String): MoveResult {
+    fun move(clientRef: String?, libraryId: String): MoveResult = change(clientRef, "library_id", libraryId)
+
+    /** Gives the file with [clientRef] another title in the account; nothing else changes. */
+    fun rename(clientRef: String?, title: String): MoveResult = change(clientRef, "title", title)
+
+    private fun change(clientRef: String?, field: String, value: String): MoveResult {
         if (clientRef.isNullOrBlank()) return MoveResult.NotMovable
         return try {
-            api.libraryCall("PUT", "/sources/by-ref/$clientRef", JSONObject().put("library_id", libraryId).toString())
+            api.libraryCall("PUT", "/sources/by-ref/$clientRef", JSONObject().put(field, value).toString())
             MoveResult.Done
         } catch (e: ApiException) {
             MoveResult.Unreachable

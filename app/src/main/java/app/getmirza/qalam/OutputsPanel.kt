@@ -9,20 +9,16 @@ import android.widget.TextView
 import app.getmirza.qalam.UiStyle.applyType
 
 /**
- * One row of buttons above a file's text: «خلاصه», «صورت‌جلسه», «جزوه», the other outputs (ترجمه…), then «+ پردازش».
+ * One row of buttons above a file's text: «صورت‌جلسه», «جزوه», the other outputs (ترجمه…), then «+ پردازش».
  * Minutes and study notes always have their chip; before the file's text has arrived they show too, and an ask
  * waits for the text (see [FileOutputs.requestOrWait]). A ready one opens on its own full page ([OutputActivity]:
  * read, edit, share); one being made says «…»; one that stopped is red and a tap says why and offers to try again.
  * The row scrolls sideways when there are many, so the page itself stays quiet: the text starts right under it.
  *
- * Used by the meeting page and the page of a link or document, so both behave the same. The page tells it what the
- * file has ([update]) and draws it again when something changes ([render]).
+ * Used by the file's page ([AppOutputsRow]), which tells it what the file has ([update]) and draws it again when
+ * something changes ([render]). A ready summary has a tab of its own there; here only one being made shows.
  */
-class OutputsPanel(
-    private val activity: Activity,
-    /** False on a page that shows a ready summary in a tab of its own (the library page); one being made still shows. */
-    private val readySummaryChip: Boolean = true,
-) {
+class OutputsPanel(private val activity: Activity) {
     private val outputs = FileOutputs.get(activity)
     private val api = MirzaApi(Prefs(activity))
 
@@ -35,7 +31,6 @@ class OutputsPanel(
     private var body = ""
     private var hasTextFile = false
     private var withNotes = false
-    private var hidden = false
     private var summaryComing = false
 
     private val chips = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -73,10 +68,10 @@ class OutputsPanel(
 
     /**
      * What the file has now. [markdown]: its text file (null while there is none); [withNotes]: the user's marks and
-     * notes go along (recordings); [hidden]: while the text is being edited; [summaryComing]: the automatic summary
+     * notes go along (recordings); [summaryComing]: the automatic summary
      * is on its way (it is not one the user asked for, so [FileOutputs] does not know it).
      */
-    fun update(id: Long, markdown: String?, withNotes: Boolean = false, hidden: Boolean = false, summaryComing: Boolean = false) {
+    fun update(id: Long, markdown: String?, withNotes: Boolean = false, summaryComing: Boolean = false) {
         this.id = id
         this.summaryComing = summaryComing
         this.hasTextFile = markdown != null
@@ -84,12 +79,6 @@ class OutputsPanel(
         this.summary = markdown?.let { TranscriptDoc.summary(it) }
         this.body = markdown?.let { TranscriptDoc.body(it) }.orEmpty()
         this.withNotes = withNotes
-        this.hidden = hidden
-        render()
-    }
-
-    fun setHidden(hidden: Boolean) {
-        this.hidden = hidden
         render()
     }
 
@@ -114,7 +103,7 @@ class OutputsPanel(
     fun render() {
         val id = id
         chips.removeAllViews()
-        if (id == null || hidden) { view.visibility = View.GONE; return }
+        if (id == null) { view.visibility = View.GONE; return }
         val withText = hasTextFile && body.isNotBlank()
         val pending = outputs.pending(id).associateBy { p -> p.key }
         processChip.visibility = if (withText) View.VISIBLE else View.GONE
@@ -124,7 +113,7 @@ class OutputsPanel(
             // The summary first: it is the one most people want.
             val summaryJob = pending[OutputKind.SUMMARY.id]
             when {
-                summary != null -> if (readySummaryChip || summaryJob != null) add(ready(OutputKind.SUMMARY.icon, OutputKind.SUMMARY.label, again = summaryJob) { open(OutputKind.SUMMARY.id) })
+                summary != null -> if (summaryJob != null) add(ready(OutputKind.SUMMARY.icon, OutputKind.SUMMARY.label, again = summaryJob) { open(OutputKind.SUMMARY.id) })
                 summaryJob != null -> add(waitingOrFailed(OutputRequest(OutputKind.SUMMARY), summaryJob, id))
                 summaryComing -> add(chip(OutputKind.SUMMARY.icon, "${OutputKind.SUMMARY.label}…", Style.WORKING) {
                     Snack.show(activity, tr("خلاصه در راه است؛ می‌توانید صفحه را ببندید.", "The summary is on its way; you can close this page."))
@@ -151,8 +140,8 @@ class OutputsPanel(
         view.visibility = View.VISIBLE
     }
 
-    /** True while a summary for this file is being made. */
-    fun summaryPending(): Boolean = id?.let { outputs.pending(it).any { p -> p.key == OutputKind.SUMMARY.id && p.error == null } } == true
+    /** The automatic summary is being written now. */
+    val summaryOnItsWay: Boolean get() = summaryComing && summary == null
 
     /** The summary asked for and not here yet, if any. */
     fun summaryJob(): PendingOutput? = id?.let { outputs.pending(it).firstOrNull { p -> p.key == OutputKind.SUMMARY.id } }

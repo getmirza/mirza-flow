@@ -100,11 +100,23 @@ class TextAsksTest {
         fun plan(error: String?, signedIn: Boolean = false, reads: Boolean = false, can: Boolean = false) = TextAsks.ofSource(false, error, signedIn, reads, can)!!
         assertEquals(TextAsks.Do.SIGN_IN, plan(signIn).primary)
         assertNull(plan(signIn).secondary)
-        assertEquals(TextAsks.Do.SOURCE_PAGE, plan(signIn, can = true).secondary)
+        assertEquals(TextAsks.Do.PHONE_MODEL, plan(signIn, can = true).secondary)
         assertEquals(TextAsks.Do.START, plan(signIn, signedIn = true).primary)
         assertEquals(TextAsks.Do.START, plan(signIn, reads = true, can = true).primary)
         assertEquals(TextAsks.Do.START, plan("باز نشد").primary)
         assertTrue(plan(null).ask.progress)
         assertNull(TextAsks.ofSource(true, null, false, false, false))
+    }
+
+    @Test
+    fun `reading a document on the phone says how far it is`() {
+        val signIn = FileStates.SIGN_IN_TEXTS[0]
+        fun plan(page: Pair<Int, Int>? = null, percent: Int? = null, failed: String? = null) =
+            TextAsks.ofSource(false, signIn, signedIn = false, phoneReads = false, phoneCanRead = true, page = page, modelMb = 21, downloadPercent = percent, downloadError = failed)!!
+        assertTrue(plan(page = 2 to 9).ask.words.contains("صفحه‌ی ۲ از ۹"))
+        assertTrue(plan(percent = 40).ask.let { it.progress && it.words.contains("۴۰٪") })
+        assertTrue(plan().ask.second!!.contains("۲۱ مگابایت"))
+        assertEquals("اینترنت قطع شد", plan(failed = "اینترنت قطع شد").ask.words)
+        assertEquals(TextAsks.Do.PHONE_MODEL, plan(failed = "اینترنت قطع شد").secondary)
     }
 }

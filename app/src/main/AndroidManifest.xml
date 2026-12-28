@@ -175,10 +175,6 @@
             android:name=".UpdateReceiver"
             android:exported="false" />
 
-        <activity
-            android:name=".SourceActivity"
-            android:exported="false" />
-
         <!-- The original picture or PDF of a document, seen inside the app. -->
         <activity
             android:name=".OriginalViewerActivity"
@@ -186,7 +182,8 @@
 
         <activity
             android:name=".OutputActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|smallestScreenSize|uiMode|fontScale|density|locale|layoutDirection" />
 
         <activity
             android:name=".RecordingReviewActivity"

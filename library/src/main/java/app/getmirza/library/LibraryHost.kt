@@ -27,8 +27,14 @@ data class FileInfo(
     val audio: Uri? = null,
     /** The text already on this phone (the user's own, possibly edited); null when there is none here. */
     val localText: SourceText? = null,
-    /** The name of the app's own page for this file (audio cutting, notes, processing), or null when it has none. */
-    val editLabel: String? = null,
+    /** One line under the title: when it was made, how long it is, where it came from. */
+    val meta: String = "",
+    /** The name of the app's own tool for this file's sound (waveform, marks, voice notes), or null when it has none. */
+    val toolLabel: String? = null,
+    /** True when the file's text on this phone can be edited ([LibraryHost.editText]). */
+    val canEdit: Boolean = false,
+    /** Lines the app has to say about the file, each with an answer: «عنوان از متن گذاشته شد»، «روی گوشی نوشته شد». */
+    val notices: List<FileNotice> = emptyList(),
     /** Set while a recording on this phone has no text: what the page says and offers instead. */
     val textAsk: TextAsk? = null,
     /** The account says it has the text: until it answers, the text is never offered to be made (and paid for) again. */
@@ -44,7 +50,13 @@ data class FileInfo(
     val original: String? = null,
     /** True for a file that is only in the account: «دانلود روی گوشی» is offered ([LibraryHost.download]). */
     val canDownload: Boolean = false,
-)
+) {
+    /** False for a file only in the account that it knows by no fixed id (brought in from before the library): the account can't be asked to rename or move it. */
+    val changeable: Boolean get() = !canDownload || !clientRef.isNullOrBlank()
+}
+
+/** One line over the text ([FileInfo.notices]); [id] is the app's own. [closable]: ✕ puts it away. */
+data class FileNotice(val id: String, val words: String, val action: String? = null, val closable: Boolean = false, val error: Boolean = false)
 
 /** What «دانلود روی گوشی» came to. */
 sealed interface DownloadResult {
@@ -73,8 +85,14 @@ interface LibraryHost {
     /** The account's API (sign-in included). */
     fun api(): MirzaApi
 
-    /** Opens the app's own editing page for the file (only called when [FileInfo.editLabel] is set). */
-    fun openEditor(activity: Activity, key: String)
+    /** Opens the app's tool for the file's sound at [atMs] (only called when [FileInfo.toolLabel] is set). */
+    fun openTool(activity: Activity, key: String, atMs: Long) {}
+
+    /** Opens the editor of the file's text, or of its [summary]; leaving it comes back to the page. */
+    fun editText(activity: Activity, key: String, summary: Boolean) {}
+
+    /** The button of [notice] was pressed, or it was put away ([closed]). [changed] runs when the page should read the file again. */
+    fun answerNotice(activity: Activity, key: String, notice: FileNotice, closed: Boolean, changed: () -> Unit) {}
 
     /** Blocking. The file now lives in [libraryId]; the app updates its own record. */
     fun moved(key: String, libraryId: String)
@@ -165,7 +183,10 @@ interface OutputsRow {
     /** The «خلاصه» tab's button. */
     fun makeSummary() {}
 
-    /** Rows for the page's «⋯» menu that act on the file itself (rename, delete); [gone] runs after a delete. */
+    /** Asks for a new name and gives it to the file. */
+    fun rename() {}
+
+    /** The last rows of the page's «⋯» menu, for this kind of file (its link, delete); [gone] runs after a delete. */
     fun menuItems(gone: () -> Unit): List<app.getmirza.qalam.SheetItem> = emptyList()
 
     /** Android's answer to a question a menu row asked (may the app change this file?). True when it was this row's. */

@@ -19,12 +19,16 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import app.getmirza.qalam.UiStyle.applyType
+import java.io.File
 import java.util.concurrent.Executors
 
 /**
  * One output of a file on a page of its own, full screen: the summary, minutes, booklet or a translation, read
  * from the file's text and shown as formatted text. «ویرایش» turns the page into an editor of the same text;
  * there are also copy, share, «از نو بساز» (make it again) and delete. Making outputs is [FileOutputs].
+ *
+ * With [EXTRA_EDIT] it is only the editor, opened from the file's own page (for the summary, or for the file's text,
+ * [TEXT]): «تمام» and back save and return there.
  */
 class OutputActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
@@ -46,6 +50,8 @@ class OutputActivity : Activity() {
     private lateinit var editActions: LinearLayout
 
     private val isSummary get() = key == OutputKind.SUMMARY.id
+    private val isText get() = key == TEXT
+    private val editOnly get() = intent.getBooleanExtra(EXTRA_EDIT, false)
 
     private val markwon by lazy { ReadingMarkdown.create(this) }
 
@@ -59,7 +65,7 @@ class OutputActivity : Activity() {
         window.statusBarColor = MirzaTokens.background
         window.navigationBarColor = MirzaTokens.background
         key = intent.getStringExtra(EXTRA_KEY).orEmpty()
-        label = OutputRequest.fromKey(key)?.label ?: ""
+        label = if (isText) tr("متن", "Text") else OutputRequest.fromKey(key)?.label ?: ""
         setContentView(buildUi())
         FileOutputs.get(this).addListener(changed)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -178,12 +184,14 @@ class OutputActivity : Activity() {
             val uri = FileOutputs.get(this).textUri(id)
             val doc = uri?.let { TextFiles.read(this, it) }
             val output = doc?.let {
-                if (isSummary) TranscriptDoc.summary(it)?.let { s -> TranscriptDoc.Output(key, OutputKind.SUMMARY.label, s) }
+                if (isText) TranscriptDoc.Output(TEXT, tr("متن", "Text"), TranscriptDoc.body(it))
+                else if (isSummary) TranscriptDoc.summary(it)?.let { s -> TranscriptDoc.Output(key, OutputKind.SUMMARY.label, s) }
                 else TranscriptDoc.outputs(it).firstOrNull { o -> o.key == key }
             }
             val remaking = FileOutputs.get(this).pending(id).any { it.key == key && it.error == null }
             main.post {
-                if (isDestroyed) return@post
+                // While the user is typing, a refresh must not pull the text out from under them.
+                if (isDestroyed || isFinishing || editing) return@post
                 if (name == null || output == null) {
                     if (!remaking) { Snack.show(this, tr("این خروجی پیدا نشد", "This output was not found")); finish() }
                     return@post
@@ -194,6 +202,7 @@ class OutputActivity : Activity() {
                 titleView.text = "${output.label} · $name"
                 // Only the drawing is mirrored; copy, share and the editor keep the text as written.
                 markwon.setMarkdown(bodyView, MarkdownEdit.forReading(content))
+                if (editOnly) return@post startEditing()
                 if (remaking) Snack.show(this, tr("نسخه‌ی تازه در حال ساختن است", "A new version is being made"))
             }
         }
@@ -207,7 +216,8 @@ class OutputActivity : Activity() {
         editor.setText(content)
         showEditor(true)
         editor.requestFocus()
-        editor.setSelection(editor.text.length)
+        // A file's own text can be hours long: its editor opens where the text begins.
+        editor.setSelection(if (isText) 0 else editor.text.length)
         getSystemService(InputMethodManager::class.java)?.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
         Monitoring.event("output_edit_start", mapOf("key" to key))
     }
@@ -234,39 +244,61 @@ class OutputActivity : Activity() {
         main.removeCallbacks(autoSave)
         if (leave) getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(editor.windowToken, 0)
         if (!hasUnsavedEdit()) {
-            if (leave) { editing = false; editorBar.cancel(); showEditor(false); then?.invoke() } else saveState.text = tr("ذخیره شد", "Saved")
+            if (leave) { left(); then?.invoke() } else saveState.text = tr("ذخیره شد", "Saved")
             return
         }
         val text = editor.text.toString().trim()
-        if (text.isEmpty()) return Snack.show(this, tr("متن خالی است؛ برای پاک کردن از «⋯» «حذف» را بزنید.", "The text is empty; to remove it, tap “Delete” in “⋯”."))
+        if (text.isEmpty()) {
+            // The automatic save just waits; leaving says the earlier text stays.
+            if (editOnly) {
+                if (leave) MirzaDialog.show(this, tr("متن خالی ذخیره نمی‌شود", "An empty text is not saved"), tr("متن قبلی سر جایش می‌ماند.", "The earlier text stays as it was."), listOf(
+                    DialogButton(tr("ادامه‌ی ویرایش", "Keep editing")),
+                    DialogButton(tr("خروج", "Leave"), DialogButton.Style.PRIMARY) { left() },
+                ))
+                return
+            }
+            return Snack.show(this, tr("متن خالی است؛ برای پاک کردن از «⋯» «حذف» را بزنید.", "The text is empty; to remove it, tap “Delete” in “⋯”."))
+        }
         val id = fileId ?: return
         saveState.text = tr("در حال ذخیره…", "Saving…")
         io.execute {
             val ok = runCatching {
                 val uri = FileOutputs.get(this).textUri(id) ?: error("no text file")
                 TextFiles.update(this, uri) { doc ->
-                    if (isSummary) TranscriptDoc.withSummary(doc, text) else TranscriptDoc.withOutput(doc, key, label, text)
+                    if (isText) {
+                        // A blank file (left by an earlier failed save) must never replace the good copy.
+                        if (doc.isNotBlank()) File(filesDir, "text-backup").apply { mkdirs() }.let { dir -> File(dir, "$id.md").writeText(doc) }
+                        TranscriptDoc.withBody(doc, text)
+                    } else if (isSummary) TranscriptDoc.withSummary(doc, text) else TranscriptDoc.withOutput(doc, key, label, text)
                 }
-            }.isSuccess
+            }.onFailure { Report.problem("text_save_failed", it::class.java.simpleName) }.isSuccess
             Monitoring.event("output_edit_save", mapOf("key" to key, "ok" to ok, "auto" to !leave))
             main.post {
                 if (isDestroyed) return@post
                 if (!ok) {
                     saveState.text = tr("ذخیره نشد", "Not saved")
-                    return@post Snack.show(this, tr("ذخیره نشد؛ متن همین‌جا مانده. دوباره امتحان کنید.", "Not saved; the text is still here. Try again."))
+                    // The way out must not depend on the save: leaving without it is the user's choice, said plainly.
+                    if (leave) MirzaDialog.show(this, tr("ذخیره نشد", "Not saved"), tr("متن همین‌جا مانده. اگر خارج شوید، تغییرهای ذخیره‌نشده از بین می‌رود.", "The text is still here. If you leave, the changes that were not saved are lost."), listOf(
+                        DialogButton(tr("خروج بدون ذخیره", "Leave without saving"), DialogButton.Style.DANGER) { left() },
+                        DialogButton(tr("دوباره", "Try again"), DialogButton.Style.PRIMARY) { save(leave = true, then) },
+                    )) else Snack.show(this, tr("ذخیره نشد؛ متن همین‌جا مانده. دوباره امتحان کنید.", "Not saved; the text is still here. Try again."))
+                    return@post
                 }
                 content = text
                 markwon.setMarkdown(bodyView, MarkdownEdit.forReading(content))
-                if (leave) {
-                    editing = false
-                    editorBar.cancel()
-                    showEditor(false)
-                } else {
+                if (leave) left() else {
                     saveState.text = tr("ذخیره شد", "Saved")
                 }
                 then?.invoke()
             }
         }
+    }
+
+    /** Everything is saved: back to reading, or to the file's page when only the editor was opened. */
+    private fun left() {
+        editing = false
+        editorBar.cancel()
+        if (editOnly) finish() else showEditor(false)
     }
 
     override fun onPause() {
@@ -335,6 +367,12 @@ class OutputActivity : Activity() {
         private const val REQ_MIC = 21
         /** Plan §5.7: the editor saves by itself this long after the last change. */
         private const val AUTO_SAVE_MS = 3_000L
+
+        /** The key of the file's own text, beside the outputs' keys. */
+        const val TEXT = "text"
+        private const val EXTRA_EDIT = "edit"
+
+        fun editIntent(context: Context, id: Long, key: String): Intent = intent(context, id, key).putExtra(EXTRA_EDIT, true)
 
         fun intent(context: Context, id: Long, key: String): Intent =
             Intent(context, OutputActivity::class.java).putExtra(EXTRA_ID, id).putExtra(EXTRA_KEY, key)
