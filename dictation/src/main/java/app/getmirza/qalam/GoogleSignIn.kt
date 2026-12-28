@@ -57,13 +57,7 @@ object GoogleSignIn {
                         Monitoring.event("sign_in_step", mapOf("provider" to "google", "step" to "chooser", "ok" to false, "error_code" to why))
                         Report.problem("sign_in_google", "${e.type}: ${e.errorMessage}", e, mapOf("provider" to "google", "app" to AppIdentity.appId))
                     }
-                    when (e) {
-                        is GetCredentialCancellationException -> onFailure(null)
-                        is NoCredentialException -> onFailure(
-                            tr("روی این گوشی حساب گوگل پیدا نشد. یک حساب گوگل به گوشی اضافه کنید.", "No Google account was found on this phone. Add one to the phone."),
-                        )
-                        else -> onFailure(failed())
-                    }
+                    onFailure(messageFor(e))
                 }
             },
         )
@@ -77,6 +71,19 @@ object GoogleSignIn {
         val kind = type.substringAfterLast('.').ifBlank { "unknown" }
         val code = message?.let { Regex("""\b(\d{4,6})\b""").find(it)?.groupValues?.get(1) }
         return if (code == null) kind else "$kind $code"
+    }
+
+    /** What the person reads after [e]; null when they closed the chooser themselves (nothing to say). */
+    internal fun messageFor(e: GetCredentialException): String? = when (e) {
+        is GetCredentialCancellationException -> null
+        // Some devices (a smart TV, GlitchTip MIRZA-QALAM-1K) have Play services but not Google's sign-in. Google answers
+        // "no credential" there too, and adding an account would not help: point to the ways that work.
+        is NoCredentialException -> if (e.errorMessage?.contains("API_UNAVAILABLE") == true) {
+            tr("ورود با گوگل روی این دستگاه کار نمی‌کند. با شماره موبایل یا تلگرام وارد شوید.", "Sign-in with Google doesn't work on this device. Use your mobile number or Telegram.")
+        } else {
+            tr("روی این گوشی حساب گوگل پیدا نشد. یک حساب گوگل به گوشی اضافه کنید.", "No Google account was found on this phone. Add one to the phone.")
+        }
+        else -> failed()
     }
 
     private fun failed() = tr("ورود با گوگل انجام نشد؛ دوباره امتحان کنید.", "Sign-in with Google failed; try again.")
