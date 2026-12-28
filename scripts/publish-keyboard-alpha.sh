@@ -5,13 +5,13 @@ set -euo pipefail
 apk=$1 notes=$2
 dir=${MIRZA_DOWNLOADS:-/home/mahdi/Projects/mirza/mirza-web/downloads}/beta/keyboard-full
 tools=$(ls -d "${ANDROID_HOME:-/opt/android-sdk}"/build-tools/*/ | sort -V | tail -1)
-badging=$("$tools/aapt2" dump badging "$apk" | head -1)
+badging=$("$tools/aapt2" dump badging "$apk" | sed -n 1p)
 field() { sed -E "s/.* $1='([^']*)'.*/\1/" <<<"$badging"; }
 [[ $badging == *"name='app.getmirza.keyboard'"* ]] || { echo "not the keyboard" >&2; exit 1; }
 name=$(field versionName) code=$(field versionCode)
 [[ $name =~ ^[0-9]+(\.[0-9]+)*-alpha[0-9]+$ ]] || { echo "$name is not an alpha" >&2; exit 1; }
 # Android refuses an update signed with another key: the same signer as the public version's file.
-signer() { "$tools/apksigner" verify --print-certs "$1" | sed -n 's/.*SHA-256 digest: //p' | head -1; }
+signer() { "$tools/apksigner" verify --print-certs "$1" | sed -n 's/.*SHA-256 digest: //p' | sed -n 1p; }
 public="$dir/../../keyboard-full/$(jq -r '.update_url | split("/") | last' "$dir/../../keyboard-full/latest.json")"
 [[ -n $(signer "$apk") && $(signer "$apk") == "$(signer "$public")" ]] || { echo "signed with another key" >&2; exit 1; }
 last=$(jq -s 'map(.version_code) | max' "$dir/../../keyboard-full/latest.json" $(ls "$dir/alpha.json" 2>/dev/null || true))
