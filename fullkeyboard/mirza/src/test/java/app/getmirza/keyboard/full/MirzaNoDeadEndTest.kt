@@ -44,8 +44,11 @@ class MirzaNoDeadEndTest {
     private val texts get() = kb.views(kb.voiceView).filterIsInstance<android.widget.TextView>()
         .filter { kb.shown(it, kb.voiceView) }.map { it.text.toString() }
 
-    private class Link : RealtimeSession() {
-        override fun sendAudio(buffer: ByteArray, length: Int) = Unit
+    private val sent = java.util.concurrent.atomic.AtomicLong()
+    private fun audioTaken() = sent.get() > 0
+
+    private inner class Link : RealtimeSession() {
+        override fun sendAudio(buffer: ByteArray, length: Int) { sent.addAndGet(length.toLong()) }
         override fun queuedBytes(): Long = 0
         override fun end() = Unit
         override fun cancel() = Unit
@@ -90,9 +93,21 @@ class MirzaNoDeadEndTest {
 
     @Test
     fun `a failed dictation offers «دوباره» and «گزارش» with its code, and never Settings`() {
+        // The recording cannot be kept on the phone (kept audio becomes text by itself, so it has no «دوباره»).
+        val spool = java.io.File(context.filesDir, "dictation-spool").apply { deleteRecursively(); writeText("") }
         kb.tap(kb.voiceView, startName)
         links.last().onOpen()
         settle()
+        // While the person speaks the server's error ends nothing: the recording goes on over a new link (owner, 28 Dec 2026).
+        kb.waitFor("sound was recorded") { settle(); audioTaken() }
+        links.last().onMessage(ServerMessage.Error("boom", code = "internal_error"))
+        kb.waitFor("a new link") { settle(); links.size == 2 }
+        assertFalse(buttons.toString(), "دوباره" in buttons)
+        links.last().onOpen()
+        settle()
+        kb.tap(kb.voiceView, tr("پایان دیکته", "Stop dictation"))
+        settle()
+        // After the person's stop there is nothing to go on with.
         links.last().onMessage(ServerMessage.Error("boom", code = "internal_error"))
         // The failure reaches the screen through other threads: a loaded machine needs more than one pass.
         kb.waitFor("«دوباره» is offered") { settle(); "دوباره" in buttons }
@@ -107,6 +122,7 @@ class MirzaNoDeadEndTest {
         kb.tap(kb.voiceView, "دوباره")
         settle()
         assertEquals("«دوباره» starts the dictation again", before + 1, links.size)
+        spool.delete()
     }
 
     @Test
