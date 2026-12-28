@@ -25,6 +25,7 @@ The full keyboard reads only its own lists, beside the voice keyboard's (`app/be
 |---|---|---|
 | Site build (`updateChannel` stable, default) | `https://getmirza.ir/app/keyboard-full/latest.json` | `https://getmirza.ir/app/keyboard-full/mirza-keyboard-<versionName>.apk` |
 | Test build (`-PupdateChannel=beta`) | the line above, then `https://getmirza.ir/app/beta/keyboard-full/latest.json`; the higher `version_code` wins, the public list on a tie | `https://getmirza.ir/app/beta/keyboard-full/mirza-keyboard-<versionName>.apk` |
+| Site build of an account with the alpha switch (server: `DICTATION_ALPHA_USERS`, `GET /dictation/developer` → `alpha_updates`; owner, 28 Dec 2026) | the lines above, then `https://getmirza.ir/app/beta/keyboard-full/alpha.json` | `https://getmirza.ir/app/beta/keyboard-full/mirza-keyboard-<versionName>.apk` |
 | Store build (`-Pstore=bazaar` or `-Pstore=myket`, U3) | the site list; the chip opens the store page; it never downloads or installs. The build adds `fullkeyboard/mirza/src/store/AndroidManifest.xml`: no `REQUEST_INSTALL_PACKAGES`, no `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, no installer receivers. Packs and remote settings (sections 7, 8) work as in the site build | — |
 | Debug build with a test address (emulator test, section 5) | only that address | only from that address's own origin |
 
@@ -187,6 +188,10 @@ Not done in U1. Nothing was copied to getmirza.ir and the web server was not cha
 5. `chmod 644` the APK and `latest.json`; check `https://getmirza.ir/app/keyboard-full/latest.json` answers with the
    new version and the APK's SHA-256 matches.
 6. Roll back: restore `latest.json.bak` (versions already installed stay; a lower `version_code` is never offered).
+
+**Alphas:** raise `versionCode` in `fullkeyboard/mirza/build.gradle` for every alpha (only that number decides "newer"; the
+public release after the alphas needs a higher one than the last alpha), build with `-PversionSuffix=-alphaN`, then
+`scripts/publish-keyboard-alpha.sh <apk> "<notes>"`. Roll back: `cp alpha.json.bak alpha.json` in the beta folder.
 
 `scripts/publish-release.sh` does not know the full keyboard yet; adding `--app keyboard-full` there is a later task.
 

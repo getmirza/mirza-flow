@@ -40,6 +40,21 @@ class MirzaUpdatePolicyTest {
     }
 
     @Test
+    fun `only an account the server names reads the alpha list, and never in a store build`() {
+        val site = MirzaUpdateConfig.build(debug = false, channel = "stable", store = "", inAppUpdate = true, testUrl = null)
+        val alpha = "https://getmirza.ir/app/beta/keyboard-full/alpha.json"
+        assertEquals(site.lists, site.listsFor(alphaUser = false))
+        assertEquals(site.lists.map { it.first } + alpha, site.listsFor(alphaUser = true).map { it.first })
+        val store = MirzaUpdateConfig.build(debug = false, channel = "stable", store = "bazaar", inAppUpdate = false, testUrl = null)
+        assertEquals(store.lists, store.listsFor(alphaUser = true))
+        // The alpha's file is trusted; the public version published after it wins with its higher code.
+        val file = "https://getmirza.ir/app/beta/keyboard-full/mirza-keyboard-1.2.12-alpha7.apk"
+        val found = feed(272, MirzaUpdateFeed.ALPHA, file)
+        assertEquals(found, MirzaUpdatePolicy.pick(listOf(feed(270), found), running = 271, sdk = 35, debugOrigin = null))
+        assertEquals(280, MirzaUpdatePolicy.pick(listOf(feed(280), found), running = 272, sdk = 35, debugOrigin = null)?.versionCode)
+    }
+
+    @Test
     fun `the newest version code wins, the public list on a tie, and a version for a newer android is skipped`() {
         val pick = { feeds: List<MirzaUpdateFeed?>, sdk: Int -> MirzaUpdatePolicy.pick(feeds, running = 17, sdk = sdk, debugOrigin = null) }
         assertEquals(19, pick(listOf(feed(18), feed(19, MirzaUpdateFeed.BETA)), 35)?.versionCode)

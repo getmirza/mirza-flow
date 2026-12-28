@@ -23,6 +23,7 @@ data class MirzaUpdateFeed(
     companion object {
         const val STABLE = "stable"
         const val BETA = "beta"
+        const val ALPHA = "alpha"
         /** The debug-only test address (keyboard/UPDATES.md, emulator test). */
         const val TEST = "test"
     }
@@ -42,9 +43,15 @@ data class MirzaUpdateConfig(
     /** Downloads and installs by itself: never in a store build. */
     val selfUpdate: Boolean,
 ) {
+    /** The lists to read now. A store build is updated by its store, so it never reads the alpha list. */
+    fun listsFor(alphaUser: Boolean): List<Pair<String, String>> =
+        if (alphaUser && selfUpdate) lists + (ALPHA_LIST to MirzaUpdateFeed.ALPHA) else lists
+
     companion object {
         const val STABLE_LIST = "https://getmirza.ir/app/keyboard-full/latest.json"
         const val BETA_LIST = "https://getmirza.ir/app/beta/keyboard-full/latest.json"
+        /** The alpha versions: read only for the accounts the server names ([MirzaUpdater]), whatever build they run. */
+        const val ALPHA_LIST = "https://getmirza.ir/app/beta/keyboard-full/alpha.json"
         private val testAddress = Regex("^https?://[^/\\s]+/\\S*$")
 
         /**

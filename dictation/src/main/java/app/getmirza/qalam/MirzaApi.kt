@@ -298,10 +298,15 @@ class MirzaApi(private val prefs: Prefs) {
         http.newCall(req).execute().use { res -> return qualityBatchFinished(res.code) }
     }
 
-    /** Blocking. Whether this account has the developer switch (`GET /dictation/developer`); null when not answered. */
-    fun developer(): Boolean? = runCatching {
+    /** What the server switched on for this account: the developer report, and the offer of alpha versions. */
+    data class Switches(val developer: Boolean, val alphaUpdates: Boolean)
+
+    /** Blocking. This account's switches (`GET /dictation/developer`); null when not answered. */
+    fun switches(): Switches? = runCatching {
         http.newCall(request("/dictation/developer").get().build()).execute().use { res ->
-            if (res.isSuccessful) JSONObject(res.body?.string().orEmpty()).getBoolean("developer") else null
+            if (!res.isSuccessful) return@use null
+            val o = JSONObject(res.body?.string().orEmpty())
+            Switches(o.getBoolean("developer"), o.optBoolean("alpha_updates", false))
         }
     }.getOrNull()
 

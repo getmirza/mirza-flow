@@ -114,6 +114,15 @@ class MirzaUpdatesTest {
     }
 
     @Test
+    fun `the account's alpha switch is kept from the server and goes with the account`() {
+        val prefs = app.getmirza.qalam.Prefs(context)
+        assertEquals(false, prefs.alphaUpdates)
+        prefs.alphaUpdates = true
+        app.getmirza.qalam.MirzaApi(prefs).auth.signOut()
+        assertEquals(false, prefs.alphaUpdates)
+    }
+
+    @Test
     fun `a cut download resumes from where it stopped`() {
         server.publish(18)
         val u = updater()

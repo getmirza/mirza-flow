@@ -69,9 +69,11 @@ object DevReport {
         )
     }
 
-    /** Asks the server for the switch and keeps it; turns the diagnostic log on with it. Blocking. */
+    /** Asks the server for the account's switches and keeps them; turns the diagnostic log on with the developer's. Blocking. */
     fun refresh(api: MirzaApi, prefs: Prefs) {
-        val on = api.developer() ?: return
+        val switches = api.switches() ?: return
+        prefs.alphaUpdates = switches.alphaUpdates
+        val on = switches.developer
         if (on && !prefs.developer) {
             prefs.debugLog = true
             AppLog.fileEnabled = true

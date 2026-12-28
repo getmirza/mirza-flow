@@ -25,6 +25,9 @@ import app.getmirza.keyboard.KeyboardUpdates
 import app.getmirza.keyboard.full.MirzaUpdatePolicy.Answer
 import app.getmirza.keyboard.full.MirzaUpdatePolicy.Phase
 import app.getmirza.keyboard.full.MirzaUpdatePolicy.Route
+import app.getmirza.qalam.Prefs
+import app.getmirza.qalam.MirzaApi
+import app.getmirza.qalam.DevReport
 import app.getmirza.qalam.AppIdentity
 import app.getmirza.qalam.DialogButton
 import app.getmirza.qalam.MirzaDialog
@@ -73,6 +76,8 @@ class MirzaUpdater(
     private val isPrivate: () -> Boolean = { false },
     /** Android's reading of a downloaded APK: this app, the listed version, above the running one (U-1). */
     private val archiveOk: (File, MirzaUpdateInstaller.Expected) -> Boolean = { _, _ -> true },
+    /** This account is offered alpha versions; asked on the update thread. From the button ([manual]) the server is asked first. */
+    private val alphaUser: (manual: Boolean) -> Boolean = { false },
 ) {
     /**
      * Hands the downloaded file to Android's installer ([MirzaUpdateInstaller.commit]): only when it is [expected]'s
@@ -184,7 +189,7 @@ class MirzaUpdater(
             var all = true
             var siteAnswered = false
             val problems = ArrayList<Map<String, Any?>>()
-            val feeds = config.lists.map { (url, channel) ->
+            val feeds = config.listsFor(config.selfUpdate && alphaUser(manual)).map { (url, channel) ->
                 val list = fetchList(url, channel)
                 if (list.answered) reached = true else all = false
                 list.problem?.let { problem ->
@@ -802,6 +807,11 @@ object MirzaUpdates {
             installer = { file, expected, stillWanted, register -> MirzaUpdateInstaller.commit(app, file, expected, stillWanted, register) },
             isPrivate = { keyboardPrivate },
             archiveOk = { file, expected -> MirzaUpdateInstaller.archiveOk(MirzaUpdateInstaller.readArchive(app, file), expected) },
+            alphaUser = { manual ->
+                val prefs = Prefs(app)
+                if (manual) DevReport.refresh(MirzaApi(prefs), prefs)
+                prefs.alphaUpdates
+            },
         ).also { it.onStart() }
         installSettingsHook()
     }

@@ -323,6 +323,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("developer", false)
         set(value) = prefs.edit().putBoolean("developer", value).apply()
 
+    /** This account is offered the alpha versions too (owner, 28 Dec 2026), as the server last said it. */
+    var alphaUpdates: Boolean
+        get() = prefs.getBoolean("alpha_updates", false)
+        set(value) = prefs.edit().putBoolean("alpha_updates", value).apply()
+
     /** The last device report the server took ([DeviceReport]). */
     var deviceReported: String
         get() = prefs.getString("device_reported", "").orEmpty()
