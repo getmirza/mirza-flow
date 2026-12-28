@@ -1494,15 +1494,17 @@ class DictationController(
         const val SLOW_ANSWER_MS = 8_000L
         /** Longest wait for the server's end after the user stops, however long the dictation. */
         const val FINISH_WAIT_CAP_MS = 30_000L
+        /** Shortest such wait: after a one-second dictation the end came just past 2 s and the audio was sent twice (24 Dec 2026). */
+        const val FINISH_WAIT_MIN_MS = 5_000L
 
         /**
          * How long to wait for the server's end after the user stops: the session's grace, plus half the recorded
-         * length (recognition lag grows with length), never past [FINISH_WAIT_CAP_MS] unless the grace itself is
-         * longer (on-phone recognition). A healthy link ends well before this; the wait only matters when it lags.
+         * length (recognition lag grows with length), at least [FINISH_WAIT_MIN_MS] and never past
+         * [FINISH_WAIT_CAP_MS] unless the grace itself is longer (on-phone recognition). A healthy link ends well before this; the wait only matters when it lags.
          */
         fun finishWaitMs(graceMs: Long, recordedBytes: Long): Long {
             val recordedMs = recordedBytes * 1000 / BYTES_PER_SECOND
-            return (graceMs + recordedMs / 2).coerceAtMost(maxOf(graceMs, FINISH_WAIT_CAP_MS))
+            return (graceMs + recordedMs / 2).coerceAtLeast(FINISH_WAIT_MIN_MS).coerceAtMost(maxOf(graceMs, FINISH_WAIT_CAP_MS))
         }
     }
 }

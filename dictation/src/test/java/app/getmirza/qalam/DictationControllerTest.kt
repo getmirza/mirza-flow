@@ -1,6 +1,7 @@
 package app.getmirza.qalam
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -1377,12 +1378,28 @@ class DictationControllerTest {
         speak(ServerMessage.Final("سلام"))
         controller.release()
 
-        assertTrue(ports.delays.last() <= 3_500)
+        assertTrue(ports.delays.last() <= 5_000)
+    }
+
+    @Test
+    fun `very short dictation waits long enough for the server's end`() {
+        // 24 Dec 2026: a one-second dictation gave up after 2 s and sent the audio again; the wait became 13 s.
+        controller.press()
+        ports.listener!!.onOpen()
+        record(1)
+        controller.release()
+
+        assertEquals(5_000L, ports.delays.last())
+        speak(ServerMessage.Final("سلام"), ServerMessage.Finished("tr1"))
+        ports.runDelayed() // the old wait ends after the answer
+        assertEquals("سلام" to "tr1", ports.cleanupArgs)
+        assertNull("the audio is not sent again", ports.asyncAudio)
     }
 
     @Test
     fun `wait is capped`() {
-        assertEquals(1_500L, DictationController.finishWaitMs(1_500, 0))
+        assertEquals(5_000L, DictationController.finishWaitMs(1_500, 0))
+        assertEquals(6_500L, DictationController.finishWaitMs(1_500, 10L * 32_000))
         assertEquals(46_500L.coerceAtMost(30_000), DictationController.finishWaitMs(1_500, 90L * 32_000))
         assertEquals(30_000L, DictationController.finishWaitMs(1_500, 3_600L * 32_000))
         // On-phone recognition has its own longer grace; the cap never shortens it.
