@@ -42,7 +42,7 @@ class NightlyUpdateTest {
     private lateinit var prefs: Prefs
     private lateinit var activity: Activity
 
-    private fun list(version: String) = """{"latest_version":"$version","update_url":"https://getmirza.ir/app/beta/mirza-qalam-$version.apk"}"""
+    private fun list(version: String) = """{"latest_version":"$version","update_url":"https://getmirza.ir/app/beta/mirza-qalam-$version.apk","sha256":"${"a".repeat(64)}"}"""
 
     @Before fun start() {
         AppIdentity.versionName = "0.32.0"
@@ -148,7 +148,7 @@ class NightlyUpdateTest {
 
     @Test fun `a version the public list calls too old must update, also to a nightly one`() {
         signIn(); switch(true)
-        answers["/dictation/config"] = """{"latest_version":"0.32.5","min_version":"0.32.5","update_url":"https://getmirza.ir/app/x.apk"}"""
+        answers["/dictation/config"] = """{"latest_version":"0.32.5","min_version":"0.32.5","update_url":"https://getmirza.ir/app/x.apk","sha256":"${"b".repeat(64)}"}"""
         val offer = check()!!
         assertEquals("0.33.0", offer.version)
         assertTrue(offer.required)

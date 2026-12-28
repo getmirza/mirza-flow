@@ -100,6 +100,19 @@ object Dates {
     /** "۹ آبان ۱۴۰۵": always with the year, for a document that is read long after. */
     fun fullDate(date: LocalDate, jalali: Boolean): String = dayMonth(date, date.minusYears(1), jalali)
 
+    /** The month a file was made in, as one number that sorts by time (140509); 0 for an unknown day. */
+    fun monthKey(epochSec: Long, jalali: Boolean, zone: ZoneId = ZoneId.systemDefault()): Int {
+        if (epochSec <= 0) return 0
+        val day = Instant.ofEpochSecond(epochSec).atZone(zone).toLocalDate()
+        return if (jalali) toJalali(day).let { it.year * 100 + it.month } else day.year * 100 + day.monthValue
+    }
+
+    /** "آذر ۱۴۰۵" for a [monthKey]. */
+    fun monthLabel(key: Int, jalali: Boolean): String {
+        val names = if (AppLanguage.isFa) (if (jalali) JALALI_MONTHS else GREGORIAN_MONTHS) else if (jalali) JALALI_MONTHS_EN else GREGORIAN_MONTHS_EN
+        return persianDigits("${names[key % 100 - 1]} ${key / 100}")
+    }
+
     /** "۱۰:۲۰" */
     fun time(at: ZonedDateTime): String = persianDigits(String.format(Locale.US, "%02d:%02d", at.hour, at.minute))
 

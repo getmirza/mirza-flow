@@ -46,7 +46,7 @@ object FastScrollMath {
  *
  * Use [wrap]: it returns a frame to add in place of the scroll view.
  */
-class FastScrollThumb private constructor(private val scroll: ScrollView) {
+class FastScrollThumb private constructor(private val scroll: ScrollView, private val scrolled: () -> Unit) {
     private val density = scroll.resources.displayMetrics.density
     private val grabPx = (48 * density).toInt()
     private val barPx = (5 * density).toInt()
@@ -108,6 +108,7 @@ class FastScrollThumb private constructor(private val scroll: ScrollView) {
     }
 
     init {
+        bar.alpha = 0f // [shown] is false until the first scroll
         bar.contentDescription = tr("نوار پیمایش سریع متن", "Fast scroll bar for the text")
         bar.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = Unit
@@ -128,6 +129,7 @@ class FastScrollThumb private constructor(private val scroll: ScrollView) {
     }
 
     private fun onScrolled() {
+        scrolled()
         refresh()
         if (range > 0) {
             setShown(true)
@@ -168,6 +170,7 @@ class FastScrollThumb private constructor(private val scroll: ScrollView) {
         private const val MATCH = android.view.ViewGroup.LayoutParams.MATCH_PARENT
 
         /** Puts a draggable thumb on [scroll]'s edge; returns the frame to add in place of [scroll] (not yet attached). */
-        fun wrap(scroll: ScrollView): FrameLayout = FastScrollThumb(scroll).frame()
+        /** [scrolled]: on every move; a scroll view tells only one listener, and the thumb is it. */
+        fun wrap(scroll: ScrollView, scrolled: () -> Unit = {}): FrameLayout = FastScrollThumb(scroll, scrolled).frame()
     }
 }

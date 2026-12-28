@@ -237,6 +237,19 @@ class LibraryDb private constructor(context: Context) : SQLiteOpenHelper(context
         writableDatabase.update("items", ContentValues().apply { put("tombstone", 1); putNull("local_key"); putNull("media_id"); put("updated_ms", now()) }, "uid = ?", arrayOf(uid))
     }
 
+    /** Runs [saves] as one write: a page of the account's list is there at once, or (on an error) not at all. */
+    @Synchronized
+    fun together(saves: () -> Unit) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            saves()
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     /**
      * Another account signed in on this phone ([AccountData]): what tied the rows to the old account goes, the files
      * here stay. Rows only in the old account, and its removals, are dropped; the local files are sent to the new
@@ -310,6 +323,7 @@ class LibraryDb private constructor(context: Context) : SQLiteOpenHelper(context
 class SqliteSyncStore(private val db: LibraryDb) : SyncStore {
     override fun rows() = db.syncRows()
     override fun save(row: SyncRow) = db.saveSync(row)
+    override fun together(saves: () -> Unit) = db.together(saves)
     override fun remove(uid: String) = db.removeSync(uid)
     override fun rowByKey(key: String) = db.syncRowByKey(key)
     override var cursor: String?

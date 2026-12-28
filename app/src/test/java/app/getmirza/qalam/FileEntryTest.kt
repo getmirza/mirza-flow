@@ -1,6 +1,7 @@
 package app.getmirza.qalam
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -95,5 +96,42 @@ class FileEntryTest {
         assertEquals(listOf("الف"), FileEntries.filter(all, null, "امروز", today, ZoneOffset.UTC).map { it.title })
         assertEquals(listOf("ب"), FileEntries.filter(all, null, "دیروز", today, ZoneOffset.UTC).map { it.title })
         assertEquals(emptyList<String>(), FileEntries.filter(all, null, "۱۴۰۳", today, ZoneOffset.UTC).map { it.title })
+    }
+
+    @Test fun `the words around a match are whole and written as in the text`() {
+        val text = "شروع. " + "حرف ".repeat(30) + "کتاب‌خانه‌ی مرکزی شهر " + "پایان ".repeat(30)
+        val line = FileEntries.around(text, FileEntries.normalize("كتابخانه"))!!
+        assertTrue(line, line.contains("کتاب‌خانه‌ی مرکزی شهر"))
+        assertTrue(line, line.startsWith("…حرف") && line.endsWith("پایان…"))
+        assertEquals("سلام دنیا", FileEntries.around("سلام دنیا", "دنیا"))
+        assertEquals(null, FileEntries.around("سلام دنیا", "ماه"))
+        // One very long word: cut, never lost.
+        assertTrue(FileEntries.around("x".repeat(300) + "abc" + "y".repeat(300), "abc")!!.contains("abc"))
+    }
+
+    @Test fun `what the index still has to read is ready, new or made again, newest first`() {
+        fun row(id: Int, state: SyncState = SyncState.TEXT_READY, tasks: List<String> = listOf("t$id")) =
+            SyncRow("u$id", "r$id", null, serverId = "s$id", kind = "document", title = "", createdMs = id * 1_000L, remoteState = state, taskRefs = tasks)
+        val rows = listOf(row(1), row(2), row(3, SyncState.TEXT_PENDING), row(4), row(5, tasks = listOf("t5", "again")))
+        val kept = mapOf("s2" to TextIndex.Kept("t2", ""), "s5" to TextIndex.Kept("t5", ""))
+        assertEquals(listOf("s5", "s4", "s1"), TextIndexRules.missing(rows, kept).map { it.serverId })
+        assertEquals("what failed last time waits for the others", listOf("s4", "s1", "s5"), TextIndexRules.missing(rows, kept, failed = setOf("s5")).map { it.serverId })
+    }
+
+    @Test fun `a file nobody named is called by how its text begins`() {
+        fun row(title: String) = SyncRow("u", "r", null, serverId = "s", kind = "document", title = title, createdMs = 1_000)
+        assertEquals("قرارداد اجاره", TextIndexRules.title(row("قرارداد اجاره"), "متن", jalali = true))
+        assertEquals("گزارش ماه", TextIndexRules.title(row(""), TextIndexRules.opening("# گزارش ماه\n"), jalali = true))
+        assertEquals("بدون عنوان", TextIndexRules.title(row(""), null, jalali = true))
+        assertEquals("---\n12:30".let(TextIndexRules::opening), "")
+    }
+
+    @Test fun `months sort by time and are named in the calendar of the user`() {
+        val utc = java.time.ZoneId.of("UTC")
+        val azar = java.time.LocalDate.of(2026, 12, 1).atStartOfDay(utc).toEpochSecond()
+        assertEquals(140509, Dates.monthKey(azar, true, utc))
+        assertEquals("آذر ۱۴۰۵", Dates.monthLabel(140509, true))
+        assertEquals("دسامبر ۲۰۲۶", Dates.monthLabel(Dates.monthKey(azar, false, utc), false))
+        assertEquals(0, Dates.monthKey(0, true, utc))
     }
 }

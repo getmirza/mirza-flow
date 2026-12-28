@@ -75,12 +75,16 @@ class FileRepository(context: Context, private val api: MirzaApi) {
      */
     fun remoteOnly(): List<FileEntry> {
         val jalali = Prefs(app).usesJalali()
-        val here = (library.list().map { "media:${it.id}" } + Sources.get(app).all().map { "source:${it.id}" }).toHashSet()
-        return RemoteDownload.onlyInAccount(LibraryDb.get(app).syncRows(), here)
-            .map { row ->
+        val rows = RemoteDownload.onlyInAccount(LibraryDb.get(app).syncRows(), keysHere(app))
+        // Without the index the files are still listed, only under their old names.
+        val kept = runCatching { TextIndex.get(app).kept() }.getOrDefault(emptyMap())
+        unread = TextIndexRules.missing(rows, kept).size
+        return rows.map { row ->
                 FileEntry(
                     kind = SyncRules.listKind(row.kind),
-                    title = if (row.kind == "recording" || row.kind == "voice") FileMeta.title(row.title, jalali, madeSec = row.createdMs / 1000) else row.title.ifBlank { tr("بدون عنوان", "Untitled") },
+                    title = TextIndexRules.title(row, kept[row.serverId]?.opening, jalali),
+                    // The name it came with still finds it, when the list shows how its text begins instead.
+                    text = row.title,
                     whenSec = row.createdMs / 1000,
                     status = when (row.remoteState) {
                         SyncState.TEXT_READY -> FileStatus.READY
@@ -95,6 +99,10 @@ class FileRepository(context: Context, private val api: MirzaApi) {
                 )
             }
     }
+
+    /** How many of [remoteOnly] have a text the search does not know yet ([TextIndexWorker] is still on its way). */
+    @Volatile var unread = 0
+        private set
 
     /** Dictations from the account. Empty when signed out or offline: the page then just shows less. */
     fun dictations(): List<FileEntry> {
@@ -126,5 +134,11 @@ class FileRepository(context: Context, private val api: MirzaApi) {
         if (mdUri == null) return ""
         val markdown = TextFiles.read(app, Uri.parse(mdUri)) ?: return ""
         return TranscriptDoc.body(markdown)
+    }
+
+    companion object {
+        /** The key of every file on this phone, as the sync record names it (`media:<id>`, `source:<id>`). */
+        fun keysHere(app: Context): Set<String> =
+            (RecordingLibrary(app).list().map { "media:${it.id}" } + Sources.get(app).all().map { "source:${it.id}" }).toHashSet()
     }
 }

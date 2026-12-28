@@ -538,9 +538,9 @@ class LibrarySyncTest {
         assertTrue(line(false, true, items).endsWith("فقط روی گوشی"))
         assertTrue(line(true, false, items).endsWith("همگام‌سازی خاموش"))
         assertTrue(line(true, true, items).endsWith("همگام‌شده"))
-        assertTrue(line(true, true, items + entry(SyncState.LOCAL_ONLY)).endsWith("۱ مورد منتظر ارسال"))
+        assertTrue(line(true, true, items + entry(SyncState.LOCAL_ONLY)).endsWith("۱ پرونده منتظر ارسال"))
         // Keyboard dictations are not library files and are not counted.
-        assertTrue(line(true, true, items + dictation).contains("۳ مورد"))
+        assertTrue(line(true, true, items + dictation).contains("۳ پرونده"))
     }
 
     @Test fun `the payload carries only what is known`() {

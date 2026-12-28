@@ -13,7 +13,13 @@ import java.io.IOException
  * again whenever it can be (the text may have been made again), and the copy answers when it cannot. Blocks: call it
  * off the main thread.
  */
-class LibraryText(context: Context, private val api: MirzaApi, private val trace: String? = null) {
+class LibraryText(
+    context: Context,
+    private val api: MirzaApi,
+    private val trace: String? = null,
+    /** False: only what the account says now, and no copy is written (the search index keeps the words itself). */
+    private val keep: Boolean = true,
+) {
     private val dir = File(context.applicationContext.filesDir, "library-texts")
 
     fun read(serverId: String): TextOutcome {
@@ -33,7 +39,7 @@ class LibraryText(context: Context, private val api: MirzaApi, private val trace
             val text = TextParser.assemble(pages) ?: return copyOr(copy, TextOutcome.Unreachable)
             when (text.state) {
                 TextState.READY -> {
-                    runCatching { dir.mkdirs(); copy.writeText(TextCopy.toJson(text)) }
+                    if (keep) runCatching { dir.mkdirs(); copy.writeText(TextCopy.toJson(text)) }
                     TextOutcome.Found(text)
                 }
                 TextState.EMPTY -> TextOutcome.NoText
@@ -56,6 +62,7 @@ class LibraryText(context: Context, private val api: MirzaApi, private val trace
     }
 
     private fun copyOr(copy: File, otherwise: TextOutcome): TextOutcome {
+        if (!keep) return otherwise
         val text = runCatching { copy.takeIf { it.isFile }?.readText() }.getOrNull()?.let(TextCopy::fromJson)
         if (text != null) {
             Monitoring.event("library_text_from_copy", emptyMap())

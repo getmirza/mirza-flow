@@ -76,7 +76,8 @@ object MirzaSheet {
                 addView(row(context, item) { dialog.dismiss(); item.action() })
             }
         }
-        dialog.setContentView(sheet)
+        // A long list (months, libraries) scrolls instead of running off the screen.
+        dialog.setContentView(MaxHeightScroll(context, context.resources.displayMetrics.heightPixels * 85 / 100).apply { addView(sheet) })
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setLayout(MATCH, WRAP)
@@ -497,8 +498,10 @@ fun android.widget.ProgressBar.styleMirza() {
     indeterminateTintList = android.content.res.ColorStateList.valueOf(MirzaTokens.primary.main)
 }
 
-/** A scroll box that grows with its content up to [maxHeightPx]. */
+/** A scroll box that grows with its content up to [maxHeightPx], or to what its parent has room for (the keyboard is up). */
 private class MaxHeightScroll(context: Context, private val maxHeightPx: Int) : ScrollView(context) {
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maxHeightPx, MeasureSpec.AT_MOST))
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val room = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) maxHeightPx else minOf(maxHeightPx, MeasureSpec.getSize(heightMeasureSpec))
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST))
+    }
 }

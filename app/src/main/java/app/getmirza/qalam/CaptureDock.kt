@@ -38,7 +38,7 @@ enum class RecordButtonLook(private val fa: String, private val en: String) {
 }
 
 /**
- * The two things one comes to Qalam for, at the bottom of the library: «ضبط» (right) and «اسکن».
+ * The ways to put something in the library, always at its bottom: «ضبط» (right, the main one), «اسکن» and «افزودن».
  * A tap on «ضبط» starts a recording; holding it asks what to record. While a recording runs the button shows the
  * timer and a tap goes back to the recording. The button never ends a recording.
  */
@@ -47,6 +47,7 @@ class CaptureDock(
     onRecordTap: () -> Unit,
     onRecordHold: () -> Unit,
     onScan: () -> Unit,
+    onAdd: () -> Unit,
 ) : LinearLayout(context) {
     private val recordIcon = IconView(context, Icon.MIC, MirzaTokens.white).apply { isClickable = false }
     private val recordLabel = context.text("", MirzaTokens.Type.button, MirzaTokens.white)
@@ -59,7 +60,7 @@ class CaptureDock(
         // The list scrolls under the buttons and fades into the page.
         background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(MirzaTokens.alpha(MirzaTokens.background, 0f), MirzaTokens.background, MirzaTokens.background))
-        setPadding(context.dp(24), context.dp(16), context.dp(24), context.dp(16))
+        setPadding(context.dp(16), context.dp(16), context.dp(16), context.dp(16))
 
         record.setOnClickListener { onRecordTap() }
         record.setOnLongClickListener {
@@ -67,16 +68,17 @@ class CaptureDock(
             onRecordHold()
             true
         }
-        val scan = pill(
-            IconView(context, Icon.SCAN, MirzaTokens.textPrimary).apply { isClickable = false },
-            context.text(tr("اسکن", "Scan"), MirzaTokens.Type.button),
-        )
-        scan.background = rounded(MirzaTokens.paper, MirzaTokens.buttonOutlined)
-        scan.contentDescription = tr("اسکن سند با دوربین", "Scan a document with the camera")
-        scan.setOnClickListener { onScan() }
-
-        addView(record, LayoutParams(0, context.dp(HEIGHT_DP), 1f))
-        addView(scan, LayoutParams(0, context.dp(HEIGHT_DP), 1f).apply { marginStart = context.dp(12) })
+        addView(record, LayoutParams(0, context.dp(HEIGHT_DP), 1.3f))
+        fun add(icon: Icon, label: String, description: String, onTap: () -> Unit) = addView(pill(
+            IconView(context, icon, MirzaTokens.textPrimary).apply { isClickable = false },
+            context.text(label, MirzaTokens.Type.button),
+        ).apply {
+            background = rounded(MirzaTokens.paper, MirzaTokens.buttonOutlined)
+            contentDescription = description
+            setOnClickListener { onTap() }
+        }, LayoutParams(0, context.dp(HEIGHT_DP), 1f).apply { marginStart = context.dp(8) })
+        add(Icon.SCAN, tr("اسکن", "Scan"), tr("اسکن سند با دوربین", "Scan a document with the camera"), onScan)
+        add(Icon.PLUS, tr("افزودن", "Add"), tr("افزودن فایل یا لینک", "Add a file or a link"), onAdd)
         showRecorder(RecorderHub.State())
     }
 
@@ -84,7 +86,8 @@ class CaptureDock(
     fun showRecorder(state: RecorderHub.State) {
         val look = RecordButtonLook.of(state.phase)
         val ready = look == RecordButtonLook.READY
-        val label = if (ready) look.label else "${look.label} ${Dates.clock(state.elapsedMs)}"
+        // The bar at the top says what is being recorded; here the clock and the colour are enough.
+        val label = if (ready) look.label else Dates.clock(state.elapsedMs)
         if (shown == look to label) return
         shown = look to label
         recordLabel.text = label
@@ -94,7 +97,7 @@ class CaptureDock(
         recordIcon.invalidate()
         recordIcon.set(Icon.MIC, recordIcon.tint)
         record.background = if (ready) rounded(MirzaTokens.record, null) else rounded(MirzaTokens.paper, accent)
-        record.contentDescription = if (ready) tr("شروع ضبط؛ نگه دارید تا نوع ضبط را انتخاب کنید", "Start recording; hold to choose what to record") else tr("برگشت به ضبط", "Back to the recording")
+        record.contentDescription = if (ready) tr("شروع ضبط؛ نگه دارید تا نوع ضبط را انتخاب کنید", "Start recording; hold to choose what to record") else tr("${look.label}؛ برگشت به ضبط", "${look.label}; back to the recording")
     }
 
     private fun pill(icon: IconView, label: TextView) = LinearLayout(context).apply {

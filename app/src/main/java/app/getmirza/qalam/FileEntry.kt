@@ -71,30 +71,52 @@ object FileEntries {
         query: String,
         today: LocalDate = LocalDate.now(),
         zone: ZoneId = ZoneId.systemDefault(),
+        /** For each word, the files of the account whose text has it ([TextIndex.having]): their text is not in the entry. */
+        inAccountTexts: Map<String, Set<String>> = emptyMap(),
     ): List<FileEntry> {
-        val words = normalize(query).split(' ').filter { it.isNotEmpty() }
+        val words = words(query)
         return entries.filter { entry ->
             (kind == null || entry.kind == kind) && (words.isEmpty() || run {
                 val all = normalize(entry.title) + " " + normalize(entry.text) + " " + normalize(Dates.searchWords(entry.whenSec, today, zone))
-                words.all { all.contains(it) }
+                words.all { all.contains(it) || entry.remote?.serverId?.let { id -> id in inAccountTexts[it].orEmpty() } == true }
             })
         }
     }
+
+    /** The words of a search, [normalize]d. */
+    fun words(query: String): List<String> = normalize(query).split(' ').filter { it.isNotEmpty() }
 
     /**
      * Makes two spellings of the same Persian word equal: Arabic ي and ك, the half-space, the
      * stretching line, Persian and Arabic digits, and capital letters all become the plain form.
      */
     fun normalize(text: String): String = buildString(text.length) {
-        for (c in text.trim()) {
-            when (c) {
-                'ي', 'ى' -> append('ی')
-                'ك' -> append('ک')
-                '‌', 'ـ' -> Unit
-                in '۰'..'۹' -> append('0' + (c - '۰'))
-                in '٠'..'٩' -> append('0' + (c - '٠'))
-                else -> append(c.lowercaseChar())
-            }
-        }
+        for (c in text.trim()) plain(c)?.let { append(it) }
     }
+
+    private fun plain(c: Char): Char? = when (c) {
+        'ي', 'ى' -> 'ی'
+        'ك' -> 'ک'
+        '‌', 'ـ' -> null
+        in '۰'..'۹' -> '0' + (c - '۰')
+        in '٠'..'٩' -> '0' + (c - '٠')
+        else -> c.lowercaseChar()
+    }
+
+    /** A few words around the first place [word] (already [normalize]d) is in [text], as it is written there; null when it is not. */
+    fun around(text: String, word: String): String? {
+        val plain = StringBuilder(text.length)
+        val places = IntArray(text.length)
+        text.forEachIndexed { i, c -> plain(c)?.let { places[plain.length] = i; plain.append(it) } }
+        val at = plain.indexOf(word).takeIf { it >= 0 && word.isNotEmpty() } ?: return null
+        val from = (places[at] - AROUND_BEFORE).coerceAtLeast(0)
+        val to = (from + AROUND_CHARS).coerceAtMost(text.length)
+        // Only whole words: one cut at either end is left out (never the found one).
+        val start = if (from == 0) 0 else text.indexOf(' ', from).takeIf { it in from..places[at] }?.plus(1) ?: places[at]
+        val end = if (to == text.length) to else text.lastIndexOf(' ', to).takeIf { it > places[at + word.length - 1] } ?: to
+        return (if (start > 0) "…" else "") + text.substring(start, end).replace(Regex("\\s+"), " ").trim() + (if (end < text.length) "…" else "")
+    }
+
+    private const val AROUND_BEFORE = 30
+    private const val AROUND_CHARS = 110
 }

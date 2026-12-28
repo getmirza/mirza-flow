@@ -27,6 +27,9 @@ interface SyncStore {
     /** Where the changes feed stopped; saved after every page that was applied. */
     var cursor: String?
 
+    /** Many saves at once (a page of the account's list): one write to the disk instead of one each. */
+    fun together(saves: () -> Unit) = saves()
+
     /** True once the whole feed was read at least once: before that nothing new is sent (see [LibrarySync.run]). */
     var pulledOnce: Boolean
 }
@@ -129,8 +132,10 @@ class LibrarySync(
         var made = 0
         for (page in 1..MAX_PAGES) {
             val answer = api.changes(cursor, PAGE_SIZE, trace)
-            for (remote in answer.items) {
-                if (apply(remote, keys, copies, index)) made++
+            store.together {
+                for (remote in answer.items) {
+                    if (apply(remote, keys, copies, index)) made++
+                }
             }
             count += answer.items.size
             val next = answer.nextCursor

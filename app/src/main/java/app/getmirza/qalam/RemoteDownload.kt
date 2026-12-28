@@ -148,7 +148,7 @@ class RemoteDownloads private constructor(context: Context) {
             else -> return DownloadResult.NoText
         }
         val spoken = found.text.spoken
-        val title = AppLibraryHost.remoteTitle(row!!, Prefs(app).usesJalali())
+        val title = AppLibraryHost.shownTitle(app, row!!)
         val remoteId = RemoteDocs.id(uid)
         // Under the sync's lock: a run in progress holds its own copy of the row and would write the old one back.
         val (item, uri, kept) = synchronized(LibrarySync.LOCK) {
@@ -165,7 +165,8 @@ class RemoteDownloads private constructor(context: Context) {
             val kept = RemoteDocs.read(app, remoteId)
             val markdown = RemoteDownload.markdown(title, spoken, kept) ?: return DownloadResult.NoText
             val uri = runCatching { TextFiles.create(app, TranscriptDoc.safeName(title).ifBlank { tr("متن", "Text") }, markdown).first }.getOrElse {
-                Report.problem("remote_download_failed", it.message ?: it::class.java.simpleName, it)
+                // Only what kind of failure: its message can hold the file's name.
+                Report.problem("remote_download_failed", it::class.java.simpleName)
                 return DownloadResult.Failed
             }
             unfinished.edit().putString(uid, uri.toString()).commit()
@@ -216,14 +217,14 @@ class RemoteDownloads private constructor(context: Context) {
                 RemoteDownload.bulk(db.syncRows(), here, later = failedLast) { row ->
                     // Whatever goes wrong for one entry (a full disk while saving) is that entry's failure, not the run's.
                     val one = runCatching { download(row.uid, api) }.getOrElse {
-                        Report.problem("remote_download_failed", it.message ?: it::class.java.simpleName, it)
+                        Report.problem("remote_download_failed", it::class.java.simpleName)
                         DownloadResult.Failed
                     }
                     if (one == DownloadResult.Failed || one == DownloadResult.Unreachable) failed += row.uid
                     one
                 }
             } catch (e: Exception) {
-                Report.problem("remote_download_failed", e.message ?: e::class.java.simpleName, e)
+                Report.problem("remote_download_failed", e::class.java.simpleName)
                 RemoteDownload.BulkResult(0, 0, stop = RemoteDownload.Stop.NOT_SAVED)
             } finally {
                 failedLast = failed

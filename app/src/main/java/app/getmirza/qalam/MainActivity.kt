@@ -34,6 +34,8 @@ class MainActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor { Thread(it, "mirza-main") }
     /** Reads the list from the phone itself, on its own queue: it never waits behind a call to the server on [io]. */
     private val lists = Executors.newSingleThreadExecutor { Thread(it, "mirza-lists") }
+    /** A search in the library, so typing never waits for a list being read. */
+    private val searches = Executors.newSingleThreadExecutor { Thread(it, "mirza-search") }
     /** Only [lists] touches it: the rows of this screen were put up once. */
     private var listed = false
     private var appliedDark = false
@@ -48,14 +50,12 @@ class MainActivity : Activity() {
     private lateinit var accountPage: AccountScreen
     /** «پشتیبان بدون اینترنت» offered on the library page, once, after the first online text. */
     private lateinit var backupOffer: BackupCard
-    private var signInView: View? = null
-    /** The first-run steps while they are on screen. */
-    private var onboarding: OnboardingScreen? = null
     private val pages = HashMap<Page, View>()
     private var page = Page.FILES
 
     private var recordings = emptyList<FileEntry>()
     private var sources = emptyList<FileEntry>()
+    private var arriving = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         appliedDark = Appearance.apply(this)
@@ -67,41 +67,44 @@ class MainActivity : Activity() {
         api = MirzaApi(prefs)
         files = FileRepository(this, api)
         starter = RecordStarter(this)
-        // Before the first run can end below: who sees the keyboard's moved notice is fixed from the first run as it
-        // was when this version started.
+        // Before the first start is marked below: who sees the keyboard's moved notice is who had the app before.
         KeyboardMove.showNotice(this, prefs)
+        val first = !prefs.onboardingCompleted
+        if (first) firstStart()
 
         setContentView(buildScreen())
         page = savedInstanceState?.getString(KEY_PAGE)?.let { runCatching { Page.valueOf(it) }.getOrNull() } ?: Page.FILES
         show(page)
         RecorderHub.addListener(recorderListener)
         LibraryTranscriber.get(this).addListener(textsListener)
+        LibrarySyncing.addListener(textsListener)
         Sources.get(this).addListener(textsListener)
         handle(intent)
         checkForUpdate()
         // Not when the app opened with a shared file: its own message must stay on screen.
-        if (savedInstanceState == null && onboarding == null && intent?.action == Intent.ACTION_MAIN) starter.hintHold()
+        if (savedInstanceState == null && !first && intent?.action == Intent.ACTION_MAIN) starter.hintHold()
     }
 
     private fun buildScreen(): View {
         top = LibraryTop(this, topActions)
         backupOffer = BackupCard(this, prefs, api, library = true).also { top.addCard(it.view) }
-        filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onAdd = { addSheet() }, onGetText = { getText(it) }, library = Library.active(prefs), onOlder = { olderRecordings(it) },
+        filesPage = FilesScreen(this, onOpen = { openFile(it) }, onHold = { fileMenu(it) }, onGetText = { getText(it) }, onOlder = { olderRecordings(it) },
             onNewLibrary = { newLibrary() },
-            onAsk = { question, libraryId, name -> openAsk("search", question, libraryId, name) },
+            onAsk = { question, libraryId, name, from -> openAsk(from, question, libraryId, name) },
             onAccount = { show(Page.ACCOUNT) },
-            onHistory = { startActivity(AskActivity.intent(this)) },
             signedIn = { api.auth.isSignedIn },
             onPickFile = { Monitoring.event("empty_library_tap", mapOf("way" to "file")); pickFile() },
             onLink = { Monitoring.event("empty_library_tap", mapOf("way" to "link")); askLink() },
-            waiting = { api.auth.isSignedIn && prefs.librarySync },
+            onSignIn = { Monitoring.event("empty_library_tap", mapOf("way" to "sign_in")); signIn() },
             bars = top.view,
             swipes = { swipes(it) },
-            onDownloadAll = { confirmDownloadAll(it) })
+            onDownloadAll = { confirmDownloadAll(it) },
+            texts = { TextIndex.get(this) },
+            background = { task -> if (!searches.isShutdown) searches.execute { runCatching(task::run).onFailure { Report.problem("library_search_failed", it.message ?: it::class.java.simpleName, it) } } })
         accountPage = AccountScreen(this, prefs, api, accountActions)
         pages[Page.FILES] = filesPage.view
         pages[Page.ACCOUNT] = accountPage.view
-        dock = CaptureDock(this, onRecordTap = { starter.tap() }, onRecordHold = { starter.hold() }, onScan = { startScan("dock") })
+        dock = CaptureDock(this, onRecordTap = { starter.tap() }, onRecordHold = { starter.hold() }, onScan = { startScan("dock") }, onAdd = { addSheet() })
 
         val content = FrameLayout(this)
         pages.values.forEach { content.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
@@ -111,23 +114,6 @@ class MainActivity : Activity() {
             // The library scrolls under the record and scan buttons.
             addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
             addView(dock, FrameLayout.LayoutParams(MATCH, WRAP, android.view.Gravity.BOTTOM))
-        }
-        if (!prefs.onboardingCompleted) {
-            // The first run: one page (owner, 27 Dec). No keyboard step: it left Qalam (owner, 24 Nov).
-            val firstRun = OnboardingScreen(
-                this, prefs, api,
-                onSignedIn = { afterSignIn(null) },
-                askMicrophone = { requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_DICTATION_MIC) },
-                onDone = { finishSignInPage() },
-                keyboardStep = false,
-                onePage = true,
-            )
-            // A run restored past its last step (an older version stopped at the keyboard) ends inside the constructor.
-            if (!prefs.onboardingCompleted) {
-                onboarding = firstRun
-                signInView = firstRun.view
-                root.addView(signInView, FrameLayout.LayoutParams(MATCH, MATCH))
-            }
         }
         // System bars and the on-screen keyboard: pad the screen so nothing hides under them; hide the buttons while typing.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -140,6 +126,16 @@ class MainActivity : Activity() {
             WindowInsetsCompat.CONSUMED
         }
         return root
+    }
+
+    /**
+     * The very first start: straight to the library, whose empty page says what the app does (owner, 28 Dec: the first
+     * run is wrong; half of the new phones stopped at the welcome page). Signing in is asked when something needs it.
+     */
+    private fun firstStart() {
+        if (prefs.firstOpenAtMs == 0L) prefs.firstOpenAtMs = System.currentTimeMillis()
+        prefs.onboardingCompleted = true
+        Monitoring.event("first_home", mapOf("signed_in" to api.auth.isSignedIn))
     }
 
     private var typing = false
@@ -155,7 +151,7 @@ class MainActivity : Activity() {
         pages.forEach { (p, v) -> v.visibility = if (p == target) View.VISIBLE else View.GONE }
         showDock()
         updateBack()
-        if (signInView == null) Monitoring.screen(target.screen)
+        Monitoring.screen(target.screen)
         currentFocus?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
         when (target) {
             Page.FILES -> { filesPage.showAccount(); loadFiles() }
@@ -217,17 +213,17 @@ class MainActivity : Activity() {
         val jalali = prefs.usesJalali()
         val all = FileEntries.newestFirst(recordings + sources)
         top.showSummary(LibrarySummary.line(all, api.auth.isSignedIn, prefs.librarySync))
-        filesPage.show(all, jalali)
+        filesPage.show(all, jalali, arriving, files.unread)
     }
 
-    /** «از قلم بپرس» under the search bar: a new conversation that starts with what was typed. */
+    /** «بپرس» beside the search: a new conversation that starts with what was typed, or the page itself when nothing was. */
     private fun openAsk(from: String, question: String, libraryId: String?, libraryName: String?) {
-        Monitoring.event("ask_entry", mapOf("from" to from))
+        Monitoring.event("ask_entry", mapOf("from" to from, "empty" to question.isEmpty()))
         if (!api.auth.isSignedIn) {
             Snack.show(this, tr("برای پرسیدن از کتابخانه وارد حساب میرزا شوید.", "Sign in to Mirza to ask your library."))
             return signIn()
         }
-        startActivity(AskActivity.intent(this, question, libraryId, libraryName))
+        startActivity(if (question.isEmpty()) AskActivity.intent(this) else AskActivity.intent(this, question, libraryId, libraryName))
     }
 
     private fun openFile(entry: FileEntry) {
@@ -371,7 +367,11 @@ class MainActivity : Activity() {
     /** «ضبط‌های قبلی» answered: ask to read audio files, or put the card away. */
     private fun olderRecordings(find: Boolean) {
         Monitoring.event("older_recordings", mapOf("find" to find))
-        if (find) requestPermissions(arrayOf(RecordingLibrary.READ_AUDIO), REQ_OLDER_RECORDINGS)
+        if (find) MirzaDialog.show(this, tr("ضبط‌های قبلی را برگردانید", "Bring back earlier recordings"),
+            tr("اگر میرزا قلم را پاک و دوباره نصب کرده‌اید، ضبط‌هایتان هنوز روی گوشی است. با اجازه‌ی دیدن فایل‌های صوتی دوباره اینجا می‌آیند و متنشان از حساب شما برمی‌گردد.", "If you removed and reinstalled Mirza Qalam, your recordings are still on the phone. Allow access to audio files and they come back here, with their text from your account."), listOf(
+                DialogButton(tr("نه", "No")),
+                DialogButton(tr("پیدا کردن", "Find them"), DialogButton.Style.PRIMARY) { requestPermissions(arrayOf(RecordingLibrary.READ_AUDIO), REQ_OLDER_RECORDINGS) },
+            ))
         else { prefs.olderRecordingsCardClosed = true; refreshOlderCard() }
     }
 
@@ -489,13 +489,12 @@ class MainActivity : Activity() {
 
     // ---- Adding a link or a file (plan §5.5) -------------------------------------------------------------
 
-    /** «+ افزودن»: paste a link, or pick a file from the phone. */
+    /** «افزودن»: a file from the phone, or a link. */
     private fun addSheet() {
         Monitoring.event("add_sheet", emptyMap())
         MirzaSheet.show(this, tr("افزودن", "Add"), listOf(
-            SheetItem(Icon.SCAN, tr("اسکن سند", "Scan a document"), tr("برگه، رسید، کتاب یا کارت را با دوربین بگیرید", "Capture a page, receipt, book or card with the camera")) { startScan("add_sheet") },
-            SheetItem(Icon.GLOBE, tr("چسباندن لینک", "Paste a link"), tr("یوتیوب، توییت، اینستاگرام، تلگرام، صفحه‌ی وب", "YouTube, a tweet, Instagram, Telegram, a web page")) { askLink() },
             SheetItem(Icon.TEXT, tr("فایل از گوشی", "File from phone"), tr("عکس، PDF، Word، متن یا صدا", "Photo, PDF, Word, text or audio")) { pickFile() },
+            SheetItem(Icon.GLOBE, tr("چسباندن لینک", "Paste a link"), tr("یوتیوب، توییت، اینستاگرام، تلگرام، صفحه‌ی وب", "YouTube, a tweet, Instagram, Telegram, a web page")) { askLink() },
         ), subtitle = tr("متن، عنوان و خلاصه‌اش خودش می‌آید. خواندن لینک و سند از اعتبارتان کم می‌کند.", "Its text, title and summary come by themselves. Reading links and documents uses your credit."))
     }
 
@@ -595,6 +594,7 @@ class MainActivity : Activity() {
         override fun update() = updater.updateNow()
         override fun installUpdate() = updater.installNow()
         override fun cancelUpdate() = updater.cancelDownload()
+        override fun libraries() { show(Page.FILES); filesPage.openLibraries() }
     }
 
     private fun refreshMovedNotice() = top.showMovedNotice(KeyboardMove.showNotice(this, prefs))
@@ -655,7 +655,9 @@ class MainActivity : Activity() {
     private fun readFiles(jalali: Boolean, withText: Boolean) {
         val found = runCatching { files.recordings(jalali, withText) }.getOrDefault(emptyList())
         val added = runCatching { files.sources(withText) + files.remoteOnly() }.getOrDefault(emptyList())
-        main.post { if (!isDestroyed) { recordings = found; sources = added; showFiles() } }
+        // Signed in and the account's list never read yet: its files are on their way.
+        val coming = api.auth.isSignedIn && prefs.librarySync && !SqliteSyncStore(LibraryDb.get(this)).pulledOnce
+        main.post { if (!isDestroyed) { recordings = found; sources = added; arriving = coming; showFiles() } }
     }
 
     // ---- What Android sends ----------------------------------------------------------------------------
@@ -696,32 +698,18 @@ class MainActivity : Activity() {
         }
     }
 
-    /** The sign-in card, or the first screen's panel, starts here; when the account is signed in, [afterSignIn] goes on. */
+    /** The sign-in card starts here; when the account is signed in, [afterSignIn] goes on. */
     private fun signIn() = SignIn.start(this, api) { afterSignIn(null) }
 
     private fun afterSignIn(error: String?) {
         if (isDestroyed) return
         if (error != null) return Snack.show(this, error, long = true)
-        // During the first run the next step is trying dictation; otherwise the sign-in page simply closes.
-        onboarding?.signedIn() ?: run {
-            finishSignInPage()
-            Snack.show(this, tr("وارد شدید", "You're signed in"))
-        }
+        FirstRun.of(prefs).step(FirstRun.Step.SIGN_IN, FirstRun.Result.DONE)
+        Snack.show(this, tr("وارد شدید", "You're signed in"))
         // Signed in through the browser from a file's page: that page is gone, so its text starts and it opens again.
         AppLibraryHost.continueAsked(this) { SignedInTasks.run(this) }
         accountPage.refresh { filesPage.showAccount() }
         loadFiles()
-    }
-
-    private fun finishSignInPage() {
-        prefs.onboardingCompleted = true
-        signInView?.let { (it.parent as? FrameLayout)?.removeView(it) }
-        signInView = null
-        onboarding?.destroy()
-        onboarding = null
-        updateBack()
-        Monitoring.event("onboarding_done", mapOf("signed_in" to api.auth.isSignedIn))
-        Monitoring.screen(page.screen)
     }
 
     /** A shared audio file is kept on the phone first; one file opens at once, several show in Files. */
@@ -748,8 +736,6 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         starter.onPermissionResult(requestCode, permissions, grantResults)
         OwnVoiceRow.onMicAnswer(this, requestCode)
-        if (requestCode == REQ_DICTATION_MIC) onboarding?.refresh()
-        if (requestCode == REQ_DICTATION_MIC) MicPermission.afterResult(this)
         if (requestCode == REQ_OLDER_RECORDINGS) {
             val granted = RecordingLibrary.canSeeOlder(this)
             Monitoring.event("older_recordings_permission", mapOf("granted" to granted))
@@ -775,23 +761,12 @@ class MainActivity : Activity() {
 
     // ---- Lifecycle ---------------------------------------------------------------------------------------
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) onboarding?.refresh()
-    }
-
-    override fun onStop() {
-        super.onStop()
-        if (!isChangingConfigurations) onboarding?.stopped()
-    }
-
     override fun onResume() {
         super.onResume()
         if (Appearance.changed(this, appliedDark)) { recreate(); return }
         showRecorder()
         refreshMovedNotice()
-        if (prefs.onboardingCompleted) SessionNotice.showIfNeeded(this, prefs, api) { afterSignIn(null) }
-        onboarding?.refresh()
+        SessionNotice.showIfNeeded(this, prefs, api) { afterSignIn(null) }
         accountPage.refresh { filesPage.showAccount() }
         filesPage.showAccount()
         backupOffer.refresh()
@@ -827,7 +802,7 @@ class MainActivity : Activity() {
 
     private fun updateBack() {
         if (Build.VERSION.SDK_INT < 33) return
-        val wanted = page != Page.FILES && signInView == null
+        val wanted = page != Page.FILES
         if (wanted == backRegistered) return
         backRegistered = wanted
         val callback = backToHome ?: return
@@ -838,7 +813,7 @@ class MainActivity : Activity() {
     @Suppress("GestureBackNavigation")
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (page != Page.FILES && signInView == null) show(backTarget()) else @Suppress("DEPRECATION") super.onBackPressed()
+        if (page != Page.FILES) show(backTarget()) else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     /** Back from any page but the library goes to the library. */
@@ -847,6 +822,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         RecorderHub.removeListener(recorderListener)
         LibraryTranscriber.get(this).removeListener(textsListener)
+        LibrarySyncing.removeListener(textsListener)
         Sources.get(this).removeListener(textsListener)
         accountPage.destroy()
         backupOffer.destroy()
@@ -854,6 +830,7 @@ class MainActivity : Activity() {
         main.removeCallbacksAndMessages(null)
         io.shutdownNow()
         lists.shutdownNow()
+        searches.shutdownNow()
         super.onDestroy()
     }
 
@@ -869,7 +846,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val KEY_PAGE = "page"
-        private const val REQ_DICTATION_MIC = 31
         private const val REQ_OLDER_RECORDINGS = 71
         private const val REQ_PICK_FILE = 32
         private val AUDIO_NAME = Regex("\\.(m4a|mp3|ogg|oga|opus|wav|aac|amr|flac|3gp|mp4|mkv|webm|mov)$", RegexOption.IGNORE_CASE)

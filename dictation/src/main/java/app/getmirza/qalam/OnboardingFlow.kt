@@ -114,7 +114,7 @@ object OnboardingFlow {
      * «EVERYWHERE» (before 0.13.1) is the end; anything unknown starts again. A step whose work is already done
      * (signed in, engine on the phone) moves on.
      */
-    fun restore(saved: String, signedIn: Boolean, offlineReady: Boolean, onePage: Boolean = false): OnboardingStep {
+    fun restore(saved: String, signedIn: Boolean, offlineReady: Boolean): OnboardingStep {
         val step = if (saved == "EVERYWHERE") OnboardingStep.READY
         else OnboardingStep.entries.firstOrNull { it.name == saved } ?: OnboardingStep.WELCOME
         return when (step) {
@@ -130,8 +130,7 @@ object OnboardingFlow {
             OnboardingStep.FROM -> OnboardingStep.KEYBOARD
             // The models page likewise, only while unanswered.
             OnboardingStep.MODELS -> OnboardingStep.KEYBOARD
-            // One page only: a run an older version left on the download goes back to that page.
-            OnboardingStep.DOWNLOAD -> if (offlineReady) OnboardingStep.KEYBOARD else if (onePage) OnboardingStep.WELCOME else step
+            OnboardingStep.DOWNLOAD -> if (offlineReady) OnboardingStep.KEYBOARD else step
             else -> step
         }
     }

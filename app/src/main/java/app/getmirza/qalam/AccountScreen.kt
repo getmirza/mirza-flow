@@ -40,6 +40,8 @@ class AccountScreen(
         fun update()
         fun installUpdate()
         fun cancelUpdate()
+        /** «کتابخانه‌ها»: the list of libraries, a new one, and bringing the account's files to the phone. */
+        fun libraries()
     }
 
     private val context get() = activity
@@ -198,7 +200,7 @@ class AccountScreen(
                 OfflineDictations.clear(activity) // the history's on-phone dictations leave with the account (owner, 4 Dec)
                 OfflineFallbackDownloads.onSignOut(activity)
                 RemoteDocs.clear(activity)
-                Thread({ app.getmirza.library.AgentRunner.forgetAccount(activity.applicationContext) }, "mirza-agent-forget").start()
+                Thread({ app.getmirza.library.AgentRunner.forgetAccount(activity.applicationContext); TextIndex.get(activity).clear() }, "mirza-agent-forget").start()
                 Monitoring.event("sign_out")
                 credit = null
                 drawProfile()
@@ -254,6 +256,22 @@ class AccountScreen(
         addView(ToggleRow(context, tr("همگام‌سازی کتابخانه", "Library sync"), tr("نام، تاریخ و وضعیت فایل‌ها در حساب شما نگه داشته می‌شود تا با گوشی تازه یا نصب دوباره، فهرست برگردد؛ خود صدا فقط وقتی متن می‌خواهید می‌رود", "The names, dates and states of your files are kept in your account, so a new phone or a reinstall gets the list back; the audio itself goes only when you ask for a text")).apply {
             isChecked = prefs.librarySync
             onChange = { on -> prefs.librarySync = on; if (on) LibrarySyncing.kick(activity) }
+        })
+        addView(rowDivider(context))
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = activity.dp(MirzaTokens.Size.LIST_ROW)
+            isClickable = true
+            background = pressable(activity)
+            contentDescription = tr("کتابخانه‌ها", "Libraries")
+            setOnClickListener { actions.libraries() }
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(activity.text(tr("کتابخانه‌ها", "Libraries"), MirzaTokens.Type.body1))
+                addView(activity.text(tr("کتابخانه‌ی تازه، و آوردن متن پرونده‌ها روی گوشی", "A new library, and bringing the files' texts to the phone"), MirzaTokens.Type.caption, MirzaTokens.textSecondary))
+            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(IconView(activity, Icon.CHEVRON_START, MirzaTokens.textSecondary).apply { isClickable = false }, LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)))
         })
     }
 

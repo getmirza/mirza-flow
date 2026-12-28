@@ -42,6 +42,7 @@ object AccountData {
                 LibraryDb.get(context).forgetAccount()
                 AskSyncRunner.forgetAccount(context)
                 AgentRunner.forgetAccount(context)
+                TextIndex.get(context).clear()
                 prefs.activeLibrary = "main"
             }
             ok.onFailure { Report.problem("account_data_reset_failed", it.message ?: it::class.java.simpleName, it) }

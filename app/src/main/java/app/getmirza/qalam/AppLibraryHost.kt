@@ -218,7 +218,7 @@ class AppLibraryHost(context: Context) : LibraryHost {
         }
         return FileInfo(
             key = "remote:$uid",
-            title = remoteTitle(row, jalali()),
+            title = shownTitle(app, row),
             icon = kind.icon,
             whenSec = row.createdMs / 1000,
             durationMs = row.durationMs ?: 0,
@@ -360,6 +360,10 @@ class AppLibraryHost(context: Context) : LibraryHost {
         /** The title an entry that is only in the account is shown with; a downloaded file keeps it. */
         fun remoteTitle(row: SyncRow, jalali: Boolean): String =
             if (row.kind == "recording" || row.kind == "voice") FileMeta.title(row.title, jalali, madeSec = row.createdMs / 1000) else row.title.ifBlank { tr("بدون عنوان", "Untitled") }
+
+        /** [remoteTitle], or how its text begins when nobody named it: the list, the file's page and a download say the same. */
+        fun shownTitle(context: Context, row: SyncRow): String =
+            TextIndexRules.title(row, row.serverId?.let { TextIndex.get(context).opening(it) }, Prefs(context).usesJalali())
 
         /** The phone's own id behind a page key (a recording or a link/document); null for an entry only in the account. */
         fun localId(key: String): Long? = when {

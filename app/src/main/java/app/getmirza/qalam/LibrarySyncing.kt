@@ -131,6 +131,15 @@ object LibrarySyncing {
 
     internal fun maxAttempts() = MAX_ATTEMPTS
 
+    // ---- The screens that show the library ----
+
+    private val listeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+
+    /** [listener] runs, on any thread, when a run brought the library up to date or more texts became searchable. */
+    fun addListener(listener: () -> Unit) { listeners += listener }
+    fun removeListener(listener: () -> Unit) { listeners -= listener }
+    internal fun changed() = listeners.forEach { it() }
+
     // ---- «فقط پردازش»: the text is wanted, the entry is not listed (nothing is deleted either way) ----
 
     private fun flags(context: Context) = context.getSharedPreferences("library_process_only", Context.MODE_PRIVATE)
@@ -157,8 +166,13 @@ class LibrarySyncWorker(context: Context, params: WorkerParameters) : Worker(con
             return Result.success()
         }
         return when (outcome) {
+            LibrarySync.Outcome.DONE -> {
+                LibrarySyncing.changed()
+                TextIndexWorker.kick(applicationContext)
+                Result.success()
+            }
             // Off or signed out: nothing to retry; signing in or switching on runs it again.
-            LibrarySync.Outcome.DONE, LibrarySync.Outcome.OFF, LibrarySync.Outcome.SIGNED_OUT -> Result.success()
+            LibrarySync.Outcome.OFF, LibrarySync.Outcome.SIGNED_OUT -> Result.success()
             LibrarySync.Outcome.LATER -> {
                 val attempt = runAttemptCount + 1
                 if (attempt == REPORT_AFTER_ATTEMPTS) Report.problem("library_sync_delayed", "attempts=$attempt", null, mapOf("attempts" to attempt.toString()))

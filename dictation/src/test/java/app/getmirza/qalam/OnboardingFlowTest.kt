@@ -313,12 +313,6 @@ class OnboardingFlowTest {
         assertEquals(listOf(OnboardingFlow.Tip.DICTATION), OnboardingFlow.closingTips(fullKeyboard = false).map { it.kind })
     }
 
-    @Test
-    fun `a run an older version left on the download starts on Qalam's one page`() {
-        assertEquals(WELCOME, OnboardingFlow.restore("DOWNLOAD", signedIn = false, offlineReady = false, onePage = true))
-        assertEquals(DOWNLOAD, OnboardingFlow.restore("DOWNLOAD", signedIn = false, offlineReady = false))
-    }
-
     // ---- Funnel events ------------------------------------------------------------------------------
 
     @Test fun `first step event has no previous step`() {
