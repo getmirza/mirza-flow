@@ -94,6 +94,13 @@ class TranscriptAccumulator {
     private var heardAny = false
 
     /**
+     * The link writes its words without times (the backup recogniser does), so those of the warm-up cannot be told
+     * from the new ones: nothing of it is taken, and the caller gives it the sound again without a warm-up.
+     */
+    var untimed = false
+        private set
+
+    /**
      * A new link goes on after [text]. The first [warmMs] of its audio were heard before and only let the recogniser
      * find its feet: without them it wrote wrong words at 5 of 8 joints, with 3 s of them at none (28 Dec 2026, Soniox,
      * public clips). Its words from there are left out.
@@ -129,7 +136,7 @@ class TranscriptAccumulator {
     /** [pieces] from the first word on that counts; empty when none does yet. */
     private fun counting(pieces: List<TimedPiece>): List<TimedPiece> {
         val at = pieces.withIndex().indexOfFirst { (i, p) ->
-            (p.text.first().isWhitespace() || (i == 0 && !heardAny)) && (p.startMs + p.endMs) / 2 >= fromMs
+            (p.text.firstOrNull()?.isWhitespace() == true || (i == 0 && !heardAny)) && (p.startMs + p.endMs) / 2 >= fromMs
         }
         return if (at < 0) emptyList() else pieces.drop(at)
     }
@@ -151,7 +158,9 @@ class TranscriptAccumulator {
                     started = true
                     return apply(ServerMessage.Final(own.joinToString("") { it.text }, own))
                 }
-                started = true
+                // Blank: only a control piece («<end>») of the sound heard before, no word yet.
+                if (!started && message.text.isNotBlank()) untimed = true
+                if (!started) return
                 finals.append(joined(message.text))
                 if (message.pieces != null) pieces?.addAll(message.pieces) else if (message.text.isNotBlank()) pieces = null
             }
@@ -169,6 +178,7 @@ class TranscriptAccumulator {
         fromMs = 0L
         started = true
         heardAny = false
+        untimed = false
     }
 
     private companion object { const val CUT_MARGIN_MS = 100L }

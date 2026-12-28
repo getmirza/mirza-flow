@@ -969,7 +969,7 @@ class DictationController(
 
     private fun openNewSession(): RealtimeSession {
         val mine = ++generation
-        heardMs = linkFromMs
+        heardMs = fromMs // the warm-up was heard before
         linkAliveAtMs = ports.nowMs()
         leastBehindMs = Long.MAX_VALUE
         gainedAtMs = linkAliveAtMs
@@ -1033,7 +1033,10 @@ class DictationController(
     }
 
     private fun handleConnectionFailure(error: Throwable) {
-        report("dictation_connection", "realtime link failed in state ${phase::class.simpleName}", error)
+        // No network, or signed out, is no fault of the link: an event, not an error report.
+        val expected = if (error is ApiException && error.code == 401) "http_401" else if (!ports.online()) "no_internet" else null
+        if (expected != null) Monitoring.event("dictation_link_refused", mapOf("reason" to expected, "operation_id" to operationId))
+        else report("dictation_connection", "realtime link failed in state ${phase::class.simpleName}", error)
         // Auth errors are not retriable
         if (error is ApiException && error.code == 401) {
             fail(errorText(error), code = UserErrors.code(error))
@@ -1070,9 +1073,8 @@ class DictationController(
         if (staysOnPhone() && (retryCount >= maxTries() || tooLongToReplay)) {
             fail(errorText(error), code = UserErrors.code(error)) // no whole-audio send for an attempt that stays on the phone
         } else if (retryCount < maxTries() && !tooLongToReplay) {
-            // Retry: the mic keeps running and the new session gets everything recorded so
-            // far, so frames queued on the dead socket are not lost. Its transcript starts
-            // over because the replay covers the whole recording.
+            // Retry: the mic keeps running and the new link gets all that was not heard for sure ([keepHeard]), so
+            // frames queued on the dead socket are not lost.
             reopenWithReplay()
         } else {
             // All retries exhausted → switch to async mode
@@ -1162,7 +1164,8 @@ class DictationController(
     }
 
     /** A new live link that gets everything recorded so far; its transcript starts over. */
-    private fun reopenWithReplay() {
+    /** [warm]: with [WARM_MS] of the sound heard before; not for a recogniser that tells no times. */
+    private fun reopenWithReplay(warm: Boolean = true) {
         session?.cancel()
         keepHeard()
         stable.restarted(ports.nowMs()) // the words shown stay until the new link's text has caught up
@@ -1170,7 +1173,7 @@ class DictationController(
         hasOpenedSession = false
         handedOn("link")
         val left = synchronized(audioLock) {
-            linkFromMs = warmFrom()
+            linkFromMs = if (warm) warmFrom() else fromMs
             val fresh = openNewSession()
             if (fresh.onDevice) linkFromMs = fromMs
             transcript.startFrom(carried, fromMs - linkFromMs)
@@ -1415,6 +1418,12 @@ class DictationController(
             is ServerMessage.Partial, is ServerMessage.Final -> {
                 val before = transcript.liveText
                 transcript.apply(message)
+                if (transcript.untimed) {
+                    ports.timing(mapOf("joint_untimed" to true, "from_s" to fromMs / 1000))
+                    if (phase is DictationState.Recording) return reopenWithReplay(warm = false)
+                    if (phase is DictationState.Finishing && !finishedViaAsync) return sendWholeAudio("the recogniser tells no times")
+                    return
+                }
                 if (transcript.liveText != before) {
                     textAtMs = ports.nowMs()
                     endEar?.ending = EndOfSpeech.endingOf(transcript.liveText)
@@ -1451,7 +1460,7 @@ class DictationController(
                 PaidFrom.seen(message)
             }
             is ServerMessage.Progress -> {
-                heardMs = linkFromMs + message.receivedMs
+                heardMs = maxOf(fromMs, linkFromMs + message.receivedMs)
                 linkAliveAtMs = ports.nowMs()
                 val behindMs = recordedMs() - heardMs
                 val keepsUp = behindMs <= lagLimitMs()

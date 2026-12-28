@@ -50,6 +50,22 @@ class ExpectedOutcomeReportTest {
     }
 
     @Test
+    fun `a link lost with no network, or signed out, is not a fault`() {
+        open()
+        ports.internet = false
+        ports.listener!!.onFailure(IOException("gone"))
+        controller.cancel()
+        ports.internet = true
+        open()
+        ports.listener!!.onFailure(ApiException(401, "signed out"))
+        assertTrue(reports.toString(), "dictation_connection" !in reports)
+        assertEquals(events.toString(), 2, events.count { it.startsWith("dictation_link_refused ") })
+        open()
+        ports.listener!!.onFailure(IOException("reset"))
+        assertTrue(reports.toString(), "dictation_connection" in reports)
+    }
+
+    @Test
     fun `a refusal for no credit is not a fault`() {
         open()
         ports.listener!!.onMessage(ServerMessage.Error("You have only 0 coins", code = "insufficient_quota"))

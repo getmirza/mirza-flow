@@ -639,7 +639,9 @@ class MirzaApi(private val prefs: Prefs) {
         if (packets.isEmpty()) return transcribeBatch(own, maxWaitMs, attemptId)
         try {
             return besidePhone(PHONE_BESIDE_MS, PACKETS_FAIR_MS, { onPhone(own) }, taken = { DictationEngines.wroteOnPhone(online = true) }) {
-                overWays(packets, { way, e -> poorWay(way, "whole_${e.javaClass.simpleName}") }) { way, _ -> packetText(audio, way, attemptId, warmMs) }
+                overWays(packets, { way, e -> poorWay(way, "whole_${e.javaClass.simpleName}") }) { way, _ ->
+                    packetText(audio, way, attemptId, warmMs) ?: packetText(own, way, attemptId, 0L).orEmpty()
+                }
             }
         } catch (e: Exception) {
             if (e is InterruptedException || Thread.currentThread().isInterrupted || (e is ApiException && e.code in listOf(401, 402, 403))) throw e
@@ -648,14 +650,16 @@ class MirzaApi(private val prefs: Prefs) {
         return transcribeBatch(own, maxWaitMs, attemptId)
     }
 
-    private fun packetText(audio: ByteArray, way: Way, attemptId: String?, warmMs: Long): String {
+    /** Null: the recogniser told no times, so the warm-up could not be left out ([TranscriptAccumulator.untimed]). */
+    private fun packetText(audio: ByteArray, way: Way, attemptId: String?, warmMs: Long): String? {
         lastWay = way
         val text = TranscriptAccumulator().apply { startFrom("", warmMs) }
-        val result = java.util.concurrent.CompletableFuture<String>()
+        val result = java.util.concurrent.CompletableFuture<String?>()
         val listener = object : RealtimeListener {
             override fun onOpen() = Unit
             override fun onMessage(message: ServerMessage) {
                 text.apply(message)
+                if (text.untimed) result.complete(null)
                 if (message is ServerMessage.Finished) result.complete(text.liveText)
                 if (message is ServerMessage.Error) result.completeExceptionally(ApiException(if (message.noCredit) 402 else 0, message.detail))
             }
@@ -670,7 +674,7 @@ class MirzaApi(private val prefs: Prefs) {
             link.start().end()
             while (true) {
                 try {
-                    return result.get(250, TimeUnit.MILLISECONDS)
+                    return result.get(250, TimeUnit.MILLISECONDS).also { if (it == null) link.cancel() }
                 } catch (e: java.util.concurrent.TimeoutException) {
                     val now = PacketLink.nowMs()
                     if (now - link.answeredAtMs > PACKETS_SILENT_MS || now - start > limitMs) throw java.net.SocketTimeoutException("packets got no answer")

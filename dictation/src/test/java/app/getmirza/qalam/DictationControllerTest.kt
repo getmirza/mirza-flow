@@ -2029,6 +2029,40 @@ class DictationStallTest {
     }
 
     @Test
+    fun `a control piece or an empty piece in the sound heard before writes nothing and does not open the text`() {
+        val text = TranscriptAccumulator().apply { startFrom("یک دو", 3_000) }
+        text.apply(ServerMessage.Final("", null))
+        text.apply(ServerMessage.Final("یک دو", listOf(piece("", 0, 0), piece("یک", 500, 900), piece(" دو", 1_500, 2_000))))
+        assertEquals("یک دو ", text.liveText)
+        text.apply(ServerMessage.Final(" سه", listOf(piece(" سه", 3_100, 3_500))))
+        text.apply(ServerMessage.Partial(" چهار", listOf(piece(" چهار", 3_600, 3_900))))
+        assertEquals("یک دو سه چهار", text.liveText)
+    }
+
+    // The backup recogniser sends no times: its words from the warm-up would be written twice (review, 28 Dec 2026).
+    @Test
+    fun `a recogniser that tells no times gets the sound again without what was heard before`() {
+        heardTenThenStalled()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Final("و سه چهار", null))
+        assertEquals("from just before «سه» on", 5_100 * 32, ports.session.audio.size())
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Progress(5_100), ServerMessage.Final("سه چهار", null))
+        assertEquals("یک دو سه چهار", (controller.state as DictationState.Recording).live)
+    }
+
+    @Test
+    fun `no times after the stop - the rest goes as packets, and nothing is doubled`() {
+        heardTenThenStalled()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Progress(8_100))
+        controller.release()
+        speak(ServerMessage.Final("و سه چهار", null))
+        ports.asyncDone!!(Result.success("سه چهار"))
+        assertTrue(ports.committed.contains("یک دو سه چهار") || ports.cleanupArgs == ("یک دو سه چهار" to null))
+    }
+
+    @Test
     fun `a second break goes on from the second link's last word`() {
         heardTenThenStalled()
         ports.listener!!.onOpen()

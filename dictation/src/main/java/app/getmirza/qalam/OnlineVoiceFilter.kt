@@ -142,7 +142,7 @@ class OnlineVoiceFilter(
                 if (kept.size == words.size) message
                 else {
                     droppedWords += words.size - kept.size
-                    ServerMessage.Final(clean(kept.joinToString("") { w -> w.joinToString("") { it.text } }), null)
+                    ServerMessage.Final(clean(kept.joinToString("") { w -> w.joinToString("") { it.text } }), kept.flatten().ifEmpty { null })
                 }
             }
         }

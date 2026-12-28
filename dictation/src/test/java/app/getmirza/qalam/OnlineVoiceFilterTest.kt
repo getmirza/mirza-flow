@@ -40,7 +40,8 @@ class OnlineVoiceFilterTest {
             piece("سلام", 100, 400), piece(" خو", 500, 700), piece("بی", 700, 900),
             piece(" اخبار", 2100, 2500), piece(" امروز", 2500, 2900),
         )))
-        assertEquals(listOf<ServerMessage>(ServerMessage.Final("سلام خوبی")), sent)
+        val kept = listOf(piece("سلام", 100, 400), piece(" خو", 500, 700), piece("بی", 700, 900))
+        assertEquals("the words that stay keep their times", listOf<ServerMessage>(ServerMessage.Final("سلام خوبی", kept)), sent)
         assertEquals(2, f.droppedWords)
         f.onMessage(ServerMessage.Finished("task-1"))
         assertNull("the cleanup must not clean the server's whole text", (sent.last() as ServerMessage.Finished).taskUid)
