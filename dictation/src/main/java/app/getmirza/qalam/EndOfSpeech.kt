@@ -16,11 +16,15 @@ import kotlin.math.sqrt
  * «و») waits longer; and a noisy room does not count as speech, as the floor also follows the quietest sound of the
  * last [FLOOR_BLOCKS] half seconds.
  *
+ * Owner, 28 Dec 2026: a pause in the middle of a sentence never ends the recording. The recogniser closes a finished
+ * sentence with a mark, so words with none wait [MAX_UNFINISHED_MS] (it may be late with the mark, or write none, as
+ * the phone's own engine), and words that plainly go on wait [MAX_OPEN_MS], only against a forgotten microphone.
+ *
  * [feed] runs on the microphone's thread only; [silenceMs] may be read from any thread.
  */
 class EndOfSpeech(sampleRate: Int = 16_000) {
     /** How the words heard so far stop ([endingOf]); set from the thread that gets the text. */
-    enum class Ending { UNKNOWN, CLOSED, OPEN }
+    enum class Ending { UNKNOWN, CLOSED, UNFINISHED, OPEN }
 
     @Volatile var ending = Ending.UNKNOWN
 
@@ -63,7 +67,8 @@ class EndOfSpeech(sampleRate: Int = 16_000) {
         val byRun = (if (runMs < SHORT_RUN_MS) need * 3 / 2 else need).coerceIn(MIN_END_MS, MAX_END_MS)
         return when (ending) {
             Ending.CLOSED -> (byRun * 3 / 4).coerceAtLeast(MIN_CLOSED_MS)
-            Ending.OPEN -> (byRun * 3 / 2).coerceAtMost(MAX_END_MS)
+            Ending.UNFINISHED -> MAX_UNFINISHED_MS
+            Ending.OPEN -> MAX_OPEN_MS
             Ending.UNKNOWN -> byRun
         }
     }
@@ -98,9 +103,13 @@ class EndOfSpeech(sampleRate: Int = 16_000) {
     }
 
     companion object {
-        /** The end is never told after less silence than this, nor held back for more than [MAX_END_MS]. */
+        /** After a finished sentence, or with no words yet, the end is held back for no more than [MAX_END_MS]. */
         const val MIN_END_MS = 2_000
         const val MAX_END_MS = 5_000
+        /** Words with no closing mark. */
+        const val MAX_UNFINISHED_MS = 10_000
+        /** Words that go on: a comma, «که», «و», «از». */
+        const val MAX_OPEN_MS = 30_000
         const val BASE_MS = 1_500
         const val PAUSE_FACTOR = 2
         const val DEFAULT_PAUSE_MS = 500
@@ -113,15 +122,16 @@ class EndOfSpeech(sampleRate: Int = 16_000) {
         private const val MAX_ROOM = 1_200.0
         private const val ROOM_FACTOR = 2.0
 
-        private val OPEN_WORDS = setOf("و", "که", "اگر", "اگه", "ولی", "اما", "چون", "تا", "یا", "مثلا", "یعنی", "بعد", "خب", "and", "but", "because", "or", "so")
+        private val OPEN_WORDS = setOf("و", "که", "اگر", "اگه", "ولی", "اما", "چون", "تا", "یا", "مثلا", "یعنی", "بعد", "خب", "از", "به", "در", "با", "برای", "رو", "را", "این", "اون", "یه", "یک", "مثل", "هم",
+            "می", "نمی", "the", "a", "to", "of", "in", "for", "with", "and", "but", "because", "or", "so")
 
-        /** Whether [text] reads as a finished sentence, one that goes on, or neither. */
+        /** Whether [text] reads as a finished sentence, one with no closing mark, or one that plainly goes on; UNKNOWN with no words yet. */
         fun endingOf(text: String): Ending {
             val t = text.trimEnd()
             if (t.isEmpty()) return Ending.UNKNOWN
             if (t.endsWith("...") || t.last() in "،,؛:…") return Ending.OPEN
             if (t.last() in ".!?؟") return Ending.CLOSED
-            return if (t.substringAfterLast(' ').lowercase() in OPEN_WORDS) Ending.OPEN else Ending.UNKNOWN
+            return if (t.substringAfterLast(' ').lowercase() in OPEN_WORDS) Ending.OPEN else Ending.UNFINISHED
         }
         private const val MIN_SPEECH_MS = 300
         private const val WINDOW_MS = 20

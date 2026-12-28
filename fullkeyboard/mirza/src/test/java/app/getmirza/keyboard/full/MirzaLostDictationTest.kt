@@ -543,7 +543,7 @@ class MirzaLostDictationTest {
             untilDone()
         }
         assertEquals("", field.value)
-        assertTrue("the event says why, without the text: $sent", sent.any { it.startsWith("keyboard_early_not_replaced why=text_changed ") })
+        assertTrue("the event says why, without the text: $sent", sent.any { it.startsWith("keyboard_early_not_replaced why=no_early_text:sent") })
         assertTrue(raw in recent)
         assertTrue(cleaned in recent)
     }
@@ -772,6 +772,62 @@ class MirzaLostDictationTest {
         assertEquals("", field.value)
         assertTrue(raw + tail in recent)
         assertTrue(cleanedAll in recent)
+    }
+
+    /** Owner, 28 Dec 2026 (ChatGPT): sent during the tidy, and the tidied text stood in the box again. */
+    @Test
+    fun `P0-73 sent after the stop, then the app shows the same words again - the wait is over and the tidied text is not written`() {
+        answer = cleaned
+        speak()
+        stopOnly()
+        field.appReplace("")
+        settle()
+        assertTrue("the wait is over for the person: $buttons", startName in buttons)
+        field.appReplace(raw) // a draft the app puts back, or an old answer of its field
+        settle()
+        finished()
+        untilDone()
+        assertEquals("the keyboard writes nothing after a send", raw, field.value)
+        assertTrue(cleaned in recent)
+    }
+
+    @Test
+    fun `P0-74 the app says the box was emptied but still answers with the old words - nothing is written`() {
+        answer = cleaned
+        speak()
+        stopOnly()
+        panel.onSelectionReported(0, 0, -1)
+        finished()
+        untilDone()
+        assertEquals(raw, field.value)
+        assertTrue(cleaned in recent)
+    }
+
+    @Test
+    fun `P0-75 words of the dictation only in the panel, typed text sent meanwhile - the dictation is not written into the emptied box`() {
+        AppIdentity.liveTextInField = false
+        hold = java.util.concurrent.CountDownLatch(1)
+        answer = cleaned
+        field.appReplace("متن قبلی ")
+        settle()
+        speak2()
+        field.appReplace("")
+        settle()
+        hold!!.countDown()
+        untilDone()
+        assertEquals("", field.value)
+        assertTrue(cleaned in recent)
+    }
+
+    /** A dictation to its stop, with its words in the panel only. */
+    private fun speak2() {
+        kb.tap(kb.voiceView, startName)
+        link!!.onOpen()
+        link!!.onMessage(ServerMessage.Final(raw))
+        settle()
+        kb.tap(kb.voiceView, stopName)
+        settle()
+        finished()
     }
 
     @Test

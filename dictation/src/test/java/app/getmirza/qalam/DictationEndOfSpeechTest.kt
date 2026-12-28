@@ -46,18 +46,18 @@ class DictationEndOfSpeechTest {
     fun `a long silence after speech ends the recording as a stop does`() {
         start()
         speech(2_000)
-        ports.listener!!.onMessage(ServerMessage.Final("سلام"))
-        silence(2_400)
+        ports.listener!!.onMessage(ServerMessage.Final("سلام."))
+        silence(1_800)
         assertTrue("still listening before the wait is over", controller.state is DictationState.Recording)
         silence(200)
-        assertEquals(DictationState.Finishing("سلام"), controller.state)
+        assertEquals(DictationState.Finishing("سلام."), controller.state)
         assertFalse(ports.micOn)
         assertTrue(ports.session.ended)
         ports.listener!!.onMessage(ServerMessage.Finished(null))
-        assertEquals(listOf("سلام"), ports.committed)
+        assertEquals(listOf("سلام."), ports.committed)
         val t = ports.timings.single { it["ended_by"] == "silence" }
-        assertEquals(2_500, t["end_silence_ms"])
-        assertEquals(4L, t["recorded_s"])
+        assertEquals(1_880, t["end_silence_ms"])
+        assertEquals(3L, t["recorded_s"])
     }
 
     @Test
@@ -83,7 +83,7 @@ class DictationEndOfSpeechTest {
         speech(2_000)
         silence(2_400)
         // Sound too quiet for the energy rule, but the recogniser still writes words: the person is speaking.
-        ports.listener!!.onMessage(ServerMessage.Partial("سلام دنیا"))
+        ports.listener!!.onMessage(ServerMessage.Partial("سلام دنیا."))
         silence(900)
         assertTrue(controller.state is DictationState.Recording)
         silence(200)
@@ -94,7 +94,7 @@ class DictationEndOfSpeechTest {
     fun `no new word for long ends the recording in a room that never goes quiet`() {
         start()
         speech(2_000)
-        ports.listener!!.onMessage(ServerMessage.Partial("سلام دنیا"))
+        ports.listener!!.onMessage(ServerMessage.Partial("سلام دنیا."))
         speech(DictationController.WORDS_QUIET_END_MS.toInt() - 200)
         assertTrue(controller.state is DictationState.Recording)
         speech(400)
@@ -103,6 +103,32 @@ class DictationEndOfSpeechTest {
         speech(100)
         assertTrue(controller.state is DictationState.Finishing)
         assertEquals("words_quiet", ports.timings.single { it["ended_by"] != null }["ended_by"])
+    }
+
+    // Owner, 28 Dec 2026: «قرار بود اگر وسط جمله باشد، قطع نکند».
+    @Test
+    fun `a long pause in the middle of a sentence does not end the recording`() {
+        start()
+        speech(3_000)
+        ports.listener!!.onMessage(ServerMessage.Partial("فردا می‌خواهم این کتاب را"))
+        silence(15_000)
+        assertTrue(controller.state is DictationState.Recording)
+        speech(2_000)
+        ports.listener!!.onMessage(ServerMessage.Partial("فردا می‌خواهم این کتاب را بخوانم"))
+        silence(8_000)
+        assertTrue("no closing mark yet", controller.state is DictationState.Recording)
+        ports.listener!!.onMessage(ServerMessage.Final("فردا می‌خواهم این کتاب را بخوانم."))
+        silence(3_000)
+        assertTrue("the sentence is closed", controller.state is DictationState.Finishing)
+    }
+
+    @Test
+    fun `a forgotten microphone still ends`() {
+        start()
+        speech(3_000)
+        ports.listener!!.onMessage(ServerMessage.Partial("فردا می‌خواهم این کتاب را"))
+        silence(31_000)
+        assertTrue(controller.state is DictationState.Finishing)
     }
 
     @Test
@@ -122,8 +148,8 @@ class DictationEndOfSpeechTest {
     fun `a tap just after the silence end is the stop the person meant, not a cancel`() {
         start()
         speech(2_000)
-        ports.listener!!.onMessage(ServerMessage.Final("سلام"))
-        silence(3_000)
+        ports.listener!!.onMessage(ServerMessage.Final("سلام."))
+        silence(2_000)
         assertTrue(controller.state is DictationState.Finishing)
         ports.clockMs += 300
         assertFalse(controller.cancelProcessing())
@@ -139,7 +165,7 @@ class DictationEndOfSpeechTest {
         start()
         speech(2_000)
         ports.listener!!.onMessage(ServerMessage.Final("نقطه"))
-        silence(3_000)
+        silence(11_000)
         ports.listener!!.onMessage(ServerMessage.Finished(null))
         assertTrue(ports.commands.isEmpty())
         assertEquals(listOf("نقطه"), ports.committed)
@@ -149,15 +175,15 @@ class DictationEndOfSpeechTest {
     fun `a new recording soon after a silence end is counted`() {
         start()
         speech(2_000)
-        ports.listener!!.onMessage(ServerMessage.Final("سلام"))
+        ports.listener!!.onMessage(ServerMessage.Final("سلام."))
         silence(3_000)
         ports.listener!!.onMessage(ServerMessage.Finished(null))
         assertEquals(DictationState.Idle, controller.state)
         ports.clockMs += 1_500
         controller.press()
         val t = ports.timings.single { "restart_after_silence_end_ms" in it }
-        // The end came with the frame that began 2480 ms into the silence: 520 ms of it were left, then 1500 ms.
-        assertEquals(2_020L, t["restart_after_silence_end_ms"])
+        // The end came with the frame that began 1860 ms into the silence: 1140 ms of it were left, then 1500 ms.
+        assertEquals(2_640L, t["restart_after_silence_end_ms"])
     }
 
     @Test

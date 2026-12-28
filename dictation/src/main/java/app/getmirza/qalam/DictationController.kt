@@ -660,7 +660,7 @@ class DictationController(
      * No new word for [WORDS_QUIET_END_MS] on a live link that keeps up: the person has stopped, whatever the room
      * sounds like (owner, 27 Dec 2026). A link that lags says nothing about the speaker.
      */
-    private fun wordsStopped(): Boolean = textAtMs != 0L && ports.nowMs() - textAtMs >= WORDS_QUIET_END_MS && !inAsyncMode &&
+    private fun wordsStopped(): Boolean = textAtMs != 0L && ports.nowMs() - textAtMs >= maxOf(WORDS_QUIET_END_MS, endEar?.needMs()?.toLong() ?: 0L) && !inAsyncMode &&
         phase is DictationState.Recording && runCatching { (session?.queuedBytes() ?: 0L) < LAGGING_LINK_BYTES }.getOrDefault(false) &&
         (if (session?.onDevice == true) !phoneTookOver else serverHearsNow())
 
@@ -671,16 +671,20 @@ class DictationController(
      */
     private fun serverHearsNow() = progressSeen && ports.nowMs() - linkAliveAtMs <= EARLY_MAX_BEHIND_MS && recordedMs() - heardMs <= EARLY_MAX_BEHIND_MS
 
+    /** The pause is measured from the last word too, not only from the last loud sound. */
+    private fun textQuietMs(ear: EndOfSpeech) = maxOf(TEXT_QUIET_MS, ear.needMs() - TEXT_LAG_MS)
+
     /**
      * The speaker has finished ([EndOfSpeech], card 141; owner, 21 Dec 2026): the recording ends as at [release], but
      * not as the person's own stop, so what was said is never run as a voice command. False: not now (the button is
-     * held, or words were still coming [TEXT_QUIET_MS] ago, so the sound may be speech too quiet for the energy rule);
+     * held, or the pause since the last word is not that long yet: the sound may be speech too quiet for the energy rule, and
+     * a recording ended a second after a word because the soft voice counted as silence, owner, 28 Dec 2026);
      * the microphone asks again.
      */
     private fun endBySilence(ear: EndOfSpeech): Boolean {
         if (phase !is DictationState.Connecting && phase !is DictationState.Recording && phase !is DictationState.AsyncRecording) return true
         val now = ports.nowMs()
-        if (fingerHeld || (textAtMs != 0L && now - textAtMs < TEXT_QUIET_MS)) return false
+        if (fingerHeld || (textAtMs != 0L && now - textAtMs < textQuietMs(ear))) return false
         if (ear.silenceMs < ear.needMs() && !wordsStopped()) return false // the link changed since the microphone asked
         silenceEndAtMs = now
         // Durations only, never the sound or the words.
@@ -1553,6 +1557,8 @@ class DictationController(
         const val SILENCE_END_TAP_MS = 1_000L
         /** Silence does not end a recording whose live text changed less than this ago ([endBySilence]). */
         const val TEXT_QUIET_MS = 1_000L
+        /** How much later than the voice its words come. */
+        const val TEXT_LAG_MS = 1_000L
         const val WORDS_QUIET_END_MS = 6_000L
         /** A new recording within this of a silence end is counted (`restart_after_silence_end_ms`). */
         const val RESTART_WATCH_MS = 10_000L

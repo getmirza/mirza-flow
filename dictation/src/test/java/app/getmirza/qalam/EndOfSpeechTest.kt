@@ -126,10 +126,11 @@ class EndOfSpeechTest {
             val ear = EndOfSpeech()
             ear.hear(speech(2_000))
             ear.ending = ending
-            return ear.endsAfter(10_000)
+            return ear.endsAfter(40_000)
         }
         assertEquals(1_880, wait(EndOfSpeech.Ending.CLOSED))
-        assertEquals(3_760, wait(EndOfSpeech.Ending.OPEN))
+        assertEquals(10_000, wait(EndOfSpeech.Ending.UNFINISHED))
+        assertEquals(30_000, wait(EndOfSpeech.Ending.OPEN))
     }
 
     @Test
@@ -138,7 +139,9 @@ class EndOfSpeechTest {
         assertEquals(EndOfSpeech.Ending.CLOSED, EndOfSpeech.endingOf("می‌آیی؟"))
         assertEquals(EndOfSpeech.Ending.OPEN, EndOfSpeech.endingOf("فکر می‌کنم که"))
         assertEquals(EndOfSpeech.Ending.OPEN, EndOfSpeech.endingOf("اول،"))
-        assertEquals(EndOfSpeech.Ending.UNKNOWN, EndOfSpeech.endingOf("سلام دنیا"))
+        assertEquals(EndOfSpeech.Ending.UNFINISHED, EndOfSpeech.endingOf("سلام دنیا"))
+        assertEquals(EndOfSpeech.Ending.OPEN, EndOfSpeech.endingOf("فردا می‌رم خونه رو"))
+        assertEquals(EndOfSpeech.Ending.UNKNOWN, EndOfSpeech.endingOf(" "))
     }
 
     @Test

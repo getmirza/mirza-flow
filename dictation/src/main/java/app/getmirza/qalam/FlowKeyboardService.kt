@@ -491,6 +491,10 @@ class VoicePanel(
      */
     fun onSelectionReported(start: Int, end: Int, composingStart: Int = -2) {
         if (ready && voiceCommands) commands.selectionReported(start, end)
+        val hadText = lastCursor > 0
+        lastCursor = end
+        reportedEmpty = start == 0 && end == 0 && composingStart < 0
+        if (reportedEmpty) sentWhileWaiting(hadText, "report")
         // A report never clears the live text written at release: the reports of the write itself come late, with the
         // cursor of its steps, and the better text was refused in about half of the owner's dictations (Loki, 16 Dec:
         // live_text_final dropped with the cleanup done). [replaceLiveEarly] checks the field itself at that moment.
@@ -504,6 +508,35 @@ class VoicePanel(
         val (holds, why) = readLive()
         if (liveTextReport(controller.state, holds) == LiveTextReport.SETTLED) { liveSettled = true; return }
         liveTaken(why)
+    }
+
+    /** The cursor of the editor's last report in this field; -1 when it has made none. */
+    private var lastCursor = -1
+    /** The editor's last report since the keyboard wrote says the cursor is at the start: a field emptied by a send. */
+    private var reportedEmpty = false
+
+    /** Nothing before or after the cursor. False when the app does not say. */
+    private fun fieldEmpty(): Boolean {
+        val ic = ims.currentInputConnection ?: return false
+        return ic.getTextBeforeCursor(1, 0)?.isEmpty() == true && ic.getTextAfterCursor(1, 0).isNullOrEmpty()
+    }
+
+    /**
+     * The person sent the message (the field had text and is empty now) while the last words or the tidy are awaited:
+     * the wait is over at once, and nothing of it comes back into the field, whatever the field shows or answers later
+     * (owner, 28 Dec 2026, in ChatGPT: «سابمیت کردم، رفته، تمام شد؛ دیگر نباید بازنویسی‌شده را پیست کند»). The text
+     * stays in Recent Dictations. Live text still in the field has its own check ([onSelectionReported]).
+     */
+    private fun sentWhileWaiting(hadText: Boolean, how: String) {
+        if (!ready || liveInField) return
+        val waiting = controller.state.let { it is DictationState.Finishing || it == DictationState.Cleaning }
+        if (earlyText == null && !(waiting && hadText && !liveDropped)) return
+        if (!fieldEmpty()) return
+        sendTiming(mapOf("sent_while_waiting" to how, "early_text" to (earlyText != null)))
+        if (earlyText == null) return dropForNewInput("sent")
+        // The app took the words: ending their composing now could put them back.
+        earlyHeld = false
+        forgetEarly("sent")
     }
 
     /**
@@ -704,6 +737,7 @@ class VoicePanel(
         }
         earlyText = written
         earlyEnd = cursorAt(ic)
+        reportedEmpty = false
         return true
     }
 
@@ -757,6 +791,8 @@ class VoicePanel(
         }
         val ic = currentInputConnection ?: return no("no_connection")
         if (liveDropped) return no("live_dropped:$dropWhy")
+        // An app may still answer with the words it has sent.
+        if (reportedEmpty) return no("sent")
         if (!ic.getSelectedText(0).isNullOrEmpty()) return no("selection")
         val before = ic.getTextBeforeCursor(EarlyPlace.readLength(old), 0)?.toString()
         val place = EarlyPlace.find(old, before)
@@ -817,6 +853,7 @@ class VoicePanel(
         val read = ic.getExtractedText(ExtractedTextRequest(), 0)
         val whole = read?.text?.toString()
         if (whole == null) {
+            if (reportedEmpty && fieldEmpty()) return false // sent
             // The app does not share its text: the composing text is replaced, as before.
             return ic.setComposingText(text, 1).also { if (hold && it) earlyHeld = true else ic.finishComposingText() }
         }
@@ -1186,7 +1223,8 @@ class VoicePanel(
     fun onInputRestarted(restarting: Boolean = false) {
         inputTold = true
         // Shown or not: with the keyboard closed no view starts in the next field, and only this call tells of it.
-        if (!restarting) forgetEarly("input_changed")
+        if (!restarting) { forgetEarly("input_changed"); lastCursor = -1; reportedEmpty = false }
+        else sentWhileWaiting(lastCursor > 0, "restart")
         if (ready) leaveField()
     }
 
@@ -2618,6 +2656,7 @@ class VoicePanel(
         if (!liveInField) liveSeen = false
         liveInField = true
         liveText = live
+        reportedEmpty = false
     }
 
     /**
