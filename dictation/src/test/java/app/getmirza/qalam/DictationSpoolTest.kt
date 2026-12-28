@@ -58,6 +58,7 @@ class DictationSpoolTest {
         ports.listener!!.onMessage(ServerMessage.Final("سلام دنیا "))
         ports.listener!!.onFailure(RuntimeException("Connection reset"))
         ports.listener!!.onOpen()
+        controller.release()
         ports.listener!!.onMessage(ServerMessage.Error("boom"))
         assertEquals(listOf("سلام دنیا"), ports.committed)
         assertEquals("the audio stays", 1, files().size)
@@ -68,6 +69,7 @@ class DictationSpoolTest {
         ports.listener!!.onOpen()
         repeat(6) { speakFrame() }
         ports.listener!!.onMessage(ServerMessage.Final("سلام دنیا "))
+        controller.release() // while the person speaks an error only moves the recording to another link
         ports.listener!!.onMessage(ServerMessage.Error("boom"))
         assertEquals(listOf("سلام دنیا"), ports.committed)
         assertTrue(files().isEmpty())
@@ -77,6 +79,7 @@ class DictationSpoolTest {
         controller.press()
         ports.listener!!.onOpen()
         speakFrame()
+        controller.release()
         ports.listener!!.onMessage(ServerMessage.Error("boom"))
         assertTrue(controller.state is DictationState.Failed)
         assertEquals(1, files().size)

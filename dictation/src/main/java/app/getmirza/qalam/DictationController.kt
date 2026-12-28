@@ -468,13 +468,20 @@ class DictationController(
      * takes the audio (the phone's network buffers it), so only this answer shows that the server stopped hearing: a
      * 37 s dictation reached it as 13 s and the half live text was written at release. False on a server without it.
      */
-    private var progressSeen = false
+    @Volatile private var progressSeen = false
     /** ms of this link's audio the server heard. */
-    private var heardMs = 0L
+    @Volatile private var heardMs = 0L
     /** When this link last showed it is alive: its last progress, or when it was opened. */
-    private var linkAliveAtMs = 0L
+    @Volatile private var linkAliveAtMs = 0L
     /** Stalls of this recording: the first gets a new link with all the audio, the next the phone's engine. */
     private var stalls = 0
+    /** The least this link was behind the microphone since it last gained on it, and when that was ([watchStall]). */
+    private var leastBehindMs = Long.MAX_VALUE
+    private var gainedAtMs = 0L
+    /** The recording [watchStall] runs for. */
+    private var watchedOp = ""
+    /** The phone's engine took this recording over from a server link that had opened. */
+    @Volatile private var phoneTookOver = false
 
     /** Connection-retry bookkeeping. */
     private var retryCount = 0
@@ -571,6 +578,7 @@ class DictationController(
         hintsRetried = false
         progressSeen = false
         stalls = 0
+        phoneTookOver = false
         stoppedByPerson = false
         micBroke = false
         // A new recording soon after silence ended the last one: the end may have come too early (a friction signal).
@@ -653,7 +661,15 @@ class DictationController(
      * sounds like (owner, 27 Dec 2026). A link that lags says nothing about the speaker.
      */
     private fun wordsStopped(): Boolean = textAtMs != 0L && ports.nowMs() - textAtMs >= WORDS_QUIET_END_MS && !inAsyncMode &&
-        phase is DictationState.Recording && runCatching { (session?.queuedBytes() ?: 0L) < LAGGING_LINK_BYTES }.getOrDefault(false)
+        phase is DictationState.Recording && runCatching { (session?.queuedBytes() ?: 0L) < LAGGING_LINK_BYTES }.getOrDefault(false) &&
+        (if (session?.onDevice == true) !phoneTookOver else serverHearsNow())
+
+    /**
+     * The server said just now that it has nearly all of the sound. Without this a silent server is not a silent
+     * speaker (owner, 28 Dec 2026: two recordings were ended in the middle of speech, the server had 2 s of 12 and
+     * 4 s of 23; the phone's own network buffer had taken the rest, so nothing looked unsent).
+     */
+    private fun serverHearsNow() = progressSeen && ports.nowMs() - linkAliveAtMs <= EARLY_MAX_BEHIND_MS && recordedMs() - heardMs <= EARLY_MAX_BEHIND_MS
 
     /**
      * The speaker has finished ([EndOfSpeech], card 141; owner, 21 Dec 2026): the recording ends as at [release], but
@@ -665,6 +681,7 @@ class DictationController(
         if (phase !is DictationState.Connecting && phase !is DictationState.Recording && phase !is DictationState.AsyncRecording) return true
         val now = ports.nowMs()
         if (fingerHeld || (textAtMs != 0L && now - textAtMs < TEXT_QUIET_MS)) return false
+        if (ear.silenceMs < ear.needMs() && !wordsStopped()) return false // the link changed since the microphone asked
         silenceEndAtMs = now
         // Durations only, never the sound or the words.
         ports.timing(mapOf("ended_by" to if (ear.silenceMs >= ear.needMs()) "silence" else "words_quiet",
@@ -901,6 +918,9 @@ class DictationController(
         val mine = ++generation
         heardMs = 0L
         linkAliveAtMs = ports.nowMs()
+        leastBehindMs = Long.MAX_VALUE
+        gainedAtMs = linkAliveAtMs
+        textAtMs = 0L // "no new word" counts from this link's own words ([wordsStopped])
         return ports.openSession(attemptId = operationId, listener = listenerFor(mine)).also { liveSessions += it }
     }
 
@@ -943,6 +963,8 @@ class DictationController(
         liveSessions += phone
         onPhoneAttempt = true
         onPhoneChosen = false
+        phoneTookOver = afterStall
+        textAtMs = 0L
         synchronized(audioLock) {
             session = phone
             asyncAudioBuffer.forEach { phone.sendAudio(it, it.size) }
@@ -985,10 +1007,10 @@ class DictationController(
         }
 
         retryCount++
-        // Every retry failed to open: the phone's engine takes the recording, as with no internet.
-        if (retryCount >= maxTries() && !everOpened && !onPhoneAttempt && fallBackToPhone()) return
         // A long recording cannot be replayed over a new socket (OkHttp drops a send queue past 16 MiB).
         val tooLongToReplay = synchronized(audioLock) { asyncAudioBuffer.sumOf { it.size.toLong() } } > REPLAY_LIMIT_BYTES
+        // No live link is left to try: the phone's engine takes the recording, as with no internet.
+        if ((retryCount >= maxTries() || tooLongToReplay) && !onPhoneAttempt && fallBackToPhone(afterStall = everOpened)) return
         if (staysOnPhone() && (retryCount >= maxTries() || tooLongToReplay)) {
             fail(errorText(error), code = UserErrors.code(error)) // no whole-audio send for an attempt that stays on the phone
         } else if (retryCount < maxTries() && !tooLongToReplay) {
@@ -1015,13 +1037,47 @@ class DictationController(
     private fun maxTries() = maxOf(MAX_RETRIES, ports.linkWays())
     private fun stallMs() = session?.stallMs ?: STALL_MS
 
-    /** While recording, checks every second that the server still hears the audio ([progressSeen]). */
+    /**
+     * While recording, checks every second that the server still hears the audio: it says nothing for [stallMs], or
+     * what it says stays far behind the microphone and does not gain on it (a link that lets a little sound through now
+     * and then answered often enough to look alive; owner, 28 Dec 2026).
+     */
     private fun watchStall(op: String) {
         ports.postDelayed(STALL_CHECK_MS) {
             if (op != operationId || phase !is DictationState.Recording || inAsyncMode) return@postDelayed
-            if (session?.onDevice == false && ports.nowMs() - linkAliveAtMs > stallMs() && recordedMs() - heardMs > stallMs() - STALL_CHECK_MS) onStall()
-            if (op == operationId && phase is DictationState.Recording && !inAsyncMode && session?.onDevice == false) watchStall(op)
+            if (session?.onDevice == false && hasStalled()) onStall()
+            if (op == operationId && phase is DictationState.Recording && !inAsyncMode && session?.onDevice == false) watchStall(op) else watchedOp = ""
         }
+    }
+
+    /** Packets answer later than a live socket, so they may be further behind. */
+    private fun lagLimitMs() = maxOf(LAGGING_HEARD_MS, stallMs())
+
+    private fun hasStalled(): Boolean {
+        val now = ports.nowMs()
+        val behindMs = recordedMs() - heardMs
+        // A first link that is open but has said nothing yet may still be opening its own link to the recogniser.
+        val limit = if (progressSeen) stallMs() else maxOf(stallMs(), FIRST_PROGRESS_MS)
+        val silent = now - linkAliveAtMs > limit && behindMs > stallMs() - STALL_CHECK_MS
+        return silent || (progressSeen && behindMs > lagLimitMs() && now - gainedAtMs > stallMs())
+    }
+
+    private fun startWatch() {
+        if (watchedOp == operationId || phase !is DictationState.Recording || session?.onDevice != false) return
+        watchedOp = operationId
+        watchStall(operationId)
+    }
+
+    /**
+     * The server ended the live link while the person speaks (an error, its own end, a closed link). Only the person's
+     * silence or stop ends a recording (owner, 28 Dec 2026), so it goes on over a new link, then the phone's engine,
+     * then as one file at the end. False when that does not apply: nothing was recorded yet, or the link is
+     * the phone's own engine.
+     */
+    private fun linkEnded(why: String): Boolean {
+        if (phase !is DictationState.Recording || inAsyncMode || session?.onDevice != false || recordedBytes == 0L) return false
+        handleConnectionFailure(java.io.IOException("the server ended the link while recording: $why"))
+        return true
     }
 
     /**
@@ -1095,6 +1151,10 @@ class DictationController(
         if (linkOpenMs == null) linkOpenMs = ports.nowMs() - pressedAtMs
         hasOpenedSession = true
         everOpened = true
+        // A replayed link gets its time from here too, not from the start of a slow connect.
+        linkAliveAtMs = ports.nowMs()
+        gainedAtMs = linkAliveAtMs
+        startWatch()
         if (releasedWhileConnecting) finish()
     }
 
@@ -1158,7 +1218,7 @@ class DictationController(
                 // network the whole recording is sent instead; only on-phone recognition keeps what it has.
                 // The phone's engine took over after a stall and is still decoding a long backlog: its text so far is
                 // part of the recording, so the whole recording goes too (review, 15 Dec 2026).
-                val partOnPhone = onPhone && stalls > 0 && !staysOnPhone()
+                val partOnPhone = onPhone && phoneTookOver && !staysOnPhone()
                 if (recordedBytes >= MIN_SPEECH_BYTES && (!hasText() || !onPhone || partOnPhone)) sendWholeAudio("no end within the wait")
                 else onFinished(null, completed = false)
             }
@@ -1167,6 +1227,7 @@ class DictationController(
 
     /** The server closed the link normally while the last words were awaited: nothing more will come. */
     private fun handleClosed() {
+        if (linkEnded("closed")) return
         if (phase !is DictationState.Finishing || finishedViaAsync) return
         if (!hasText() && recordedBytes >= MIN_SPEECH_BYTES) sendWholeAudio("link closed with no text")
         else onFinished(null, completed = false)
@@ -1297,12 +1358,13 @@ class DictationController(
                 stable.offer(transcript.liveText, message is ServerMessage.Partial, ports.nowMs())
                 showLive()
             }
-            is ServerMessage.Finished -> onFinished(message.taskUid, completed = true)
+            is ServerMessage.Finished -> if (!linkEnded("finished")) onFinished(message.taskUid, completed = true)
             is ServerMessage.Error -> {
                 report("dictation_server_error", message.detail)
                 // If Soniox reports 408 / timeout or closes, never lose whatever text was already recognized
                 val raw = stable.shown.trim()
                 if (!message.noCredit && raw.isEmpty() && ports.hintsSent() && !hintsRetried && retryWithoutHints()) return
+                if (!message.noCredit && linkEnded("error")) return
                 if (raw.isNotEmpty()) {
                     ports.stopMic()
                     // After a new link the words shown may be the lost link's, part of the recording only: its audio
@@ -1326,11 +1388,15 @@ class DictationController(
             is ServerMessage.Progress -> {
                 heardMs = message.receivedMs
                 linkAliveAtMs = ports.nowMs()
-                if (stable.tick(linkAliveAtMs)) showLive()
-                if (!progressSeen) {
-                    progressSeen = true
-                    watchStall(operationId)
+                val behindMs = recordedMs() - heardMs
+                val keepsUp = behindMs <= lagLimitMs()
+                if (keepsUp || behindMs <= leastBehindMs - LAG_GAIN_MS) {
+                    leastBehindMs = if (keepsUp) Long.MAX_VALUE else behindMs // a later hiccup is measured afresh
+                    gainedAtMs = linkAliveAtMs
                 }
+                if (stable.tick(linkAliveAtMs)) showLive()
+                progressSeen = true
+                startWatch()
             }
             ServerMessage.Unknown -> Unit
         }
@@ -1473,6 +1539,10 @@ class DictationController(
         /** No progress from the server for this long while recording: the link is stalled. */
         const val STALL_MS = 3_000L
         const val STALL_CHECK_MS = 1_000L
+        /** The first link is open but never said it hears anything: this long, then it is stalled. */
+        const val FIRST_PROGRESS_MS = 6_000L
+        /** A link far behind the microphone gains on it when it is this much less behind than before. */
+        const val LAG_GAIN_MS = 1_000L
         /** Longest wait for text after letting go of a short dictation; longer ones get half their length on top. */
         const val ANSWER_DEADLINE_MS = 45_000L
 

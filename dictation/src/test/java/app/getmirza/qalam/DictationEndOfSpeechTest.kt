@@ -98,6 +98,9 @@ class DictationEndOfSpeechTest {
         speech(DictationController.WORDS_QUIET_END_MS.toInt() - 200)
         assertTrue(controller.state is DictationState.Recording)
         speech(400)
+        assertTrue("the server has not said it hears: it may be the link, not the person", controller.state is DictationState.Recording)
+        ports.listener!!.onMessage(ServerMessage.Progress(8_200))
+        speech(100)
         assertTrue(controller.state is DictationState.Finishing)
         assertEquals("words_quiet", ports.timings.single { it["ended_by"] != null }["ended_by"])
     }

@@ -232,8 +232,9 @@ class DictationControllerTest {
             ports.listener!!.onFailure(RuntimeException("no route to host"))
             assertTrue("still recording: ${controller.state}", controller.state is DictationState.Recording || controller.state is DictationState.AsyncRecording)
         }
-        assertTrue("the recording goes on without the link: ${controller.state}", controller.state is DictationState.AsyncRecording)
-        assertEquals("the phone is not used once a server session opened", 0, ports.phoneOpened)
+        // Owner, 28 Dec 2026: when no way to the server is left, the phone's own engine takes it (was: kept and sent at the end).
+        assertEquals(1, ports.phoneOpened)
+        assertTrue("the recording goes on without the link: ${controller.state}", controller.state is DictationState.Recording)
         assertTrue("the microphone is still on", ports.micOn)
     }
 
@@ -543,7 +544,8 @@ class DictationControllerTest {
         assertTrue(controller.state is DictationState.Recording)
         speak(ServerMessage.Error("Realtime session failed"))
         assertEquals("only once", 1, ports.hintsDropped)
-        assertTrue(controller.state is DictationState.Failed)
+        assertTrue("later errors move it to the next link", controller.state is DictationState.Recording)
+        assertEquals(first + 2, ports.openCount)
     }
 
     @Test
@@ -1905,12 +1907,112 @@ class DictationStallTest {
     }
 
     @Test
-    fun `a server without progress is never taken for stalled`() {
+    fun `an open link that never says it hears is left for the next one`() {
         controller.press()
         ports.listener!!.onOpen()
-        repeat(10) { ports.frameSink!!(second, second.size); ports.clockMs += 1_000; ports.runDelayed() }
-        assertEquals(1, ports.openCount)
+        talk(6, heard = false)
+        assertEquals("the server may still be opening its own link", 1, ports.openCount)
+        talk(2, heard = false)
+        assertEquals(2, ports.openCount)
         assertTrue(controller.state is DictationState.Recording)
+    }
+
+    /** One second of loud speech in the 20 ms pieces of the microphone; the server says it has [heardMs] of the sound. */
+    private fun loud(heardMs: Long?) {
+        val frame = ByteArray(640) { i -> if (i % 4 == 1) 12 else if (i % 4 == 3) -12 else 0 }
+        repeat(50) { if (ports.micOn) ports.frameSink!!(frame, 640); ports.clockMs += 20 }
+        if (heardMs != null) speak(ServerMessage.Progress(heardMs))
+        ports.runDelayed()
+    }
+
+    // Owner, 28 Dec 2026, 15:18: the server had 2 s of 12, let through drop by drop, and the recording was ended.
+    @Test
+    fun `a link that lets the sound through in drops is left while the person speaks on`() {
+        ports.ways = 4
+        start()
+        loud(1_000); loud(1_500)
+        speak(ServerMessage.Partial("سلام من امروز"))
+        repeat(9) { loud(1_600L + it * 40) }
+        assertTrue("still recording", controller.state is DictationState.Recording)
+        assertTrue(ports.micOn)
+        assertTrue("another way was tried", ports.openCount >= 2)
+        assertEquals("stalled", ports.poorLinks.first())
+        assertTrue(ports.timings.none { it["ended_by"] != null })
+        repeat(2) { loud(null) }
+        assertEquals("every second is with the link in use", 13 * 32_000, ports.session.audio.size())
+    }
+
+    // The same day, 17:52: 23 s of speech, answers up to 6 s apart, no other way and no engine on the phone.
+    @Test
+    fun `no way hears - the recording goes on to the person's stop and all of it is sent`() {
+        start()
+        loud(1_000)
+        speak(ServerMessage.Partial("سلام"))
+        repeat(22) { loud(if (it % 6 == 5) 1_000L + it * 100 else null) }
+        assertTrue("$controller", controller.state is DictationState.Recording || controller.state is DictationState.AsyncRecording)
+        assertTrue(ports.micOn)
+        controller.release()
+        assertEquals(23 * 32_000, ports.asyncAudio!!.size)
+    }
+
+    @Test
+    fun `a new link that catches up with the replayed sound is not left`() {
+        ports.ways = 4
+        start()
+        talk(9, heard = true)
+        talk(4, heard = false)
+        val opened = ports.openCount
+        loud(null); loud(null) // it takes two seconds to connect
+        ports.listener!!.onOpen()
+        for (i in 1..8) loud(i * 2_500L) // 1.5 s nearer each second
+        assertEquals(opened, ports.openCount)
+        assertTrue(controller.state is DictationState.Recording)
+    }
+
+    @Test
+    fun `the server ends the link in the middle of speech - the recording goes on over a new one`() {
+        for (end in listOf<() -> Unit>({ ports.listener!!.onClosed() }, { speak(ServerMessage.Finished(null)) }, { speak(ServerMessage.Error("Realtime session failed")) })) {
+            controller.cancel()
+            start()
+            talk(5, heard = true)
+            speak(ServerMessage.Final("پنج ثانیه‌ی اول "))
+            val opened = ports.openCount
+            end()
+            assertTrue(controller.state is DictationState.Recording)
+            assertTrue(ports.micOn)
+            assertEquals(opened + 1, ports.openCount)
+            assertEquals("all the audio", 5 * 32_000, ports.session.audio.size())
+            assertTrue("nothing written yet", ports.committed.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a hiccup of a healthy link that then catches up is not left`() {
+        start()
+        for (i in 1..9) loud(i * 1_000L)
+        repeat(2) { loud(9_000) }
+        loud(8_900) // 3.1 s behind, still answering
+        for (i in 1..4) loud(9_000L + i * 1_200)
+        assertEquals(1, ports.openCount)
+    }
+
+    @Test
+    fun `every new link ends too - the phone's engine takes the recording`() {
+        ports.phoneAvailable = true
+        start()
+        talk(5, heard = true)
+        repeat(3) { ports.listener!!.onClosed() }
+        assertEquals(1, ports.phoneOpened)
+        assertEquals(5 * 32_000, ports.phoneSession.audio.size())
+        assertTrue(controller.state is DictationState.Recording)
+    }
+
+    @Test
+    fun `no credit in the middle of speech still ends the recording`() {
+        start()
+        talk(5, heard = true)
+        speak(ServerMessage.Error("x", code = "insufficient_quota"))
+        assertEquals(true, (controller.state as DictationState.Failed).noCredit)
     }
 }
 
