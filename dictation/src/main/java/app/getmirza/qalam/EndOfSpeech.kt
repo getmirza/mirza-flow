@@ -122,7 +122,7 @@ class EndOfSpeech(sampleRate: Int = 16_000) {
         private const val MAX_ROOM = 1_200.0
         private const val ROOM_FACTOR = 2.0
 
-        private val OPEN_WORDS = setOf("و", "که", "اگر", "اگه", "ولی", "اما", "چون", "تا", "یا", "مثلا", "یعنی", "بعد", "خب", "از", "به", "در", "با", "برای", "رو", "را", "این", "اون", "یه", "یک", "مثل", "هم",
+        private val OPEN_WORDS = setOf("و", "که", "اگر", "اگه", "ولی", "اما", "چون", "تا", "یا", "مثلا", "یعنی", "از", "به", "برای", "رو", "را", "یه", "یک", "مثل",
             "می", "نمی", "the", "a", "to", "of", "in", "for", "with", "and", "but", "because", "or", "so")
 
         /** Whether [text] reads as a finished sentence, one with no closing mark, or one that plainly goes on; UNKNOWN with no words yet. */

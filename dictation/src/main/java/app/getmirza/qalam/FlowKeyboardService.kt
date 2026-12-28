@@ -1224,7 +1224,10 @@ class VoicePanel(
         inputTold = true
         // Shown or not: with the keyboard closed no view starts in the next field, and only this call tells of it.
         if (!restarting) { forgetEarly("input_changed"); lastCursor = -1; reportedEmpty = false }
-        else sentWhileWaiting(lastCursor > 0, "restart")
+        else {
+            sentWhileWaiting(lastCursor > 0, "restart")
+            if (lastCursor > 0 && fieldEmpty()) lastCursor = 0 // a send told by the restart only is not told again
+        }
         if (ready) leaveField()
     }
 
