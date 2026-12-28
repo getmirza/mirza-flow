@@ -7,8 +7,11 @@ import okhttp3.OkHttpClient
 /** How long after a failed connection the Iran route is left alone. */
 const val IRAN_RETRY_MS = 10 * 60 * 1000L
 
-/** How long after a stall or a failure the direct route is left alone. */
-const val DIRECT_RETRY_MS = 30 * 60 * 1000L
+/**
+ * How long after a stall or a failure the direct route is left alone. It was half an hour, and each try of it after that
+ * cost the person a dictation (owner, 28 Dec 2026, 15:18 and 17:52), while the relay had carried every one between.
+ */
+const val DIRECT_RETRY_MS = 6 * 60 * 60 * 1000L
 
 /** The two ways dictation reaches the server: straight, or through the relay in Iran, which passes it on. */
 object RouteChoice {

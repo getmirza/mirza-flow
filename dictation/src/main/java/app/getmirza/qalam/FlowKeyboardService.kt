@@ -394,8 +394,8 @@ class VoicePanel(
                 override fun linkPoor(why: String) = api.livePoor(why)
                 override fun linkWays() = api.wayCount
 
-                override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
-                    io.execute { done(runCatching { api.transcribeWhole(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId) { DictationEngines.phoneText(this@VoicePanel, audio)?.let { (text, language) -> offlineText(text, language) } } }) }
+                override fun transcribeAsync(audio: ByteArray, attemptId: String, warmMs: Long, done: (Result<String>) -> Unit) {
+                    io.execute { done(runCatching { api.transcribeWhole(audio, maxWaitMs = BATCH_WAIT_MS, attemptId = attemptId, warmMs = warmMs) { own -> DictationEngines.phoneText(this@VoicePanel, own)?.let { (text, language) -> offlineText(text, language) } } }) }
                 }
             },
             cleanupEnabled = { englishRecordSession == null && prefs.cleanupEnabled && !DictationEngines.lastWasOffline },

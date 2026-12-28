@@ -391,7 +391,7 @@ private class TouchPorts : DictationPorts {
     override fun commit(text: String) = Unit
     override fun post(block: () -> Unit) = block()
     override fun postDelayed(delayMs: Long, block: () -> Unit) = Unit
-    override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) = Unit
+    override fun transcribeAsync(audio: ByteArray, attemptId: String, warmMs: Long, done: (Result<String>) -> Unit) = Unit
 }
 
 /** How long a finger stays down on a tap in these tests. */

@@ -626,22 +626,28 @@ class MirzaApi(private val prefs: Prefs) {
     /**
      * Blocking. The whole sound of a dictation after its live links gave out: as packets, straight and then through Iran;
      * then [onPhone] (the phone's own engine, null when it has none); last as one file. Without the other ways, the file.
+     * The phone's engine starts beside the packets after [PHONE_BESIDE_MS], and its text is taken once the packets have
+     * had [PACKETS_FAIR_MS]: the person waited 19 to 31 s and cancelled (owner, 28 Dec 2026).
      */
-    fun transcribeWhole(audio: ByteArray, maxWaitMs: Long = 180_000, attemptId: String? = null, onPhone: () -> String? = { null }): String {
+    fun transcribeWhole(audio: ByteArray, maxWaitMs: Long = 180_000, attemptId: String? = null, warmMs: Long = 0L, onPhone: (own: ByteArray) -> String? = { null }): String {
+        // The phone and the file say no times, so they get only what was not heard before.
+        val own = if (warmMs <= 0) audio else audio.copyOfRange((warmMs * 32).toInt().coerceAtMost(audio.size), audio.size)
         val packets = ways().filter { it.packets }
-        if (packets.isEmpty()) return transcribeBatch(audio, maxWaitMs, attemptId)
+        if (packets.isEmpty()) return transcribeBatch(own, maxWaitMs, attemptId)
         try {
-            return overWays(packets, { way, e -> poorWay(way, "whole_${e.javaClass.simpleName}") }) { way, _ -> packetText(audio, way, attemptId) }
+            return besidePhone(PHONE_BESIDE_MS, PACKETS_FAIR_MS, { onPhone(own) }, taken = { DictationEngines.wroteOnPhone(online = true) }) {
+                overWays(packets, { way, e -> poorWay(way, "whole_${e.javaClass.simpleName}") }) { way, _ -> packetText(audio, way, attemptId, warmMs) }
+            }
         } catch (e: Exception) {
-            if (Thread.currentThread().isInterrupted || (e is ApiException && e.code in listOf(401, 402, 403))) throw e
+            if (e is InterruptedException || Thread.currentThread().isInterrupted || (e is ApiException && e.code in listOf(401, 402, 403))) throw e
             AppLog.d("route", "no packets way took the whole sound: ${e.javaClass.simpleName}")
         }
-        return onPhone() ?: transcribeBatch(audio, maxWaitMs, attemptId)
+        return transcribeBatch(own, maxWaitMs, attemptId)
     }
 
-    private fun packetText(audio: ByteArray, way: Way, attemptId: String?): String {
+    private fun packetText(audio: ByteArray, way: Way, attemptId: String?, warmMs: Long): String {
         lastWay = way
-        val text = TranscriptAccumulator()
+        val text = TranscriptAccumulator().apply { startFrom("", warmMs) }
         val result = java.util.concurrent.CompletableFuture<String>()
         val listener = object : RealtimeListener {
             override fun onOpen() = Unit
@@ -943,6 +949,8 @@ class MirzaApi(private val prefs: Prefs) {
         const val SLOW_OPEN_MS = 3_000L
         /** No byte moved for this long: the file goes the other way; with no other way left, it is given longer. */
         /** Packets with no answer for this long: the next way. */
+        const val PHONE_BESIDE_MS = 5_000L
+        const val PACKETS_FAIR_MS = 10_000L
         const val PACKETS_SILENT_MS = 7_000L
         const val PACKETS_LIMIT_MS = 25_000L
         const val STALL_S = 12L
@@ -1100,4 +1108,40 @@ object MediaNames {
     fun uploadName(name: String): String = name.trim().replace(Regex("\\s+"), "_").ifEmpty { "recording" }
 
     fun safeUrl(url: String): String = url.trim().replace(Regex("\\s"), "%20")
+}
+
+/**
+ * Blocking. [server]'s text. When it takes longer than [besideMs], or fails, [phone] works too, and its text (null: it
+ * has none) is the answer when the server's has not come within [fairMs]; [taken] is told then. The one not taken is
+ * interrupted. A server that says who may not dictate (401, 402, 403) is the answer at once.
+ */
+internal fun besidePhone(besideMs: Long, fairMs: Long, phone: () -> String?, taken: () -> Unit = {}, server: () -> String): String {
+    val pool = java.util.concurrent.Executors.newFixedThreadPool(2) { r -> Thread(r, "mirza-whole").apply { isDaemon = true } }
+    try {
+        val start = System.nanoTime()
+        var failed: Exception? = null
+        val online = pool.submit(java.util.concurrent.Callable { server() })
+        /** The server's text once it is there, waiting till [untilMs]; null: not yet, or it [failed]. */
+        fun answer(untilMs: Long): String? {
+            if (failed != null) return null
+            return try {
+                online.get((untilMs - (System.nanoTime() - start) / 1_000_000).coerceAtLeast(0), TimeUnit.MILLISECONDS)
+            } catch (e: java.util.concurrent.TimeoutException) {
+                null
+            } catch (e: java.util.concurrent.ExecutionException) {
+                val cause = (e.cause as? Exception) ?: e
+                if (cause is ApiException && cause.code in listOf(401, 402, 403)) throw cause
+                failed = cause
+                null
+            }
+        }
+        answer(besideMs)?.let { return it }
+        val own = pool.submit(java.util.concurrent.Callable { runCatching(phone).getOrNull() })
+        answer(fairMs)?.let { return it }
+        while (!own.isDone && failed == null) answer((System.nanoTime() - start) / 1_000_000 + 200)?.let { return it }
+        own.get()?.takeIf { it.isNotBlank() }?.let { taken(); return it }
+        return answer(Long.MAX_VALUE / 2) ?: throw failed!!
+    } finally {
+        pool.shutdownNow()
+    }
 }

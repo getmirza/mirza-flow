@@ -1996,6 +1996,110 @@ class DictationStallTest {
         assertEquals(1, ports.openCount)
     }
 
+    private fun piece(text: String, from: Long, to: Long) = TimedPiece(text, from, to)
+
+    /** Ten seconds heard and written, then the link stops hearing: [talk] goes on for four seconds more. */
+    private fun heardTenThenStalled() {
+        ports.ways = 4
+        start()
+        val before = ports.openCount
+        talk(10, heard = true)
+        speak(ServerMessage.Final("یک دو سه", listOf(piece("یک", 200, 900), piece(" دو", 4_000, 4_900), piece(" سه", 9_000, 9_600))))
+        talk(4, heard = false)
+        assertEquals(before + 1, ports.openCount)
+    }
+
+    /** The new link begins at 5.9 s: 3 s heard before («دو» is not in them), then from just before «سه» on. */
+    private val secondLink = ServerMessage.Final("و سه چهار", listOf(piece("و", 1_000, 1_500), piece(" سه", 3_100, 3_700), piece(" چهار", 5_000, 5_900)))
+
+    // Owner, 28 Dec 2026: a new link given 43 s again had its text 43 s later.
+    @Test
+    fun `a new link goes on from the last word heard, and the text is whole`() {
+        heardTenThenStalled()
+        assertEquals("3 s to find its feet, then what was not heard for sure", 8_100 * 32, ports.session.audio.size())
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Progress(8_100), ServerMessage.Partial("و", listOf(piece("و", 1_000, 1_500))))
+        assertEquals("words heard before are not written again", "یک دو سه", (controller.state as DictationState.Recording).live)
+        speak(ServerMessage.Partial("و سه چهار", secondLink.pieces))
+        assertEquals("یک دو سه چهار", (controller.state as DictationState.Recording).live)
+        speak(secondLink)
+        controller.release()
+        speak(ServerMessage.Finished("tr2"))
+        assertTrue(ports.committed.contains("یک دو سه چهار") || ports.cleanupArgs == ("یک دو سه چهار" to null))
+    }
+
+    @Test
+    fun `a second break goes on from the second link's last word`() {
+        heardTenThenStalled()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Progress(8_100), secondLink)
+        ports.listener!!.onClosed()
+        assertEquals("«چهار» at 10.8 s of 14, and 3 s before it", 6_200 * 32, ports.session.audio.size())
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Partial("سه چهار پنج", listOf(piece("سه", 1_200, 1_800), piece(" چهار", 3_100, 4_000), piece(" پنج", 5_000, 5_500))))
+        assertEquals("یک دو سه چهار پنج", (controller.state as DictationState.Recording).live)
+    }
+
+    @Test
+    fun `the phone's engine goes on from the last word heard too`() {
+        ports.phoneAvailable = true
+        heardTenThenStalled()
+        repeat(3) { talk(4, heard = false) }
+        assertEquals(1, ports.phoneOpened)
+        assertEquals(17_100 * 32, ports.phoneSession.audio.size())
+        ports.phoneListener!!.onMessage(ServerMessage.Partial("سه چهار"))
+        assertEquals("یک دو سه چهار", (controller.state as DictationState.Recording).live)
+    }
+
+    @Test
+    fun `the file at the end goes on from the last word heard too`() {
+        heardTenThenStalled()
+        controller.release()
+        ports.runDelayed(); ports.runDelayed()
+        assertEquals(5_100 * 32, ports.asyncAudio!!.size)
+        assertEquals(3_000L, ports.asyncWarmMs)
+        ports.asyncDone!!(Result.success("سه چهار"))
+        assertTrue(ports.committed.contains("یک دو سه چهار") || ports.cleanupArgs == ("یک دو سه چهار" to null))
+    }
+
+    @Test
+    fun `nothing heard after the hand-over keeps the last word`() {
+        heardTenThenStalled()
+        ports.listener!!.onOpen()
+        speak(ServerMessage.Progress(8_100))
+        controller.release()
+        speak(ServerMessage.Finished("tr2"))
+        assertTrue(ports.committed.contains("یک دو سه") || ports.cleanupArgs == ("یک دو سه" to null))
+    }
+
+    @Test
+    fun `where a link can go on is told only when the text and its times agree`() {
+        fun cut(vararg finals: ServerMessage.Final) = TranscriptAccumulator().apply { finals.forEach(::apply) }.cut()?.let { Triple(it.text, it.word, it.atMs) }
+        val one = ServerMessage.Final("سلام دن", listOf(piece("سلام", 100, 500), piece(" دن", 700, 900)))
+        assertEquals(Triple("سلام", "دن", 600L), cut(one))
+        assertEquals("a word in two final texts is one word", Triple("سلام", "دنیا.", 600L), cut(one, ServerMessage.Final("یا.", listOf(piece("یا", 900, 1_000), piece(".", 1_000, 1_000)))))
+        assertEquals("the server left a word out", null, cut(ServerMessage.Final("at the ", listOf(piece("at", 0, 100), piece(" the", 100, 200), piece(" end", 200, 300)))))
+        assertEquals("no times", null, cut(ServerMessage.Final("سلام دنیا")))
+        assertEquals("one word", null, cut(ServerMessage.Final("سلام", listOf(piece("سلام", 100, 500)))))
+    }
+
+    @Test
+    fun `the phone's text is taken when the server is late, the server's when it is not`() {
+        assertEquals("server", besidePhone(20, 40, { error("not needed") }) { "server" })
+        assertEquals("phone", besidePhone(20, 40, { "phone" }) { Thread.sleep(5_000); "server" })
+        assertEquals("a phone with no engine waits for the server", "server", besidePhone(20, 40, { null }) { Thread.sleep(300); "server" })
+        assertEquals("in its fair time the server is better", "server", besidePhone(20, 600, { "phone" }) { Thread.sleep(150); "server" })
+        var taken = 0
+        assertEquals("phone", besidePhone(5_000, 9_000, { "phone" }, { taken++ }) { throw java.io.IOException("down") })
+        assertEquals("the server failed while the phone worked", "phone", besidePhone(20, 40, { Thread.sleep(200); "phone" }, { taken++ }) { Thread.sleep(80); throw java.io.IOException("down") })
+        assertEquals("server", besidePhone(20, 600, { "phone" }, { taken++ }) { Thread.sleep(100); "server" })
+        assertEquals("told only when the phone's text is the answer", 2, taken)
+        val refused = runCatching { besidePhone(5_000, 9_000, { "phone" }) { throw ApiException(402, "x") } }.exceptionOrNull()
+        assertEquals(402, (refused as ApiException).code)
+        val e = runCatching { besidePhone(20, 40, { null }) { Thread.sleep(60); throw java.io.IOException("down") } }.exceptionOrNull()
+        assertEquals("down", e!!.message)
+    }
+
     @Test
     fun `every new link ends too - the phone's engine takes the recording`() {
         ports.phoneAvailable = true
@@ -2045,6 +2149,7 @@ internal class FakePorts : DictationPorts {
     /** False: the next opened phone links name no model (their decodes ran on more than one). */
     var onDeviceModelKnown = true
     var asyncAudio: ByteArray? = null
+    var asyncWarmMs = 0L
     var asyncDone: ((Result<String>) -> Unit)? = null
     val sessionAttempts = mutableListOf<String>()
     var asyncAttempt: String? = null
@@ -2184,9 +2289,10 @@ internal class FakePorts : DictationPorts {
 
     fun runDelayed() { delayed.toList().also { delayed.clear() }.forEach { it() } }
 
-    override fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit) {
+    override fun transcribeAsync(audio: ByteArray, attemptId: String, warmMs: Long, done: (Result<String>) -> Unit) {
         asyncAttempt = attemptId
-        asyncAudio = audio
+        asyncWarmMs = warmMs
+        asyncAudio = audio.copyOfRange((warmMs * 32).toInt(), audio.size)
         asyncDone = done
     }
 }

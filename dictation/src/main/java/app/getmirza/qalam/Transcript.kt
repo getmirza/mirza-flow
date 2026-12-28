@@ -9,7 +9,7 @@ import java.util.Locale
 
 /** One message from `WS /transcribes/realtime` (see ai-toolkit transcribe README). */
 sealed interface ServerMessage {
-    data class Partial(val text: String) : ServerMessage
+    data class Partial(val text: String, val pieces: List<TimedPiece>? = null) : ServerMessage
     /**
      * [pieces]: the recogniser's pieces of the text with their times (Soniox tokens, ms from the link's first audio),
      * when the server sent them; [OnlineVoiceFilter] leaves out the words of someone else.
@@ -39,7 +39,7 @@ fun parseServerMessage(raw: String): ServerMessage {
         return ServerMessage.Unknown
     }
     return when (json.optString("type")) {
-        "partial" -> ServerMessage.Partial(json.optString("text"))
+        "partial" -> ServerMessage.Partial(json.optString("text"), timedPieces(json.optJSONArray("tokens")))
         "final" -> ServerMessage.Final(json.optString("text"), timedPieces(json.optJSONArray("tokens")))
         "progress" -> ServerMessage.Progress(json.optLong("received_ms"))
         "finished" -> ServerMessage.Finished(json.optString("task_uid").ifEmpty { null })
@@ -79,16 +79,84 @@ class TranscriptAccumulator {
     var partial: String = ""
         private set
 
+    /** How much of [finals] an earlier link heard ([startFrom]). */
+    private var before = 0
+    /** The final pieces of this link with their times; null once it sent a final text without them. */
+    private var pieces: MutableList<TimedPiece>? = mutableListOf()
+
+    /** This link itself wrote something. */
+    val hasNew: Boolean get() = finals.length > before || partial.isNotBlank()
+
+    /** The first ms of this link's audio that count; what it hears before is the end of the text it goes on from. */
+    private var fromMs = 0L
+    /** A word that counts was heard, so all after it do. */
+    private var started = true
+    private var heardAny = false
+
+    /**
+     * A new link goes on after [text]. The first [warmMs] of its audio were heard before and only let the recogniser
+     * find its feet: without them it wrote wrong words at 5 of 8 joints, with 3 s of them at none (28 Dec 2026, Soniox,
+     * public clips). Its words from there are left out.
+     */
+    fun startFrom(text: String, warmMs: Long = 0L) {
+        reset()
+        fromMs = warmMs
+        started = warmMs <= 0
+        if (text.isNotBlank()) finals.append(text.trimEnd()).append(' ')
+        before = finals.length
+    }
+
+    /** Where another link can go on: the [text] heard for sure, the last [word], and the ms of this link's audio before it. */
+    class Cut(val text: String, val word: String, val atMs: Long)
+
+    /**
+     * The final text without its last word, which is heard again whole: a final text may stop inside a word. Null: not
+     * known (no times, or the text and its pieces do not agree on that word), or no more than what this link was given.
+     */
+    fun cut(): Cut? {
+        val all = pieces ?: return null
+        val at = all.indexOfLast { it.text.firstOrNull()?.isWhitespace() == true && it.text.isNotBlank() }
+        if (at < 1) return null
+        val text = finals.toString().trimEnd()
+        val end = text.indexOfLast { it.isWhitespace() }
+        val word = text.substring(end + 1)
+        if (end <= before || all.drop(at).joinToString("") { it.text }.trim() != word) return null
+        // A little earlier than the word is said to begin, never into the word before it.
+        val from = maxOf(all[at - 1].endMs, all[at].startMs - CUT_MARGIN_MS)
+        return if (from <= 0) null else Cut(text.substring(0, end), word, from)
+    }
+
+    /** [pieces] from the first word on that counts; empty when none does yet. */
+    private fun counting(pieces: List<TimedPiece>): List<TimedPiece> {
+        val at = pieces.withIndex().indexOfFirst { (i, p) ->
+            (p.text.first().isWhitespace() || (i == 0 && !heardAny)) && (p.startMs + p.endMs) / 2 >= fromMs
+        }
+        return if (at < 0) emptyList() else pieces.drop(at)
+    }
+
+    /** The link's own first words come without the space that parts them from the text before. */
+    private fun joined(text: String) = if (before > 0 && finals.length == before) text.trimStart() else text
+
     val finalText: String get() = finals.toString()
     val liveText: String get() = finals.toString() + partial
 
     fun apply(message: ServerMessage) {
         when (message) {
             is ServerMessage.Final -> {
-                finals.append(message.text)
                 partial = ""
+                if (!started && message.pieces != null) {
+                    val own = counting(message.pieces)
+                    heardAny = true
+                    if (own.isEmpty()) return
+                    started = true
+                    return apply(ServerMessage.Final(own.joinToString("") { it.text }, own))
+                }
+                started = true
+                finals.append(joined(message.text))
+                if (message.pieces != null) pieces?.addAll(message.pieces) else if (message.text.isNotBlank()) pieces = null
             }
-            is ServerMessage.Partial -> partial = message.text
+            is ServerMessage.Partial ->
+                partial = joined(if (started) message.text else counting(message.pieces.orEmpty()).joinToString("") { it.text })
             else -> Unit
         }
     }
@@ -96,14 +164,22 @@ class TranscriptAccumulator {
     fun reset() {
         finals.clear()
         partial = ""
+        before = 0
+        pieces = mutableListOf()
+        fromMs = 0L
+        started = true
+        heardAny = false
     }
+
+    private companion object { const val CUT_MARGIN_MS = 100L }
 }
 
 /** Session config sent as the first WS message: raw 16 kHz mono PCM. */
 /**
  * Says that each live link of one attempt carries new audio (a reconnect continues where the last one stopped),
- * so the server adds the links up. The Qalam app's live text while recording works so; the keyboard does not
- * (its retry replays the whole dictation) and sends no mode.
+ * so the server adds the links up. The Qalam app's live text while recording works so. The keyboard sends no mode: its
+ * retry goes on from the last word heard, or replays the whole dictation when that is not known, so the person pays for
+ * the longest part of a broken dictation, never twice for the same sound.
  */
 const val ATTEMPT_SEGMENTS = "segments"
 

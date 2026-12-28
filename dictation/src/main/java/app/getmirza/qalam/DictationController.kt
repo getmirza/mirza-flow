@@ -148,7 +148,8 @@ interface DictationPorts {
      * Calls [done] on a background thread with the transcript or error.
      * [attemptId] is the id the dictation's live links used (see [openSession]).
      */
-    fun transcribeAsync(audio: ByteArray, attemptId: String, done: (Result<String>) -> Unit)
+    /** The first [warmMs] of [audio] were heard before ([TranscriptAccumulator.startFrom]): no words of them are in the answer. */
+    fun transcribeAsync(audio: ByteArray, attemptId: String, warmMs: Long, done: (Result<String>) -> Unit)
 
     /** How long the user waited after letting go, step by step; joined to the server's records by `task_uid`. */
     fun timing(data: Map<String, Any?>) {}
@@ -436,6 +437,50 @@ class DictationController(
     private val transcript = TranscriptAccumulator()
 
     /**
+     * The words earlier links of this recording heard for sure, and where in the recording the link in use begins
+     * (owner, 28 Dec 2026: «کاربر حتماً باید یک متن کامل و یکپارچه بگیرد»). The recogniser takes sound at the speed of
+     * speech, so a new link given a whole 43 s recording again had its text 43 s later; from the last word heard it is
+     * only the seconds nobody heard. The text of a recording is [carried], then what the link in use, the phone's
+     * engine or the file hears from [fromMs] on.
+     */
+    private var carried = ""
+    /** The word after [carried], which is heard again. */
+    private var carriedWord = ""
+    @Volatile private var fromMs = 0L
+    /** Where in the recording the audio of the link in use begins: [WARM_MS] before [fromMs] for a server's. */
+    @Volatile private var linkFromMs = 0L
+    private fun warmFrom() = (fromMs - WARM_MS).coerceAtLeast(0)
+
+    /** Before the recording goes to another link, engine or file: what this link heard for sure is kept. */
+    private fun keepHeard() {
+        transcript.cut()?.let {
+            carried = it.text
+            carriedWord = it.word
+            fromMs = linkFromMs + it.atMs
+        }
+        transcript.startFrom(carried)
+    }
+
+    /** [carried] and what was heard after it; nothing heard: the last word was there all the same. */
+    private fun joined(rest: String) = "$carried ${rest.trim().ifEmpty { carriedWord }}".trim()
+
+    /** The recording went on to another link, the phone's engine or the file. Lengths only, never the text. */
+    private fun handedOn(to: String) =
+        ports.timing(mapOf("handed_on" to to, "from_s" to fromMs / 1000, "recorded_s" to recordedBytes / BYTES_PER_SECOND, "carried_length" to carried.length))
+
+    /** The recording from [startMs] on. Under [audioLock]. */
+    private fun audioFrom(startMs: Long): List<ByteArray> {
+        var skip = startMs * BYTES_PER_SECOND / 1000 / 2 * 2
+        return asyncAudioBuffer.mapNotNull { piece ->
+            val from = minOf(skip, piece.size.toLong()).toInt()
+            skip -= from
+            if (from == 0) piece else if (from == piece.size) null else piece.copyOfRange(from, piece.size)
+        }
+    }
+
+    private fun tooLongToReplay() = synchronized(audioLock) { audioFrom(warmFrom()).sumOf { it.size.toLong() } } > REPLAY_LIMIT_BYTES
+
+    /**
      * The live text as the person sees it ([LiveTextStabiliser]; owner, 22 Dec 2026): words shown are taken out only
      * when a second answer of the recogniser has them gone too. The recogniser's own text is [transcript]; it is what
      * is written once the recogniser says it has all the audio ([onFinished]). An end without that keeps the words
@@ -569,6 +614,10 @@ class DictationController(
         if (phase !is DictationState.Idle && phase !is DictationState.Failed) return
         toRecentOnly = false
         transcript.reset()
+        carried = ""
+        carriedWord = ""
+        fromMs = 0L
+        linkFromMs = 0L
         stable.reset()
         operationId = Report.newOperationId()
         releasedWhileConnecting = false
@@ -920,7 +969,7 @@ class DictationController(
 
     private fun openNewSession(): RealtimeSession {
         val mine = ++generation
-        heardMs = 0L
+        heardMs = linkFromMs
         linkAliveAtMs = ports.nowMs()
         leastBehindMs = Long.MAX_VALUE
         gainedAtMs = linkAliveAtMs
@@ -961,17 +1010,19 @@ class DictationController(
         val phone = ports.openOnPhone(listenerFor(mine)) ?: return false
         report("dictation_phone_fallback", if (afterStall) "the server stopped hearing; the phone's engine takes this recording" else "link did not open; the phone's engine takes this recording")
         session?.cancel()
-        transcript.reset()
+        keepHeard()
         stable.restarted(ports.nowMs())
         liveSessions.clear()
         liveSessions += phone
         onPhoneAttempt = true
+        handedOn("phone")
+        linkFromMs = fromMs
         onPhoneChosen = false
         phoneTookOver = afterStall
         textAtMs = 0L
         synchronized(audioLock) {
             session = phone
-            asyncAudioBuffer.forEach { phone.sendAudio(it, it.size) }
+            audioFrom(fromMs).forEach { phone.sendAudio(it, it.size) }
         }
         if (afterStall && phase is DictationState.Recording) set(DictationState.Recording(stable.shown)) // the server's words stay until the phone's catch up
         if (released) {
@@ -1012,7 +1063,8 @@ class DictationController(
 
         retryCount++
         // A long recording cannot be replayed over a new socket (OkHttp drops a send queue past 16 MiB).
-        val tooLongToReplay = synchronized(audioLock) { asyncAudioBuffer.sumOf { it.size.toLong() } } > REPLAY_LIMIT_BYTES
+        keepHeard()
+        val tooLongToReplay = tooLongToReplay()
         // No live link is left to try: the phone's engine takes the recording, as with no internet.
         if ((retryCount >= maxTries() || tooLongToReplay) && !onPhoneAttempt && fallBackToPhone(afterStall = everOpened)) return
         if (staysOnPhone() && (retryCount >= maxTries() || tooLongToReplay)) {
@@ -1094,7 +1146,8 @@ class DictationController(
         stalls++
         report("dictation_link_stalled", "the server heard ${heardMs} ms of ${recordedMs()} ms; no answer for ${ports.nowMs() - linkAliveAtMs} ms (stall $stalls)")
         ports.linkPoor("stalled")
-        val tooLongToReplay = synchronized(audioLock) { asyncAudioBuffer.sumOf { it.size.toLong() } } > REPLAY_LIMIT_BYTES
+        keepHeard()
+        val tooLongToReplay = tooLongToReplay()
         if (stalls < maxOf(2, ports.linkWays()) && !tooLongToReplay && retryCount < maxTries()) {
             retryCount++
             reopenWithReplay()
@@ -1111,19 +1164,23 @@ class DictationController(
     /** A new live link that gets everything recorded so far; its transcript starts over. */
     private fun reopenWithReplay() {
         session?.cancel()
-        transcript.reset()
+        keepHeard()
         stable.restarted(ports.nowMs()) // the words shown stay until the new link's text has caught up
         liveSessions.clear() // the live text starts over with the new link
         hasOpenedSession = false
+        handedOn("link")
         val left = synchronized(audioLock) {
+            linkFromMs = warmFrom()
             val fresh = openNewSession()
+            if (fresh.onDevice) linkFromMs = fromMs
+            transcript.startFrom(carried, fromMs - linkFromMs)
             // The app would now pick the server for an attempt that began on the phone: it gets no audio.
             if (staysOnPhone() && !fresh.onDevice) {
                 fresh.cancel()
                 true
             } else {
                 session = fresh
-                asyncAudioBuffer.forEach { fresh.sendAudio(it, it.size) }
+                audioFrom(linkFromMs).forEach { fresh.sendAudio(it, it.size) }
                 false
             }
         }
@@ -1238,7 +1295,7 @@ class DictationController(
     }
 
     // Final words plus the not-yet-final ones: what the user saw on screen when stopping.
-    private fun hasText() = transcript.liveText.isNotBlank()
+    private fun hasText() = transcript.hasNew
 
     /** The dictation in progress has no text yet (the bubble reads a slow second tap as a double tap then). */
     fun heardNothing(): Boolean = !hasText() && stable.shown.isBlank() // a new link starts over, but its words were heard
@@ -1253,6 +1310,8 @@ class DictationController(
         }
         AppLog.d("dictation", "sending the whole audio: $why (op ${operationId.takeLast(8)})")
         fileWhy = why
+        keepHeard()
+        handedOn("file")
         generation++
         session?.cancel()
         session = null
@@ -1275,13 +1334,13 @@ class DictationController(
         }
         set(DictationState.Finishing(SENDING_AUDIO))
         val op = operationId
-        ports.transcribeAsync(audio, operationId) { result ->
+        ports.transcribeAsync(audio, operationId, fromMs - warmFrom()) { result ->
             ports.post {
                 // An answer for an earlier dictation (given up at its deadline) never lands in this one.
                 if (op != operationId || phase !is DictationState.Finishing) return@post
                 result.fold(
                     onSuccess = { text ->
-                        val cleaned = cleanText(text.trim())
+                        val cleaned = cleanText(joined(text))
                         val command = if (cleaned.isEmpty() || early != null) null else commandIn(cleaned)
                         if (cleaned.isEmpty()) {
                             discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard"), code = "no_speech") }
@@ -1339,9 +1398,10 @@ class DictationController(
     /** Concatenate all buffered PCM chunks into a single byte array. */
     private fun collectAsyncAudio(): ByteArray {
         synchronized(audioLock) {
-            val result = ByteArray(asyncAudioBuffer.sumOf { it.size })
+            val rest = audioFrom(warmFrom())
+            val result = ByteArray(rest.sumOf { it.size })
             var offset = 0
-            for (chunk in asyncAudioBuffer) {
+            for (chunk in rest) {
                 chunk.copyInto(result, offset)
                 offset += chunk.size
             }
@@ -1390,7 +1450,7 @@ class DictationController(
                 PaidFrom.seen(message)
             }
             is ServerMessage.Progress -> {
-                heardMs = message.receivedMs
+                heardMs = linkFromMs + message.receivedMs
                 linkAliveAtMs = ports.nowMs()
                 val behindMs = recordedMs() - heardMs
                 val keepsUp = behindMs <= lagLimitMs()
@@ -1418,7 +1478,7 @@ class DictationController(
         markReleased()
         ports.stopMic()
         // The recogniser's end: its text is written, shorter or not. Any other end keeps the words shown.
-        val raw = cleanText((if (completed) transcript.liveText else stable.shown).trim())
+        val raw = cleanText((if (!completed) stable.shown else if (transcript.hasNew) transcript.liveText else joined("")).trim())
         if (raw.isEmpty()) {
             discardSpool().also { fail(tr("صدایی شنیده نشد", "No speech heard"), code = "no_speech") }
             return
@@ -1442,7 +1502,8 @@ class DictationController(
         set(DictationState.Cleaning)
         val finishedAt = ports.nowMs()
         val op = operationId
-        ports.cleanup(raw, taskUid) { result ->
+        // The server keeps the tidied parts of one link only: with words of an earlier link the whole text is tidied.
+        ports.cleanup(raw, taskUid.takeIf { carried.isEmpty() }) { result ->
             val prepared = result.map { answer ->
                 val textOut = cleanText(answer)
                 textOut to KeptWords.sane(raw, textOut)
@@ -1542,6 +1603,8 @@ class DictationController(
         const val EARLY_MAX_BEHIND_MS = 1_500L
         /** No progress from the server for this long while recording: the link is stalled. */
         const val STALL_MS = 3_000L
+        /** How much of the sound heard before a new link gets again ([TranscriptAccumulator.startFrom]). */
+        const val WARM_MS = 3_000L
         const val STALL_CHECK_MS = 1_000L
         /** The first link is open but never said it hears anything: this long, then it is stalled. */
         const val FIRST_PROGRESS_MS = 6_000L
