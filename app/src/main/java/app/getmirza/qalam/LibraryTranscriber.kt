@@ -218,7 +218,7 @@ class LibraryTranscriber private constructor(context: Context) {
      * (or of the writing on the phone). [isStopped] turns true when Android takes the job's turn away.
      */
     fun work(id: Long, isStopped: () -> Boolean = { false }, onPercent: (Int) -> Unit): Outcome {
-        val item = library.get(id) ?: run {
+        val item = library.get(id)?.let(library::withSizeOnDisk) ?: run {
             // The recording was deleted meanwhile: nothing to do.
             jobs.delete(id)
             return Outcome.STOPPED
@@ -256,7 +256,7 @@ class LibraryTranscriber private constructor(context: Context) {
     private fun run(item: LibraryItem, isStopped: () -> Boolean, onPercent: (Int) -> Unit): Outcome {
         val api = MirzaApi(Prefs(app))
         var job = jobs.load(item.id)
-        if (job.done && !job.redo) return if (job.extrasPending) extras(item, job, api) else Outcome.DONE
+        if (job.done && !job.redo) return if (job.extrasPending) extras(item, job, api, isStopped) else Outcome.DONE
         if (usesPhone(job)) return if (job.forPhone) writeOnPhone(item, isStopped, onPercent) else toPhone(item, job, "start")
         if (!api.auth.isSignedIn) return stop(item, SIGN_IN_ERROR, reason = "signed_out")
         // The scheduler gives one attempt about ten minutes; leave before that and continue in the next one.
@@ -296,7 +296,7 @@ class LibraryTranscriber private constructor(context: Context) {
                         stage = "wait"
                         val status = api.transcribeStatus(job.taskUid!!)
                         when (status.state) {
-                            TranscribeStatus.State.DONE -> return finish(item, job, cleanTranscript(status.text.orEmpty()), api)
+                            TranscribeStatus.State.DONE -> return finish(item, job, cleanTranscript(status.text.orEmpty()), api, isStopped = isStopped)
                             // The uploaded file stays; a retry creates a fresh task from it.
                             TranscribeStatus.State.FAILED -> return jobs.forgetLinks(item.id).let { stop(item, UserErrors.serverText(status.error) ?: tr("متن ساخته نشد؛ دوباره امتحان کنید.", "The text wasn't made; try again."), job.copy(taskUid = null), "server_failed") }
                             TranscribeStatus.State.RUNNING -> {
@@ -470,11 +470,11 @@ class LibraryTranscriber private constructor(context: Context) {
         LibrarySyncing.kick(app)
     }
 
-    private fun finish(item: LibraryItem, job: TextJob, transcript: String, api: MirzaApi, onPhone: Boolean = false): Outcome {
+    private fun finish(item: LibraryItem, job: TextJob, transcript: String, api: MirzaApi, onPhone: Boolean = false, isStopped: () -> Boolean = { false }): Outcome {
         if (transcript.isBlank()) jobs.forgetLinks(item.id)
         if (transcript.isBlank()) return stop(item, tr("در این صدا گفتاری پیدا نشد.", "No speech was found in this audio."), job.copy(taskUid = null), "no_speech")
         if (!onPhone) OfflineBackup.noteOnlineResult(app)
-        if (job.redo) replaceText(item, job, transcript)?.let { return extras(item, it, api) }
+        if (job.redo) replaceText(item, job, transcript)?.let { return extras(item, it, api, isStopped) }
         val baseName = FileMeta.baseName(item.name)
         // A title from the content, only when nobody chose a real one (§4.3). This one is made on the phone at
         // once; the server's title (a second later, in [extras]) replaces it while it is still the app's title.
@@ -514,7 +514,7 @@ class LibraryTranscriber private constructor(context: Context) {
         notifyChanged()
         // The phone's text has no server title or summary: they need the account, and come with «دوباره با مدل آنلاین».
         if (onPhone) return Outcome.DONE
-        return extras(library.get(item.id) ?: item, done, api)
+        return extras(library.get(item.id) ?: item, done, api, isStopped)
     }
 
     /**
@@ -541,7 +541,7 @@ class LibraryTranscriber private constructor(context: Context) {
      * without internet they wait ([Outcome.LATER]); without credit, signed out, or when the server could not
      * make them, the file simply stays without them.
      */
-    private fun extras(item: LibraryItem, job: TextJob, api: MirzaApi): Outcome {
+    private fun extras(item: LibraryItem, job: TextJob, api: MirzaApi, isStopped: () -> Boolean): Outcome {
         val uri = job.mdUri?.let(Uri::parse) ?: return Outcome.DONE
         val markdown = readText(uri)
         if (markdown == null || !api.auth.isSignedIn) return extrasDone(item.id, mapOf("skipped" to "no_file_or_signed_out"))
@@ -555,7 +555,10 @@ class LibraryTranscriber private constructor(context: Context) {
             }
             val doc = readText(uri) ?: markdown
             if (text.length >= SUMMARY_MIN_CHARS && TranscriptDoc.summary(doc) == null) {
-                val summary = api.processMeeting(text, "summary").first
+                // Asked again after a cut, the server answers with the task it already has.
+                val task = MeetingWait.forEnd(api.startMeeting(text, "summary"), isStopped) { api.meetingTask(it) }
+                if (task.state == MeetingTask.State.RUNNING || task.lost) return Outcome.LATER
+                val summary = task.result ?: return extrasDone(item.id, mapOf("titled" to titled, "summary" to false, "skipped" to (task.error ?: "failed")))
                 // Read again: the user may have edited the text while the summary was being written.
                 TextFiles.update(app, uri) { TranscriptDoc.withSummary(it, summary) }
                 summarized = true

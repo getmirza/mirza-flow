@@ -135,6 +135,16 @@ class RecordingLibrary(context: Context) {
         return found
     }
 
+    /**
+     * [item] with the size its file has now. Android's list still says a few hundred bytes (only the file's header)
+     * for a while after a recording ends, and an upload that announces that size is refused at once (26 Dec: the
+     * text of a meeting then waited for the scheduler's next try, two minutes or much longer).
+     */
+    fun withSizeOnDisk(item: LibraryItem): LibraryItem {
+        val onDisk = runCatching { resolver.openFileDescriptor(item.uri, "r")?.use { it.statSize } }.getOrNull() ?: return item
+        return if (onDisk > 0) item.copy(sizeBytes = onDisk) else item
+    }
+
     fun rename(item: LibraryItem, newName: String) {
         val clean = FileMeta.baseName(newName.trim().replace(Regex("[\\\\/:*?\"<>|]"), " ").trim()).ifEmpty { throw IOException("empty name") }
         val extension = item.name.substringAfterLast('.', "ogg")

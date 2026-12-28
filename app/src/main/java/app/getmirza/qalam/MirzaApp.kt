@@ -1,6 +1,8 @@
 package app.getmirza.qalam
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 
 /**
  * Starts what every screen relies on. The common part (who this app is, the font, the diagnostic log, error
@@ -39,6 +41,29 @@ class MirzaApp : Application() {
             app.getmirza.library.AskSyncRunner.resume(this, libraryHost.api())
         }, "mirza-account-start").start()
         startAutomaticText(prefs)
+        registerActivityLifecycleCallbacks(BackInApp())
+    }
+
+    /** Back in the app from another one (not its first screen after a start: [startAutomaticText] did that). */
+    private inner class BackInApp : ActivityLifecycleCallbacks {
+        private var visible = 0
+        private var wasAway = false
+
+        override fun onActivityStarted(activity: Activity) {
+            if (visible++ == 0 && wasAway) {
+                Thread({ runCatching { FileOutputs.get(this@MirzaApp).appOpened() } }, "mirza-outputs-resume").start()
+            }
+        }
+
+        override fun onActivityStopped(activity: Activity) {
+            if (--visible == 0) wasAway = true
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
     }
 
     /** Recordings from now on get their text by themselves (step 2); text an older version left half done continues. */
