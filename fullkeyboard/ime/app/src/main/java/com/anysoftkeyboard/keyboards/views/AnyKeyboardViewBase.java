@@ -1249,6 +1249,13 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     // Remove any pending messages, except dismissing preview
     mKeyPressTimingHandler.cancelAllMessages();
     mKeyPreviewsManager.cancelAllPreviews();
+    // Mirza (owner, 29 Dec 2026: «گاهی انگار دکمه‌ی گ فشرده شده»): a page that leaves under a held finger is kept in the
+    // cache with that key still pressed, and the lift goes to the new page; the letters came back with the key lit.
+    // Not on the same keyboard: a held Shift stays pressed.
+    if (keyboard != mKeyboard) {
+      if (mKeyboard != null) releaseLitKeys(mKeyboard);
+      if (releaseLitKeys(keyboard)) litKey("opened");
+    }
     mKeyboard = keyboard;
     if (!(keyboard instanceof com.anysoftkeyboard.keyboards.AnyPopupKeyboard)) com.anysoftkeyboard.mirza.MirzaDiag.layout(keyboard.getKeyboardName(), keyboard.isAlphabetKeyboard());
     mKeyboardName = spaceKeyName(keyboard);
@@ -2397,14 +2404,35 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     final boolean handled = super.dispatchTouchEvent(event);
     final int action = event.getActionMasked();
     if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && mKeyboard != null) {
-      for (Keyboard.Key key : mKeyboard.getKeys()) {
-        if (key.pressed) {
-          key.onReleased();
-          invalidateKey(key);
-        }
-      }
+      if (releaseLitKeys(mKeyboard)) litKey("lift");
     }
     return handled;
+  }
+
+  /** Lets go of every key drawn pressed; true when there was one. */
+  private boolean releaseLitKeys(Keyboard keyboard) {
+    boolean any = false;
+    for (Keyboard.Key key : keyboard.getKeys()) {
+      if (key.pressed) {
+        key.onReleased();
+        invalidateKey(key);
+        any = true;
+      }
+    }
+    return any;
+  }
+
+  /**
+   * Told when a key was lit with no finger on it ("opened", "lift"), or a finger has rested on a letter while
+   * another one types ("rest"): how often, never which key. Null: not told.
+   */
+  @Nullable public static volatile java.util.function.Consumer<String> sMirzaLitKey;
+
+  private static final long LETTER_REST_MS = 1500;
+
+  private static void litKey(String how) {
+    final java.util.function.Consumer<String> told = sMirzaLitKey;
+    if (told != null) told.accept(how);
   }
 
   @Override
@@ -2505,6 +2533,7 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
   }
 
   protected void onDownEvent(PointerTracker tracker, int x, int y, long eventTime) {
+    if (mPointerQueue.hasRestingLetter(tracker, eventTime - LETTER_REST_MS)) litKey("rest");
     if (tracker.isOnModifierKey(x, y)) {
       // Before processing a down event of modifier key, all pointers
       // already being tracked
@@ -2691,6 +2720,15 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
 
     public void add(PointerTracker tracker) {
       mQueue.add(tracker);
+    }
+
+    /** A finger other than [tracker] went down before [since] and still rests on a letter. */
+    boolean hasRestingLetter(PointerTracker tracker, long since) {
+      for (int i = 0; i < mQueue.size(); i++) {
+        final PointerTracker t = mQueue.get(i);
+        if (t != tracker && t.restsOnLetter(since)) return true;
+      }
+      return false;
     }
 
     int lastIndexOf(PointerTracker tracker) {

@@ -45,10 +45,10 @@ public final class MirzaSymbolsPresets {
   }
 
   // Mirza's own pages as the XML has them: where the person's own arrangement starts from. «؛» is left of «:» on the
-  // Persian page (owner, 23 Dec 2026).
-  private static final String[] MIRZA_FA_1 = {"+×÷=/_<>[]", "-@#﷼٪^~*()", "«»؛:،!؟"};
+  // Persian page (owner, 23 Dec 2026). The signs of arithmetic are side by side on the first row (29 Dec 2026).
+  private static final String[] MIRZA_FA_1 = {"+-×÷=/<>[]", "_@#﷼٪^~*()", "«»؛:،!؟"};
   private static final String[] MIRZA_FA_2 = {"`&\\|{}€£¥$", "°•○●□■♤♡◇♧", "☆▪¤'\"¡¿"};
-  private static final String[] MIRZA_EN_1 = {"+×÷=/_<>[]", "!@#$%^&*()", "-'\":;,?"};
+  private static final String[] MIRZA_EN_1 = {"+-×÷=/<>[]", "!@#$%^&*()", "_'\":;,?"};
   private static final String[] MIRZA_EN_2 = {"`~\\|{}€£¥₩", "°•○●□■♤♡◇♧", "☆▪¤«»¡¿"};
 
   /** The keys before the first symbol row (the digits) and in each symbol row of the frame. */

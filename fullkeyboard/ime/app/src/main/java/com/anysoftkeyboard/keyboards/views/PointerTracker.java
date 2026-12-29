@@ -208,6 +208,13 @@ class PointerTracker {
     return isModifierInternal(mKeyState.getKeyIndex());
   }
 
+  /** This finger went down before [since] and is still held on a letter. */
+  boolean restsOnLetter(long since) {
+    if (mKeyAlreadyProcessed || mDownTime > since) return false;
+    final Keyboard.Key key = getKey(mKeyState.getKeyIndex());
+    return key != null && key.getPrimaryCode() > 0 && Character.isLetter(key.getPrimaryCode());
+  }
+
   boolean isOnModifierKey(int x, int y) {
     return isModifierInternal(mKeyDetector.getKeyIndexAndNearbyCodes(x, y, null));
   }

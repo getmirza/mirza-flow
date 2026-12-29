@@ -82,7 +82,7 @@ class MirzaSymbolsLayoutTest {
         return first to second
     }
 
-    private val mirzaPage1 = listOf("+×÷=/_<>[]", "-@#﷼٪^~*()", "«»؛:،!؟")
+    private val mirzaPage1 = listOf("+-×÷=/<>[]", "_@#﷼٪^~*()", "«»؛:،!؟")
     private val mirzaPage2 = listOf("`&\\|{}€£¥$", "°•○●□■♤♡◇♧", "☆▪¤'\"¡¿")
 
     @Test
@@ -93,7 +93,7 @@ class MirzaSymbolsLayoutTest {
         val first = readPage()
         kb.press(KeyCodes.MODE_SYMBOLS)
         val second = readPage()
-        assertEquals("page 1 (the rows of 20 Dec)", mirzaPage1, first.rows)
+        assertEquals("page 1 (the arithmetic signs together, 29 Dec)", mirzaPage1, first.rows)
         assertEquals("page 2", mirzaPage2, second.rows)
         assertEquals("۱/۲", first.pageKey)
         assertEquals("۲/۲", second.pageKey)
@@ -205,6 +205,7 @@ class MirzaSymbolsLayoutTest {
         assertTrue("English letters", kb.service.keys().defaultDictionaryLocale.startsWith("en"))
         val (m1, m2) = pages(MirzaSymbolsLayout.Choice.MIRZA)
         val (s1, s2) = pages(MirzaSymbolsLayout.Choice.SAMSUNG)
+        assertEquals("the English page has the arithmetic signs together too", listOf("+-×÷=/<>[]", "!@#\$%^&*()", "_'\":;,?"), m1.rows)
         assertEquals("no picture of Samsung's English symbols: page 1 stays", m1.rows to m1.pageKey, s1.rows to s1.pageKey)
         assertEquals("page 2 stays", m2.rows to m2.pageKey, s2.rows to s2.pageKey)
         val (g1, g2) = pages(MirzaSymbolsLayout.Choice.GOOGLE)
@@ -280,7 +281,7 @@ class MirzaSymbolsLayoutTest {
         field(editor.window.decorView)!!.setText("§")
         tap(tr("بگذار", "Put"))
         val (first, second) = pages(MirzaSymbolsLayout.Choice.CUSTOM)
-        assertEquals("☆§÷=/_<>[]", first.rows[0])
+        assertEquals("☆-§÷=/<>[]", first.rows[0])
         assertEquals("+▪¤'\"¡¿", second.rows[2])
         assertEquals("the digits stay", pages(MirzaSymbolsLayout.Choice.MIRZA).first.digits, first.digits)
     }

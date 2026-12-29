@@ -485,6 +485,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         builtRemote = remoteLook()
         AnyKeyboardViewBase.sMirzaBoxWidth = if (MirzaFloating.landscape(this) && floating.on && RemoteFlags.on(RemoteFlags.FLOATING)) MirzaFloating.width(this) else 0
         val askContainer = super.onCreateInputView() as KeyboardViewContainerView
+        AnyKeyboardViewBase.sMirzaLitKey = java.util.function.Consumer { how ->
+            if (litTold.add(how)) app.getmirza.qalam.Report.problem("key_lit", how) // once each per process
+        }
         keyAccess = (askContainer.standardKeyboardView as? AnyKeyboardViewBase)?.let { MirzaKeyAccessibility.install(it, this) }
         val stripHeight = resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)
 
@@ -4928,6 +4931,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     // The freeze report (owner, 23 Dec 2026): a stalled keyboard, and one that stays after it was asked to close.
     private var windowOnScreen = false
+    private val litTold = mutableSetOf<String>()
     private var hideFailures = 0
     private val stallWatch by lazy {
         MirzaStallWatch({ mainHandler.post(it) }, { android.os.Looper.getMainLooper().thread.stackTrace })

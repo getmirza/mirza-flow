@@ -105,7 +105,8 @@ class MirzaKeyStuckPressedTest {
         kb.idle()
         touch(down, MotionEvent.ACTION_UP, g)
         kb.idle()
-        kb.service.onKey(KeyCodes.MODE_ALPHABET, null, 0, intArrayOf(KeyCodes.MODE_ALPHABET), true)
+        kb.service.onKey(KeyCodes.KEYBOARD_MODE_CHANGE, null, 0, intArrayOf(KeyCodes.KEYBOARD_MODE_CHANGE), true)
+        assertTrue("the same letters are back", kb.service.keys().keys.any { it.primaryCode == 1711 })
         assertNoneLit("letters back after a page change under a held gaf")
     }
 
@@ -144,5 +145,82 @@ class MirzaKeyStuckPressedTest {
         pause(60)
         touch(down, MotionEvent.ACTION_UP, at(other))
         assertNoneLit("gaf is no longer lit after the next lift")
+    }
+
+    /** The letters' own keys, also while another page is shown: a cached page must not come back with a key lit. */
+    @Test
+    fun `gaf held while the page changes is let go at once, on its own page too`() {
+        val letters = kb.service.keys()
+        val g = at(gaf)
+        val down = now()
+        touch(down, MotionEvent.ACTION_DOWN, g)
+        pause(40)
+        kb.service.onKey(KeyCodes.MODE_SYMBOLS, null, 0, intArrayOf(KeyCodes.MODE_SYMBOLS), true)
+        kb.idle()
+        assertEquals("letters page, finger still down", emptyList<CharSequence?>(), letters.keys.filter { it.pressed }.map { it.label })
+        touch(down, MotionEvent.ACTION_UP, g)
+        assertNoneLit("symbols page")
+        assertEquals("letters page, finger up", emptyList<CharSequence?>(), letters.keys.filter { it.pressed }.map { it.label })
+    }
+
+    @Test
+    fun `the keyboard closing under a finger on gaf leaves nothing lit when it opens again`() {
+        touch(now(), MotionEvent.ACTION_DOWN, at(gaf))
+        pause(60)
+        kb.closeAndOpen()
+        assertNoneLit("closed with no lift")
+    }
+
+    @Test
+    fun `a second finger lost with the keyboard closing leaves nothing lit`() {
+        val other = key(1605)
+        val down = now()
+        touch(down, MotionEvent.ACTION_DOWN, at(other))
+        pause(40)
+        touch(down, MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), at(other), at(gaf))
+        pause(40)
+        touch(down, MotionEvent.ACTION_CANCEL, at(other), at(gaf))
+        assertNoneLit("two fingers taken by the system")
+    }
+
+    @Test
+    fun `gaf slid onto from another key while a letter is typed leaves nothing lit`() {
+        val kaf = key(1705)
+        val down = now()
+        touch(down, MotionEvent.ACTION_DOWN, at(kaf))
+        pause(30)
+        touch(down, MotionEvent.ACTION_MOVE, at(gaf))
+        pause(700)
+        kb.closeAndOpen()
+        assertNoneLit("slid and closed")
+    }
+
+    @Test
+    fun `what is told - a key found lit, a finger resting on a letter while another types, and nothing in plain typing`() {
+        val told = mutableListOf<String>()
+        com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaLitKey = java.util.function.Consumer { told += it }
+        try {
+            val m = key(1605)
+            fun two(restMs: Long) {
+                val down = now()
+                touch(down, MotionEvent.ACTION_DOWN, at(gaf))
+                pause(restMs)
+                touch(down, MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), at(gaf), at(m))
+                pause(40)
+                touch(down, MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), at(gaf), at(m))
+                touch(down, MotionEvent.ACTION_UP, at(gaf))
+            }
+            two(60)
+            assertEquals("fast typing with two thumbs", emptyList<String>(), told)
+            two(2000)
+            assertEquals(listOf("rest"), told)
+            gaf.onPressed()
+            val down = now()
+            touch(down, MotionEvent.ACTION_DOWN, at(m))
+            touch(down, MotionEvent.ACTION_UP, at(m))
+            assertEquals(listOf("rest", "lift"), told)
+        } finally {
+            com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaLitKey = null
+        }
     }
 }
