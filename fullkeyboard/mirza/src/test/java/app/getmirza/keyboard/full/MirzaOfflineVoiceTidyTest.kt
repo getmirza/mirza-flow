@@ -228,4 +228,54 @@ class MirzaOfflineVoiceTidyTest {
         deliver(literal, fa)
         assertEquals(literal, kb.field.value)
     }
+
+    // Setting «واژه‌های انگلیسی با حروف لاتین» (29 Dec 2026): English loanwords of the offline Persian model in Latin letters.
+    private fun latin(on: Boolean) = MirzaLatinWords.set(context, on)
+
+    @Test
+    fun `the Latin words setting is off on a fresh install`() {
+        assertFalse(MirzaLatinWords.isOn(context))
+        deliver("تا ددلاین برسیم", fa)
+        assertEquals("تا ددلاین برسیم", kb.field.value)
+    }
+
+    @Test
+    fun `with the Latin words setting on an offline Persian result writes the English word in Latin letters`() {
+        latin(true)
+        deliver("تا ددلاین برسیم", fa)
+        assertEquals("تا deadline برسیم", kb.field.value)
+    }
+
+    @Test
+    fun `the Latin words setting leaves other languages alone`() {
+        latin(true)
+        deliver("ددلاین", en)
+        assertEquals("ددلاین", kb.field.value)
+    }
+
+    @Test
+    fun `the Latin words setting and the letter tidy work on the same text`() {
+        latin(true)
+        deliver("علي ددلاین", fa)
+        assertEquals("علی deadline", kb.field.value)
+    }
+
+    @Test
+    fun `a text with no listed word keeps its tidy undo with the Latin words setting on`() {
+        latin(true)
+        deliver("علي كتاب", fa)
+        assertEquals("علی کتاب", kb.field.value)
+        toKeys()
+        cursorAt(1)
+        assertTrue("strip: ${kb.service.strip()}", "علي" in kb.service.strip())
+    }
+
+    @Test
+    fun `after a conversion the word restore is not offered`() {
+        latin(true)
+        deliver("علي ددلاین", fa)
+        toKeys()
+        cursorAt(1)
+        assertFalse("strip: ${kb.service.strip()}", "علي" in kb.service.strip())
+    }
 }

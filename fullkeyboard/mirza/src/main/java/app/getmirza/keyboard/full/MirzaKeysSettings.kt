@@ -856,6 +856,11 @@ object MirzaKeysSettings {
         addView(toggle(activity, tr("اصلاح خودکار", "Auto-correct"), tr("با زدن فاصله، کلمه‌ی غلط با بهترین پیشنهاد عوض می‌شود", "Space replaces a misspelled word with the best suggestion"), MirzaAutoCorrect.isOn(autoPick.get())) {
             autoPick.set(MirzaAutoCorrect.valueFor(it))
         })
+        // Owner, 29 Dec 2026: the phone's Persian model writes «deadline» as «ددلاین»; this writes it in Latin letters. Off by default.
+        addView(toggle(activity, tr("واژه‌های انگلیسی با حروف لاتین", "English words in Latin letters"), tr("ددلاین می‌شود deadline؛ فقط برای دیکته‌ی آفلاین", "«ددلاین» becomes deadline; offline dictation only"), MirzaLatinWords.isOn(activity)) {
+            MirzaLatinWords.set(activity, it)
+            Monitoring.event(MirzaLatinWords.EVENT_SETTING, mapOf("on" to it))
+        })
         // Spec ک۸: the clipboard history stays on this phone; switching it off deletes it.
         addView(toggle(activity, tr("سابقه‌ی کلیپ‌بورد", "Clipboard history"), tr("سابقه فقط روی همین گوشی می‌ماند و با خاموش کردن پاک می‌شود؛ متن سنجاق‌شده فقط اگر همگام‌سازی سنجاق‌های کلیپ‌بورد روشن باشد به حساب شما می‌رود.", "History stays on this phone and is deleted when you turn this off; pinned text goes to your account only if clipboard pin sync is on."), MirzaClipStore.isHistoryOn(activity)) {
             MirzaClipStore.setHistoryOn(activity, it)

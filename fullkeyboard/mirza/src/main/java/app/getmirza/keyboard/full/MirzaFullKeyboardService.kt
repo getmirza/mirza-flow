@@ -298,7 +298,18 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // language is the one of the model that decoded this result, not the current choice (review A4-3).
         voicePanel.offlineText = { text, language ->
             lastOfflineTidy = if (language == "fa") PersianTidy.tidy(text) else null
-            lastOfflineTidy?.text ?: text
+            val tidy = lastOfflineTidy?.text ?: text
+            // Setting «واژه‌های انگلیسی با حروف لاتین» (off by default): English loanwords of the phone's Persian model in
+            // Latin letters. The length changes, so the tidy word records (character offsets) no longer fit this text:
+            // «برگردان» is not offered for a text that was converted (the tidy letters stay as written).
+            if (language == "fa" && MirzaLatinWords.isOn(applicationContext)) {
+                val latin = MirzaLatinWords.convert(tidy, MirzaLatinWords.words(applicationContext))
+                if (latin.count > 0) {
+                    lastOfflineTidy = PersianTidy.Result(text, latin.text, emptyList())
+                    Monitoring.event(MirzaLatinWords.EVENT_USED, mapOf("words" to latin.count))
+                    latin.text
+                } else tidy
+            } else tidy
         }
         voicePanel.offlineWritten = ::recordOfflineTidy
         // V5 (spec ص۷, ص۸): voice commands, and the typed words as hints for speech recognition.

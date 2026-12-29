@@ -87,7 +87,7 @@ object PersianTidy {
      * quote is ignored (an apostrophe); a straight mark between two letters is an apostrophe too. An open quote runs
      * to the end of the text. A closing mark with no quote open closes one opened before this text.
      */
-    private fun quoted(text: String): BooleanArray {
+    internal fun quoted(text: String): BooleanArray {
         val literal = BooleanArray(text.length)
         val open = ArrayList<Char>() // the closing mark each open quote waits for
         var from = -1
