@@ -190,7 +190,8 @@ class MirzaTouchBias : MirzaTouchAreas.Bias {
          * On only where the text is words the table knows (A6 review 1, item 5): a plain text field with suggestions
          * on. Off in password, code, card, IBAN, phone, number, URL and e-mail fields and where the engine predicts nothing.
          */
-        fun allows(kind: FieldKind, predictionOn: Boolean): Boolean = kind == FieldKind.TEXT && predictionOn
+        fun allows(kind: FieldKind, predictionOn: Boolean): Boolean =
+            kind == FieldKind.TEXT && predictionOn && app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.TOUCH_MODEL)
 
         /** Reads the table at low priority off the main thread and plugs [shared] into the engine. */
         fun install(context: Context) {

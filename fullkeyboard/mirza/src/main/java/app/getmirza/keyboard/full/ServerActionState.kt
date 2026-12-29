@@ -34,7 +34,11 @@ class ServerActionState {
         SESSION_ENDED("session_ended"),
     }
 
-    enum class Button(val label: String) { NONE(""), SIGN_IN("ورود"), CANCEL("لغو") }
+    enum class Button(private val fa: String) {
+        NONE(""), SIGN_IN("ورود"), CANCEL("لغو");
+
+        val label get() = tr(fa)
+    }
 
     /** A network call of the running request (okhttp's `Call::cancel`). */
     fun interface Cancellable { fun cancel() }
@@ -132,21 +136,21 @@ class ServerActionState {
         /** The server does not know this choice yet (422 for «مثل خودم» before its server release): trying again will not help. */
         val NOT_ON_SERVER: String get() = tr("این گزینه هنوز روی سرور فعال نیست", "This choice is not active on the server yet")
 
-        const val SERVER_ERROR_FA = "خطای سرور میرزا؛ متن دست نخورد"
+        const val SERVER_ERROR_FA = "بازنویسی نشد؛ متن شما دست نخورد"
 
         fun messageOf(outcome: Outcome): String = when (outcome) {
-            Outcome.PRIVATE_MODE -> "در حالت خصوصی این کار خاموش است"
-            Outcome.SIGNED_OUT -> "برای این کار وارد حساب شوید"
-            Outcome.OFFLINE -> "این کار اینترنت می‌خواهد"
-            Outcome.RUNNING -> "در حال کار…"
+            Outcome.PRIVATE_MODE -> tr("در حالت خصوصی این کار خاموش است")
+            Outcome.SIGNED_OUT -> tr("برای این کار وارد حساب شوید")
+            Outcome.OFFLINE -> tr("این کار اینترنت می‌خواهد")
+            Outcome.RUNNING -> tr("در حال کار…")
             Outcome.SUCCESS -> ""
-            Outcome.TIMEOUT -> "جواب دیر رسید؛ دوباره بزنید"
-            Outcome.CANCELLED -> "لغو شد"
+            Outcome.TIMEOUT -> tr("جواب دیر رسید؛ دوباره بزنید")
+            Outcome.CANCELLED -> tr("لغو شد")
             // Owner, 16 Dec 2026: «حداقل متنش باید واضح باشه». Says whose fault it is and that the text is safe; the server
             // may reword it (remote text «server_error»).
-            Outcome.SERVER_ERROR -> app.getmirza.qalam.tr("server_error", SERVER_ERROR_FA, "Mirza server error; text unchanged")
-            Outcome.NO_CREDIT -> "اعتبار حسابتان تمام شده"
-            Outcome.SESSION_ENDED -> "از حساب بیرون آمده‌اید" // «ورود» stands next to it
+            Outcome.SERVER_ERROR -> app.getmirza.qalam.tr("server_error", SERVER_ERROR_FA, "The rewrite did not work; your text is unchanged")
+            Outcome.NO_CREDIT -> tr("اعتبار حسابتان تمام شده")
+            Outcome.SESSION_ENDED -> tr("از حساب بیرون آمده‌اید") // «ورود» stands next to it
         }
 
         /** The server answered with no text: a failure, shown and counted as one. Nothing is applied. */

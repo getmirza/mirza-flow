@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.getmirza.qalam.GiftStatus
 import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.RemoteFlags
+import app.getmirza.qalam.RemoteWords
 import app.getmirza.qalam.tr
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import java.io.File
@@ -57,9 +58,10 @@ class MirzaRemoteDocTest {
     }
 
     /** A new start of the app, wired to [RemoteFlags] as the app wires it. */
-    private fun store() = MirzaPackStore(root, MirzaPacks::valid, MirzaPacks::report, { now }, keys = TestRemote.KEYS, who = { who }) { s, texts ->
+    private fun store() = MirzaPackStore(root, MirzaPacks::valid, MirzaPacks::report, { now }, keys = TestRemote.KEYS, who = { who }) { s, texts, words ->
         RemoteFlags.values = s.values
         RemoteFlags.texts = texts
+        RemoteWords.words = words
     }
 
     private fun sync(s: MirzaPackStore) = MirzaPackSync(MirzaPackConfig.build(true, "stable", site.base), s, OkHttpClient(), 19, MirzaPacks::report, onNeedsApp = {})
@@ -292,6 +294,38 @@ class MirzaRemoteDocTest {
         assertEquals(5, s.settings.number("plan_low_days"))
         assertEquals(6, s.settings.number("check_hours"))
         for (key in listOf("swipe", "low_minutes", "check_hours")) assertTrue("$key: $events", events.any { it.startsWith(MirzaPackPolicy.SETTINGS_REJECTED) && "reason=key:$key" in it })
+    }
+
+    @Test
+    fun `the server rewords any text of the app, it stays over a start, and a later document takes it back`() {
+        val s = store()
+        val body = """{"format":1,"words":{"متن مرتب بود":"همه چیز درست بود","{1} مگابایت دانلود شد":"دانلود {1} تمام شد","{1}":"هر چیزی"},"switches":{"swipe":false}}"""
+        assertTrue(s.acceptSettings(TestRemote.file(doc(body))))
+        assertEquals("همه چیز درست بود", tr("متن مرتب بود"))
+        assertEquals("دانلود ۱۲ تمام شد", tr("۱۲ مگابایت دانلود شد"))
+        assertEquals("a line that would take every text is left out", "متن دیگر", tr("متن دیگر"))
+        assertTrue(events.toString(), events.any { "reason=key:words" in it })
+        assertFalse("the words are not in the report", events.any { "مرتب" in it })
+        assertFalse("the rest of the document counts", RemoteFlags.on(RemoteFlags.SWIPE))
+        RemoteWords.words = emptyMap()
+        store().cameUp()
+        assertEquals("read again at the next start", "همه چیز درست بود", tr("متن مرتب بود"))
+        assertTrue(s.acceptSettings(TestRemote.file(doc())))
+        assertEquals("متن مرتب بود", tr("متن مرتب بود"))
+    }
+
+    @Test
+    fun `words whose keyboard dies at every start are taken back with their document`() {
+        assertTrue(store().cameUp().acceptSettings(TestRemote.file(doc("""{"format":1,"words":{"متن مرتب بود":"بد"}}"""))))
+        repeat(MirzaPackPolicy.MAX_ATTEMPTS) { crashed() }
+        crashed()
+        assertEquals("متن مرتب بود", tr("متن مرتب بود"))
+    }
+
+    @Test
+    fun `a words part that is not an object refuses the body`() {
+        val s = store()
+        assertFalse(s.acceptSettings(TestRemote.file(doc("""{"format":1,"words":["متن"]}"""))))
     }
 
     @Test

@@ -56,6 +56,15 @@ class MirzaCardGuardTest {
     }
 
     @Test
+    fun `the server can switch the warning off`() {
+        app.getmirza.qalam.RemoteFlags.values = mapOf("risk_warning" to false)
+        try {
+            writeIn("com.android.chrome", card)
+            assertNull(kb.service.cardWarning)
+        } finally { app.getmirza.qalam.RemoteFlags.values = emptyMap() }
+    }
+
+    @Test
     fun `other numbers in a browser stay quiet`() {
         writeIn("com.android.chrome", "1234567812345678")
         assertNull(kb.service.cardWarning)

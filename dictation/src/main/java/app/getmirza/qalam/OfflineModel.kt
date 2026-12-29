@@ -424,7 +424,7 @@ object OfflineModel {
             if (resp.code == 416 && have > 0) return Piece(have, whole = true)
             if (!resp.isSuccessful) {
                 AppLog.d("offline-setup", "download refused: HTTP ${resp.code} for $url")
-                val text = tr("سرور میرزا الان جواب نمی‌دهد؛ چند دقیقه‌ی دیگر دوباره امتحان کنید.", "Mirza's server is not answering right now; try again in a few minutes.")
+                val text = tr("الان نشد؛ چند دقیقه‌ی دیگر دوباره امتحان کنید.", "That did not work right now; try again in a few minutes.")
                 // A server error may pass; a missing file will not.
                 if (resp.code >= 500) throw IOException(text)
                 throw ModelDownloadException(

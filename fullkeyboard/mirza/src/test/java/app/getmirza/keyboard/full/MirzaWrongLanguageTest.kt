@@ -84,6 +84,16 @@ class MirzaWrongLanguageTest {
     }
 
     @Test
+    fun `the server can switch the other language's word off`() {
+        app.getmirza.qalam.RemoteFlags.values = mapOf("wrong_language" to false)
+        try {
+            switchTo("en")
+            kb.type("sghl")
+            assertFalse("offered: ${kb.service.strip()}", "سلام" in kb.service.strip())
+        } finally { app.getmirza.qalam.RemoteFlags.values = emptyMap() }
+    }
+
+    @Test
     fun `پ۱۳ «اقممج» on the persian keys offers «hello» and a tap writes it`() {
         switchTo("fa")
         kb.type("اقممج")

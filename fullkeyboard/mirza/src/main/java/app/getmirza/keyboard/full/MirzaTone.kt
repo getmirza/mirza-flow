@@ -1,5 +1,7 @@
 package app.getmirza.keyboard.full
 
+import app.getmirza.qalam.tr
+
 /**
  * «لحن‌یاد» (K3; spec ص۹; principle 2: the tone belongs to the person): what the phone counts in the person's own
  * typing, and the short description made of it. Only counts are kept, never the text. The description is a list of
@@ -20,7 +22,7 @@ object MirzaTone {
     const val MAX_BUFFER = 2000
 
     /** One thing a profile may say: [wire] goes to the server, [label] is what the settings page shows. */
-    enum class Descriptor(val wire: String, val label: String) {
+    enum class Descriptor(val wire: String, private val fa: String) {
         FORMAL("formal", "رسمی"),
         COLLOQUIAL("colloquial", "خودمانی"),
         SHORT_SENTENCES("short_sentences", "جمله‌های کوتاه"),
@@ -40,7 +42,9 @@ object MirzaTone {
         THANKS_MOTESHAKERAM("thanks_moteshakeram", "تشکر با «متشکرم»"),
         THANKS_SEPAS("thanks_sepas", "تشکر با «سپاس»"),
         THANKS_TASHAKOR("thanks_tashakor", "تشکر با «تشکر»"),
-        THANKS_DAMET_GARM("thanks_damet_garm", "تشکر با «دمت گرم»"),
+        THANKS_DAMET_GARM("thanks_damet_garm", "تشکر با «دمت گرم»");
+
+        val label get() = tr(fa)
     }
 
     // The counts, by place. The greetings and thanks follow, one count for each descriptor of the two lists.
@@ -159,17 +163,17 @@ object MirzaTone {
     }
 
     // The words of the settings page, the «چه چیزی کجا می‌رود» page and keyboard/PRIVACY_WORDS_DRAFT.md (one text).
-    const val STORED_NOTE = "وقتی لحن‌یاد روشن است، کیبورد از چیزی که خودتان با کلیدها می‌نویسید برای هر برنامه جدا چند شمارش نگه می‌دارد: " +
+    val STORED_NOTE get() = tr("وقتی لحن‌یاد روشن است، کیبورد از چیزی که خودتان با کلیدها می‌نویسید برای هر برنامه جدا چند شمارش نگه می‌دارد: " +
         "واژه‌های رسمی یا خودمانی، سلام و تشکری که به کار می‌برید (از یک فهرست ثابت)، شکلک، بلندی جمله و نقطه‌گذاری. " +
         "خودِ متن نگه داشته نمی‌شود و این شمارش‌ها فقط روی همین گوشی می‌ماند. " +
         "در حالت خصوصی و در کادر رمز، کد، شماره کارت و شبا، تلفن یا ایمیل چیزی شمرده نمی‌شود؛ " +
-        "متنی که با صدا گفته‌اید، چسبانده‌اید یا میرزا بازنویسی کرده هم شمرده نمی‌شود."
-    const val SENT_NOTE = "فقط وقتی خودتان «مثل خودم» را بزنید، همراه متن انتخاب‌شده (یا اگر چیزی انتخاب نشده، کل متن کادر) " +
+        "متنی که با صدا گفته‌اید، چسبانده‌اید یا میرزا بازنویسی کرده هم شمرده نمی‌شود.")
+    val SENT_NOTE get() = tr("فقط وقتی خودتان «مثل خودم» را بزنید، همراه متن انتخاب‌شده (یا اگر چیزی انتخاب نشده، کل متن کادر) " +
         "یک توصیف کوتاه از لحن شما در همان برنامه به سرور میرزا می‌رود. این توصیف فقط از چند واژه‌ی ثابت ساخته می‌شود " +
         "(مثل «خودمانی، جمله‌های کوتاه، با شکلک») و هیچ متنی از نوشته‌های قبلی شما در آن نیست. " +
-        "روشن کردن لحن‌یاد یعنی با همین موافقید."
-    const val CONTROL_NOTE = "لحن‌یاد تا خودتان روشنش نکنید خاموش است. با خاموش کردن آن، یا کلید هر برنامه، شمارش‌های آن پاک می‌شود؛ " +
-        "«پاک کردن همه» همه را پاک می‌کند."
+        "روشن کردن لحن‌یاد یعنی با همین موافقید.")
+    val CONTROL_NOTE get() = tr("لحن‌یاد تا خودتان روشنش نکنید خاموش است. با خاموش کردن آن، یا کلید هر برنامه، شمارش‌های آن پاک می‌شود؛ " +
+        "«پاک کردن همه» همه را پاک می‌کند.")
 
     /** The counts of one app: [SIZE] numbers and nothing else. */
     class Counts internal constructor(internal val n: IntArray = IntArray(SIZE)) {

@@ -133,7 +133,7 @@ def variant(h, install):
 def check_body(doc, body):
     """The shape of a body, so a slip is found here and not on the phones. Key names and ranges are the app's."""
     def flags(where, at):
-        for name in ("switches", "numbers", "texts"):
+        for name in ("switches", "numbers", "texts", "words"):
             if not isinstance(where.get(name, {}), dict):
                 raise Bad(f"{at}{name} is an object")
         for k, v in where.get("switches", {}).items():
@@ -145,6 +145,9 @@ def check_body(doc, body):
         for k, v in where.get("texts", {}).items():
             if not isinstance(v, dict) or not all(isinstance(v.get(l), str) and 0 < len(v[l]) <= 300 for l in ("fa", "en")):
                 raise Bad(f"{at}texts.{k} is {{fa, en}}, each 1 to 300 letters")
+        # remote-words.py prepares these and looks each up in the sources.
+        if not all(isinstance(v, str) and k.strip() and v.strip() and max(len(k), len(v)) <= 1500 for k, v in where.get("words", {}).items()):
+            raise Bad(f"{at}words is {{text now: new text}}, each 1 to 1500 letters")
 
     if doc == "settings":
         if body.get("format") != 1:

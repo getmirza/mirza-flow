@@ -54,7 +54,7 @@ object MirzaTypoFix {
 
     fun rewrite(typed: CharSequence, list: MutableList<CharSequence>, highlighted: Int, autoCorrect: Boolean): Int {
         val f = fixer ?: return highlighted
-        if (!persianActive) return highlighted
+        if (!persianActive || !app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.TYPO_FIX)) return highlighted
         return f.rewrite(typed, list, highlighted, autoCorrect)
     }
 }

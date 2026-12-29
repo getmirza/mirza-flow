@@ -21,7 +21,7 @@ object UserErrors {
     val NO_INTERNET get() = tr("اینترنت وصل نیست؛ وقتی وصل شد دوباره امتحان کنید.", "No internet connection; try again once you are connected.")
     val CUT get() = tr("اتصال وسط کار قطع شد. اگر فیلترشکن روشن است، شاید از آن باشد؛ دوباره امتحان کنید.", "The connection dropped midway. If a VPN is on, it may be the cause; try again.")
     val SLOW get() = tr("اتصال خیلی کند است و جواب دیر رسید؛ دوباره امتحان کنید.", "The connection is very slow and the answer came too late; try again.")
-    val SERVER_DOWN get() = tr("سرور میرزا الان جواب نمی‌دهد؛ چند دقیقه‌ی دیگر دوباره امتحان کنید.", "Mirza's server is not answering right now; try again in a few minutes.")
+    val SERVER_DOWN get() = tr("الان نشد؛ چند دقیقه‌ی دیگر دوباره امتحان کنید.", "That did not work right now; try again in a few minutes.")
     // No "go to Settings" (alpha62): where a report helps, the panel offers «گزارش» itself.
     val NOT_ALLOWED get() = tr("این کار برای حسابتان باز نیست؛ یک بار از حساب بیرون بیایید و دوباره وارد شوید.", "Your account can't do this; sign out and in again.")
     val TOO_MANY get() = tr("درخواست‌ها پشت سر هم زیاد بود؛ یک دقیقه‌ی دیگر امتحان کنید.", "Too many requests in a row; try again in a minute.")

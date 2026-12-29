@@ -410,6 +410,7 @@ class DictationController(
      * the field now; the port may refuse too. Then the wait is as before.
      */
     private fun writeEarly() {
+        if (!RemoteFlags.on(RemoteFlags.DICTATION_EARLY_TEXT)) return
         if (cancelPending || toRecentOnly || inAsyncMode || finishedViaAsync || onPhoneAttempt || session?.onDevice != false) return
         // Only a live text of all the audio: the server heard nearly everything, and said so just now.
         if (!progressSeen || recordedMs() - heardMs > EARLY_MAX_BEHIND_MS || ports.nowMs() - linkAliveAtMs > EARLY_MAX_BEHIND_MS) return
@@ -1628,16 +1629,16 @@ class DictationController(
         /** The live text is written at release only when the server heard all but this much, this recently. */
         const val EARLY_MAX_BEHIND_MS = 1_500L
         /** No progress from the server for this long while recording: the link is stalled. */
-        const val STALL_MS = 3_000L
+        val STALL_MS: Long get() = RemoteFlags.number(RemoteFlags.LINK_STALL_MS).toLong()
         /** How much of the sound heard before a new link gets again ([TranscriptAccumulator.startFrom]). */
         const val WARM_MS = 3_000L
         const val STALL_CHECK_MS = 1_000L
         /** The first link is open but never said it hears anything: this long, then it is stalled. */
-        const val FIRST_PROGRESS_MS = 6_000L
+        val FIRST_PROGRESS_MS: Long get() = RemoteFlags.number(RemoteFlags.LINK_FIRST_MS).toLong()
         /** A link far behind the microphone gains on it when it is this much less behind than before. */
         const val LAG_GAIN_MS = 1_000L
         /** Longest wait for text after letting go of a short dictation; longer ones get half their length on top. */
-        const val ANSWER_DEADLINE_MS = 45_000L
+        val ANSWER_DEADLINE_MS: Long get() = RemoteFlags.number(RemoteFlags.ANSWER_WAIT_MS).toLong()
 
         /** The wait limit after letting go: [ANSWER_DEADLINE_MS] plus half the recorded length. */
         /** How long a cancel of the wait can be taken back (owner, 21 Nov). */
@@ -1648,7 +1649,7 @@ class DictationController(
         const val TEXT_QUIET_MS = 1_000L
         /** How much later than the voice its words come. */
         const val TEXT_LAG_MS = 1_000L
-        const val WORDS_QUIET_END_MS = 6_000L
+        val WORDS_QUIET_END_MS: Long get() = RemoteFlags.number(RemoteFlags.WORDS_QUIET_MS).toLong()
         /** A new recording within this of a silence end is counted (`restart_after_silence_end_ms`). */
         const val RESTART_WATCH_MS = 10_000L
 
@@ -1658,7 +1659,7 @@ class DictationController(
         /** An answer slower than this is reported, so slow dictations are seen without the user telling. */
         const val SLOW_ANSWER_MS = 8_000L
         /** Longest wait for the server's end after the user stops, however long the dictation. */
-        const val FINISH_WAIT_CAP_MS = 30_000L
+        val FINISH_WAIT_CAP_MS: Long get() = RemoteFlags.number(RemoteFlags.FINISH_WAIT_MS).toLong()
 
         /**
          * How long to wait for the server's end after the user stops: the session's grace, plus half the recorded

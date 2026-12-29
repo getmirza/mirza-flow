@@ -1,5 +1,6 @@
 package app.getmirza.keyboard.full
 
+import app.getmirza.qalam.tr
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -191,7 +192,7 @@ object MirzaOccasions {
      * [day], or no occasion that day.
      */
     fun chip(texts: MirzaIranianTexts?, day: LocalDate, on: Boolean, closed: String?, blocked: Boolean): MirzaIranianTexts.Occasion? =
-        if (!on || blocked || closed == day.toString()) null else texts?.on(day)?.firstOrNull()
+        if (!on || !app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.OCCASIONS) || blocked || closed == day.toString()) null else texts?.on(day)?.firstOrNull()
 }
 
 /**
@@ -288,7 +289,7 @@ class MirzaOccasionChipView(context: Context, palette: TopBarPalette, onTap: () 
         setImageResource(DictR.drawable.sol_close)
         setColorFilter(palette.icon)
         scaleType = ImageView.ScaleType.CENTER
-        contentDescription = "بستن"
+        contentDescription = tr("بستن", "Close")
         isClickable = true
         isFocusable = true
         setOnClickListener { onClose() }
@@ -310,7 +311,7 @@ class MirzaOccasionChipView(context: Context, palette: TopBarPalette, onTap: () 
     }
 
     companion object {
-        const val MESSAGES = "پیام‌ها"
+        val MESSAGES get() = tr("پیام‌ها")
     }
 }
 
@@ -443,8 +444,8 @@ class MirzaIranianTextsPanel(
 
     companion object {
         const val OCCASIONS = "occasions"
-        const val VERSES = "شعر"
-        const val PHRASES = "تعارف"
-        const val KEYS = "صفحه‌کلید"
+        val VERSES get() = tr("شعر")
+        val PHRASES get() = tr("تعارف")
+        val KEYS get() = tr("صفحه‌کلید")
     }
 }

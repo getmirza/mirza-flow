@@ -95,5 +95,8 @@ object AppLanguage {
 /** Right to left for Persian, left to right for English: every screen's direction. */
 val appLayoutDirection: Int get() = if (AppLanguage.isFa) android.view.View.LAYOUT_DIRECTION_RTL else android.view.View.LAYOUT_DIRECTION_LTR
 
-/** A text in the app's language: [fa] when the app speaks Persian, [en] when it speaks English. */
-fun tr(fa: String, en: String): String = if (AppLanguage.isFa) fa else en
+/** A text in the app's language: [fa] when the app speaks Persian, [en] when it speaks English; the server may reword it ([RemoteWords]). */
+fun tr(fa: String, en: String): String = RemoteWords.of(if (AppLanguage.isFa) fa else en)
+
+/** A text that is the same in both languages. Every text a person reads goes through one of the two (RemoteWordsCoverageTest). */
+fun tr(text: String): String = RemoteWords.of(text)

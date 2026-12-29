@@ -379,7 +379,8 @@ class MirzaClipboard(
         if (verdict == Verdict.SAVE && MirzaClipStore.isHistoryOn(context)) MirzaClipStore.setChipDone(context, c.key)
     }
 
-    private fun showChip(shown: MirzaClipChip.Shown?) {
+    private fun showChip(found: MirzaClipChip.Shown?) {
+        val shown = found?.takeIf { app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.CLIP_CHIP) }
         main.removeCallbacks(expire)
         if (shown != null) main.postDelayed(expire, chip.remainingMs(System.currentTimeMillis()).coerceAtLeast(1_000))
         onChipChanged(shown)

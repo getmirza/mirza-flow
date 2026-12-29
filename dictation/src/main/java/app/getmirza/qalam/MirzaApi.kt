@@ -960,10 +960,10 @@ class MirzaApi(private val prefs: Prefs) {
         const val SLOW_OPEN_MS = 3_000L
         /** No byte moved for this long: the file goes the other way; with no other way left, it is given longer. */
         /** Packets with no answer for this long: the next way. */
-        const val PHONE_BESIDE_MS = 5_000L
-        const val PACKETS_FAIR_MS = 10_000L
-        const val PACKETS_SILENT_MS = 7_000L
-        const val PACKETS_LIMIT_MS = 25_000L
+        val PHONE_BESIDE_MS: Long get() = RemoteFlags.number(RemoteFlags.PHONE_BESIDE_MS).toLong()
+        val PACKETS_FAIR_MS: Long get() = RemoteFlags.number(RemoteFlags.PACKETS_FAIR_MS).toLong()
+        val PACKETS_SILENT_MS: Long get() = RemoteFlags.number(RemoteFlags.PACKETS_SILENT_MS).toLong()
+        val PACKETS_LIMIT_MS: Long get() = RemoteFlags.number(RemoteFlags.PACKETS_LIMIT_MS).toLong()
         const val STALL_S = 12L
         const val LAST_STALL_S = 45L
         /** The server reads only the opening of a text for its title; no need to send more. */

@@ -1,5 +1,6 @@
 package app.getmirza.keyboard.full
 
+import app.getmirza.qalam.tr
 import android.content.Context
 import app.getmirza.qalam.DirectBoot
 import app.getmirza.qalam.Monitoring
@@ -20,13 +21,20 @@ object MirzaPrivacy {
     fun usageAllowed(switchOn: Boolean, privateMode: Boolean) = switchOn && !privateMode
 
     /** Where a piece of work runs (spec ب۷). */
-    enum class Where(val label: String) { PHONE("داخل گوشی"), SERVER("با سرور") }
+    enum class Where(private val fa: String) {
+        PHONE("داخل گوشی"), SERVER("با سرور");
+
+        val label get() = tr(fa)
+    }
 
     /** «مرتب کن» while it runs: the row says the server does it (ب۷). */
-    val TIDY_RUNNING = "در حال مرتب کردن ${Where.SERVER.label}…"
+    val TIDY_RUNNING get() = tr("در حال مرتب کردن ${Where.SERVER.label}…")
 
     /** One line of «چه چیزی کجا می‌رود» (spec ا۲): what, where, and a short plain note. */
-    data class Line(val what: String, val where: Where, val note: String)
+    class Line(what: String, val where: Where, note: String) {
+        val what = tr(what)
+        val note = tr(note)
+    }
 
     /** The lines of the page, in plain Persian; [wordReports]: the word-report line is shown (a build with a server). */
     fun lines(wordReports: Boolean): List<Line> = listOfNotNull(
@@ -55,12 +63,12 @@ object MirzaPrivacy {
     )
 
     /** The same words as keyboard/PRIVACY_WORDS_DRAFT.md. */
-    const val SETTINGS_NOTE = "چیدمان، اندازه‌ها، کلیدهای روشن و خاموش و زبان‌های کیبورد روی حساب شما نگه داشته می‌شود تا روی گوشی تازه هم همان باشد. " +
-        "متن شما، واژه‌هایی که کیبورد یاد گرفته و کلیپ‌بورد در آن نیست."
+    val SETTINGS_NOTE get() = tr("چیدمان، اندازه‌ها، کلیدهای روشن و خاموش و زبان‌های کیبورد روی حساب شما نگه داشته می‌شود تا روی گوشی تازه هم همان باشد. " +
+        "متن شما، واژه‌هایی که کیبورد یاد گرفته و کلیپ‌بورد در آن نیست.")
 
     /** What private mode does, for the page. */
-    const val PRIVATE_NOTE = "در حالت خصوصی کیبورد چیزی یاد نمی‌گیرد، کلیپ‌بورد چیزی نگه نمی‌دارد و چیزی به سرور نمی‌رود، " +
-        "مگر خودتان میکروفون با اینترنت را بزنید. در کادر رمز و کد یک‌بارمصرف و در زبانه‌های ناشناس مرورگر، حالت خصوصی خودش روشن است."
+    val PRIVATE_NOTE get() = tr("در حالت خصوصی کیبورد چیزی یاد نمی‌گیرد، کلیپ‌بورد چیزی نگه نمی‌دارد و چیزی به سرور نمی‌رود، " +
+        "مگر خودتان میکروفون با اینترنت را بزنید. در کادر رمز و کد یک‌بارمصرف و در زبانه‌های ناشناس مرورگر، حالت خصوصی خودش روشن است.")
 
     // ---- The usage-report switch (spec ا۳) ----
 

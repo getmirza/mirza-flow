@@ -319,7 +319,7 @@ class NativeSignIn(private val http: OkHttpClient, private val base: String = Au
         "registration_closed" -> tr("ثبت‌نام حساب تازه الان بسته است.", "New accounts can't be made right now.")
         else -> when {
             status == 429 -> tr("درخواست‌ها پشت سر هم زیاد بود؛ یک دقیقه‌ی دیگر امتحان کنید.", "Too many requests in a row; try again in a minute.")
-            status in 500..599 -> tr("سرور میرزا الان جواب نمی‌دهد؛ چند دقیقه‌ی دیگر دوباره امتحان کنید.", "Mirza's server is not answering right now; try again in a few minutes.")
+            status in 500..599 -> tr("الان نشد؛ چند دقیقه‌ی دیگر دوباره امتحان کنید.", "That did not work right now; try again in a few minutes.")
             stage == "login" && (status == 400 || status == 401) -> tr("کد درست نیست؛ دوباره بررسی کنید.", "The code is wrong; check it and try again.")
             else -> tr("ورود انجام نشد؛ دوباره امتحان کنید.", "Sign-in failed; try again.")
         }

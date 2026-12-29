@@ -381,7 +381,7 @@ object MirzaModelsReminder {
 
     /** Pure: whether a keyboard open now reminds. [lastShown] 0: never shown. */
     fun due(now: Long, modelReady: Boolean, downloading: Boolean, blocked: Boolean, lastShown: Long): Boolean =
-        !modelReady && !downloading && !blocked && (lastShown == 0L || now - lastShown >= EVERY_MS)
+        app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.MODEL_OFFER) && !modelReady && !downloading && !blocked && (lastShown == 0L || now - lastShown >= EVERY_MS)
 
     fun lastShown(context: Context): Long = DirectBootAwareSharedPreferences.create(context).getLong(PREF_LAST, 0L)
 

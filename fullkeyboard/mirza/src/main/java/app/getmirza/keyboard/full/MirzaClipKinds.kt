@@ -1,5 +1,7 @@
 package app.getmirza.keyboard.full
 
+import app.getmirza.qalam.tr
+
 /**
  * Kinds of clipboard items (spec ک۲). [IMAGE] is a screenshot (work package B4). [ADDRESS] is a postal address
  * (Persian or English, [MirzaAddress]); a history saved before it existed keeps such items as [TEXT].
@@ -151,17 +153,17 @@ object MirzaClipVariants {
         val compact = MirzaClipClassifier.latinDigits(text).replace(Regex("[\\s\\-()\\u200c\\u200e\\u200f]"), "")
         val out = when (kind) {
             ClipKind.CARD -> listOf(
-                Variant("بی‌فاصله", compact),
-                Variant("با فاصله", compact.chunked(4).joinToString(" ")),
+                Variant(tr("بی‌فاصله"), compact),
+                Variant(tr("با فاصله"), compact.chunked(4).joinToString(" ")),
             )
             ClipKind.PHONE -> MirzaClipClassifier.phone(compact)?.let {
-                listOf(Variant(if (it.startsWith("9")) "با ۰۹" else "با ۰", "0$it"), Variant("با ۹۸+", "+98$it"))
+                listOf(Variant(if (it.startsWith("9")) tr("با ۰۹") else tr("با ۰"), "0$it"), Variant(tr("با ۹۸+"), "+98$it"))
             }.orEmpty()
             ClipKind.IBAN -> MirzaClipClassifier.iban(compact)?.let {
-                listOf(Variant("بی‌فاصله", it), Variant("با فاصله", it.chunked(4).joinToString(" ")))
+                listOf(Variant(tr("بی‌فاصله"), it), Variant(tr("با فاصله"), it.chunked(4).joinToString(" ")))
             }.orEmpty()
-            ClipKind.CODE -> MirzaClipClassifier.codeIn(text)?.let { listOf(Variant("فقط کد", it)) }.orEmpty()
-            else -> if (formatted) listOf(Variant("متن ساده", plain(text))) else emptyList()
+            ClipKind.CODE -> MirzaClipClassifier.codeIn(text)?.let { listOf(Variant(tr("فقط کد"), it)) }.orEmpty()
+            else -> if (formatted) listOf(Variant(tr("متن ساده"), plain(text))) else emptyList()
         }
         // The field's digit shape first, then the text as copied, so the person always sees the original (ع۵).
         val digits = digitHook?.invoke(text, kind).orEmpty()

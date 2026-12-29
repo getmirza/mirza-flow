@@ -266,7 +266,7 @@ class MirzaTopBar(
         )
         for (action in MirzaToolbarSpec.OVERFLOW_ACTIONS) {
             // Floating is for sideways only; while floating, the handle under the box docks the keyboard again.
-            if (action == OverflowAction.FLOATING && (!MirzaFloating.landscape(context) || AnyKeyboardViewBase.sMirzaBoxWidth > 0)) continue
+            if (action == OverflowAction.FLOATING && (!app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.FLOATING) || !MirzaFloating.landscape(context) || AnyKeyboardViewBase.sMirzaBoxWidth > 0)) continue
             val btn = makeMoreEntry(labelFor(action), overflowIcon(action), action == OverflowAction.REDO) {
                 closeOverflow()
                 onOverflowAction(action)

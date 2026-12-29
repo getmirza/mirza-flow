@@ -38,7 +38,7 @@ object MirzaRatingPolicy {
     const val MIN_DICTATION_WORDS = 8
     const val WIN_FRESH_MS = DAY_MS
     const val FRICTION_COOLDOWN_MS = DAY_MS
-    const val LATER_COOLDOWN_MS = 14L * DAY_MS
+    val LATER_COOLDOWN_MS: Long get() = app.getmirza.qalam.RemoteFlags.number(app.getmirza.qalam.RemoteFlags.RATING_LATER_DAYS) * DAY_MS
     const val MAX_LATER_COUNT = 2
     const val VOICE_EDIT_MS = 5_000L
     const val REWRITE_UNDO_MS = 60_000L
@@ -65,7 +65,7 @@ object MirzaRatingPolicy {
     fun supportedStore(store: String): Boolean = store == "bazaar" || store == "myket"
 
     fun shouldShow(i: Input): Boolean {
-        if (!supportedStore(i.store)) return false
+        if (!supportedStore(i.store) || !app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.RATING_PROMPT)) return false
         if (i.rated || i.laterCount >= MAX_LATER_COUNT) return false
         if (i.blocked || !i.fieldEmpty) return false
         if (i.firstOpenAtMs <= 0L || i.nowMs < i.firstOpenAtMs || i.nowMs - i.firstOpenAtMs < MIN_INSTALL_AGE_MS) return false

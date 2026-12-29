@@ -37,12 +37,84 @@ object RemoteFlags {
     val AI_PROOFREAD = Switch("ai_proofread", true)
     val AI_WRITER = Switch("ai_writer", true)
 
+    // Owner, 29 Dec 2026: what goes wrong for people is put right for everyone the same day, without an app update.
+    // Every feature that offers, warns, corrects or takes a way of its own has its switch here, and every wait and limit
+    // of a dictation its number. The ranges are narrow enough that any mix of them still writes.
+
+    /** Dictation in small packets over many connections ([Way.packets]). */
+    val DICTATION_PACKETS = Switch("dictation_packets", true)
+    /** Dictation through the relay ([Way.relay]). */
+    val DICTATION_RELAY = Switch("dictation_relay", true)
+    /** The live text goes into the field at release, before the final one ([DictationController]). */
+    val DICTATION_EARLY_TEXT = Switch("dictation_early_text", true)
+    /** Spoken commands («پاک کن»): off, they are written as words. */
+    val VOICE_COMMANDS = Switch("voice_commands", true)
+    /** The Persian word corrector over the engine's suggestions. */
+    val TYPO_FIX = Switch("typo_fix", true)
+    /** The word meant when the other language's letters were on («sghl» → «سلام»). */
+    val WRONG_LANGUAGE = Switch("wrong_language", true)
+    /** The next-word model: suggestions, touch areas and swipe order that come from it. */
+    val NEXT_WORD_MODEL = Switch("next_word_model", true)
+    /** The model puts a swipe's words in order; off, the swipe engine's own order stays. */
+    val SWIPE_MODEL = Switch("swipe_model", true)
+    /** Touch areas sized by what is likely to be typed. */
+    val TOUCH_MODEL = Switch("touch_model", true)
+    /** The chip of a text just copied. */
+    val CLIP_CHIP = Switch("clip_chip", true)
+    /** Offers above the keys: the English models, the Persian swipe model, a rating, the day's occasion, keeping a sign-in. */
+    val ENGLISH_OFFER = Switch("english_offer", true)
+    val MODEL_OFFER = Switch("model_offer", true)
+    val RATING_PROMPT = Switch("rating_prompt", true)
+    val OCCASIONS = Switch("occasions", true)
+    val VAULT_OFFER = Switch("vault_offer", true)
+    /** The warning on a card number or a password in a risky place. */
+    val RISK_WARNING = Switch("risk_warning", true)
+    /** The phone's own password manager in the bar. */
+    val AUTOFILL = Switch("autofill", true)
+    /** The floating keyboard for a phone held sideways. */
+    val FLOATING = Switch("floating", true)
+
+    /** The silence that ends a recording ([EndOfSpeech]): least and most after a finished sentence, after words with no closing mark, and after words that go on. */
+    val SILENCE_MIN_MS = Number("silence_min_ms", 2_000, 1_000, 4_000)
+    val SILENCE_MAX_MS = Number("silence_max_ms", 5_000, 4_000, 15_000)
+    val SILENCE_UNFINISHED_MS = Number("silence_unfinished_ms", 10_000, 4_000, 60_000)
+    val SILENCE_OPEN_MS = Number("silence_open_ms", 30_000, 10_000, 120_000)
+    /** No new word for this long ends it too. */
+    val WORDS_QUIET_MS = Number("words_quiet_ms", 6_000, 3_000, 60_000)
+    /** A live link with no progress for this long is left; the first one may take longer to say it hears. */
+    val LINK_STALL_MS = Number("link_stall_ms", 3_000, 2_000, 10_000)
+    val LINK_FIRST_MS = Number("link_first_ms", 6_000, 3_000, 15_000)
+    /** The longest wait for the last words after the stop, and for the whole answer. */
+    val FINISH_WAIT_MS = Number("finish_wait_ms", 30_000, 10_000, 60_000)
+    val ANSWER_WAIT_MS = Number("answer_wait_ms", 45_000, 20_000, 120_000)
+    /** The phone's own engine starts beside the packets after this; its text is taken after the fair wait. */
+    val PHONE_BESIDE_MS = Number("phone_beside_ms", 5_000, 1_000, 20_000)
+    val PACKETS_FAIR_MS = Number("packets_fair_ms", 10_000, 5_000, 30_000)
+    val PACKETS_SILENT_MS = Number("packets_silent_ms", 7_000, 4_000, 20_000)
+    val PACKETS_LIMIT_MS = Number("packets_limit_ms", 25_000, 10_000, 60_000)
+    /** How long a way that failed, or stalled, is left alone, in minutes ([RouteChoice]). */
+    val WAY_FAILED_MIN = Number("way_failed_min", 10, 1, 1_440)
+    val WAY_STALLED_MIN = Number("way_stalled_min", 360, 1, 2_880)
+    /** A step of a dictation this long is called slow under the microphone ([WaitReason]). */
+    val SLOW_NOTICE_MS = Number("slow_notice_ms", 3_000, 1_000, 30_000)
+    /** The English offer: days between two, and how many in all. The rating prompt: days after a «بعداً». */
+    val ENGLISH_OFFER_DAYS = Number("english_offer_days", 14, 1, 180)
+    val ENGLISH_OFFER_MAX = Number("english_offer_max", 3, 1, 10)
+    val RATING_LATER_DAYS = Number("rating_later_days", 14, 7, 180)
+
     val ALL: List<Flag> = listOf(
         DICTATION_ONLINE, REWRITE, CLIPBOARD_SYNC, STICKERS, SWIPE, LOW_MINUTES, PLAN_LOW_DAYS,
         AI_TONE, AI_TRANSLATE, AI_PROOFREAD, AI_WRITER, DICTATION_END_ON_SILENCE, SETTINGS_SYNC,
+        DICTATION_PACKETS, DICTATION_RELAY, DICTATION_EARLY_TEXT, VOICE_COMMANDS, TYPO_FIX, WRONG_LANGUAGE,
+        NEXT_WORD_MODEL, SWIPE_MODEL, TOUCH_MODEL, CLIP_CHIP, ENGLISH_OFFER, MODEL_OFFER, RATING_PROMPT, OCCASIONS,
+        VAULT_OFFER, RISK_WARNING, AUTOFILL, FLOATING,
+        SILENCE_MIN_MS, SILENCE_MAX_MS, SILENCE_UNFINISHED_MS, SILENCE_OPEN_MS, WORDS_QUIET_MS, LINK_STALL_MS,
+        LINK_FIRST_MS, FINISH_WAIT_MS, ANSWER_WAIT_MS, PHONE_BESIDE_MS, PACKETS_FAIR_MS, PACKETS_SILENT_MS,
+        PACKETS_LIMIT_MS, WAY_FAILED_MIN, WAY_STALLED_MIN, SLOW_NOTICE_MS, ENGLISH_OFFER_DAYS, ENGLISH_OFFER_MAX,
+        RATING_LATER_DAYS,
     )
 
-    /** The texts the server may word: the keys of the [tr] calls that take one. Another key is ignored. */
+    /** The first texts the server could word, by key; versions up to 1.2.12 know only these. Any other text: [RemoteWords]. */
     val TEXTS = setOf("no_credit", "signed_out", "suggest_download", "dictation_off", "rewrite_off", "server_error")
     /** The longest text taken, in letters. */
     const val MAX_TEXT = 300

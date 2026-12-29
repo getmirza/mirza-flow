@@ -46,7 +46,7 @@ class MirzaStickerPacksTest {
     }
 
     /** The app's own store (its files are in `files/packs/`), wired to [RemoteFlags] and [MirzaPacks] as in the app. */
-    private fun store() = MirzaPackStore(stateRoot, MirzaPacks::valid, MirzaPacks::report, keys = TestRemote.KEYS, who = { TestRemote.WHO }) { s, texts ->
+    private fun store() = MirzaPackStore(stateRoot, MirzaPacks::valid, MirzaPacks::report, keys = TestRemote.KEYS, who = { TestRemote.WHO }) { s, texts, _ ->
         RemoteFlags.values = s.values
         RemoteFlags.texts = texts
     }.also { MirzaPacks.useForTests(context, it) }

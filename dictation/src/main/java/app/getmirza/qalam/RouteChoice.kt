@@ -5,13 +5,13 @@ import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 
 /** How long after a failed connection a way is left alone: a change of network breaks a good link too. */
-const val FAILED_RETRY_MS = 10 * 60 * 1000L
+val FAILED_RETRY_MS: Long get() = RemoteFlags.number(RemoteFlags.WAY_FAILED_MIN) * 60 * 1000L
 
 /**
  * How long after a stall (a link that is open and does not take the sound) the direct route is left alone. It was half an hour, and each try of it after that
  * cost the person a dictation (owner, 28 Dec 2026, 15:18 and 17:52), while the relay had carried every one between.
  */
-const val STALLED_RETRY_MS = 6 * 60 * 60 * 1000L
+val STALLED_RETRY_MS: Long get() = RemoteFlags.number(RemoteFlags.WAY_STALLED_MIN) * 60 * 1000L
 
 /** The two ways dictation reaches the server: straight, or through the relay in Iran, which passes it on. */
 object RouteChoice {
@@ -63,7 +63,9 @@ enum class Way(val relay: Boolean, val packets: Boolean) {
     companion object {
         /** [forced]: the relay first. Not [auto]: no packets, and without [forced] only the straight link, as before. */
         fun all(forced: Boolean, auto: Boolean): List<Way> = when {
-            auto -> if (forced) entries.sortedByDescending { it.relay } else entries
+            auto -> (if (forced) entries.sortedByDescending { it.relay } else entries).filter {
+                (!it.packets || RemoteFlags.on(RemoteFlags.DICTATION_PACKETS)) && (!it.relay || RemoteFlags.on(RemoteFlags.DICTATION_RELAY))
+            } // the straight live link always stays
             forced -> listOf(RELAY_LIVE, DIRECT_LIVE)
             else -> listOf(DIRECT_LIVE)
         }

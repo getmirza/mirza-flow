@@ -34,8 +34,8 @@ object MirzaEnglishOffer {
     const val MIN_SHARE_PERCENT = 30
     /** And at least this many English words were typed in those days. */
     const val MIN_WORDS = 200
-    const val EVERY_MS = 14L * 24 * 60 * 60 * 1000
-    const val MAX_SHOWN = 3
+    val EVERY_MS: Long get() = app.getmirza.qalam.RemoteFlags.number(app.getmirza.qalam.RemoteFlags.ENGLISH_OFFER_DAYS) * DAY_MS
+    val MAX_SHOWN: Int get() = app.getmirza.qalam.RemoteFlags.number(app.getmirza.qalam.RemoteFlags.ENGLISH_OFFER_MAX)
     const val MAX_NOT_NOW = 2
     const val NOTICE_MS = 6_000L
     private const val DAY_MS = 24L * 60 * 60 * 1000
@@ -104,7 +104,7 @@ object MirzaEnglishOffer {
 
     /** Pure: the offer's own limits allow one more look now. */
     fun allowed(now: Long, asked: Asked): Boolean =
-        !asked.done && asked.notNow < MAX_NOT_NOW && asked.shown < MAX_SHOWN &&
+        app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.ENGLISH_OFFER) && !asked.done && asked.notNow < MAX_NOT_NOW && asked.shown < MAX_SHOWN &&
             (asked.lastShown == 0L || now - asked.lastShown >= EVERY_MS)
 
     /**

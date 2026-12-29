@@ -50,7 +50,7 @@ class UserErrorsTest {
         assertEquals("اعتبارتان تمام شده است؛ از حساب میرزا اعتبار بخرید.", UserErrors.text(ApiException(402, "x")))
         assertEquals("اینترنت وصل نیست؛ وقتی وصل شد دوباره امتحان کنید.", UserErrors.text(UnknownHostException("x")))
         assertTrue(UserErrors.text(IOException("stream was reset: PROTOCOL_ERROR")).contains("فیلترشکن"))
-        assertTrue(UserErrors.text(ApiException(503, "x")).contains("سرور میرزا"))
+        assertEquals("الان نشد؛ چند دقیقه‌ی دیگر دوباره امتحان کنید.", UserErrors.text(ApiException(503, "x")))
     }
 
     @Test

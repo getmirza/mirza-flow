@@ -6,16 +6,16 @@ package app.getmirza.qalam
  * microphone keeps saying what is being done; this one only says why it is slower than usual.
  */
 enum class WaitReason(private val fa: String, private val en: String) {
-    SERVER_DOWN("سرور در دسترس نیست؛ مدل روی گوشی می‌نویسد، کمی بیشتر طول می‌کشد", "The server can't be reached; the phone's model is writing, it takes a little longer"),
+    SERVER_DOWN("متن در حال نوشته شدن است؛ کمی بیشتر طول می‌کشد", "Your text is being written; it takes a little longer"),
     NO_INTERNET("اینترنت وصل نیست؛ مدل روی گوشی می‌نویسد", "No internet; the phone's model is writing"),
     NO_CREDIT("زمان آنلاین تمام شده؛ مدل رایگان روی گوشی می‌نویسد", "Online time is used up; the free model on the phone is writing"),
-    SLOW_LINK("اتصال به سرور کند است؛ صبر کنید، متن می‌آید", "The link to the server is slow; please wait, the text is coming");
+    SLOW_LINK("متن کمی دیرتر می‌رسد؛ حرفتان محفوظ است", "Your text comes a little later; what you said is safe");
 
     val text: String get() = tr(fa, en)
 
     companion object {
         /** How long a connecting or sending step may take before it counts as slow. */
-        const val SLOW_MS = 3_000L
+        val SLOW_MS: Long get() = RemoteFlags.number(RemoteFlags.SLOW_NOTICE_MS).toLong()
 
         /**
          * The reason, or null when nothing unusual happens. [offline]: the phone's model writes this dictation;

@@ -128,6 +128,7 @@ class VoicePanel(
     var onVoiceDelete: (() -> Unit)? = null
     /** Voice commands (spec ص۷, keyboard/VOICE_COMMANDS.md): the full keyboard turns them on; the voice keyboard does not. */
     var voiceCommands = false
+        get() = field && RemoteFlags.on(RemoteFlags.VOICE_COMMANDS)
 
     /**
      * The full keyboard's voice screen (owner, 27 Nov, second message). Normal state: «⋯» at the top right, the keyboard
@@ -1649,13 +1650,13 @@ class VoicePanel(
         setBackgroundColor(theme.background)
         setPadding(dp(20), dp(20), dp(20), dp(BOTTOM_PAD_DP))
         addView(TextView(context).apply {
-            text = "قفل گوشی را باز کنید؛ بعد کیبورد میرزا کار می‌کند.\nUnlock the phone first; then the Mirza keyboard works."
+            text = tr("قفل گوشی را باز کنید؛ بعد کیبورد میرزا کار می‌کند.\nUnlock the phone first; then the Mirza keyboard works.")
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(theme.statusText)
         })
         addView(TextView(context).apply {
-            text = "کیبورد دیگر · Other keyboard"
+            text = tr("کیبورد دیگر · Other keyboard")
             textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(theme.keyText)

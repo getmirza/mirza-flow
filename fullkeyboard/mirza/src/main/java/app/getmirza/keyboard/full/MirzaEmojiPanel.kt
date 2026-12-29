@@ -353,7 +353,8 @@ class MirzaEmojiPanel(
             MirzaKeysButton.make(context, palette) { onKeys() },
             LinearLayout.LayoutParams(context.dp(48), LinearLayout.LayoutParams.MATCH_PARENT),
         )
-        for ((key, glyph, name) in MirzaEmoji.TABS) {
+        for ((key, glyph, fa) in MirzaEmoji.TABS) {
+            val name = tr(fa)
             val tabView = TextView(context).apply {
                 text = glyph
                 textSize = 18f

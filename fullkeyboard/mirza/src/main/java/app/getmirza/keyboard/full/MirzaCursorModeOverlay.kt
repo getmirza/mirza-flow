@@ -1,5 +1,6 @@
 package app.getmirza.keyboard.full
 
+import app.getmirza.qalam.tr
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -64,7 +65,7 @@ class MirzaCursorModeOverlay(context: Context, palette: TopBarPalette) {
 
     companion object {
         const val TAG = "mirza_cursor_mode_label"
-        const val LABEL = "کنترل مکان‌نما"
+        val LABEL get() = tr("کنترل مکان‌نما")
         const val KEYS_ALPHA = 0.25f
         const val FADE_MS = 120L
     }

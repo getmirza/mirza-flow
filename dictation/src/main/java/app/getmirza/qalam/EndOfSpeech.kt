@@ -104,12 +104,12 @@ class EndOfSpeech(sampleRate: Int = 16_000) {
 
     companion object {
         /** After a finished sentence, or with no words yet, the end is held back for no more than [MAX_END_MS]. */
-        const val MIN_END_MS = 2_000
-        const val MAX_END_MS = 5_000
+        val MIN_END_MS: Int get() = RemoteFlags.number(RemoteFlags.SILENCE_MIN_MS)
+        val MAX_END_MS: Int get() = RemoteFlags.number(RemoteFlags.SILENCE_MAX_MS)
         /** Words with no closing mark. */
-        const val MAX_UNFINISHED_MS = 10_000
+        val MAX_UNFINISHED_MS: Int get() = RemoteFlags.number(RemoteFlags.SILENCE_UNFINISHED_MS)
         /** Words that go on: a comma, «که», «و», «از». */
-        const val MAX_OPEN_MS = 30_000
+        val MAX_OPEN_MS: Int get() = RemoteFlags.number(RemoteFlags.SILENCE_OPEN_MS)
         const val BASE_MS = 1_500
         const val PAUSE_FACTOR = 2
         const val DEFAULT_PAUSE_MS = 500

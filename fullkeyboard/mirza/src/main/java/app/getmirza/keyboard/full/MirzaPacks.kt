@@ -18,6 +18,7 @@ import app.getmirza.qalam.DirectBoot
 import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.Prefs
 import app.getmirza.qalam.RemoteFlags
+import app.getmirza.qalam.RemoteWords
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -68,7 +69,7 @@ class MirzaPackStore(
     /** The phone a document is opened for (its app version, language, plan and rollout share). */
     private val who: () -> MirzaRemoteDoc.Who = { MirzaRemoteDoc.Who("", 0, "fa", false) },
     /** The settings and the server's texts as they are now, at the first read of the state and after every change. */
-    private val onSettings: (MirzaPackPolicy.Settings, Map<String, Pair<String, String>>) -> Unit = { _, _ -> },
+    private val onSettings: (MirzaPackPolicy.Settings, Map<String, Pair<String, String>>, Map<String, String>) -> Unit = { _, _, _ -> },
 ) {
     /** [SKIPPED]: checked, but not kept (the state could not be read or written, or the pack is no longer wanted). */
     enum class Accept { OK, SIZE, SHA, CORRUPT, SKIPPED }
@@ -144,7 +145,8 @@ class MirzaPackStore(
             "remote_variant" to p.getProperty(VARIANT).orEmpty(),
             "remote_reverted" to (p.getProperty(REVERTED) != null),
         )
-        onSettings(settings, texts)
+        val words = p.getProperty(WORDS)?.let { runCatching { JSONObject(it).let { o -> RemoteWords.good(o.keys().asSequence().associateWith(o::opt)) } }.getOrNull() }.orEmpty()
+        onSettings(settings, texts, words)
     }
 
     private fun killed(p: Properties): Set<String> = p.getProperty(KILL).orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
@@ -310,7 +312,7 @@ class MirzaPackStore(
         if (change { p -> p.remove(TRIAL); clear(p, GOOD); emptyList() }) trialSerial = null
     }
 
-    private fun isSetting(name: String, under: String) = name.startsWith(under + SETTING) || name.startsWith(under + TEXT) || name == under + VARIANT
+    private fun isSetting(name: String, under: String) = name.startsWith(under + SETTING) || name.startsWith(under + TEXT) || name == under + WORDS || name == under + VARIANT
 
     /** The settings values under [under] ("": the ones in use; [GOOD]: the way back) leave [p]. */
     private fun clear(p: Properties, under: String) = p.stringPropertyNames().filter { isSetting(it, under) }.forEach { p.remove(it) }
@@ -613,6 +615,7 @@ class MirzaPackStore(
                 clear(p, "")
                 parsed.first.values.forEach { (key, v) -> p.setProperty(SETTING + key, v.toString()) }
                 parsed.second.forEach { (key, t) -> p.setProperty("$TEXT$key.fa", t.first); p.setProperty("$TEXT$key.en", t.second) }
+                if (parsed.third.isNotEmpty()) p.setProperty(WORDS, JSONObject(parsed.third).toString())
                 if (doc.variant.isNotEmpty()) p.setProperty(VARIANT, doc.variant)
                 p.setProperty(SERIAL + MirzaRemoteDoc.SETTINGS, doc.serial.toString())
                 p.setProperty(APPLIED_CODE, code)
@@ -671,11 +674,11 @@ class MirzaPackStore(
 
     /**
      * The settings and the server's texts in a signed body. With an A/B group ([MirzaRemoteDoc.Opened.variant]) the
-     * body's `variants.<group>` lays its own switches, numbers and texts over the document's. A present "switches",
-     * "numbers" or "texts" that is not an object refuses the body (review 1, finding 6); keys refused by themselves go
+     * body's `variants.<group>` lays its own switches, numbers, texts and words over the document's. A present
+     * "switches", "numbers", "texts" or "words" that is not an object refuses the body (review 1, finding 6); keys refused by themselves go
      * to [bad] ([MirzaPackPolicy.settings]).
      */
-    private fun parseSettings(doc: MirzaRemoteDoc.Opened, bad: MutableList<String>): Pair<MirzaPackPolicy.Settings, Map<String, Pair<String, String>>>? {
+    private fun parseSettings(doc: MirzaRemoteDoc.Opened, bad: MutableList<String>): Triple<MirzaPackPolicy.Settings, Map<String, Pair<String, String>>, Map<String, String>>? {
         val json = doc.body
         val group = if (doc.variant.isEmpty()) null else (json.opt("variants") as? JSONObject)?.opt(doc.variant) as? JSONObject
         fun map(name: String): Map<String, Any?>? {
@@ -689,7 +692,10 @@ class MirzaPackStore(
         }
         val settings = MirzaPackPolicy.settings(json.optInt("format", 0), map("switches") ?: return null, map("numbers") ?: return null, bad) ?: return null
         val texts = (map("texts") ?: return null).mapValues { (_, v) -> (v as? JSONObject).let { it?.opt("fa") to it?.opt("en") } }
-        return settings to MirzaPackPolicy.texts(texts, bad)
+        val raw = map("words") ?: return null
+        // The words themselves are never reported, only that some were left out.
+        val words = RemoteWords.good(raw).also { if (it.size < raw.size) bad += "words" }
+        return Triple(settings, MirzaPackPolicy.texts(texts, bad), words)
     }
 
     companion object {
@@ -703,6 +709,8 @@ class MirzaPackStore(
         private const val LAST_KILL_TRY = "last_kill_try"
         private const val SERIAL = "serial."
         private const val TEXT = "text."
+        /** [RemoteWords] as one JSON object. */
+        private const val WORDS = "words"
         private const val VARIANT = "variant"
         private const val KILL = "kill"
         private const val TRIAL = "trial"
@@ -1075,10 +1083,11 @@ object MirzaPacks {
     ).also { s -> store = s; s.post { s.load() } }
 
     /** The settings as they are now go to [RemoteFlags]; the stickers are read again when a switch changed. */
-    internal fun settingsChanged(s: MirzaPackPolicy.Settings, texts: Map<String, Pair<String, String>>) {
+    internal fun settingsChanged(s: MirzaPackPolicy.Settings, texts: Map<String, Pair<String, String>>, words: Map<String, String> = emptyMap()) {
         val changed = RemoteFlags.values != s.values
         RemoteFlags.values = s.values
         RemoteFlags.texts = texts
+        RemoteWords.words = words
         if (changed) MirzaStickers.changed()
     }
 
@@ -1263,6 +1272,7 @@ object MirzaPacks {
         installed = false
         RemoteFlags.values = emptyMap()
         RemoteFlags.texts = emptyMap()
+        RemoteWords.words = emptyMap()
     }
 }
 

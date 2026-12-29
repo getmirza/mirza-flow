@@ -35,7 +35,7 @@ object MirzaTonePage {
     /** The app's own name when the phone tells it, else a known messenger's name, else the package name. */
     fun appName(activity: Activity, packageName: String): String =
         runCatching { activity.packageManager.run { getApplicationLabel(getApplicationInfo(packageName, 0)).toString() } }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: KNOWN[packageName] ?: packageName
+            ?: KNOWN[packageName]?.let { tr(it) } ?: packageName
 
     private val KNOWN = mapOf(
         "org.telegram.messenger" to "تلگرام",

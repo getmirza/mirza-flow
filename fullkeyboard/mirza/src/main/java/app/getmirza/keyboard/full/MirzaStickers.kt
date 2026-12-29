@@ -68,7 +68,7 @@ object MirzaStickers {
         val all = packs.flatMap { p -> p.items.map { p to it } }
         val names = GROUPS.map { it.first }
         val groupOf = all.associateWith { (_, item) -> item.tags.firstOrNull { it in names } }
-        return GROUPS.mapNotNull { (key, label) -> all.filter { groupOf[it] == key }.takeIf { it.isNotEmpty() }?.let { label to it } } +
+        return GROUPS.mapNotNull { (key, label) -> all.filter { groupOf[it] == key }.takeIf { it.isNotEmpty() }?.let { tr(label) to it } } +
             listOfNotNull(all.filter { groupOf[it] == null }.takeIf { it.isNotEmpty() }?.let { "" to it })
     }
 
