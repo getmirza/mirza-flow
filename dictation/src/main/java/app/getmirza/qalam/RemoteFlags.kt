@@ -39,7 +39,7 @@ object RemoteFlags {
 
     // Owner, 29 Dec 2026: what goes wrong for people is put right for everyone the same day, without an app update.
     // Every feature that offers, warns, corrects or takes a way of its own has its switch here, and every wait and limit
-    // of a dictation its number. The ranges are narrow enough that any mix of them still writes.
+    // of a dictation its number. Any mix of numbers inside the ranges still writes.
 
     /** Dictation in small packets over many connections ([Way.packets]). */
     val DICTATION_PACKETS = Switch("dictation_packets", true)
@@ -74,6 +74,9 @@ object RemoteFlags {
     /** The floating keyboard for a phone held sideways. */
     val FLOATING = Switch("floating", true)
 
+    /** The texts reworded over the air ([RemoteWords]): in the kill list, every text is the app's own again within the hour. */
+    val REMOTE_WORDS = Switch("remote_words", true)
+
     /** The silence that ends a recording ([EndOfSpeech]): least and most after a finished sentence, after words with no closing mark, and after words that go on. */
     val SILENCE_MIN_MS = Number("silence_min_ms", 2_000, 1_000, 4_000)
     val SILENCE_MAX_MS = Number("silence_max_ms", 5_000, 4_000, 15_000)
@@ -107,7 +110,7 @@ object RemoteFlags {
         AI_TONE, AI_TRANSLATE, AI_PROOFREAD, AI_WRITER, DICTATION_END_ON_SILENCE, SETTINGS_SYNC,
         DICTATION_PACKETS, DICTATION_RELAY, DICTATION_EARLY_TEXT, VOICE_COMMANDS, TYPO_FIX, WRONG_LANGUAGE,
         NEXT_WORD_MODEL, SWIPE_MODEL, TOUCH_MODEL, CLIP_CHIP, ENGLISH_OFFER, MODEL_OFFER, RATING_PROMPT, OCCASIONS,
-        VAULT_OFFER, RISK_WARNING, AUTOFILL, FLOATING,
+        VAULT_OFFER, RISK_WARNING, AUTOFILL, FLOATING, REMOTE_WORDS,
         SILENCE_MIN_MS, SILENCE_MAX_MS, SILENCE_UNFINISHED_MS, SILENCE_OPEN_MS, WORDS_QUIET_MS, LINK_STALL_MS,
         LINK_FIRST_MS, FINISH_WAIT_MS, ANSWER_WAIT_MS, PHONE_BESIDE_MS, PACKETS_FAIR_MS, PACKETS_SILENT_MS,
         PACKETS_LIMIT_MS, WAY_FAILED_MIN, WAY_STALLED_MIN, SLOW_NOTICE_MS, ENGLISH_OFFER_DAYS, ENGLISH_OFFER_MAX,

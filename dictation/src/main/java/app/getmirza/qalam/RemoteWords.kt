@@ -30,7 +30,9 @@ object RemoteWords {
         set(value) {
             field = value
             val (templates, exact) = value.entries.partition { hole.containsMatchIn(it.key) }
-            table = if (value.isEmpty()) null else Table(exact.associate { it.key to it.value }, templates.map { Template(it.key.split(hole), it.value) })
+            table = if (value.isEmpty()) null else Table(exact.associate { it.key to it.value }, templates.map { Template(it.key.split(hole), it.value) }
+                // The line that says most about the text comes first, in whatever order the lines were read.
+                .sortedWith(compareByDescending<Template> { t -> t.own.sumOf { it.length } }.thenBy { it.own.joinToString("{}") }))
         }
 
     /** [text] as the server words it, or as it is. */

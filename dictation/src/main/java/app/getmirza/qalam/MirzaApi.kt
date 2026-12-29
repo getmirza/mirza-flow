@@ -616,7 +616,7 @@ class MirzaApi(private val prefs: Prefs) {
                 transcribeStatus(uid, base(used.relay))
             } catch (e: Exception) {
                 if (!routing || Thread.currentThread().isInterrupted || !RouteChoice.otherMayHelp(e, used) || System.currentTimeMillis() > deadline) throw e
-                used = sides.first { it != used }
+                used = RouteChoice.other(sides, used)
                 Thread.sleep(1_500)
                 continue
             }

@@ -37,6 +37,7 @@ import app.getmirza.qalam.QualityAccumulator
 import app.getmirza.qalam.QualityFieldGate
 import app.getmirza.qalam.QualityHub
 import app.getmirza.qalam.RemoteFlags
+import app.getmirza.qalam.RemoteWords
 import app.getmirza.qalam.TraceFieldGate
 import app.getmirza.qalam.VoicePanel
 import app.getmirza.qalam.tr
@@ -470,6 +471,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** Tests: the look the view on the screen was made with. */
     @androidx.annotation.VisibleForTesting internal val shownLook: String? get() = builtLook
 
+    /** What the server says that is built into the view: the words of its labels, and whether it may float. */
+    private fun remoteLook() = RemoteWords.words to RemoteFlags.on(RemoteFlags.FLOATING)
+    @androidx.annotation.VisibleForTesting internal var builtRemote: Pair<Map<String, String>, Boolean>? = null
+
     override fun onCreateInputView(): View {
         // The theme is not switched here (alpha74: switching it while the view was being made left the new view without
         // keys, an empty panel under the top bar); onConfigurationChanged sets it for the new look first.
@@ -477,7 +482,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         closeLanguageSheet() // a new view (a rotation): the list belonged to the old one, as the engine's dialogs do
         MirzaKeyFont.load(this) // before the engine makes the key view and sets its theme
         // Before the engine makes the key view: its keys are built to this width.
-        AnyKeyboardViewBase.sMirzaBoxWidth = if (MirzaFloating.landscape(this) && floating.on) MirzaFloating.width(this) else 0
+        builtRemote = remoteLook()
+        AnyKeyboardViewBase.sMirzaBoxWidth = if (MirzaFloating.landscape(this) && floating.on && RemoteFlags.on(RemoteFlags.FLOATING)) MirzaFloating.width(this) else 0
         val askContainer = super.onCreateInputView() as KeyboardViewContainerView
         keyAccess = (askContainer.standardKeyboardView as? AnyKeyboardViewBase)?.let { MirzaKeyAccessibility.install(it, this) }
         val stripHeight = resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)
@@ -759,6 +765,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (builtLook != null && builtLook != MirzaLook.key(this)) {
             MirzaLook.apply(this)
             setInputView(onCreateInputView())
+        } else if (!restarting && builtRemote != null && builtRemote != remoteLook()) {
+            // New words or no floating from the server: in the view from the next opening, never in the middle of typing.
+            val floated = AnyKeyboardViewBase.sMirzaBoxWidth > 0
+            setInputView(onCreateInputView())
+            if (floated && AnyKeyboardViewBase.sMirzaBoxWidth == 0) window?.window?.let { voicePanel.configureWindow(it) }
         }
         // Owner, 6 Dec: flush keyboard cache whenever Persian layout or language-key mode changed in settings.
         // 21 Dec: the layout file, not only «all letters»: the Apple template has its own rows.
@@ -3106,7 +3117,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (heldLogin?.let { SystemClock.elapsedRealtime() >= it.until } == true) heldLogin = null
         // Not on a password field, a shown one included: there the field itself is what would be kept.
         val later = kind != FieldKind.PASSWORD && kind != FieldKind.CARD && kind != FieldKind.ONE_TIME_CODE
-        val held = heldLogin?.takeIf { it.app == target && later && !secret && !privateNow() }
+        val held = heldLogin?.takeIf { RemoteFlags.on(RemoteFlags.VAULT_OFFER) && it.app == target && later && !secret && !privateNow() }
         beforeWordReader().execute {
             var reason: MirzaCardGuard.Reason? = null
             if (kind == FieldKind.PASSWORD || kind == FieldKind.CARD) {

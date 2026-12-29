@@ -7,6 +7,8 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
+import app.getmirza.qalam.RemoteFlags
+import app.getmirza.qalam.RemoteWords
 import app.getmirza.qalam.tr
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
@@ -94,6 +96,35 @@ class MirzaFloatingTest {
         assertTrue("height ${box.height}", box.height in 100..300)
         assertEquals("the saved place stays for the bigger window", 5000, store.lift)
         store.lift = 0
+    }
+
+    @Test
+    fun `floating switched off by the server docks at the next opening, and on again it floats`() {
+        store.on = true
+        kb.start()
+        kb.service.onCreateInputView()
+        assertEquals(480, AnyKeyboardViewBase.sMirzaBoxWidth)
+        try {
+            RemoteFlags.values = mapOf(RemoteFlags.FLOATING.key to false)
+            kb.closeAndOpen()
+            assertEquals(0, AnyKeyboardViewBase.sMirzaBoxWidth)
+        } finally { RemoteFlags.values = emptyMap() }
+        kb.closeAndOpen()
+        assertEquals("the person's own choice was kept", 480, AnyKeyboardViewBase.sMirzaBoxWidth)
+    }
+
+    @Test
+    fun `new words are built into the keyboard at the next opening, not in the middle of typing`() {
+        kb.start()
+        kb.service.onCreateInputView()
+        val words = mapOf("متن" to "نو")
+        try {
+            RemoteWords.words = words
+            kb.service.onStartInputView(kb.textField(), true)
+            assertEquals(emptyMap<String, String>(), kb.service.builtRemote?.first)
+            kb.closeAndOpen()
+            assertEquals(words, kb.service.builtRemote?.first)
+        } finally { RemoteWords.words = emptyMap() }
     }
 
     @Test

@@ -1659,7 +1659,10 @@ class DictationController(
         /** An answer slower than this is reported, so slow dictations are seen without the user telling. */
         const val SLOW_ANSWER_MS = 8_000L
         /** Longest wait for the server's end after the user stops, however long the dictation. */
-        val FINISH_WAIT_CAP_MS: Long get() = RemoteFlags.number(RemoteFlags.FINISH_WAIT_MS).toLong()
+        val FINISH_WAIT_CAP_MS: Long get() =
+            minOf(RemoteFlags.number(RemoteFlags.FINISH_WAIT_MS).toLong(), ANSWER_DEADLINE_MS - FALLBACK_MS)
+        /** Kept free before [ANSWER_DEADLINE_MS], whatever the server's numbers say: the recording is sent again in it. */
+        const val FALLBACK_MS = 15_000L
 
         /**
          * How long to wait for the server's end after the user stops: the session's grace, plus half the recorded

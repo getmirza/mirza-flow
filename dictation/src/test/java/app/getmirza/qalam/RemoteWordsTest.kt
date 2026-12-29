@@ -69,6 +69,31 @@ class RemoteWordsTest {
     }
 
     @Test
+    fun `with the relay switched off the only side is asked again`() {
+        assertEquals(Way.RELAY_LIVE, RouteChoice.other(listOf(Way.DIRECT_LIVE, Way.RELAY_LIVE), Way.DIRECT_LIVE))
+        assertEquals(Way.DIRECT_LIVE, RouteChoice.other(listOf(Way.DIRECT_LIVE), Way.DIRECT_LIVE))
+    }
+
+    @Test
+    fun `whatever the server's numbers, the recording can still be sent again before the answer is given up`() {
+        assertEquals(30_000L, DictationController.FINISH_WAIT_CAP_MS)
+        for (finish in listOf(10_000, 60_000)) for (answer in listOf(20_000, 120_000)) {
+            RemoteFlags.values = mapOf("finish_wait_ms" to finish, "answer_wait_ms" to answer)
+            assertTrue(DictationController.FINISH_WAIT_CAP_MS in 1..DictationController.ANSWER_DEADLINE_MS - DictationController.FALLBACK_MS)
+        }
+    }
+
+    @Test
+    fun `of two lines that fit, the one that says more of the text is used, in any order`() {
+        val wide = "{1} دانلود شد" to "تمام"
+        val close = "{1} مگابایت دانلود شد" to "{1} مگ رسید"
+        server(wide, close)
+        assertEquals("۵ مگ رسید", tr("۵ مگابایت دانلود شد"))
+        server(close, wide)
+        assertEquals("۵ مگ رسید", tr("۵ مگابایت دانلود شد"))
+    }
+
+    @Test
     fun `the silence that ends a recording follows the server's numbers, whatever their mix`() {
         assertEquals(2_500, EndOfSpeech().needMs().coerceAtMost(2_500))
         for (min in listOf(1_000, 4_000)) for (max in listOf(4_000, 15_000)) {

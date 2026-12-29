@@ -23,6 +23,10 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SOURCES = ("dictation/src/main", "keyboard/src/main", "fullkeyboard/mirza/src/main")
 CONSENT = ("MirzaPrivacy", "MirzaPrivacyPage", "MirzaWordReports", "TraceConsentText")
 CONSENT_NOTES = ("STORED_NOTE", "SENT_NOTE", "CONTROL_NOTE")
+# A promise about the person's data may stand on any page: such words ask for the owner's look too.
+CONSENT_WORDS = re.compile(r"حریم|رضایت|موافق|مخالف|می‌پذیرید|شرایط|خصوصی|نگه داشته|نگه نمی|ذخیره|داخل گوشی|روی گوشی|از گوشی|فرستاده|privacy|private|consent|agree|accept|on the phone|on your phone|leaves|is kept|not kept|stored|is sent|not sent", re.I)
+GUARD = "fullkeyboard/mirza/src/test/java/app/getmirza/keyboard/full/RemoteWordsCoverageTest.kt"
+MARKER = re.compile(r"%\d\$[sd]")
 HOLE = re.compile(r"\{(\d)\}")
 MAX_TEXT, MAX_WORDS, MIN_OWN = 1500, 400, 4  # RemoteWords.kt
 MAX_DOC_BYTES = 64 * 1024
@@ -82,7 +86,7 @@ def parts_of(literal):
 
 def texts(src, name, line0=1):
     """(text as it is named, place) of every string of a source; strings joined with + are one text."""
-    i, last, parts, at = 0, -1, None, 0
+    i, last, parts, at, calls, inside = 0, -1, None, 0, [], ()
 
     def named(p):
         n, s = 0, ""
@@ -109,16 +113,39 @@ def texts(src, name, line0=1):
                 parts += p[1:]
             else:
                 if parts is not None:
-                    yield named(parts), at
-                parts, at = p, i
+                    yield named(parts), at, inside, last
+                parts, at, inside = p, i, tuple(calls)
             for c in code:
-                for t, _ in texts(c, name):
-                    yield t, i
+                for t, _, within, _ in texts(c, name):
+                    yield t, i, within, -1
             i = last = to
+        elif src[i] == "(":
+            calls.append(re.search(r"\w*$", src[max(0, i - 60):i].rstrip()).group())
+            i += 1
+        elif src[i] == ")":
+            if calls:
+                calls.pop()
+            i += 1
         else:
             i += 1
     if parts is not None:
-        yield named(parts), at
+        yield named(parts), at, inside, last
+
+
+def shown_later():
+    """The texts kept as data and shown with tr later: {file: names of the calls that hold them}, from the guard test."""
+    src = open(os.path.join(ROOT, GUARD), encoding="utf-8").read()
+    src = src[src.index("SHOWN_LATER = mapOf("):]
+    return {k: v.split() for k, v in re.findall(r'"(\w+)" to "([^"]*)"', src[:src.index("\n        )")])}
+
+
+def unusable(src, at, to, calls, holders):
+    """Why the phone never sees this string as it stands here, or None."""
+    if "tr" not in calls and not (calls and calls[-1] in holders or "*" in holders):
+        return "does not go through tr"
+    if to >= 0 and re.match(r"\s*[.+]", src[to:]) or re.search(r"\+\s*$", src[max(0, at - 40):at]):
+        return "is changed or joined in the code before it is shown"
+    return None
 
 
 def all_texts(tag):
@@ -131,14 +158,16 @@ def all_texts(tag):
         for root in SOURCES:
             for d, _, names in os.walk(os.path.join(ROOT, root)):
                 files += [(os.path.join(d, n), open(os.path.join(d, n), encoding="utf-8").read()) for n in names if n.endswith(".kt")]
-    out = {}
+    out, holders = {}, shown_later()
     for path, src in files:
         name = os.path.basename(path)[:-3]
-        for text, at in texts(src, name):
+        for text, at, calls, to in texts(src, name):
             if any(c.isalpha() for c in HOLE.sub("", text)):
                 line = src.count("\n", 0, at) + 1
                 note = src[src.rfind("\n", 0, at) + 1:at]
-                out.setdefault(text, []).append((name, line, name in CONSENT or any(n in note for n in CONSENT_NOTES)))
+                consent = name in CONSENT or any(n in note for n in CONSENT_NOTES) or bool(CONSENT_WORDS.search(text))
+                keyed = re.search(r'\btr\(\s*"(\w+)",[^()]*$', src[max(0, at - 700):at])
+                out.setdefault(text, []).append((name, line, consent, unusable(src, at, to, calls, holders.get(name, [])), keyed and keyed.group(1)))
     return out
 
 
@@ -158,13 +187,15 @@ def problem(was, now):
         return "too few words of its own to be recognised"
     if any(int(n) not in holes for n in HOLE.findall(now)):
         return "the new text asks for a part the old one does not have"
+    if sorted(MARKER.findall(was)) != sorted(MARKER.findall(now)):
+        return "marks like %1$s stay as they are: the code puts a link there"
     return None
 
 
 def cmd_find(args):
     for text, places in sorted(all_texts(args.tag[0] if args.tag else None).items()):
         if args.what in text:
-            print(json.dumps(text, ensure_ascii=False), "  ", ", ".join(f"{n}:{l}" for n, l, _ in places))
+            print(json.dumps(text, ensure_ascii=False), "  ", ", ".join(f"{n}:{l}" + (f" ({why})" if why else "") for n, l, _, why, _ in places))
 
 
 def cmd_body(args):
@@ -180,9 +211,16 @@ def cmd_body(args):
         places = {v: known[was] for v, known in versions.items() if was in known}
         if not why and not places:
             why = "no given version has this text (try: remote-words.py find)"
-        if not why and any(c for p in places.values() for _, _, c in p) and not args.consent_approved:
+        if not why and all(p[3] for v in places.values() for p in v):
+            why = "a phone never sees it in this form: it " + next(iter(places.values()))[0][3]
+        if not why and (keys := {p[4] for v in places.values() for p in v} & set(body.get("texts", {}))):
+            why = f"the live document already words it under texts.{keys.pop()}: change it there"
+        if not why and HOLE.search(was):
+            like = re.compile(".+".join(re.escape(x) for x in HOLE.split(was)[::2]), re.S)
+            places["also matched"] = [p for known in versions.values() for t, v in known.items() if t != was and like.fullmatch(t) for p in v]
+        if not why and any(p[2] for v in places.values() for p in v) and not args.consent_approved:
             why = "words of privacy or consent: the owner sees them first, then --consent-approved"
-        print(("REFUSED " + why if why else "ok") + ": " + was + ("" if why else f"\n    -> {now}\n    in " + "; ".join(f"{v}: " + ", ".join(f"{n}:{l}" for n, l, _ in p) for v, p in places.items())))
+        print(("REFUSED " + why if why else "ok") + ": " + was + ("" if why else f"\n    -> {now}\n    in " + "; ".join(f"{v}: " + ", ".join(f"{n}:{l}" for n, l, *_ in p) for v, p in places.items() if p)))
         if why:
             bad.append(was)
     if bad:

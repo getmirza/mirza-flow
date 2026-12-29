@@ -43,8 +43,20 @@ SHA = re.compile(r"^[0-9a-f]{64}$")
 DEFAULT_KEY = os.path.expanduser("~/.mirza/signing/remote-p256.pem")
 
 
+APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+FLAG_FILES = ("dictation/src/main/java/app/getmirza/qalam/RemoteFlags.kt",
+              "fullkeyboard/mirza/src/main/java/app/getmirza/keyboard/full/MirzaPackPolicy.kt")
+
+
 class Bad(Exception):
     pass
+
+
+def known_keys():
+    """(switch names, {number name: (least, most)}) of the app in this tree."""
+    src = "\n".join(open(os.path.join(APP, f), encoding="utf-8").read() for f in FLAG_FILES)
+    numbers = re.findall(r'Number\("(\w+)", ([\d_]+), ([\d_]+), ([\d_]+)\)', src)
+    return set(re.findall(r'Switch\("(\w+)"', src)), {k: (int(a), int(b)) for k, _, a, b in numbers}
 
 
 def load_private(path):
@@ -222,6 +234,23 @@ def cmd_pub(args):
     print(public_b64(load_private(args.key).public_key()))
 
 
+def check_known(doc, body):
+    """Signing only: a phone passes over a name it does not know and a number out of its range, without a word."""
+    switches, numbers = known_keys()
+    if doc == "kill":
+        off = [n for n in body["off"] if n not in switches]
+        if off:
+            raise Bad(f"no switch of the app is called {off}")
+    for part in [body, *body.get("variants", {}).values()] if doc == "settings" else []:
+        for k in part.get("switches", {}):
+            if k not in switches:
+                raise Bad(f"no switch of the app is called {k}")
+        for k, v in part.get("numbers", {}).items():
+            if k not in numbers:
+                raise Bad(f"no number of the app is called {k}")
+            whole(v, *numbers[k], f"numbers.{k}")
+
+
 def cmd_sign(args):
     key = load_private(args.key)
     body = json.load(open(args.body, encoding="utf-8"))
@@ -242,6 +271,7 @@ def cmd_sign(args):
     h["body"] = body
     header(h, args.doc)
     check_body(args.doc, body)
+    check_known(args.doc, body)
     signed = json.dumps(h, ensure_ascii=False, separators=(",", ":"))
     sig = base64.b64encode(key.sign(signed.encode("utf-8"), ec.ECDSA(hashes.SHA256()))).decode()
     docs = [{"signed": signed, "sig": sig}]

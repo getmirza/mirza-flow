@@ -1087,7 +1087,7 @@ object MirzaPacks {
         val changed = RemoteFlags.values != s.values
         RemoteFlags.values = s.values
         RemoteFlags.texts = texts
-        RemoteWords.words = words
+        RemoteWords.words = if (RemoteFlags.on(RemoteFlags.REMOTE_WORDS)) words else emptyMap()
         if (changed) MirzaStickers.changed()
     }
 

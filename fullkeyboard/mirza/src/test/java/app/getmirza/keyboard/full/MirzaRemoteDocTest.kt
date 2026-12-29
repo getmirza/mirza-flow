@@ -315,6 +315,15 @@ class MirzaRemoteDocTest {
     }
 
     @Test
+    fun `the kill list takes every reworded text back`() {
+        val words = mapOf("متن مرتب بود" to "بد")
+        MirzaPacks.settingsChanged(MirzaPackPolicy.Settings(emptyMap()), emptyMap(), words)
+        assertEquals("بد", tr("متن مرتب بود"))
+        MirzaPacks.settingsChanged(MirzaPackPolicy.Settings(mapOf("remote_words" to false)), emptyMap(), words)
+        assertEquals("متن مرتب بود", tr("متن مرتب بود"))
+    }
+
+    @Test
     fun `words whose keyboard dies at every start are taken back with their document`() {
         assertTrue(store().cameUp().acceptSettings(TestRemote.file(doc("""{"format":1,"words":{"متن مرتب بود":"بد"}}"""))))
         repeat(MirzaPackPolicy.MAX_ATTEMPTS) { crashed() }

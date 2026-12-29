@@ -22,6 +22,9 @@ object RouteChoice {
     fun base(base: String, relay: Boolean): String =
         if (relay) base.replaceFirst("://$MAIN_HOST/", "://$IRAN_HOST/") else base
 
+    /** The side to ask next after [used] gave no answer: another one, or the same when it is the only one (the relay switched off). */
+    fun other(sides: List<Way>, used: Way): Way = sides.firstOrNull { it != used } ?: used
+
     /** The other way may still work: no answer at all, or an answer that is the gateway's or the relay's own. */
     fun otherMayHelp(error: Throwable, way: Way): Boolean = when {
         error is ApiException -> error.code in 502..504 || (way.relay && error.code in listOf(404, 413)) ||
