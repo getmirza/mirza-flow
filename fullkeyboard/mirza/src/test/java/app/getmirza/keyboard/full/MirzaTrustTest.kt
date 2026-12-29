@@ -150,9 +150,9 @@ class MirzaTrustTest {
         val texts = kb.views(page).filterIsInstance<TextView>().map { it.text.toString() }
         assertTrue("private mode explained", MirzaPrivacy.PRIVATE_NOTE in texts)
         assertTrue(lines.containsAll(listOf(MirzaPrivacyPage.USAGE, MirzaPrivacyPage.WORDS, MirzaPrivacyPage.DELETE)))
-        // The licences stay the last page (MirzaLicencesTest), «ارسال گزارش مشکل» between them (owner, 14 Dec 2026).
+        // The licences stay the last page (MirzaLicencesTest), «به میرزا امتیاز بدهید» and «ارسال گزارش مشکل» between them (owner, 29 and 14 Dec 2026).
         val sections = MirzaKeysSettings.sections(Robolectric.buildActivity(Activity::class.java).setup().get())
-        assertEquals(MirzaPrivacyPage.TITLE, sections[sections.size - 3].title)
+        assertEquals(MirzaPrivacyPage.TITLE, sections[sections.size - 4].title)
     }
 
     /** ب۷: «مرتب کن» says, while it runs, that it is done with the server. */

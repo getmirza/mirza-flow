@@ -112,7 +112,7 @@ object MirzaRatingPolicy {
 
     /** The row in the settings: always there, for a person who is happy and wants to say so (owner, 29 Dec 2026). */
     fun rowTitle(): String = tr("به میرزا امتیاز بدهید", "Rate Mirza")
-    fun rowCaption(): String = tr("راضی هستید؟ پنج ستاره‌ی شما کمک می‌کند دیگران هم میرزا را پیدا کنند", "Happy with it? Your five stars help others find Mirza")
+    fun rowCaption(): String = tr("اگر راضی هستید، پنج ستاره بدهید", "Happy with it? Give it five stars")
 
     fun storeLabel(store: String): String = when (store) {
         "bazaar" -> tr("بازار", "Bazaar")
