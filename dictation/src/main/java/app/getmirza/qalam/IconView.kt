@@ -31,7 +31,7 @@ enum class Icon(val res: Int) {
     DOWNLOAD(R.drawable.sol_download), LOGOUT(R.drawable.sol_logout), INFO(R.drawable.sol_info), MAIL(R.drawable.sol_mail),
     CHAT(R.drawable.sol_chat), SPARKLES(R.drawable.sol_sparkles), WARNING(R.drawable.sol_warning), REFRESH(R.drawable.sol_refresh),
     SUN(R.drawable.sol_sun), MOON(R.drawable.sol_moon), DEVICE(R.drawable.sol_device), CLOUD_DOWNLOAD(R.drawable.sol_cloud_download),
-    BUG(R.drawable.sol_bug), UNDO(R.drawable.sol_undo), LOCK(R.drawable.sol_lock), USER(R.drawable.sol_user),
+    STAR(R.drawable.sol_star), BUG(R.drawable.sol_bug), UNDO(R.drawable.sol_undo), LOCK(R.drawable.sol_lock), USER(R.drawable.sol_user),
     LINK_OUT(R.drawable.sol_link_out), WAVE(R.drawable.sol_wave), BELL(R.drawable.sol_bell), CALENDAR(R.drawable.sol_calendar),
     GLOBE(R.drawable.sol_globe), TRANSLATE(R.drawable.sol_translate), BACKSPACE(R.drawable.sol_backspace), ENTER(R.drawable.sol_enter),
     // Document scanner.

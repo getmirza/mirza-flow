@@ -40,6 +40,10 @@ object MirzaRatingPolicy {
     const val FRICTION_COOLDOWN_MS = DAY_MS
     val LATER_COOLDOWN_MS: Long get() = app.getmirza.qalam.RemoteFlags.number(app.getmirza.qalam.RemoteFlags.RATING_LATER_DAYS) * DAY_MS
     const val MAX_LATER_COUNT = 2
+    /** One day of being offered is one ask; this many unanswered and the strip stays away (29 Dec 2026: 323 shows, no tap). */
+    const val MAX_SHOWN_DAYS = 5
+    /** An ask stays available this long after it first came up, so a redraw or a change of page does not take it away. */
+    const val ASK_WINDOW_MS = 2L * 60 * 1000
     const val VOICE_EDIT_MS = 5_000L
     const val REWRITE_UNDO_MS = 60_000L
 
@@ -56,6 +60,8 @@ object MirzaRatingPolicy {
         val rated: Boolean,
         val laterCount: Int,
         val lastLaterAtMs: Long,
+        val shownDays: Int,
+        val lastShownAtMs: Long,
         val blocked: Boolean,
         val fieldEmpty: Boolean,
     )
@@ -68,6 +74,9 @@ object MirzaRatingPolicy {
         if (!supportedStore(i.store) || !app.getmirza.qalam.RemoteFlags.on(app.getmirza.qalam.RemoteFlags.RATING_PROMPT)) return false
         if (i.rated || i.laterCount >= MAX_LATER_COUNT) return false
         if (i.blocked || !i.fieldEmpty) return false
+        if (!asking(i.nowMs, i.lastShownAtMs) &&
+            (i.shownDays >= MAX_SHOWN_DAYS || (i.lastShownAtMs > 0L && i.nowMs - i.lastShownAtMs < DAY_MS))
+        ) return false
         if (i.firstOpenAtMs <= 0L || i.nowMs < i.firstOpenAtMs || i.nowMs - i.firstOpenAtMs < MIN_INSTALL_AGE_MS) return false
         if (i.activeDays < MIN_ACTIVE_DAYS) return false
         if (i.lastLaterAtMs > 0L && (i.nowMs < i.lastLaterAtMs || i.nowMs - i.lastLaterAtMs < LATER_COOLDOWN_MS)) return false
@@ -79,6 +88,9 @@ object MirzaRatingPolicy {
         if (i.lastFrictionAtMs > 0L && (i.nowMs < i.lastFrictionAtMs || i.nowMs - i.lastFrictionAtMs < FRICTION_COOLDOWN_MS)) return false
         return true
     }
+
+    /** Still inside the ask that began at [lastShownAtMs]. */
+    fun asking(nowMs: Long, lastShownAtMs: Long): Boolean = lastShownAtMs > 0L && nowMs - lastShownAtMs in 0..ASK_WINDOW_MS
 
     /** Official Bazaar / Myket comment intents first, then their web app page fallback. */
     fun storeTargets(store: String, packageName: String): List<StoreTarget> = when (store) {
@@ -92,6 +104,15 @@ object MirzaRatingPolicy {
         )
         else -> emptyList()
     }
+
+    /** Where the settings' row leads: the build's own store; the site's build opens whichever store the phone has. */
+    fun rowTargets(store: String, packageName: String): List<StoreTarget> =
+        if (supportedStore(store)) storeTargets(store, packageName)
+        else (storeTargets("bazaar", packageName) + storeTargets("myket", packageName)).sortedBy { it.storePackage == null }
+
+    /** The row in the settings: always there, for a person who is happy and wants to say so (owner, 29 Dec 2026). */
+    fun rowTitle(): String = tr("به میرزا امتیاز بدهید", "Rate Mirza")
+    fun rowCaption(): String = tr("راضی هستید؟ پنج ستاره‌ی شما کمک می‌کند دیگران هم میرزا را پیدا کنند", "Happy with it? Your five stars help others find Mirza")
 
     fun storeLabel(store: String): String = when (store) {
         "bazaar" -> tr("بازار", "Bazaar")
@@ -134,6 +155,8 @@ object MirzaRatingStore {
     private const val K_RATED = "rated"
     private const val K_LATER_COUNT = "later_count"
     private const val K_LAST_LATER = "last_later_at"
+    private const val K_SHOWN_DAYS = "shown_days"
+    private const val K_LAST_SHOWN = "last_shown_at"
 
     /** Replaced in unit tests so store builds and clocks can be exercised cleanly. */
     @androidx.annotation.VisibleForTesting @Volatile var storeOverride: String? = null
@@ -245,6 +268,14 @@ object MirzaRatingStore {
         p.edit().putBoolean(K_RATED, true).commit()
     }
 
+    /** The offer is on the screen: that was today's ask. */
+    @Synchronized
+    fun markShown(context: Context, nowMs: Long = clock()) {
+        val p = prefs(context) ?: return
+        if (MirzaRatingPolicy.asking(nowMs, p.getLong(K_LAST_SHOWN, 0L))) return
+        p.edit().putInt(K_SHOWN_DAYS, p.getInt(K_SHOWN_DAYS, 0) + 1).putLong(K_LAST_SHOWN, nowMs).apply()
+    }
+
     @Synchronized
     fun markLater(context: Context, nowMs: Long = clock()): Int {
         val p = prefs(context) ?: return 0
@@ -273,6 +304,8 @@ object MirzaRatingStore {
                 rated = p.getBoolean(K_RATED, false),
                 laterCount = p.getInt(K_LATER_COUNT, 0),
                 lastLaterAtMs = p.getLong(K_LAST_LATER, 0L),
+                shownDays = p.getInt(K_SHOWN_DAYS, 0),
+                lastShownAtMs = p.getLong(K_LAST_SHOWN, 0L),
                 blocked = blocked,
                 fieldEmpty = fieldEmpty,
             ),
@@ -289,14 +322,25 @@ object MirzaRatingStore {
     }
 
     /** Opens the store's comment/rating page for this package; falls back to its web page if the store app is absent. */
-    fun openStore(context: Context, store: String = activeStore()): Boolean {
-        val targets = MirzaRatingPolicy.storeTargets(store, context.packageName)
+    fun openStore(
+        context: Context,
+        store: String = activeStore(),
+        targets: List<MirzaRatingPolicy.StoreTarget> = MirzaRatingPolicy.storeTargets(store, context.packageName),
+    ): Boolean {
         for (target in targets) {
             val intent = Intent(target.action, Uri.parse(target.uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (target.storePackage != null) intent.setPackage(target.storePackage)
             if (runCatching { context.startActivity(intent) }.isSuccess) return true
         }
         return false
+    }
+
+    /** The settings' row: opens the store and, as the person came by themselves, the strip does not ask again. */
+    fun rateFromSettings(context: Context) {
+        val store = activeStore()
+        val opened = openStore(context, store, MirzaRatingPolicy.rowTargets(store, context.packageName))
+        if (opened) markRated(context)
+        Monitoring.event("rating_prompt_tapped", mapOf("store" to store.ifEmpty { "site" }, "surface" to "settings", "opened" to opened))
     }
 
     @Synchronized
@@ -379,6 +423,7 @@ class MirzaRatingBar(private val context: Context) {
         val b = bar ?: return
         if (b.view.visibility != View.VISIBLE) return
         shownLogged = true
+        MirzaRatingStore.markShown(context)
         Monitoring.event("rating_prompt_shown", mapOf("store" to MirzaRatingStore.activeStore(), "surface" to "keys"))
     }
 

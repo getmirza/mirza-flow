@@ -60,7 +60,7 @@ class MirzaRemoteSwitchTest {
         off("english_offer") { assertFalse(MirzaEnglishOffer.allowed(100 * day, asked)) }
         assertTrue(MirzaModelsReminder.due(100 * day, false, false, false, 0))
         off("model_offer") { assertFalse(MirzaModelsReminder.due(100 * day, false, false, false, 0)) }
-        val rating = MirzaRatingPolicy.Input("bazaar", 100 * day, day, 9, 9, 9, 999, 100 * day, 0, false, 1, 80 * day, false, true)
+        val rating = MirzaRatingPolicy.Input("bazaar", 100 * day, day, 9, 9, 9, 999, 100 * day, 0, false, 1, 80 * day, 0, 0L, false, true)
         assertTrue(MirzaRatingPolicy.shouldShow(rating))
         off("rating_prompt") { assertFalse(MirzaRatingPolicy.shouldShow(rating)) }
         RemoteFlags.values = mapOf("rating_later_days" to 30)

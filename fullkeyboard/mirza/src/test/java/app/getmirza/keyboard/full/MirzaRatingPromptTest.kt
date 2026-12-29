@@ -40,12 +40,14 @@ class MirzaRatingPolicyTest {
         rated: Boolean = false,
         laterCount: Int = 0,
         lastLaterAtMs: Long = 0L,
+        shownDays: Int = 0,
+        lastShownAtMs: Long = 0L,
         blocked: Boolean = false,
         fieldEmpty: Boolean = true,
     ) = MirzaRatingPolicy.Input(
         store, nowMs, firstOpenAtMs, activeDays, cleanDictations, acceptedRewrites,
         savedKeys, lastCleanWinAtMs, lastFrictionAtMs, rated, laterCount, lastLaterAtMs,
-        blocked, fieldEmpty,
+        shownDays, lastShownAtMs, blocked, fieldEmpty,
     )
 
     @Test fun `shows only for bazaar and myket, never for site builds`() {
@@ -104,7 +106,25 @@ class MirzaRatingPolicyTest {
         assertTrue(MirzaRatingPolicy.storeTargets("", pkg).isEmpty())
     }
 
-    @Test fun `copy is honest and never solicits five stars`() {
+    @Test fun `asks once a day and goes quiet after five unanswered days`() {
+        val now = eligibleNow
+        assertTrue("the ask on the screen stays", MirzaRatingPolicy.shouldShow(base(shownDays = 5, lastShownAtMs = now - 60_000L)))
+        assertFalse("not again the same day", MirzaRatingPolicy.shouldShow(base(shownDays = 1, lastShownAtMs = now - 3_600_000L)))
+        assertTrue("the next day", MirzaRatingPolicy.shouldShow(base(shownDays = 4, lastShownAtMs = now - day)))
+        assertFalse("five unanswered days", MirzaRatingPolicy.shouldShow(base(shownDays = 5, lastShownAtMs = now - 3 * day)))
+    }
+
+    @Test fun `the settings row opens the build's store, and either store app before a web page on a site build`() {
+        val pkg = "app.getmirza.keyboard"
+        assertEquals(MirzaRatingPolicy.storeTargets("myket", pkg), MirzaRatingPolicy.rowTargets("myket", pkg))
+        assertEquals(
+            listOf("com.farsitel.bazaar", "ir.mservices.market", null, null),
+            MirzaRatingPolicy.rowTargets("", pkg).map { it.storePackage },
+        )
+    }
+
+    // Owner, 29 Dec 2026: only the settings' row, which a person opens by themselves, names the five stars.
+    @Test fun `the strip above the keys never solicits five stars`() {
         val all = listOf(
             MirzaRatingPolicy.voicePromptText("bazaar"),
             MirzaRatingPolicy.voicePromptText("myket"),
@@ -217,6 +237,29 @@ class MirzaRatingPromptIntegrationTest {
         assertEquals(Intent.ACTION_VIEW, launched.action)
         assertEquals(Uri.parse("myket://comment?id=${context.packageName}"), launched.data)
         assertEquals("ir.mservices.market", launched.`package`)
+    }
+
+    @Test
+    fun `the strip that was left unanswered does not come back the same day`() {
+        seedEligible("myket")
+        kb.start()
+        kb.tap(kb.voiceView, tr("صفحه‌کلید", "Keyboard"))
+        val cta = MirzaRatingPolicy.topBarRateButton("myket")
+        assertTrue(kb.buttons(kb.topBar.view).any { kb.name(it) == cta })
+        now += 3_600_000L
+        kb.closeAndOpen()
+        assertFalse(kb.buttons(kb.topBar.view).any { kb.name(it) == cta })
+    }
+
+    @Test
+    fun `the settings row opens a store on a site build and quiets the strip`() {
+        MirzaRatingStore.storeOverride = ""
+        MirzaRatingStore.rateFromSettings(context)
+        val launched = shadowOf(context.applicationContext as Application).nextStartedActivity
+        assertEquals("com.farsitel.bazaar", launched.`package`)
+        assertTrue(events.any { it.startsWith("rating_prompt_tapped") && it.contains("store=site") && it.contains("surface=settings") })
+        seedEligible("bazaar")
+        assertFalse(MirzaRatingStore.shouldShow(context, blocked = false, fieldEmpty = true, nowMs = now))
     }
 
     @Test

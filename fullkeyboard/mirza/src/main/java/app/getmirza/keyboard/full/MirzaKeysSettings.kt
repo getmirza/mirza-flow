@@ -621,6 +621,8 @@ object MirzaKeysSettings {
             open = { MirzaModelsActivity.open(activity) }, icon = Icon.DOWNLOAD),
         MirzaPrivacyPage.section(activity),
         accountSettings(activity),
+        SettingsSection(MirzaRatingPolicy.rowTitle(), MirzaRatingPolicy.rowCaption(), null,
+            open = { MirzaRatingStore.rateFromSettings(activity) }, icon = Icon.STAR, group = SettingsSection.Group.HELP),
         SettingsSection(MirzaDiagReportActivity.TITLE, tr("وقتی ضربه حرف دیگری نوشت، پنجره‌ای باز ماند یا دکمه‌ی پنهان کردن کار نکرد", "When a tap typed another key, a popup stayed open or the hide button failed"), null,
             open = { activity.startActivity(android.content.Intent(activity, MirzaDiagReportActivity::class.java)) },
             icon = Icon.BUG, group = SettingsSection.Group.HELP),

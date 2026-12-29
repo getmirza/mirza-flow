@@ -272,6 +272,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         MirzaLanguageDicts.listen(dictsChanged)
         // Its settings are in storage that opens with the first unlock; before it, Android throws on opening them.
         DirectBoot.whenUnlocked(this) { MirzaLanguageDicts.ensure(this, com.menny.android.anysoftkeyboard.AnyApplication.getKeyboardFactory(this).enabledIds) }
+        DirectBoot.whenUnlocked(this) { MirzaExitReport.start(this) } // a native crash or a freeze of the last run
         MirzaNextWordLm.start(this) // the language model's next words (test build): loaded off the main thread
         MirzaSwipeRanking.install() // A7: swipe candidates ranked by letter coverage too
         com.anysoftkeyboard.keyboards.views.AnyKeyboardView.sMirzaSpaceSlide = spaceLanguageSlide // A7, ن۲: the space-bar slide (language or cursor)
@@ -4395,6 +4396,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 Monitoring.event("rating_prompt_later", mapOf("store" to store, "surface" to "voice", "count" to count))
             },
             onShown = {
+                MirzaRatingStore.markShown(this)
                 Monitoring.event("rating_prompt_shown", mapOf("store" to store, "surface" to "voice"))
             },
         )
