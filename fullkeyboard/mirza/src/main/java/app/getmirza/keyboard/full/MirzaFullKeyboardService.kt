@@ -568,12 +568,15 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             MirzaClipboardPanel(
                 this, palette, clipboard, onPaste = ::pasteClip, onKeys = ::closePages,
                 shots = shotFeature.shots, onShot = shotFeature::onAction, search = search, onFile = shotFeature::sendFile,
+                onPrivateOff = { switchPrivate(false, "clipboard") },
             )
         }
         val crop = shots?.createCropPanel(resolvePalette())
         val rewrite = MirzaRewritePanel(this, resolvePalette())
         rewritePanel = rewrite
         clipPanel = clips
+        bar.setPrivateRow(MirzaPrivateBar.row(this, resolvePalette(), MirzaPrivateBar.TEXT, MirzaPrivateBar.ROW_TAG) { switchPrivate(false, "bar") }.apply { visibility = View.GONE })
+        bar.showPrivate(userPrivate)
         updateBar.attach(bar, resolvePalette())
         occasionBar.attach(bar, resolvePalette())
         ratingBar.attach(bar, resolvePalette())
@@ -3741,8 +3744,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             OverflowAction.REDO -> dispatchFunctionKey(KeyCodes.REDO)
             OverflowAction.INCOGNITO -> {
                 // The person's switch; a field that asks for private mode keeps it on whatever the switch says (X3).
-                setIncognito(!userPrivate, true)
-                topBar?.setIncognito(privateNow())
+                switchPrivate(!userPrivate, "more")
             }
             OverflowAction.TEXT_SELECT -> openEditPage()
             OverflowAction.CODE_PAGE -> onKey(MirzaCodeKeys.CODE_PAGE, null, 0, intArrayOf(MirzaCodeKeys.CODE_PAGE), true)
@@ -3753,6 +3755,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             }
             OverflowAction.CONVERT_DIGITS -> convertSelectedDigits()
         }
+    }
+
+    /** The person's «خصوصی» switch, from «بیشتر», the bar's line or the clipboard page's. */
+    private fun switchPrivate(on: Boolean, source: String) {
+        if (on) MirzaPrivateBar.report(true, source) // before it starts: nothing is sent in private mode
+        setIncognito(on, true)
+        topBar?.setIncognito(privateNow())
+        if (on) return
+        MirzaPrivateBar.report(false, source)
+        if (!privateNow()) sayNotice(MirzaPrivateBar.TURNED_OFF)
     }
 
     /** The «شعر و پیام» page below the bar, on today's occasion when the chip opened it. */
@@ -4254,7 +4266,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (enable) quality?.fieldTurnedSensitive()
         val was = privateNow()
         super.setIncognito(enable, byUser)
-        if (byUser) userPrivate = enable
+        if (byUser) {
+            userPrivate = enable
+            topBar?.showPrivate(enable)
+        }
         val on = privateNow()
         com.anysoftkeyboard.mirza.MirzaDiag.sPaused = keepsNothing()
         if (on != was) {
@@ -4269,6 +4284,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (::voicePanel.isInitialized) voicePanel.privacyChanged() // hints picked or queued before the switch are not sent (V5, review 3)
         MirzaUpdates.keyboardPrivate = on
         clip?.onPrivateMode(on)
+        clipPanel?.onPrivateMode()
         shots?.onPrivateMode(on)
         // Private mode keeps nothing of what was typed (O-2): the own-word records and an offer on the strip go.
         if (on && (!ownWords.isEmpty || ownWordOffer != null)) {

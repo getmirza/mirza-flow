@@ -181,6 +181,13 @@ class MirzaClipboard(
 
     fun isPrivateNow() = isPrivate()
 
+    /** Copies are not kept now, and why: true by the person's own switch, false by the field alone, null: they are kept. */
+    fun notKept(): Boolean? = when {
+        personPrivate() -> true
+        isPrivate() || secureSession || sensitiveSession -> false
+        else -> null
+    }
+
     fun onPrivateMode(on: Boolean) {
         noteGuard()
         if (on) { chip.clear(); showChip(null) }

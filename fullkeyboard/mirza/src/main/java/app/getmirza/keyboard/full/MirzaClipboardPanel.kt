@@ -43,6 +43,8 @@ class MirzaClipboardPanel(
     private val search: MirzaClipSearchBar? = null,
     /** A tap on a copied file's tile: the keyboard sends it. */
     private val onFile: (ClipItem) -> Unit = {},
+    /** «خاموش کن» on the private mode line. */
+    private val onPrivateOff: () -> Unit = {},
 ) {
     /** The items on the page now (the system clip first when it is not in the history yet), for tests too. */
     var shownItems: List<ClipItem> = emptyList()
@@ -79,6 +81,9 @@ class MirzaClipboardPanel(
         visibility = View.GONE
         addView(extraRow)
     }
+    /** Why a copy does not come here now ([MirzaClipboard.notKept]); gone while copies are kept. */
+    private val notKept = FrameLayout(context).apply { visibility = View.GONE }
+    private var notKeptShown: Boolean? = null
     private val list = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(context.dp(8), context.dp(2), context.dp(8), context.dp(8))
@@ -106,6 +111,7 @@ class MirzaClipboardPanel(
 
     init {
         view.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(HEADER_DP)))
+        view.addView(notKept, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(44)))
         view.addView(extra, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(36)))
         view.addView(
             FrameLayout(context).apply {
@@ -181,6 +187,7 @@ class MirzaClipboardPanel(
             }
         }
         renderHeader(all)
+        renderNotKept()
         renderExtra(all)
         list.removeAllViews()
         val columns = columnsFor(context.resources.configuration.screenWidthDp)
@@ -204,6 +211,7 @@ class MirzaClipboardPanel(
             // private field (review of alpha62).
             !MirzaClipStore.isHistoryOn(context) && clipboard.isPrivateNow() -> tr("سابقه‌ی کلیپ‌بورد خاموش است.", "Clipboard history is off.")
             !MirzaClipStore.isHistoryOn(context) -> HISTORY_OFF_TAP
+            notKeptShown != null -> "" // the line above says it
             else -> tr("هر چه کپی کنید، این‌جا می‌آید.", "What you copy shows up here.")
         }
         val off = all.isEmpty() && !MirzaClipStore.isHistoryOn(context) && !clipboard.isPrivateNow()
@@ -215,6 +223,20 @@ class MirzaClipboardPanel(
         } else null)
         empty.visibility = if (all.isEmpty() && shotTile == null) View.VISIBLE else View.GONE
     }
+
+    private fun renderNotKept() {
+        val why = clipboard.notKept()
+        if (why == notKeptShown) return
+        notKeptShown = why
+        notKept.removeAllViews()
+        notKept.visibility = if (why == null) View.GONE else View.VISIBLE
+        if (why == null) return
+        val text = if (why) MirzaPrivateBar.TEXT else MirzaPrivateBar.FIELD_TEXT
+        notKept.addView(MirzaPrivateBar.row(context, palette, text, MirzaPrivateBar.PAGE_TAG, if (why) onPrivateOff else null))
+    }
+
+    /** Private mode went on or off while the page is open. */
+    fun onPrivateMode() = refresh()
 
     /** The one thin row at the top: the page's buttons, or the choices of what is selected, or the delete-all question. */
     private fun renderHeader(all: List<ClipItem>) {

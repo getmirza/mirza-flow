@@ -200,6 +200,8 @@ class MirzaTopBar(
     private var showingRating = false
     private var onRatingShown: (() -> Unit)? = null
     /** The English model's offer ([MirzaEnglishOfferBar]): after the occasion chip, before the rating strip. */
+    private var privateRow: View? = null
+    private var showingPrivate = false
     private var offerRow: View? = null
     private var showingOffer = false
     /** The code-mode row (spec پ۱۷): on the code page in place of the symbols, and as an offer in a terminal app. */
@@ -533,6 +535,21 @@ class MirzaTopBar(
     fun showRating(show: Boolean) {
         if (showingRating == show) return
         showingRating = show
+        sync()
+    }
+
+    /** The person's private mode ([MirzaPrivateBar]): it stands in place of the tools, and the toggle still gives them. */
+    fun setPrivateRow(row: View) {
+        privateRow?.let { view.removeView(it) }
+        privateRow = row
+        view.addView(row, 1, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { rightMargin = micSlotWidthPx })
+        sync()
+    }
+
+    fun showPrivate(show: Boolean) {
+        if (showingPrivate == show) return
+        showingPrivate = show
+        toolsOnPurpose = false
         sync()
     }
 
@@ -871,7 +888,8 @@ class MirzaTopBar(
         // page shows the tools only: no word suggestions and no toggle.
         val symbolRowShown = symbolsOpen && symbols.isNotEmpty()
         val codeBanner = showingCode && !codeOverSuggestions && codeRow != null
-        val togglable = (suggestionsAllowed && !symbolsOpen) || symbolRowShown || codeBanner
+        val privateBanner = showingPrivate && privateRow != null
+        val togglable = (suggestionsAllowed && !symbolsOpen) || symbolRowShown || codeBanner || privateBanner
         val showSuggestions = suggestionsAllowed && !symbolsOpen && !toolsOnPurpose && !pageOpen &&
             !(showingAi && (comparing || rewriteRunning)) && !(showingCode && codeOverSuggestions)
         // The tools the person asked for (or the open page's button) win over the chip and update rows.
@@ -883,7 +901,7 @@ class MirzaTopBar(
             view.setBackgroundColor(if (showSuggestions) Color.TRANSPARENT else palette.background)
         }
         // The toggle offers the tools while the suggestions, symbols or code-mode banner show, and gives them back over the tools.
-        val toolsOffered = showSuggestions || ((symbolRowShown || codeBanner) && !toolsOnPurpose && !pageOpen)
+        val toolsOffered = showSuggestions || ((symbolRowShown || codeBanner || privateBanner) && !toolsOnPurpose && !pageOpen)
         if (toolsOffered != lastToolsOffered) {
             lastToolsOffered = toolsOffered
             suggestionToggle.setImageDrawable(if (toolsOffered) chevronEnd else chevronStart)
@@ -891,6 +909,7 @@ class MirzaTopBar(
                 toolsOffered -> tr("ابزارها", "Tools")
                 symbolsOpen -> tr("نشانه‌ها", "Symbols")
                 codeBanner -> tr("حالت کد", "Code mode")
+                privateBanner && !suggestionsAllowed -> tr("حالت خصوصی", "Private mode")
                 else -> tr("پیشنهادها", "Suggestions")
             }
         }
@@ -905,6 +924,7 @@ class MirzaTopBar(
             toolsWanted -> primaryRow
             showingCode && codeRow != null -> codeRow
             symbolRowShown -> symbolRow
+            privateBanner -> privateRow
             showingClip && clipRow != null -> clipRow
             showingUpdate && updateRow != null -> updateRow
             showingOccasion && occasionRow != null -> occasionRow
@@ -914,7 +934,7 @@ class MirzaTopBar(
         }
         // Every keystroke syncs (owner, 14 Dec 2026: the keys feel slow): a view's visibility is set only when it changes.
         // Hiding every row and showing one again asked for a layout of the whole keyboard window on each key.
-        for (row in listOf(primaryRow, overflowRow, aiRow, clipRow, updateRow, occasionRow, offerRow, ratingRow, codeRow, symbolRow)) {
+        for (row in listOf(primaryRow, overflowRow, aiRow, clipRow, updateRow, occasionRow, offerRow, ratingRow, codeRow, symbolRow, privateRow)) {
             row?.let { setShown(it, it === shownRow) }
         }
         // The toggle is there whenever suggestions can show, except while «بیشتر» or the «میرزا» row is open.
@@ -929,6 +949,7 @@ class MirzaTopBar(
         updateRow?.let { startRoom(it, start) }
         occasionRow?.let { startRoom(it, start) }
         offerRow?.let { startRoom(it, start) }
+        privateRow?.let { startRoom(it, start) }
         ratingRow?.let { startRoom(it, start) }
         codeRow?.let { startRoom(it, start) }
         if (shownRow === ratingRow && ratingRow != null && noticeRow?.visibility != View.VISIBLE) {
