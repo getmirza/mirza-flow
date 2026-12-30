@@ -118,6 +118,117 @@ class MirzaClipboardPrivacyTest {
         assertTrue(clipboard.store.items.isEmpty())
     }
 
+    // ---- A code or a secret just copied: to paste once from the page, never shown or saved (owner, 30 Dec 2026) ----
+
+    private fun copySensitive(text: String, at: Long = System.currentTimeMillis()) {
+        val clip = ClipData.newPlainText("", text)
+        clip.description.extras = android.os.PersistableBundle().apply { putBoolean(MirzaClipboard.EXTRA_IS_SENSITIVE, true) }
+        android.content.ClipDescription::class.java.getMethod("setTimestamp", Long::class.javaPrimitiveType).invoke(clip.description, at)
+        system.setPrimaryClip(clip)
+    }
+
+    private fun held(page: MirzaClipboardPanel) = tagged(page.view, MirzaClipboardPanel.HELD_TAG).singleOrNull()
+    private fun texts(v: View) = views(v).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+    private fun pasteHeld(page: MirzaClipboardPanel) =
+        views(held(page)!!).filterIsInstance<android.widget.TextView>().single { it.isClickable }.performClick()
+
+    @Test
+    fun `a code an authenticator marked sensitive is on the page without its digits, pastes once and is not saved`() {
+        val clipboard = clipboard()
+        copySensitive("482913")
+        clipboard.onStartInput(textField)
+        clipboard.onTyping() // the bar's dots are gone with the first key; the page still has it
+        val page = page(clipboard)
+        page.show(800, 0)
+        assertTrue(texts(held(page)!!).contains(MirzaClipboardPanel.HELD_CODE))
+        assertTrue(texts(page.view).none { "482913" in it })
+        assertTrue(page.shownItems.isEmpty())
+        pasteHeld(page)
+        assertEquals(listOf("482913"), pasted)
+        assertNull(held(page))
+        assertTrue(clipboard.store.items.isEmpty())
+        assertFalse(file.exists() && file.readText().isNotEmpty())
+        val saved = context.getSharedPreferences("mirza_clipboard", Context.MODE_PRIVATE).all.values.joinToString(" ")
+        assertFalse(saved, "482913" in saved || "482913".hashCode().toString() in saved)
+    }
+
+    @Test
+    fun `a held copy leaves two minutes after it was made`() {
+        val clipboard = clipboard()
+        copySensitive("482913")
+        clipboard.onStartInput(textField)
+        val page = page(clipboard)
+        page.show(800, 0)
+        assertNotNull(held(page))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(MirzaClipChip.FRESH_MS + 1))
+        assertNull("gone by itself, the page still open", held(page))
+        assertNull(clipboard.takeHeld())
+    }
+
+    @Test
+    fun `a held copy is not offered in private mode, nor a secret in a password field`() {
+        val clipboard = clipboard()
+        copySensitive("Xk7pQ2vL")
+        clipboard.onStartInput(textField)
+        val page = page(clipboard)
+        page.show(800, 0)
+        assertTrue(texts(held(page)!!).contains(MirzaClipboardPanel.HELD_SECRET))
+        personPrivate = true; privateMode = true
+        page.onPrivateMode()
+        assertNull(held(page))
+        assertNull(clipboard.takeHeld())
+        personPrivate = false
+        clipboard.onStartInput(passwordField)
+        assertNull(clipboard.heldClip())
+        privateMode = false
+        clipboard.onStartInput(textField)
+        assertNotNull(clipboard.heldClip())
+    }
+
+    @Test
+    fun `a held password with a year in it is pasted whole, not as a code`() {
+        val clipboard = clipboard()
+        copySensitive("MyPassword1987")
+        clipboard.onStartInput(textField)
+        assertEquals(false, clipboard.heldClip()?.code)
+        assertEquals("MyPassword1987", clipboard.takeHeld())
+    }
+
+    @Test
+    fun `a code is offered in a private password field, where a login asks for it`() {
+        val clipboard = clipboard()
+        copySensitive("482 913")
+        privateMode = true // the field's own
+        clipboard.onStartInput(passwordField)
+        assertEquals("482913", clipboard.takeHeld())
+    }
+
+    @Test
+    fun `what was copied in the person's private mode is not offered after it ends, nor after a restart`() {
+        personPrivate = true; privateMode = true
+        val before = clipboard()
+        before.onStartInput(textField)
+        copySensitive("482913")
+        personPrivate = false; privateMode = false
+        before.onStartInput(textField)
+        assertNull(before.heldClip())
+        before.stop()
+        val after = clipboard()
+        after.onStartInput(textField)
+        assertNull(after.heldClip())
+    }
+
+    @Test
+    fun `an ordinary copy is an item of the page as before, not a held one`() {
+        val clipboard = clipboard()
+        clipboard.onStartInput(textField)
+        copy("یک متن معمولی")
+        val page = page(clipboard)
+        page.show(800, 0)
+        assertNull(held(page))
+        assertEquals(1, page.shownItems.size)
+    }
+
     /** A copy with Android's copy time on it, as a real phone gives (Robolectric leaves it 0). */
     private fun copyAt(text: String, stamp: Long) {
         val clip = ClipData.newPlainText("", text)

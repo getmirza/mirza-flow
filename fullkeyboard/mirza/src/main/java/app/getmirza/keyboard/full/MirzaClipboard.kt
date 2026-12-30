@@ -235,6 +235,43 @@ class MirzaClipboard(
         return clip.takeIf { verdict == Verdict.SAVE || verdict == Verdict.UNKNOWN_SOURCE }
     }
 
+    /** A fresh copy that is not kept (a code from an authenticator, a password): what the page calls it, and how long it stays. */
+    data class HeldClip(val code: Boolean, val remainingMs: Long)
+
+    /** The held copy already pasted from the page (memory only). */
+    private var heldDone = ""
+    /** Copies never offered again: made in the person's private mode, or excluded before a restart (why is not known). */
+    private val neverHeld = LinkedHashSet<String>()
+
+    /**
+     * The system clip when it is left out of the page's items but may still be pasted from there for [MirzaClipChip.FRESH_MS]
+     * after the copy (owner, 30 Dec 2026: a code copied in an authenticator was nowhere to be found). Its text is never
+     * shown, saved or pinned. Nothing in the person's own private mode, nor what was copied in it; in a password or
+     * one-time-code field only a code (digits alone).
+     */
+    fun heldClip(): HeldClip? = readSystemClip()?.let(::heldOf)
+
+    private fun heldOf(clip: SystemClip): HeldClip? {
+        if (personPrivate() || clip.key == heldDone) return null
+        val left = MirzaClipChip.FRESH_MS - (System.currentTimeMillis() - clip.copiedAt)
+        if (left <= 0 || left > MirzaClipChip.FRESH_MS) return null
+        val verdict = verdictFor(clip, heard = false)
+        if (clip.key in neverHeld) return null
+        // Digits alone: a password with a year in it is no code, and is pasted whole.
+        val code = clip.text.filterNot { it.isWhitespace() }.let { t -> t.length in 4..8 && t.all { it.isDigit() } }
+        val may = if (isPrivate() || verdict == Verdict.EXCLUDED_PRIVATE) (codeSession || secureSession) && code else verdict == Verdict.EXCLUDED
+        return if (may) HeldClip(code, left) else null
+    }
+
+    /** The held copy's text to paste, once; checked again at the tap, on one read of the clipboard. */
+    fun takeHeld(): String? {
+        val clip = readSystemClip() ?: return null
+        val held = heldOf(clip) ?: return null
+        heldDone = clip.key
+        report("paste", "held")
+        return if (held.code) clip.text.filterNot { it.isWhitespace() } else clip.text
+    }
+
     /** The page may offer a pin for the current system clip. */
     fun canPinSystemClip(): Boolean = MirzaClipStore.isHistoryOn(context) &&
         shownSystemClip()?.let { !it.sensitive && !looksSecret(it.text) } == true
@@ -314,6 +351,11 @@ class MirzaClipboard(
             // shown (the page, the chip) but never written to the phone by itself; a pin keeps it (review of alpha57,
             // rule A).
             else -> Verdict.UNKNOWN_SOURCE
+        }
+        val before = clip.stamp > 0 && clip.stamp in MirzaClipStore.excludedStamps(context)
+        if (before || (verdict == Verdict.EXCLUDED_PRIVATE && personPrivate())) {
+            neverHeld += clip.key
+            while (neverHeld.size > MAX_VERDICTS) neverHeld.remove(neverHeld.first())
         }
         // Decided while the history is off: it is never written by itself, also not after the history is turned on in
         // this process (final review of alpha58). It is still shown, and a pin keeps it.

@@ -84,6 +84,10 @@ class MirzaClipboardPanel(
     /** Why a copy does not come here now ([MirzaClipboard.notKept]); gone while copies are kept. */
     private val notKept = FrameLayout(context).apply { visibility = View.GONE }
     private var notKeptShown: Boolean? = null
+    /** A fresh code or secret, to paste once ([MirzaClipboard.heldClip]); its text is not on the page. */
+    private val held = FrameLayout(context).apply { visibility = View.GONE }
+    private var heldCode: Boolean? = null
+    private val heldEnds = Runnable { if (isShowing) render() }
     private val list = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(context.dp(8), context.dp(2), context.dp(8), context.dp(8))
@@ -112,6 +116,7 @@ class MirzaClipboardPanel(
     init {
         view.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(HEADER_DP)))
         view.addView(notKept, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(44)))
+        view.addView(held, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(44)))
         view.addView(extra, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(36)))
         view.addView(
             FrameLayout(context).apply {
@@ -149,6 +154,7 @@ class MirzaClipboardPanel(
 
     /** The page is hidden or replaced (a rebuilt keyboard view): it stops listening to the shared store (C5). */
     fun detach() {
+        held.removeCallbacks(heldEnds)
         clipboard.store.removeListener(refresh)
         if (clipboard.onSystemClipChanged === refresh) clipboard.onSystemClipChanged = {}
         if (shots?.onNewest === refresh) shots.onNewest = {}
@@ -188,6 +194,7 @@ class MirzaClipboardPanel(
         }
         renderHeader(all)
         renderNotKept()
+        renderHeld()
         renderExtra(all)
         list.removeAllViews()
         val columns = columnsFor(context.resources.configuration.screenWidthDp)
@@ -211,7 +218,7 @@ class MirzaClipboardPanel(
             // private field (review of alpha62).
             !MirzaClipStore.isHistoryOn(context) && clipboard.isPrivateNow() -> tr("سابقه‌ی کلیپ‌بورد خاموش است.", "Clipboard history is off.")
             !MirzaClipStore.isHistoryOn(context) -> HISTORY_OFF_TAP
-            notKeptShown != null -> "" // the line above says it
+            notKeptShown != null || heldCode != null -> "" // the line above says it
             else -> tr("هر چه کپی کنید، این‌جا می‌آید.", "What you copy shows up here.")
         }
         val off = all.isEmpty() && !MirzaClipStore.isHistoryOn(context) && !clipboard.isPrivateNow()
@@ -232,7 +239,22 @@ class MirzaClipboardPanel(
         notKept.visibility = if (why == null) View.GONE else View.VISIBLE
         if (why == null) return
         val text = if (why) MirzaPrivateBar.TEXT else MirzaPrivateBar.FIELD_TEXT
-        notKept.addView(MirzaPrivateBar.row(context, palette, text, MirzaPrivateBar.PAGE_TAG, if (why) onPrivateOff else null))
+        notKept.addView(MirzaPrivateBar.row(context, palette, text, MirzaPrivateBar.PAGE_TAG, onOff = if (why) onPrivateOff else null))
+    }
+
+    private fun renderHeld() {
+        held.removeCallbacks(heldEnds)
+        val clip = clipboard.heldClip()
+        if (clip != null) held.postDelayed(heldEnds, clip.remainingMs)
+        if (clip?.code == heldCode) return
+        heldCode = clip?.code
+        held.removeAllViews()
+        held.visibility = if (clip == null) View.GONE else View.VISIBLE
+        if (clip == null) return
+        held.addView(MirzaPrivateBar.row(
+            context, palette, if (clip.code) HELD_CODE else HELD_SECRET, HELD_TAG,
+            button = PASTE,
+        ) { clipboard.takeHeld()?.let(onPaste); if (isShowing) render() })
     }
 
     /** Private mode went on or off while the page is open. */
@@ -694,6 +716,10 @@ class MirzaClipboardPanel(
         /** The tag of the section label above pinned rows at the end of the list. */
         const val PINNED_SECTION_TAG = "pinned-section"
 
+        const val HELD_TAG = "held"
+        val HELD_CODE get() = tr("کد کپی‌شده", "Copied code")
+        val HELD_SECRET get() = tr("متن محرمانه‌ی کپی‌شده", "Copied secret")
+        val PASTE get() = tr("چسباندن", "Paste")
         /** The id of the system clip shown before the history has it. */
         const val SYSTEM_ID = -1L
 
