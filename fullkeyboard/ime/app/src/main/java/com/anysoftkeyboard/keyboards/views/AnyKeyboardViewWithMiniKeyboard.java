@@ -99,6 +99,9 @@ public class AnyKeyboardViewWithMiniKeyboard extends SizeSensitiveAnyKeyboardVie
           generateMiniKeyboardMotionEvent(action, miniKeyboardX, miniKeyboardY, me.getEventTime());
       getMiniKeyboard().onTouchEvent(translated);
       translated.recycle();
+      // Mirza (GlitchTip MIRZA-QALAM-1P): no lift follows a cancel, so a popup held open by the finger closes here;
+      // left open, it took the next taps. A sticky popup is not held by a finger and stays.
+      if (action == MotionEvent.ACTION_CANCEL && mChildKeyboardActionListener.isInOneShot()) dismissPopupKeyboard();
       return true;
     }
 

@@ -27,6 +27,10 @@ public final class MiniKeyboardActionListener implements OnKeyboardActionListene
     mInOneShot = inOneShot;
   }
 
+  boolean isInOneShot() {
+    return mInOneShot;
+  }
+
   @Override
   public void onKey(
       int primaryCode, Keyboard.Key key, int multiTapIndex, int[] nearByKeyCodes, boolean fromUI) {
