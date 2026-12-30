@@ -60,6 +60,8 @@ class MirzaReopenOnWordTest {
         reopenAt(2)
         assertEquals("hello", kb.service.typedNow())
         assertEquals("hello world ", kb.field.value)
+        // Not only underlined: the bar shows the suggestions, so its toggle offers the tools.
+        assertTrue(kb.buttons(kb.topBar.view).any { kb.name(it) == tr("ابزارها", "Tools") })
     }
 
     @Test

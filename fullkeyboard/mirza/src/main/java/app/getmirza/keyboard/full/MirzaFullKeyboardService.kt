@@ -1665,6 +1665,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val at = selectionNow()?.takeIf { it.first == it.last } ?: return@Runnable
         mGlobalSelectionStartPositionDangerous = at.first
         mGlobalCursorPositionDangerous = at.last
+        // The field's start as it was at the first open may be stale: with it the bar keeps the tools over the words.
+        cursorAtStart = at.last == 0
         performRestartWordSuggestion(ic)
     }
 
