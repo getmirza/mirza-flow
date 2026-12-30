@@ -156,6 +156,7 @@ class MirzaIranianTextsTest {
         kb.closeAndOpen()
         assertTrue(kb.service.isPrivateNow())
         assertFalse("private mode", chipShows("شب یلدا"))
+        kb.tap(bar(), tr("ابزارها", "Tools"))
         kb.tap(bar(), tr("بیشتر", "More"))
         assertFalse(names().toString(), tr("شعر و پیام", "Verses") in names())
     }
@@ -178,6 +179,7 @@ class MirzaIranianTextsTest {
         kb.service.privateMode(true)
         assertFalse(pageOpen())
         assertFalse(chipShows("شب یلدا"))
+        kb.tap(bar(), tr("ابزارها", "Tools"))
         kb.tap(bar(), tr("بیشتر", "More"))
         assertFalse(tr("شعر و پیام", "Verses") in names())
         assertEquals("", kb.field.value)

@@ -158,6 +158,7 @@ class MirzaClipboardPrivacyTest {
         copySensitive("482913")
         clipboard.onStartInput(textField)
         val page = page(clipboard)
+        org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get().setContentView(page.view) // a delayed task runs only in a window
         page.show(800, 0)
         assertNotNull(held(page))
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(MirzaClipChip.FRESH_MS + 1))

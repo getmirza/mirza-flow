@@ -152,6 +152,7 @@ class MirzaScreenshotServiceTest {
         kb.reopen()
         kb.settle()
         assertFalse(chipShown())
+        kb.tap(kb.topBar.view, tr("ابزارها", "Tools"))
         kb.tap(kb.topBar.view, clipButton)
         assertTrue(kb.clipPanel.isShowing)
         assertTrue(pageViews().none { it.tag == MirzaShotCard.TAG || it.tag == MirzaShotCard.TAG_ASK })

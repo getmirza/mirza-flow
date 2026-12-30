@@ -82,10 +82,10 @@ class MirzaClipboardPanel(
         addView(extraRow)
     }
     /** Why a copy does not come here now ([MirzaClipboard.notKept]); gone while copies are kept. */
-    private val notKept = FrameLayout(context).apply { visibility = View.GONE }
+    private val notKept = FrameLayout(context).apply { visibility = View.GONE; setPadding(context.dp(10), 0, 0, 0) }
     private var notKeptShown: Boolean? = null
     /** A fresh code or secret, to paste once ([MirzaClipboard.heldClip]); its text is not on the page. */
-    private val held = FrameLayout(context).apply { visibility = View.GONE }
+    private val held = FrameLayout(context).apply { visibility = View.GONE; setPadding(context.dp(10), 0, 0, 0) }
     private var heldCode: Boolean? = null
     private val heldEnds = Runnable { if (isShowing) render() }
     private val list = LinearLayout(context).apply {

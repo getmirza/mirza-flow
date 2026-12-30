@@ -190,7 +190,8 @@ class MirzaFeatureGuardTest {
         assertEquals((more + tr("بستن", "Close") + mic).toSet(), kb.buttons(bar).map(kb::name).toSet())
         kb.tap(bar, tr("خصوصی", "Private"))
         assertTrue("private mode on", kb.service.isPrivateNow())
-        assertEquals("«بیشتر» closes after a choice", 5, kb.buttons(bar).size)
+        assertEquals("«بیشتر» closes after a choice, and the bar says private mode is on", setOf(MirzaPrivateBar.TURN_OFF, tr("ابزارها", "Tools"), mic), kb.buttons(bar).map(kb::name).toSet())
+        kb.tap(bar, tr("ابزارها", "Tools"))
         kb.tap(bar, tr("بیشتر", "More"))
         kb.tap(bar, tr("تنظیمات", "Settings"))
         assertEquals("Mirza's settings open", VoicePanel.ACTION_SETTINGS, shadowOf(context as android.app.Application).nextStartedActivity?.action)
@@ -395,6 +396,7 @@ class MirzaFeatureGuardTest {
         kb.tap(bar, tr("بستن", "Close"))
         assertEquals("closed: the five buttons", 5, kb.buttons(bar).size)
         kb.service.privateMode(true)
+        kb.tap(bar, tr("ابزارها", "Tools")) // the private line stands in the tools' place
         kb.tap(bar, tr("هوش مصنوعی میرزا", "Mirza AI"))
         kb.tap(bar, tr("مرتب کن", "Tidy"))
         assertTrue("private: ${status()}", ServerActionState.messageOf(ServerActionState.Outcome.PRIVATE_MODE) in status())

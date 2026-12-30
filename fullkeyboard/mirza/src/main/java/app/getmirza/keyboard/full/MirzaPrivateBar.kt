@@ -39,6 +39,8 @@ object MirzaPrivateBar {
             this.text = text
             textSize = 13f
             maxLines = 2
+            includeFontPadding = false
+            setLineSpacing(0f, 0.85f) // two lines fit the bar's height
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             textDirection = View.TEXT_DIRECTION_RTL
             setTextColor(palette.icon)

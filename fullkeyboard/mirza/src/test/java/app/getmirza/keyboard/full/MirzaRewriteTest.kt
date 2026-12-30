@@ -233,6 +233,7 @@ class MirzaRewriteTest {
         field.appReplace(persian, cursor = 0)
         kb.service.privateMode(true)
         kb.idle(500)
+        kb.tap(bar, tr("ابزارها", "Tools"))
         kb.tap(bar, ai)
         for (label in listOf(tone, englishAction, bullets)) {
             assertFalse("«$label» not offered in private mode: $names", label in names)
