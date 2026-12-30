@@ -3764,7 +3764,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         topBar?.setIncognito(privateNow())
         if (on) return
         MirzaPrivateBar.report(false, source)
-        if (!privateNow()) sayNotice(MirzaPrivateBar.TURNED_OFF)
+        // Only where a new copy is kept now: not in an e-mail or password field, nor with the history off.
+        if (clip != null && clip?.notKept() == null && MirzaClipStore.isHistoryOn(this)) sayNotice(MirzaPrivateBar.TURNED_OFF)
     }
 
     /** The «شعر و پیام» page below the bar, on today's occasion when the chip opened it. */

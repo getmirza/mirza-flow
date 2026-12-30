@@ -236,7 +236,7 @@ class MirzaClipboardPanel(
     }
 
     /** Private mode went on or off while the page is open. */
-    fun onPrivateMode() = refresh()
+    fun onPrivateMode() { if (isShowing) render() }
 
     /** The one thin row at the top: the page's buttons, or the choices of what is selected, or the delete-all question. */
     private fun renderHeader(all: List<ClipItem>) {

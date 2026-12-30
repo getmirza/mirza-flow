@@ -88,10 +88,26 @@ class MirzaPrivateBarTest {
     }
 
     @Test
-    fun `the switch is counted, with where it was tapped`() {
-        val seen = mutableListOf<String>()
+    fun `«copy again» is said only where a new copy is kept`() {
+        val said = { views(kb.topBar.view).filterIsInstance<TextView>().any { it.text.toString() == MirzaPrivateBar.TURNED_OFF && it.visibility == View.VISIBLE } }
+        MirzaClipStore.setHistoryOn(context, false)
+        kb.service.privateMode(true)
+        tap(bar()!!)
+        assertFalse(said())
+        MirzaClipStore.setHistoryOn(context, true)
+        kb.service.privateMode(true)
+        tap(bar()!!)
+        assertTrue(said())
+    }
+
+    @Test
+    fun `nothing is counted while private mode is on`() {
+        val privateThen = mutableListOf<Boolean>()
         val old = Monitoring.usageAllowed
-        Monitoring.usageAllowed = { seen += "asked while private: ${kb.service.isPrivateNow()}"; false }
+        Monitoring.usageAllowed = {
+            if (Throwable().stackTrace.any { it.className.contains("MirzaPrivateBar") && it.methodName == "report" }) privateThen += kb.service.isPrivateNow()
+            false
+        }
         try {
             press(tr("بیشتر", "More"))
             press(tr("خصوصی", "Private"))
@@ -99,7 +115,6 @@ class MirzaPrivateBarTest {
         } finally {
             Monitoring.usageAllowed = old
         }
-        assertEquals(emptyList<String>(), seen.filter { it.endsWith("true") }.take(1))
-        assertTrue(seen.size >= 2)
+        assertEquals("on, then off", listOf(false, false), privateThen)
     }
 }
