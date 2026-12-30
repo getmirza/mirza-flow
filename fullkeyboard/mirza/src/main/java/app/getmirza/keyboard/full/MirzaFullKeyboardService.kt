@@ -914,7 +914,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         closePages()
         MirzaSymbolStore.save()
         MirzaStats.flush(this) // م۹: the counts go to disk when the keyboard closes, never on a key
-        if (!keepsNothing() && MirzaRatingPolicy.supportedStore(MirzaRatingStore.activeStore())) {
+        if (!keepsNothing() && MirzaRatingPolicy.supportedStore(MirzaRatingStore.activeStore(this))) {
             val c = MirzaStats.read(this)
             MirzaRatingStore.recordTypingSessionEnd(this, c.suggestionKeys + c.swipeKeys)
         }
@@ -4381,23 +4381,23 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun buildVoiceRatingOffer(): VoicePanel.RatingOffer? {
         if (modeController.mode != KeyboardMode.VOICE || voiceRewriteReview) return null
         if (!MirzaRatingStore.shouldShow(this, blocked = ratingBlocked(), fieldEmpty = isFieldEmpty())) return null
-        val store = MirzaRatingStore.activeStore()
+        val store = MirzaRatingStore.activeStore(this)
         return VoicePanel.RatingOffer(
             text = MirzaRatingPolicy.voicePromptText(store),
             rateLabel = MirzaRatingPolicy.voiceRateButton(),
             laterLabel = MirzaRatingPolicy.laterButton(),
             onRate = {
                 MirzaRatingStore.markRated(this)
-                Monitoring.event("rating_prompt_tapped", mapOf("store" to store, "surface" to "voice"))
+                Monitoring.event("rating_prompt_tapped", mapOf("build" to MirzaRatingStore.build, "store" to store, "surface" to "voice"))
                 MirzaRatingStore.openStore(this, store)
             },
             onLater = {
                 val count = MirzaRatingStore.markLater(this)
-                Monitoring.event("rating_prompt_later", mapOf("store" to store, "surface" to "voice", "count" to count))
+                Monitoring.event("rating_prompt_later", mapOf("build" to MirzaRatingStore.build, "store" to store, "surface" to "voice", "count" to count))
             },
             onShown = {
                 MirzaRatingStore.markShown(this)
-                Monitoring.event("rating_prompt_shown", mapOf("store" to store, "surface" to "voice"))
+                Monitoring.event("rating_prompt_shown", mapOf("build" to MirzaRatingStore.build, "store" to store, "surface" to "voice"))
             },
         )
     }

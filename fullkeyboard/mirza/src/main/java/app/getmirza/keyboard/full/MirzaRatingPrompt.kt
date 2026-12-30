@@ -22,7 +22,7 @@ import app.getmirza.qalam.tr
 
 /**
  * Pure show/hide policy, store intents and wording for the in-keyboard store rating prompt
- * (Cafe Bazaar and Myket builds only; site builds never show it).
+ * (the build's own store; the site's build asks for whichever store the phone has, and stays quiet with none).
  *
  * Design: never interrupt typing or drafting, never show after an error or friction, never ask for
  * a specific star count or offer rewards, and respect dismissal (14-day cooldown, never after two
@@ -166,7 +166,21 @@ object MirzaRatingStore {
     @Volatile private var pendingDictationCredited = false
     @Volatile private var lastRewriteAtMs = 0L
 
-    fun activeStore(): String = storeOverride ?: BuildConfig.STORE
+    @Volatile private var installed: String? = null
+
+    /** The store to rate on: the build's own, or on the site's build the one on the phone (owner, 30 Dec 2026); "" with none. */
+    fun activeStore(context: Context): String =
+        storeOverride ?: BuildConfig.STORE.ifEmpty { installed ?: installedStore(context).also { installed = it } }
+
+    /** Asked of the phone once per process: this is read while typing. Visible through the queries of src/selfUpdate. */
+    private fun installedStore(context: Context): String = STORE_APPS.firstOrNull { (_, app) ->
+        runCatching { context.packageManager.getApplicationInfo(app, 0).enabled }.getOrDefault(false)
+    }?.first.orEmpty()
+
+    /** Which build asked, for the events: "site", or the store build's name. */
+    val build: String get() = BuildConfig.STORE.ifEmpty { "site" }
+
+    private val STORE_APPS = listOf("bazaar" to "com.farsitel.bazaar", "myket" to "ir.mservices.market")
 
     private fun prefs(context: Context): SharedPreferences? {
         if (!UserManagerCompat.isUserUnlocked(context)) return null
@@ -175,7 +189,7 @@ object MirzaRatingStore {
 
     @Synchronized
     fun recordActiveDay(context: Context, nowMs: Long = clock()) {
-        if (!MirzaRatingPolicy.supportedStore(activeStore())) return
+        if (!MirzaRatingPolicy.supportedStore(activeStore(context))) return
         val p = prefs(context) ?: return
         val day = nowMs / MirzaRatingPolicy.DAY_MS
         if (p.getLong(K_LAST_ACTIVE_DAY, -1L) == day) return
@@ -187,7 +201,7 @@ object MirzaRatingStore {
 
     @Synchronized
     fun recordDictationWritten(context: Context, wordCount: Int, nowMs: Long = clock()) {
-        if (!MirzaRatingPolicy.supportedStore(activeStore())) return
+        if (!MirzaRatingPolicy.supportedStore(activeStore(context))) return
         lastVoiceInsertAtMs = nowMs
         if (wordCount < MirzaRatingPolicy.MIN_DICTATION_WORDS) {
             pendingDictationCredited = false
@@ -204,7 +218,7 @@ object MirzaRatingStore {
     /** Deletion right after a dictation insert indicates a dictation struggle, not a clean win. */
     @Synchronized
     fun recordDeleted(context: Context, nowMs: Long = clock()) {
-        if (!MirzaRatingPolicy.supportedStore(activeStore())) return
+        if (!MirzaRatingPolicy.supportedStore(activeStore(context))) return
         val at = lastVoiceInsertAtMs
         if (at <= 0L || nowMs < at || nowMs - at > MirzaRatingPolicy.VOICE_EDIT_MS) return
         lastVoiceInsertAtMs = 0L
@@ -219,7 +233,7 @@ object MirzaRatingStore {
 
     @Synchronized
     fun recordRewriteAccepted(context: Context, nowMs: Long = clock()) {
-        if (!MirzaRatingPolicy.supportedStore(activeStore())) return
+        if (!MirzaRatingPolicy.supportedStore(activeStore(context))) return
         lastRewriteAtMs = nowMs
         val p = prefs(context) ?: return
         p.edit()
@@ -230,7 +244,7 @@ object MirzaRatingStore {
 
     @Synchronized
     fun recordRewriteUndone(context: Context, nowMs: Long = clock()) {
-        if (!MirzaRatingPolicy.supportedStore(activeStore())) return
+        if (!MirzaRatingPolicy.supportedStore(activeStore(context))) return
         val at = lastRewriteAtMs
         if (at <= 0L || nowMs < at || nowMs - at > MirzaRatingPolicy.REWRITE_UNDO_MS) return
         lastRewriteAtMs = 0L
@@ -244,7 +258,7 @@ object MirzaRatingStore {
     /** Typing-only users who reached saved-keys milestone with no recent friction also get a calm window. */
     @Synchronized
     fun recordTypingSessionEnd(context: Context, savedKeys: Long, nowMs: Long = clock()) {
-        if (!MirzaRatingPolicy.supportedStore(activeStore())) return
+        if (!MirzaRatingPolicy.supportedStore(activeStore(context))) return
         if (savedKeys < MirzaRatingPolicy.MIN_SAVED_KEYS) return
         val p = prefs(context) ?: return
         val friction = p.getLong(K_LAST_FRICTION, 0L)
@@ -257,7 +271,7 @@ object MirzaRatingStore {
 
     @Synchronized
     fun recordFriction(context: Context, nowMs: Long = clock()) {
-        if (!MirzaRatingPolicy.supportedStore(activeStore())) return
+        if (!MirzaRatingPolicy.supportedStore(activeStore(context))) return
         val p = prefs(context) ?: return
         p.edit().putLong(K_LAST_FRICTION, nowMs).apply()
     }
@@ -285,7 +299,7 @@ object MirzaRatingStore {
     }
 
     fun shouldShow(context: Context, blocked: Boolean, fieldEmpty: Boolean, nowMs: Long = clock()): Boolean {
-        val store = activeStore()
+        val store = activeStore(context)
         if (!MirzaRatingPolicy.supportedStore(store)) return false
         val p = prefs(context) ?: return false
         val firstOpen = firstOpenAtMs(context)
@@ -324,7 +338,7 @@ object MirzaRatingStore {
     /** Opens the store's comment/rating page for this package; falls back to its web page if the store app is absent. */
     fun openStore(
         context: Context,
-        store: String = activeStore(),
+        store: String = activeStore(context),
         targets: List<MirzaRatingPolicy.StoreTarget> = MirzaRatingPolicy.storeTargets(store, context.packageName),
     ): Boolean {
         for (target in targets) {
@@ -337,10 +351,10 @@ object MirzaRatingStore {
 
     /** The settings' row: opens the store and, as the person came by themselves, the strip does not ask again. */
     fun rateFromSettings(context: Context) {
-        val store = activeStore()
+        val store = activeStore(context)
         val opened = openStore(context, store, MirzaRatingPolicy.rowTargets(store, context.packageName))
         if (opened) markRated(context)
-        Monitoring.event("rating_prompt_tapped", mapOf("store" to store.ifEmpty { "site" }, "surface" to "settings", "opened" to opened))
+        Monitoring.event("rating_prompt_tapped", mapOf("build" to MirzaRatingStore.build, "store" to store.ifEmpty { "site" }, "surface" to "settings", "opened" to opened))
     }
 
     @Synchronized
@@ -349,6 +363,7 @@ object MirzaRatingStore {
         pendingDictationCredited = false
         lastRewriteAtMs = 0L
         storeOverride = null
+        installed = null
         clock = System::currentTimeMillis
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
     }
@@ -414,7 +429,7 @@ class MirzaRatingBar(private val context: Context) {
 
     private fun refresh() {
         val show = open && visible && !typing && MirzaRatingStore.shouldShow(context, blocked = blocked, fieldEmpty = fieldEmpty)
-        if (show) chipView?.bind(MirzaRatingStore.activeStore())
+        if (show) chipView?.bind(MirzaRatingStore.activeStore(context))
         bar?.showRating(show)
     }
 
@@ -424,21 +439,21 @@ class MirzaRatingBar(private val context: Context) {
         if (b.view.visibility != View.VISIBLE) return
         shownLogged = true
         MirzaRatingStore.markShown(context)
-        Monitoring.event("rating_prompt_shown", mapOf("store" to MirzaRatingStore.activeStore(), "surface" to "keys"))
+        Monitoring.event("rating_prompt_shown", mapOf("build" to MirzaRatingStore.build, "store" to MirzaRatingStore.activeStore(context), "surface" to "keys"))
     }
 
     private fun rate() {
-        val store = MirzaRatingStore.activeStore()
+        val store = MirzaRatingStore.activeStore(context)
         MirzaRatingStore.markRated(context)
-        Monitoring.event("rating_prompt_tapped", mapOf("store" to store, "surface" to "keys"))
+        Monitoring.event("rating_prompt_tapped", mapOf("build" to MirzaRatingStore.build, "store" to store, "surface" to "keys"))
         bar?.showRating(false)
         MirzaRatingStore.openStore(context, store)
     }
 
     private fun later() {
-        val store = MirzaRatingStore.activeStore()
+        val store = MirzaRatingStore.activeStore(context)
         val count = MirzaRatingStore.markLater(context)
-        Monitoring.event("rating_prompt_later", mapOf("store" to store, "surface" to "keys", "count" to count))
+        Monitoring.event("rating_prompt_later", mapOf("build" to MirzaRatingStore.build, "store" to store, "surface" to "keys", "count" to count))
         bar?.showRating(false)
     }
 }

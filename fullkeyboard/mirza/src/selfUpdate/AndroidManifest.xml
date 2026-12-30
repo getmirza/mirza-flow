@@ -11,6 +11,12 @@
     <!-- Play Protect refused a side-loaded keyboard that can read contacts (owner, 24 Nov): only the store builds keep it. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />
 
+    <!-- The rating is asked for the store that is on the phone (MirzaRatingStore.installedStore). -->
+    <queries>
+        <package android:name="com.farsitel.bazaar" />
+        <package android:name="ir.mservices.market" />
+    </queries>
+
     <application>
         <!-- Android's installer answers the full keyboard's own update here. -->
         <receiver

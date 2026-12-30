@@ -176,7 +176,7 @@ class MirzaRatingPromptIntegrationTest {
         Monitoring.errors = null
     }
 
-    private fun seedEligible(store: String) {
+    private fun seedEligible(store: String?) {
         MirzaRatingStore.storeOverride = store
         Prefs(context).firstOpenAtMs = now - 6 * day
         for (d in 3 downTo 1) {
@@ -260,6 +260,26 @@ class MirzaRatingPromptIntegrationTest {
         assertTrue(events.any { it.startsWith("rating_prompt_tapped") && it.contains("store=site") && it.contains("surface=settings") })
         seedEligible("bazaar")
         assertFalse(MirzaRatingStore.shouldShow(context, blocked = false, fieldEmpty = true, nowMs = now))
+    }
+
+    /** Owner, 30 Dec 2026: the site's build asks too, for the store that is on the phone. */
+    @Test
+    fun `a site build asks for the store on the phone and stays quiet without one`() {
+        MirzaRatingStore.storeOverride = null
+        assertEquals("", MirzaRatingStore.activeStore(context))
+        MirzaRatingStore.clearForTests(context)
+        shadowOf(context.packageManager).installPackage(
+            android.content.pm.PackageInfo().apply {
+                packageName = "ir.mservices.market"
+                applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = "ir.mservices.market"; enabled = true }
+            },
+        )
+        MirzaRatingStore.clock = { now }
+        assertEquals("myket", MirzaRatingStore.activeStore(context))
+        seedEligible(null)
+        assertTrue(MirzaRatingStore.shouldShow(context, blocked = false, fieldEmpty = true, nowMs = now))
+        MirzaRatingStore.openStore(context)
+        assertEquals("ir.mservices.market", shadowOf(context.applicationContext as Application).nextStartedActivity.`package`)
     }
 
     @Test
