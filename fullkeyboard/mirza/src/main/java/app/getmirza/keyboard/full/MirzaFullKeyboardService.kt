@@ -1659,8 +1659,13 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** The engine restarts suggestions on the word at the cursor: the typed word of a change there joins them. */
     private val wordAtOpen = Runnable {
         val ic = editConnection ?: return@Runnable
-        // Typing that already started, or a selection, is left alone.
-        if (currentComposedWord.typedWord.isEmpty() && ic.getSelectedText(0).isNullOrEmpty()) performRestartWordSuggestion(ic)
+        // Typing that already started is left alone, and so is a selection.
+        if (currentComposedWord.typedWord.isNotEmpty()) return@Runnable
+        // A new session has no report yet, and the engine places the word from the last one: ask the field.
+        val at = selectionNow()?.takeIf { it.first == it.last } ?: return@Runnable
+        mGlobalSelectionStartPositionDangerous = at.first
+        mGlobalCursorPositionDangerous = at.last
+        performRestartWordSuggestion(ic)
     }
 
     /** The paste chip that typing moved aside comes back to an emptied field. */

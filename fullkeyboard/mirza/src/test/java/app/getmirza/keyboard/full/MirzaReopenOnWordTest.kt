@@ -72,6 +72,26 @@ class MirzaReopenOnWordTest {
         assertEquals("teh ", kb.field.value)
     }
 
+    /** Back in an app with a draft: a new input session, and no report of where the cursor is. */
+    @Test
+    fun `a draft opened in a new session keeps its text, and the next letter lands at its end`() {
+        // The app's own text, not typed here: nothing of the keyboard's is waiting for a report.
+        kb.field.commitText("hello world", 1)
+        kb.idle(500)
+        kb.service.onFinishInputView(true)
+        kb.service.onFinishInput()
+        kb.idle(500)
+        kb.service.onStartInput(kb.textField(), false)
+        kb.service.onStartInputView(kb.textField(), false)
+        kb.idle(1000)
+        assertEquals("world", kb.service.typedNow())
+        kb.type("s")
+        kb.idle(500)
+        assertEquals("hello worlds", kb.field.value)
+        kb.space()
+        assertEquals("hello worlds ", kb.field.value)
+    }
+
     private fun copy(text: String) {
         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", text))
         kb.idle()
