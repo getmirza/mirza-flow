@@ -259,7 +259,7 @@ class MirzaUpdatesTest {
     }
 
     @Test
-    fun `tapping download immediately switches to downloading and shows a progress bar on settings`() {
+    fun `tapping download immediately switches to downloading and shows the ring on settings`() {
         server.publish(18)
         val u = updater()
         MirzaUpdates.instance = u
@@ -276,8 +276,8 @@ class MirzaUpdatesTest {
         val activity = Robolectric.buildActivity(AccountActivity::class.java).setup().get()
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertTrue(
-            "progress bar visible on AccountActivity while downloading",
-            views(activity.window.decorView).any { it is android.widget.ProgressBar && it.visibility == View.VISIBLE },
+            "the ring is on AccountActivity while downloading",
+            views(activity.window.decorView).any { it is app.getmirza.qalam.ProgressRing && it.visibility == View.VISIBLE },
         )
         u.removeListener(listener)
     }

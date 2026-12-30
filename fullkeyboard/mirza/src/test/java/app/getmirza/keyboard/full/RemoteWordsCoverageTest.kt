@@ -80,7 +80,7 @@ class RemoteWordsCoverageTest {
         /** Files whose other Persian strings are word lists, patterns and letters: read by code, not by people. */
         val NOT_SHOWN = setOf(
             "KeptWords", "PersianItn", "FieldContext", "VoiceCommands", "EndOfSpeech", "MirzaTypoFix", "MirzaHalfSpace", "MirzaWrongLanguage",
-            "MirzaClipKinds", "MirzaVault", "MirzaCode", "MirzaNextWordLm", "MirzaDigits", "MirzaTone", "MirzaSymbols", "Dates", "QualityHub", "PersianTidy",
+            "MirzaClipKinds", "MirzaWritingHint", "MirzaVault", "MirzaCode", "MirzaNextWordLm", "MirzaDigits", "MirzaTone", "MirzaSymbols", "Dates", "QualityHub", "PersianTidy",
         )
 
         /** Texts kept as data and shown with `tr`, by the call that holds them ("*": the whole file). */
