@@ -2507,6 +2507,9 @@ public class AnyKeyboardViewBase extends View implements InputViewBinder, Pointe
     } else {
       PointerTracker tracker = getPointerTracker(id);
       sendOnXEvent(action, eventTime, x, y, tracker);
+      // Mirza (GlitchTip MIRZA-QALAM-1P): Android cancels every finger with one event, which names only the first. A
+      // second finger left in the queue kept its key lit, and the next tap typed that key's letter.
+      if (action == MotionEvent.ACTION_CANCEL) mPointerQueue.cancelAllPointers();
     }
 
     return true;

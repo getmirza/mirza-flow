@@ -223,4 +223,54 @@ class MirzaKeyStuckPressedTest {
             com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaLitKey = null
         }
     }
+
+    /** What the view tells while [block] runs (AnyKeyboardViewBase.sMirzaLitKey). */
+    private fun told(block: () -> Unit): List<String> {
+        val told = mutableListOf<String>()
+        com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaLitKey = java.util.function.Consumer { told += it }
+        try { block() } finally { com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase.sMirzaLitKey = null }
+        return told
+    }
+
+    private fun tap(k: Keyboard.Key) {
+        val down = now()
+        touch(down, MotionEvent.ACTION_DOWN, at(k))
+        pause(40)
+        touch(down, MotionEvent.ACTION_UP, at(k))
+        kb.idle()
+    }
+
+    /** GlitchTip MIRZA-QALAM-1P: Android cancels all fingers with one event; the second finger was forgotten. */
+    @Test
+    fun `two fingers taken by the system are both let go, and the next tap writes only its own letter`() {
+        val m = key(1605)
+        val told = told {
+            val down = now()
+            touch(down, MotionEvent.ACTION_DOWN, at(m))
+            pause(40)
+            touch(down, MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), at(m), at(gaf))
+            pause(40)
+            touch(down, MotionEvent.ACTION_CANCEL, at(m), at(gaf))
+        }
+        tap(key(1576)) // ب
+        assertEquals("no letter from the cancelled fingers", "ب", kb.service.typedNow())
+        assertEquals("the guard had nothing to let go", emptyList<String>(), told)
+    }
+
+    @Test
+    fun `a long press taken by the system closes its popup, and the next tap writes its own letter`() {
+        val held = kb.service.keys().keys.first { it.popupResId != 0 && Character.isLetter(it.primaryCode) }
+        val view = view() as com.anysoftkeyboard.keyboards.views.AnyKeyboardViewWithMiniKeyboard
+        val told = told {
+            val down = now()
+            touch(down, MotionEvent.ACTION_DOWN, at(held))
+            pause(900)
+            assertTrue("the popup is open", view.isPopupKeyboardShowing)
+            touch(down, MotionEvent.ACTION_CANCEL, at(held))
+        }
+        assertEquals("popup after the cancel", false, view.isPopupKeyboardShowing)
+        tap(key(1576)) // ب
+        assertEquals("ب", kb.service.typedNow())
+        assertEquals("the guard had nothing to let go", emptyList<String>(), told)
+    }
 }
