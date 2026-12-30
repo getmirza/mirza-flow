@@ -84,6 +84,8 @@ class MirzaSettingsFooterTest {
         assertTrue(t.toString(), t.contains("۴۵٪") && t.contains("در حال دریافت نسخه‌ی تازه…"))
         val ring = shown(a.window.decorView).filterIsInstance<ProgressRing>().single()
         assertEquals(45, ring.percent)
+        // The ring alone, no bar under it (owner, 30 Dec 2026).
+        assertFalse(views(ring.parent.parent as View).any { it is android.widget.ProgressBar })
         // Under the version line.
         val version = shown(a.window.decorView).first { it is TextView && it.text.toString().contains("، نسخه‌ی") }
         assertTrue(IntArray(2).also { ring.getLocationInWindow(it) }[1] >= IntArray(2).also { version.getLocationInWindow(it) }[1])
