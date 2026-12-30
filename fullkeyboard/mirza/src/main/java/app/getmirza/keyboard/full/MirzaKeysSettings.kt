@@ -883,6 +883,9 @@ object MirzaKeysSettings {
         addView(toggle(activity, tr("اصلاح خودکار", "Auto-correct"), tr("با زدن فاصله، کلمه‌ی غلط با بهترین پیشنهاد عوض می‌شود", "Space replaces a misspelled word with the best suggestion"), MirzaAutoCorrect.isOn(autoPick.get())) {
             autoPick.set(MirzaAutoCorrect.valueFor(it))
         })
+        addView(toggle(activity, tr("یادآوری غلط‌های نگارشی", "Writing reminders"), tr("نیم‌فاصله و فاصله‌ی کنار نشانه‌ها؛ بالای کیبورد پیشنهاد می‌شود و خودش چیزی را عوض نمی‌کند", "Half-space and spacing by marks; offered above the keys, nothing changes by itself"), MirzaWritingHint.isOn(activity)) {
+            MirzaWritingHint.setOn(activity, it)
+        })
         // Spec ک۸: the clipboard history stays on this phone; switching it off deletes it.
         addView(toggle(activity, tr("سابقه‌ی کلیپ‌بورد", "Clipboard history"), tr("سابقه فقط روی همین گوشی می‌ماند و با خاموش کردن پاک می‌شود؛ متن سنجاق‌شده فقط اگر همگام‌سازی سنجاق‌های کلیپ‌بورد روشن باشد به حساب شما می‌رود.", "History stays on this phone and is deleted when you turn this off; pinned text goes to your account only if clipboard pin sync is on."), MirzaClipStore.isHistoryOn(activity)) {
             MirzaClipStore.setHistoryOn(activity, it)

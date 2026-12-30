@@ -28,7 +28,7 @@ object MirzaPrivateBar {
     val TURNED_OFF get() = tr("حالت خصوصی خاموش شد؛ متن را دوباره کپی کنید", "Private mode is off; copy the text again")
 
     /** The line; [onOff] null: words only; else what the [button] at its end does. */
-    fun row(context: Context, palette: TopBarPalette, text: String, rowTag: String, button: String = TURN_OFF, onOff: (() -> Unit)?): LinearLayout = LinearLayout(context).apply {
+    fun row(context: Context, palette: TopBarPalette, text: String, rowTag: String, button: String = TURN_OFF, second: String? = null, onSecond: (() -> Unit)? = null, onOff: (() -> Unit)?): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -46,6 +46,20 @@ object MirzaPrivateBar {
             setTextColor(palette.icon)
             setPadding(context.dp(10), 0, context.dp(6), 0)
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+        if (second != null && onSecond != null) addView(TextView(context).apply {
+            this.text = second
+            textSize = 12f
+            maxLines = 1
+            gravity = Gravity.CENTER
+            setTextColor(palette.icon)
+            setPadding(context.dp(8), 0, context.dp(8), 0)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                onSecond()
+            }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(36)))
         if (onOff != null) addView(TextView(context).apply {
             this.text = button
             textSize = 13f

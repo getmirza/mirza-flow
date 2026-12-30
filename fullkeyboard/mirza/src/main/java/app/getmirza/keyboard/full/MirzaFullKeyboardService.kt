@@ -892,6 +892,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun isEngineClipboardHistoryAllowed(): Boolean = false
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        dropWritingHint(passed = false)
         lifecycle.finishInputView(finishingInput, SystemClock.elapsedRealtime())
         closeAutofillRow()
         mainHandler.removeCallbacks(cardCheck)
@@ -1012,6 +1013,57 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     ) {
         mirzaCheckComposingLost() // a field that dropped the composing region: before this key changes the word
         watchCaret(space = primaryCode == KeyCodes.SPACE) { onKeyHandled(primaryCode, key, multiTapIndex, nearByKeyCodes, fromUI) }
+        writingHintAfterKey(primaryCode)
+    }
+
+    // ---- Writing hint (owner, 30 Dec 2026) ----
+
+    private var writingHint: MirzaWritingHint.Hint? = null
+
+    private fun writingHintAfterKey(primaryCode: Int) {
+        // Shift, layout and other command keys leave the line; anything written or deleted passes it over.
+        if (primaryCode <= 0 && primaryCode != KeyCodes.DELETE) return
+        dropWritingHint(passed = true)
+        if (primaryCode == KeyCodes.DELETE || primaryCode.toChar() !in " .،؛؟!") return
+        if (keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT || appAskedNoSuggestions) return
+        if (!MirzaWritingHint.isOn(this)) return
+        val before = editConnection?.getTextBeforeCursor(WRITING_HINT_READ, 0) ?: return
+        val hint = MirzaWritingHint.find(before)?.takeIf { MirzaWritingHint.offers(this, it.kind) } ?: return
+        val bar = topBar ?: return
+        writingHint = hint
+        bar.showHint(MirzaPrivateBar.row(this, resolvePalette(), MirzaWritingHint.text(hint), MirzaWritingHint.ROW_TAG,
+            button = MirzaWritingHint.APPLY, second = MirzaWritingHint.CLOSE, onSecond = ::muteWritingHint) { applyWritingHint() })
+        MirzaWritingHint.shown(hint.kind)
+    }
+
+    /** [passed]: the person went on without it. */
+    private fun dropWritingHint(passed: Boolean) {
+        val hint = writingHint ?: return
+        writingHint = null
+        topBar?.showHint(null)
+        if (passed) MirzaWritingHint.passed(this, hint.kind)
+    }
+
+    private fun applyWritingHint() {
+        val hint = writingHint ?: return
+        dropWritingHint(passed = false)
+        val ic = editConnection ?: return
+        // The text may have changed since (a tap elsewhere in the field): then nothing is touched.
+        if (ic.getTextBeforeCursor(hint.old.length, 0)?.toString() != hint.old) return
+        markExpectingSelectionUpdate()
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(hint.old.length, 0)
+        ic.commitText(hint.new, 1)
+        ic.endBatchEdit()
+        mWordRevertLength = 0
+        MirzaWritingHint.applied(this, hint.kind)
+    }
+
+    private fun muteWritingHint() {
+        val hint = writingHint ?: return
+        dropWritingHint(passed = false)
+        MirzaWritingHint.mute(this, hint.kind)
+        sayNotice(MirzaWritingHint.MUTED)
     }
 
     /** Runs [write]; after a space into an empty field, looks where the app left the caret. */
@@ -2679,6 +2731,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         suggestions: List<CharSequence>,
         highlightedSuggestionIndex: Int,
     ) {
+        if (writingHint != null && currentComposedWord.typedWord.isNotEmpty()) dropWritingHint(passed = true) // the next word, also by swipe
         val ask = ++lmAsk // a model answer still on its way was for the strip before this one
         showSuggestions(suggestions, highlightedSuggestionIndex, emptyList())
         askLm(ask, suggestions, highlightedSuggestionIndex)
@@ -5001,6 +5054,7 @@ private const val MAX_NAME = 64
 /** Once the app has had a frame, and once for a slow one. */
 private val CARET_CHECKS_MS = longArrayOf(150, 500)
 private const val CARET_LOOK_AHEAD = 512
+private const val WRITING_HINT_READ = 48
 private const val T3_CODE_PACKAGE = "com.t3tools.t3code"
 private const val MIN_SWAPPED = 4
 /** How long the phone's lock may take before the password is no longer put in. */
