@@ -24,12 +24,13 @@ object MirzaWritingHint {
         val shown: String get() = new.trim()
     }
 
-    /** True when the word is in the Persian list; replaced in tests. */
-    var listed: (String) -> Boolean = { MirzaTypoFix.fixer?.listed(it) == true }
+    /** True when exactly this spelling is in the Persian list; replaced in tests. */
+    var listed: (String) -> Boolean = { MirzaTypoFix.fixer?.known(it) == true }
 
     private const val L = "[ء-غف-يٱ-ۓە]"
     private const val W = "(?:$L|\u200c)"
     private const val MARKS = "[،؛؟!]"
+    private const val VERB_ENDS = "مدیتنه"
     private val prefix = Regex("(?<![^\\s])(می|نمی) ($L$W+)( )$")
     private val suffix = Regex("(?<![^\\s])($L$W+) (ها|های|هایی|ترین)([ .،؛؟!])$")
     private val spaceBefore = Regex("($L) +($MARKS)( ?)$")
@@ -40,12 +41,14 @@ object MirzaWritingHint {
         prefix.find(before)?.let { m ->
             val (pre, verb, end) = m.destructured
             val word = "$pre\u200c$verb"
-            if (listed(word)) return Hint(Kind.HALF_SPACE, m.value, word + end)
+            // The list has compounds that are no verb («می‌ناب»): only a word that ends as a verb does.
+            if (verb.last() in VERB_ENDS && listed(word)) return Hint(Kind.HALF_SPACE, m.value, word + end)
         }
         suffix.find(before)?.let { m ->
             val (stem, ending, end) = m.destructured
             val word = "$stem\u200c$ending"
-            if (listed(word) || listed(stem)) return Hint(Kind.HALF_SPACE, m.value, word + end)
+            // Bare «ها» is also the spoken particle («نکنی ها»): only a plural the list itself has.
+            if (listed(word) || ending != "ها" && listed(stem)) return Hint(Kind.HALF_SPACE, m.value, word + end)
         }
         spaceBefore.find(before)?.let { m ->
             val (letter, mark, end) = m.destructured

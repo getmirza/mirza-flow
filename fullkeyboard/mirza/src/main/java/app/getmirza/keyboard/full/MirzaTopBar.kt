@@ -932,7 +932,7 @@ class MirzaTopBar(
             // An armed Ctrl or Alt must stay in sight (K1 review 2): it wins over the tools the person chose.
             armedRow && !pageOpen -> codeRow
             toolsWanted -> primaryRow
-            hintRow != null -> hintRow
+            hintRow != null && !symbolsOpen -> hintRow // the symbols keep their row
             showingCode && codeRow != null -> codeRow
             symbolRowShown -> symbolRow
             privateBanner -> privateRow

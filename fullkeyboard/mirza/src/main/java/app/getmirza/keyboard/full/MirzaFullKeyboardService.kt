@@ -1021,19 +1021,39 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var writingHint: MirzaWritingHint.Hint? = null
 
     private fun writingHintAfterKey(primaryCode: Int) {
-        // Shift, layout and other command keys leave the line; anything written or deleted passes it over.
+        // Shift, layout and other command keys leave the line; anything written or deleted takes it away.
         if (primaryCode <= 0 && primaryCode != KeyCodes.DELETE) return
+        val previous = writingHint
+        // Deleting may be the person fixing it by hand: not counted against the reminders.
+        if (primaryCode == KeyCodes.DELETE) return dropWritingHint(passed = false)
+        // The clipboard search and the idea box take the keys: nothing goes to the app's field.
+        val next = if (clipSearch?.isOpen == true || ideaKind != null) null else nextWritingHint(primaryCode)
+        // «خوبی ؟» and then its space: the same mistake, one reminder.
+        if (previous != null && next != null && next.kind == previous.kind && next.old == previous.old + primaryCode.toChar()) {
+            showWritingHint(next)
+            return
+        }
         dropWritingHint(passed = true)
-        if (primaryCode == KeyCodes.DELETE || primaryCode.toChar() !in " .،؛؟!") return
-        if (keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT || appAskedNoSuggestions) return
-        if (!MirzaWritingHint.isOn(this)) return
-        val before = editConnection?.getTextBeforeCursor(WRITING_HINT_READ, 0) ?: return
-        val hint = MirzaWritingHint.find(before)?.takeIf { MirzaWritingHint.offers(this, it.kind) } ?: return
+        if (next != null) {
+            showWritingHint(next)
+            MirzaWritingHint.shown(next.kind)
+        }
+    }
+
+    private fun nextWritingHint(primaryCode: Int): MirzaWritingHint.Hint? {
+        if (primaryCode.toChar() !in " .،؛؟!" || !MirzaTypoFix.persianActive) return null
+        if (keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT || appAskedNoSuggestions) return null
+        // Before the field is read: nothing to find for someone who turned it off or muted every kind.
+        if (MirzaWritingHint.Kind.entries.none { MirzaWritingHint.offers(this, it) }) return null
+        val before = editConnection?.getTextBeforeCursor(WRITING_HINT_READ, 0) ?: return null
+        return MirzaWritingHint.find(before)?.takeIf { MirzaWritingHint.offers(this, it.kind) }
+    }
+
+    private fun showWritingHint(hint: MirzaWritingHint.Hint) {
         val bar = topBar ?: return
         writingHint = hint
         bar.showHint(MirzaPrivateBar.row(this, resolvePalette(), MirzaWritingHint.text(hint), MirzaWritingHint.ROW_TAG,
             button = MirzaWritingHint.APPLY, second = MirzaWritingHint.CLOSE, onSecond = ::muteWritingHint) { applyWritingHint() })
-        MirzaWritingHint.shown(hint.kind)
     }
 
     /** [passed]: the person went on without it. */
@@ -1047,9 +1067,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun applyWritingHint() {
         val hint = writingHint ?: return
         dropWritingHint(passed = false)
+        if (currentComposedWord.typedWord.isNotEmpty()) return
         val ic = editConnection ?: return
-        // The text may have changed since (a tap elsewhere in the field): then nothing is touched.
-        if (ic.getTextBeforeCursor(hint.old.length, 0)?.toString() != hint.old) return
+        // The text may have changed since, or a word may be selected: then nothing is touched.
+        val now = snapshot(hint.old.length) ?: return
+        if (now.selStart != now.selEnd || !now.before.endsWith(hint.old)) return
         markExpectingSelectionUpdate()
         ic.beginBatchEdit()
         ic.deleteSurroundingText(hint.old.length, 0)
@@ -1732,6 +1754,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     override fun onText(key: Keyboard.Key?, text: CharSequence?) {
         clipSearch?.takeIf { it.isOpen }?.let { if (text != null) it.onText(text); return }
         if (ideaKind != null) { if (text != null) ideaAppend(text.toString()); return }
+        dropWritingHint(passed = false) // an emoji or a popup's text went in after the mistake
         dotCorrected = null
         mirzaCheckComposingLost()
         voicePanel.personTyped() // as a key that writes ([onKeyHandled])
@@ -3078,6 +3101,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             layerWord = null // nothing the cursor walks over is learned
         }
         ownEditSinceReport = false
+        if (appEdit) dropWritingHint(passed = false) // the cursor or the text moved under the line
         // An open write of «مرتب کن» or a restore: the app's report may show it applied (final review).
         if (pendingWrite != null) finishPendingWrite(force = false)
         pendingDeleted = 0

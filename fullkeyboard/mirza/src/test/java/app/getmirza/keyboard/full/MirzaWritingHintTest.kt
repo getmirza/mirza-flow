@@ -114,6 +114,27 @@ class MirzaWritingHintTest {
     }
 
     @Test
+    fun `the real list - the plural is found, the spoken «ها» and a wine are left alone`() {
+        val file = java.io.File(System.getProperty("user.dir")!!, "src/main/assets/persian_words.tsv")
+        val fixer = PersianTypoFixer(PersianLexicon.parse(file.readText()))
+        MirzaWritingHint.listed = { fixer.known(it) }
+        assertEquals("کتاب\u200cها ", fixed("کتاب ها "))
+        assertEquals("می\u200cشود ", fixed("می شود "))
+        assertNull(MirzaWritingHint.find("دیر نکنی ها "))
+        assertNull(MirzaWritingHint.find("می ناب "))
+    }
+
+    @Test
+    fun `a word selected after the line came is not replaced`() {
+        writeMistake()
+        val apply = views(row()!!).filterIsInstance<TextView>().single { it.text == MirzaWritingHint.APPLY }
+        kb.field.setSelection(0, 2)
+        apply.performClick()
+        kb.settle()
+        assertEquals("می شود ", kb.field.value)
+    }
+
+    @Test
     fun `nothing in private mode`() {
         kb.service.privateMode(true)
         writeMistake()
