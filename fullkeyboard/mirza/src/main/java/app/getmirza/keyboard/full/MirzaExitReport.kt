@@ -29,6 +29,10 @@ object MirzaExitReport {
     fun fresh(exits: List<Exit>, seenAt: Long): List<Exit> =
         exits.filter { it.atMs > seenAt && kind(it.reason) != null }.sortedByDescending { it.atMs }.take(MAX)
 
+    /** Reports carry the running version; a closing from before the update belongs to the one it replaced. */
+    fun tags(e: Exit, updatedAt: Long): Map<String, String> =
+        mapOf("closed_by" to kind(e.reason).orEmpty(), "before_update" to (e.atMs < updatedAt).toString())
+
     fun start(context: Context) {
         if (Build.VERSION.SDK_INT < 30) return
         thread(name = "mirza-exits") {
@@ -37,7 +41,11 @@ object MirzaExitReport {
                 val exits = context.getSystemService(ActivityManager::class.java)
                     .getHistoricalProcessExitReasons(context.packageName, 0, 16)
                     .map { Exit(it.timestamp, it.reason, it.status) }
-                for (e in fresh(exits, prefs.getLong(K_SEEN, 0L))) Report.problem("keyboard_closed", "${kind(e.reason)} status=${e.status}")
+                @Suppress("DEPRECATION")
+                val updatedAt = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+                for (e in fresh(exits, prefs.getLong(K_SEEN, 0L))) {
+                    Report.problem("keyboard_closed", "${kind(e.reason)} status=${e.status}", tags = tags(e, updatedAt))
+                }
                 exits.maxOfOrNull { it.atMs }?.let { prefs.edit().putLong(K_SEEN, it).apply() }
             }
         }

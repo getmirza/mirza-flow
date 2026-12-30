@@ -22,4 +22,10 @@ class MirzaExitReportTest {
     @Test fun `a keyboard that keeps crashing sends three at most`() {
         assertEquals(3, MirzaExitReport.fresh((1L..9L).map { exit(it, ApplicationExitInfo.REASON_CRASH_NATIVE) }, 0).size)
     }
+
+    @Test fun `a closing from before the update is not counted against the new version`() {
+        val e = exit(50, ApplicationExitInfo.REASON_CRASH_NATIVE)
+        assertEquals(mapOf("closed_by" to "native_crash", "before_update" to "true"), MirzaExitReport.tags(e, 60))
+        assertEquals("false", MirzaExitReport.tags(e, 40)["before_update"])
+    }
 }
