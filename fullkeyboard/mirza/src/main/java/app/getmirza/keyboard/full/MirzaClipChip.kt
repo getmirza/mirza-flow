@@ -2,7 +2,8 @@ package app.getmirza.keyboard.full
 
 /**
  * The «ready» chip's rules (spec ک۳, م۵): what was just copied shows in the top bar; one tap pastes it. It goes away
- * when used, when the person starts typing (word suggestions come first), or [FRESH_MS] after the copy. A clip from a
+ * when used, or [FRESH_MS] after the copy. While the person types it steps aside (word suggestions come first) and
+ * comes back when the field is empty again (owner, 30 Dec 2026). A clip from a
  * password field never shows its content. In private mode no chip shows. Times are the phone's uptime clock
  * (ClipDescription.getTimestamp), not wall time. Plain Kotlin: MirzaClipChipTest.
  */
@@ -14,8 +15,11 @@ class MirzaClipChip {
     var shown: Shown? = null
         private set
     private var clip: Clip? = null
-    /** The clip that was used or typed over: it does not come back when the keyboard reopens. */
+    /** The clip that was used or closed: it does not come back when the keyboard reopens. */
     private var done: Clip? = null
+    /** The clip typing moved aside: not offered until the field is empty again ([takeTypedOver]). */
+    private var typedOver: Clip? = null
+    val isTypedOver: Boolean get() = typedOver != null
     /** The generation of a clip used or dismissed before this process started ([MirzaClipStore.chipDone]). */
     var doneKey: String = ""
 
@@ -33,7 +37,7 @@ class MirzaClipChip {
         val age = now - clip.copiedAt
         // A clip seen in private mode never shows, also after private mode ends.
         if (privateMode) done = clip
-        if (privateMode || clip == done || (clip.key.isNotEmpty() && clip.key == doneKey) || age < 0 || age >= FRESH_MS || clip.text.isBlank()) return hide()
+        if (privateMode || clip == done || clip == typedOver || (clip.key.isNotEmpty() && clip.key == doneKey) || age < 0 || age >= FRESH_MS || clip.text.isBlank()) return hide()
         this.clip = clip
         val kind = if (clip.sensitive) ClipKind.TEXT else MirzaClipClassifier.classify(clip.text)
         return Shown(label(clip.text, kind, clip.sensitive), kind, clip.sensitive).also { shown = it }
@@ -52,7 +56,10 @@ class MirzaClipChip {
 
     fun onUsed() { done = clip; hide() }
 
-    fun onTyping() { if (shown != null) { done = clip; hide() } }
+    fun onTyping() { if (shown != null) { typedOver = clip; hide() } }
+
+    /** The field is empty again: a typed-over clip may be offered once more. False when there is none. */
+    fun takeTypedOver(): Boolean = (typedOver != null).also { typedOver = null }
 
     fun onTick(now: Long): Shown? {
         val c = clip ?: return null
@@ -64,7 +71,7 @@ class MirzaClipChip {
     fun remainingMs(now: Long): Long = clip?.let { FRESH_MS - (now - it.copiedAt) } ?: 0
 
     /** Forgets everything, e.g. when private mode starts. */
-    fun clear() { clip = null; hide() }
+    fun clear() { clip = null; typedOver = null; hide() }
 
     private fun hide(): Shown? { shown = null; return null }
 

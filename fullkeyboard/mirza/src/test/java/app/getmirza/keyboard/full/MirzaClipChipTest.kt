@@ -46,6 +46,18 @@ class MirzaClipChipTest {
     }
 
     @Test
+    fun `an emptied field brings the typed-over chip back, never a used one`() {
+        val chip = MirzaClipChip()
+        chip.onCopied(clip("x"), now = 0, privateMode = false)
+        chip.onTyping()
+        assertTrue(chip.takeTypedOver())
+        assertNotNull(chip.onOpen(clip("x"), now = 1, privateMode = false))
+        chip.onUsed()
+        assertFalse(chip.takeTypedOver())
+        assertNull(chip.onOpen(clip("x"), now = 2, privateMode = false))
+    }
+
+    @Test
     fun `the chip goes away after a short time`() {
         val chip = MirzaClipChip()
         chip.onCopied(clip("x", at = 0), now = 0, privateMode = false)

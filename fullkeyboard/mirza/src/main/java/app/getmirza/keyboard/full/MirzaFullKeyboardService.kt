@@ -836,6 +836,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         topBar?.setRewritesOffered(!keepsNothing())
         topBar?.setAiAvailable(!fieldDigits.field.sensitive)
         clip?.onStartInput(attribute)
+        offerPasteAgainIfEmpty()
+        // A tap in the text that also opened the keyboard: no cursor move is reported once the keys show, so the
+        // word there is read a moment later (owner, 30 Dec 2026).
+        mainHandler.removeCallbacks(wordAtOpen)
+        mainHandler.postDelayed(wordAtOpen, WORD_AT_OPEN_MS)
         shots?.shots?.onStartInput()
         MirzaUpdates.keyboardPrivate = privateNow()
         com.anysoftkeyboard.mirza.MirzaDiag.sPaused = keepsNothing() // nothing of a sensitive field or private mode
@@ -912,6 +917,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         lastWord.clear()
         layerWord = null
         clearOwnWords()
+        mainHandler.removeCallbacks(wordAtOpen)
         clip?.onFinishInput()
         words?.flush() // off the typing path: the reporter sends on its own thread (spec ا۶)
         shots?.shots?.onFinishInput()
@@ -1651,6 +1657,21 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     /** The engine restarts suggestions on the word at the cursor: the typed word of a change there joins them. */
+    private val wordAtOpen = Runnable {
+        val ic = editConnection ?: return@Runnable
+        // Typing that already started, or a selection, is left alone.
+        if (currentComposedWord.typedWord.isEmpty() && ic.getSelectedText(0).isNullOrEmpty()) performRestartWordSuggestion(ic)
+    }
+
+    /** The paste chip that typing moved aside comes back to an emptied field. */
+    private fun offerPasteAgainIfEmpty() {
+        val c = clip ?: return
+        if (!c.chip.isTypedOver) return
+        val ic = editConnection ?: return
+        // An empty answer on both sides; no answer (null) says nothing.
+        if (ic.getTextBeforeCursor(1, 0)?.isEmpty() == true && ic.getTextAfterCursor(1, 0)?.isEmpty() == true) c.onFieldEmpty()
+    }
+
     override fun performRestartWordSuggestion(ic: android.view.inputmethod.InputConnection) {
         ownWordOffer = null
         beforeWord.reset()
@@ -3110,6 +3131,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (!spaceSlide.deferReads(newSelStart)) reportOwnWords(newSelStart, newSelEnd)
         digitUndo?.first?.let { if (it.start != newSelStart || it.end != newSelEnd) digitUndo = null }
         if (topBar?.isAiOpen == true) syncFieldEmpty()
+        if (newSelStart == 0 && newSelEnd == 0) offerPasteAgainIfEmpty()
         voicePanel.onSelectionReported(newSelStart, newSelEnd, candidatesStart) // an editor change ends a voice command's undo (V5, review 3)
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (parenOpened) parenOpenedReport(newSelStart, newSelEnd) // پ۱۴
@@ -5079,6 +5101,8 @@ private const val MAX_NAME = 64
 private val CARET_CHECKS_MS = longArrayOf(150, 500)
 private const val CARET_LOOK_AHEAD = 512
 private const val WRITING_HINT_READ = 48
+        /** After the keyboard opens: the keys are on screen by then. */
+        const val WORD_AT_OPEN_MS = 300L
 private const val T3_CODE_PACKAGE = "com.t3tools.t3code"
 private const val MIN_SWAPPED = 4
 /** How long the phone's lock may take before the password is no longer put in. */

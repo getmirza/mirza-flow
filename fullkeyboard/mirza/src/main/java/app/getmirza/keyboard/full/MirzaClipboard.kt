@@ -159,6 +159,10 @@ class MirzaClipboard(
         onInputSession(info)
         inputShown = true
         store.pruneNow()
+        offerSystemClip()
+    }
+
+    private fun offerSystemClip() {
         val clip = readSystemClip()
         if (clip == null) { chip.clear(); showChip(null); return }
         val verdict = verdictFor(clip, heard = false)
@@ -174,9 +178,13 @@ class MirzaClipboard(
     /** A key was pressed: suggestions come first, the chip goes. */
     fun onTyping() {
         if (chip.shown == null) return
-        chip.current?.let(::markChipDone)
         chip.onTyping()
         showChip(null)
+    }
+
+    /** The field is empty again: the chip typing moved aside is offered again while it is fresh. */
+    fun onFieldEmpty() {
+        if (inputShown && chip.takeTypedOver()) offerSystemClip()
     }
 
     fun isPrivateNow() = isPrivate()
