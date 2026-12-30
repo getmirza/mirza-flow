@@ -257,8 +257,9 @@ class MirzaOwnWordTest {
         assertFalse("strip ${kb.service.strip()}", kb.service.strip().contains("تهارن"))
         kb.im.restartInput(field, kb.textField())
         kb.idle()
-        cursorAt(2)
-        assertFalse("strip ${kb.service.strip()}", kb.service.strip().contains("تهارن"))
+        // As a plain field again, the word under the cursor is offered as itself; no correction was made to take back.
+        assertFalse("strip ${kb.service.strip()}", kb.service.strip().contains("تهران"))
+        assertEquals("تهارن را ", field.value)
     }
 
     @Test

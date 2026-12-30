@@ -37,7 +37,7 @@ class MirzaClipChip {
         val age = now - clip.copiedAt
         // A clip seen in private mode never shows, also after private mode ends.
         if (privateMode) done = clip
-        if (privateMode || clip == done || clip == typedOver || (clip.key.isNotEmpty() && clip.key == doneKey) || age < 0 || age >= FRESH_MS || clip.text.isBlank()) return hide()
+        if (privateMode || clip == done || typedOver?.let { clip == it || (clip.key.isNotEmpty() && clip.key == it.key) } == true || (clip.key.isNotEmpty() && clip.key == doneKey) || age < 0 || age >= FRESH_MS || clip.text.isBlank()) return hide()
         this.clip = clip
         val kind = if (clip.sensitive) ClipKind.TEXT else MirzaClipClassifier.classify(clip.text)
         return Shown(label(clip.text, kind, clip.sensitive), kind, clip.sensitive).also { shown = it }

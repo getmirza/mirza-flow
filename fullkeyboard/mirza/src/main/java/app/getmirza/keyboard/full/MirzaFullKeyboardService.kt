@@ -1661,12 +1661,16 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val ic = editConnection ?: return@Runnable
         // Typing that already started is left alone, and so is a selection.
         if (currentComposedWord.typedWord.isNotEmpty()) return@Runnable
+        // Only a cursor inside a word, as a tap on it leaves it. At a word's end (a draft, a field just opened) the bar
+        // keeps its paste chip, update line and buttons. One character each side: the field is not read further.
+        fun letter(text: CharSequence?, last: Boolean) = !text.isNullOrEmpty() && !isWordSeparator((if (last) text.last() else text.first()).code)
+        if (!letter(ic.getTextBeforeCursor(1, 0), true) || !letter(ic.getTextAfterCursor(1, 0), false)) return@Runnable
         // A new session has no report yet, and the engine places the word from the last one: ask the field.
         val at = selectionNow()?.takeIf { it.first == it.last } ?: return@Runnable
         mGlobalSelectionStartPositionDangerous = at.first
         mGlobalCursorPositionDangerous = at.last
         // The field's start as it was at the first open may be stale: with it the bar keeps the tools over the words.
-        cursorAtStart = at.last == 0
+        cursorAtStart = false
         performRestartWordSuggestion(ic)
     }
 

@@ -65,20 +65,22 @@ class MirzaReopenOnWordTest {
     }
 
     @Test
-    fun `opened at the end of a word, a space writes a space and changes no word`() {
+    fun `opened at the end of a word, nothing is taken up and the bar keeps its own row`() {
         kb.service.ownEdit("teh")
         kb.idle(500)
         reopenAt(3)
-        assertEquals("teh", kb.service.typedNow())
+        assertEquals("", kb.service.typedNow())
+        assertFalse(kb.buttons(kb.topBar.view).any { kb.name(it) == tr("ابزارها", "Tools") })
         kb.space()
         assertEquals("teh ", kb.field.value)
     }
 
     /** Back in an app with a draft: a new input session, and no report of where the cursor is. */
     @Test
-    fun `a draft opened in a new session keeps its text, and the next letter lands at its end`() {
+    fun `a draft opened inside a word in a new session is changed only at the cursor`() {
         // The app's own text, not typed here: nothing of the keyboard's is waiting for a report.
         kb.field.commitText("hello world", 1)
+        kb.field.setSelection(8, 8)
         kb.idle(500)
         kb.service.onFinishInputView(true)
         kb.service.onFinishInput()
@@ -87,11 +89,9 @@ class MirzaReopenOnWordTest {
         kb.service.onStartInputView(kb.textField(), false)
         kb.idle(1000)
         assertEquals("world", kb.service.typedNow())
-        kb.type("s")
+        kb.type("x")
         kb.idle(500)
-        assertEquals("hello worlds", kb.field.value)
-        kb.space()
-        assertEquals("hello worlds ", kb.field.value)
+        assertEquals("hello woxrld", kb.field.value)
     }
 
     private fun copy(text: String) {
