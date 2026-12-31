@@ -198,7 +198,9 @@ object MirzaLicences {
     val RIZEH_ASR = "Offline speech to text: the Shenava Rizeh v1.5 model (Reza2kn/Shenava-Rizeh-v1.5, " +
         "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5), GPL-3.0-or-later, downloaded on request; Mirza serves an unchanged copy. " +
         "Licence text: https://www.gnu.org/licenses/gpl-3.0.html. " +
-        "It runs on tinyasr (https://github.com/dkaraush/tinyasr, commit c2e03f26), Apache License 2.0, " +
+        "English: the en-fa pack of Telegram's TinyASR (https://huggingface.co/TelegramMessenger/TinyASR), Apache License 2.0, " +
+        "https://www.apache.org/licenses/LICENSE-2.0, downloaded on request; Mirza serves it unpacked and otherwise unchanged. " +
+        "Both run on tinyasr (https://github.com/dkaraush/tinyasr, commit c2e03f26), Apache License 2.0, " +
         "https://www.apache.org/licenses/LICENSE-2.0, built into the app as libqalam_tinyasr.so. " +
         "Speech detection: Silero VAD (https://github.com/snakers4/silero-vad), MIT License."
 
@@ -308,7 +310,7 @@ object MirzaLicences {
         Notice(tr("مدل پیشنهاد واژه‌ی بعدی", "Next-word model"), tr("ساخته‌ی میرزا از داده‌های باز؛ نام هر داده و مجوزش", "Made by Mirza from open data; each set and its licence"), NEXTWORD_LM),
         Notice(tr("مدل پیشنهاد واژه‌ی بعدی انگلیسی", "English next-word model"), tr("ساخته‌ی میرزا از داده‌های باز؛ نام هر داده و مجوزش", "Made by Mirza from open data; each set and its licence"), NEXTWORD_LM_EN),
         Notice(tr("اجراکننده‌ی مدل", "Model runtime"), tr("ONNX Runtime از مایکروسافت، مجوز MIT", "ONNX Runtime by Microsoft, MIT"), ONNX_RUNTIME),
-        Notice(tr("گفتار به نوشتار بدون اینترنت", "Offline speech to text"), tr("مدل شنوا ریزه ۱٫۵، مجوز GPL-3.0؛ موتور tinyasr، مجوز Apache-2.0", "Shenava Rizeh 1.5, GPL-3.0; tinyasr, Apache-2.0"), RIZEH_ASR),
+        Notice(tr("گفتار به نوشتار بدون اینترنت", "Offline speech to text"), tr("مدل شنوا ریزه ۱٫۵، مجوز GPL-3.0؛ مدل انگلیسی تلگرام و موتور tinyasr، مجوز Apache-2.0", "Shenava Rizeh 1.5, GPL-3.0; Telegram's English model and tinyasr, Apache-2.0"), RIZEH_ASR),
         Notice(tr("فهرست واژه‌های انگلیسی", "English word list"), tr("AnySoftKeyboard، MASC و ویکی‌پدیا", "AnySoftKeyboard, MASC and Wikipedia"), ENGLISH),
         Notice(tr("فهرست واژه‌های عربی", "Arabic word list"), tr("lulua، OpenSubtitles و تنزیل", "lulua, OpenSubtitles and Tanzil"), ARABIC),
         Notice(tr("فهرست واژه‌های ترکی استانبولی", "Turkish word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), TURKISH),

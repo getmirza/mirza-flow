@@ -52,7 +52,8 @@ object OfflinePackShare {
     /** Licences that allow passing the files on, with their notice. NVIDIA's NGC terms do not. */
     private val SHAREABLE_LICENCES = setOf("Apache-2.0", "CC-BY-4.0")
 
-    fun mayShare(model: OfflineModelSpec) = model.license in SHAREABLE_LICENCES
+    /** A pack carries the engine pack too, so only models that run on it. */
+    fun mayShare(model: OfflineModelSpec) = model.license in SHAREABLE_LICENCES && model.runtime.needsPack
 
     fun shareable(id: String) = OfflineModels.all.any { it.id == id && mayShare(it) }
 

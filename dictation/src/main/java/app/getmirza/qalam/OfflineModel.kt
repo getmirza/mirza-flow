@@ -141,6 +141,23 @@ object OfflineModels {
             files = ctcFiles("koochik-int8", 131_954_106L, "0eee62598091b73d93a3004866516e7a2d94bc0919b2f4c755d67cb1b82ae06e", 12_236L, TOKENS_FA_SHA),
             peakRamMb = 460, license = "Apache-2.0", fallbackOnly = true,
         ),
+        // Owner, 31 Dec: Telegram's TinyASR replaces the three English models. Telegram has no English-only pack; of its four
+        // with English this one made the fewest mistakes (tied with en-ru-uk, which is bigger).
+        OfflineModelSpec(
+            id = "tiny-en", language = "en", runtime = ModelRuntime.TINYASR,
+            label = { tr("پیشنهادی", "Recommended") },
+            // ۳۷ مگابایت. روی ۱۳۲ صدای خواندنی، جلسه و لهجه‌دار از هر ۱۰۰ واژه حدود ۱۶ تا اشتباه (سبک ۱۵، متعادل ۱۴، دقیق ۱۴)؛ متن زنده دارد.
+            note = { tr("کم‌حجم و سبک؛ متن را همان لحظه نشان می‌دهد", "Small and light; shows the text as you speak") },
+            dir = "models/tinyasr-en-fa",
+            // models/en-fa.tzf.gz of dkaraush/tinyasr@c2e03f2 (also TelegramMessenger/TinyASR on Hugging Face), unpacked.
+            files = listOf(
+                ModelFile(OfflineModel.MODEL_TZF, 34_619_127L, "35464d05b0f542c898a1194fb7d5abcb99f2743760abcf4dc48934e08a0583c8",
+                    listOf("$OURS/tinyasr-en-fa/${OfflineModel.MODEL_TZF}")),
+                ModelFile(OfflineModel.VAD_ONNX, 2_204_103L, "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+                    listOf("$OURS/rizeh-v15/${OfflineModel.VAD_ONNX}", "$HF/Shenava-Rizeh-v1.5/resolve/1ffa079afe0f093ce9074f1a5cebf8b7101d9813/silero_vad.onnx")),
+            ),
+            peakRamMb = RIZEH_PEAK_MB, license = "Apache-2.0",
+        ),
         OfflineModelSpec(
             id = "en-conformer-small", language = "en", runtime = ModelRuntime.NEMO_CTC,
             label = { tr("سبک", "Light") },
@@ -149,7 +166,7 @@ object OfflineModels {
             dir = "models/en-conformer-small-int8",
             // sherpa-onnx's INT8 export of nvidia/stt_en_conformer_ctc_small, renamed to model.onnx.
             files = ctcFiles("en-conformer-small-int8", 46_419_854L, "66cfde4ce0b6da9e1a4352e58f0c968f87da23070cf229c81ae0d520cddad2a2", 11_611L, TOKENS_EN_SHA),
-            peakRamMb = 220, license = "CC-BY-4.0",
+            peakRamMb = 220, license = "CC-BY-4.0", fallbackOnly = true,
         ),
         OfflineModelSpec(
             id = "en-conformer-medium", language = "en", runtime = ModelRuntime.NEMO_CTC,
@@ -159,7 +176,7 @@ object OfflineModels {
             dir = "models/en-conformer-medium-int8",
             // sherpa-onnx's INT8 export of NVIDIA NeMo stt_en_conformer_ctc_medium, renamed to model.onnx.
             files = ctcFiles("en-conformer-medium-int8", 67_632_742L, "c6a9ebcdd25bd7a4609ab64e694ce91b7e2503f4a8c77df6daca405b2734df6a", 11_611L, TOKENS_EN_SHA),
-            peakRamMb = 291, license = "NGC terms of use",
+            peakRamMb = 291, license = "NGC terms of use", fallbackOnly = true,
         ),
         OfflineModelSpec(
             id = "en-fastconformer-large", language = "en", runtime = ModelRuntime.NEMO_CTC,
@@ -169,7 +186,7 @@ object OfflineModels {
             dir = "models/en-fastconformer-large-int8",
             // sherpa-onnx's INT8 export of nvidia/stt_en_fastconformer_ctc_large, renamed to model.onnx.
             files = ctcFiles("en-fastconformer-large-int8", 131_652_491L, "4cfe030e52d0c7022c9c92856ab34139469adc9ab1349ef496fd3e0f95ed7199", 11_433L, "89c165b98df7af718ec0e872177279bfad4ade51331f1be92753c9583a1ef30d"),
-            peakRamMb = 444, license = "CC-BY-4.0",
+            peakRamMb = 444, license = "CC-BY-4.0", fallbackOnly = true,
         ),
         // Not offered any more, kept so that people who downloaded it before the choice keep offline dictation
         // without a new download. It is listed only while it is the one in use.
@@ -220,14 +237,16 @@ object OfflineModels {
     fun byId(id: String?): OfflineModelSpec? = all.firstOrNull { it.id == id }
 
     /** Each language's default for a new user: the light one (small download, runs on every phone). */
-    private val DEFAULTS = mapOf("fa" to "rizeh-v15", "en" to "en-conformer-small")
+    private val DEFAULTS = mapOf("fa" to "rizeh-v15", "en" to "tiny-en")
 
     /**
      * The model for [language]: the saved choice when it is a model of that language; with none, the light Persian
      * model when it is already on the phone (users from before the choice keep it, no new download), else the default.
+     * A saved model that is not offered on this phone any more counts only while it is there ([savedReady]): deleted, it
+     * is not downloaded again, the default is.
      */
-    fun resolve(language: String, saved: String?, legacyReady: Boolean, abis: List<String> = deviceAbis()): OfflineModelSpec {
-        byId(saved)?.takeIf { it.language == language && it.runsOn(abis) }?.let { return it }
+    fun resolve(language: String, saved: String?, legacyReady: Boolean, abis: List<String> = deviceAbis(), savedReady: Boolean = true): OfflineModelSpec {
+        byId(saved)?.takeIf { it.language == language && it.runsOn(abis) && (savedReady || it in forLanguage(language, abis)) }?.let { return it }
         if (language == "fa" && legacyReady) return byId(LEGACY_ID)!!
         return byId(DEFAULTS[language])?.takeIf { it.runsOn(abis) } ?: forLanguage(language, abis).first()
     }
@@ -269,7 +288,10 @@ object OfflineModels {
     /** The model of [language] (by default the offline language). */
     fun current(context: Context, language: String = language(context)): OfflineModelSpec {
         val saved = prefs(context).getString(keyModel(language), null)
-        return resolve(language, saved, legacyReady = saved == null && language == "fa" && legacyReady(context))
+        return resolve(
+            language, saved, legacyReady = saved == null && language == "fa" && legacyReady(context),
+            savedReady = byId(saved)?.let { OfflineModel.isReady(context, it) } == true,
+        )
     }
 
     fun setCurrent(context: Context, model: OfflineModelSpec) {
@@ -308,12 +330,14 @@ object OfflineModel {
         deleteRemoved(context)
     }
 
-    /** Folders of models that left the catalog: koochik-plus, 175 MB (owner, 31 Dec 2026: removed entirely). */
-    private val REMOVED_DIRS = listOf("models/shenava-koochik-plus-int8")
+    /** Models that left the catalog, by folder: koochik-plus, 175 MB (owner, 31 Dec 2026: removed entirely). */
+    private val REMOVED_DIRS = mapOf("models/shenava-koochik-plus-int8" to "koochik-plus")
 
     /** Frees the space of models the app can no longer use. Called once another model is on the phone. */
-    fun deleteRemoved(context: Context) = REMOVED_DIRS.forEach { dir ->
-        listOfNotNull(context.getExternalFilesDir(null)?.let { File(it, dir) }, File(context.filesDir, dir)).forEach { it.deleteRecursively() }
+    fun deleteRemoved(context: Context) = REMOVED_DIRS.forEach { (dir, id) ->
+        val there = listOfNotNull(context.getExternalFilesDir(null)?.let { File(it, dir) }, File(context.filesDir, dir)).filter { it.exists() }
+        there.forEach { it.deleteRecursively() }
+        if (there.isNotEmpty()) Monitoring.event("offline_model_deleted", mapOf("model" to id, "reason" to "removed_from_app"))
     }
 
     /** Where a new download of [model] is written. */

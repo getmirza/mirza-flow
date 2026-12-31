@@ -95,9 +95,9 @@ class MirzaEnglishVoiceTest {
     private fun row(v: View) = views(v).first { it.contentDescription?.toString() == "مدل صوتی انگلیسی" }
 
     @Test fun `the model is the light English one of the offline models, and a phone that speaks English has it on the first row`() {
-        assertEquals("en-conformer-small", MirzaEnglishVoice.model(context).id)
+        assertEquals("tiny-en", MirzaEnglishVoice.model(context).id)
         assertTrue(MirzaEnglishVoice.offered(context))
-        assertEquals("the model and the engine", 55, MirzaEnglishVoice.missingMb(context))
+        assertEquals("the model alone, no engine", 37, MirzaEnglishVoice.missingMb(context))
         OfflineModels.setLanguage(context, "en")
         assertFalse("«مدل صوتی» is this model there", MirzaEnglishVoice.offered(context))
         assertNull(MirzaEnglishVoice.missingMb(context))
@@ -108,7 +108,7 @@ class MirzaEnglishVoiceTest {
 
     @Test fun `asked for now it starts at once, and the spoken language stays`() {
         MirzaEnglishVoice.download(context, wifiOnly = false, surface = "test")
-        assertEquals(listOf("en-conformer-small"), started.map { it.id })
+        assertEquals(listOf("tiny-en"), started.map { it.id })
         assertTrue(MirzaEnglishVoice.wanted(context))
         assertFalse(MirzaEnglishVoice.waitsForWifi(context))
         assertNull("asked for: not offered again", MirzaEnglishVoice.missingMb(context))
@@ -150,14 +150,14 @@ class MirzaEnglishVoiceTest {
         assertFalse(MirzaEnglishVoice.ready(context))
         assertFalse(OfflineModel.isReady(context, MirzaEnglishVoice.model(context)))
         assertTrue("the engine stays", EnginePack.isInstalled(context))
-        assertEquals("can be offered again", 46, MirzaEnglishVoice.missingMb(context))
+        assertEquals("can be offered again", 37, MirzaEnglishVoice.missingMb(context))
     }
 
     @Test fun `the page has a row for it with its size, and a tap downloads it`() {
         val (_, view) = page()
-        assertTrue(texts(view).toString(), texts(view).containsAll(listOf("مدل صوتی انگلیسی", "✗ نصب نشده، ۵۵ مگابایت", "برای دیکته‌ی انگلیسی بدون اینترنت.")))
+        assertTrue(texts(view).toString(), texts(view).containsAll(listOf("مدل صوتی انگلیسی", "✗ نصب نشده، ۳۷ مگابایت", "برای دیکته‌ی انگلیسی بدون اینترنت.")))
         row(view).performClick()
-        assertEquals(listOf("en-conformer-small"), started.map { it.id })
+        assertEquals(listOf("tiny-en"), started.map { it.id })
         assertTrue(MirzaEnglishVoice.wanted(context))
     }
 
@@ -177,7 +177,7 @@ class MirzaEnglishVoiceTest {
     @Test fun `the row says what a download the person asked for waits for`() {
         fun row(ok: Boolean = false, downloading: Boolean = false, percent: Int? = null, error: String? = null, wanted: Boolean = false, wifiOnly: Boolean = false) =
             MirzaModelsStatus.englishVoice(ok, downloading, percent, error, wanted, wifiOnly, mb = 55)
-        assertEquals("✗ نصب نشده، ۵۵ مگابایت", row())
+        assertEquals("✗ نصب نشده، ۳۷ مگابایت", row())
         assertEquals("منتظر وای‌فای؛ برای دانلود الان بزنید", row(wanted = true, wifiOnly = true))
         assertEquals("در صف دانلود…", row(wanted = true))
         assertEquals("دانلود ۴۰٪", row(downloading = true, percent = 40, wanted = true))

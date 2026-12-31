@@ -8,14 +8,40 @@ import org.junit.Test
 class OfflineModelChoiceTest {
     // Owner, 16 Nov: Persian and English, three models each to download, one in use per language.
     // Owner, 3 Dec: Shenava Rizeh v1.5 replaces the three Persian models (more accurate than all of them, and small).
-    @Test fun `Persian offers Rizeh v1_5 alone, English three models light to accurate`() {
+    // Owner, 31 Dec: Telegram's TinyASR replaces the three English ones.
+    @Test fun `each language offers its tinyasr model alone`() {
         assertEquals(listOf("fa", "en"), OfflineModels.languages)
         assertEquals(listOf("rizeh-v15"), OfflineModels.forLanguage("fa").map { it.id })
-        assertEquals(listOf("en-conformer-small", "en-conformer-medium", "en-fastconformer-large"), OfflineModels.forLanguage("en").map { it.id })
-        val english = OfflineModels.forLanguage("en")
-        assertEquals(listOf("سبک", "متعادل", "دقیق"), english.map { it.label() })
-        assertEquals(english.map { it.downloadBytes }.sorted(), english.map { it.downloadBytes })
-        assertEquals(english.map { it.peakRamMb }.sorted(), english.map { it.peakRamMb })
+        assertEquals(listOf("tiny-en"), OfflineModels.forLanguage("en").map { it.id })
+        val english = OfflineModels.byId("tiny-en")!!
+        assertEquals("en", english.language)
+        assertTrue(english.recommended)
+        assertTrue(english.runtime.isLive)
+        assertEquals("no engine pack", 37, OfflineModels.downloadMb(english, packInstalled = false))
+    }
+
+    @Test fun `a phone without tinyasr keeps the three earlier English models, light to accurate`() {
+        for (abi in listOf("armeabi-v7a", "x86_64")) {
+            val english = OfflineModels.forLanguage("en", listOf(abi))
+            assertEquals(listOf("en-conformer-small", "en-conformer-medium", "en-fastconformer-large"), english.map { it.id })
+            assertEquals(listOf("سبک", "متعادل", "دقیق"), english.map { it.label() })
+            assertEquals(english.map { it.downloadBytes }.sorted(), english.map { it.downloadBytes })
+            assertEquals("en-conformer-small", OfflineModels.resolve("en", saved = null, legacyReady = false, abis = listOf(abi)).id)
+            assertEquals("en-conformer-small", OfflineModels.resolve("en", saved = "tiny-en", legacyReady = false, abis = listOf(abi)).id)
+        }
+    }
+
+    @Test fun `a phone that kept an earlier English model keeps using it, beside the new one`() {
+        val arm64 = listOf("arm64-v8a")
+        val kept = OfflineModels.resolve("en", saved = "en-conformer-medium", legacyReady = false, abis = arm64)
+        assertEquals("en-conformer-medium", kept.id)
+        assertEquals(listOf("tiny-en", "en-conformer-medium"), OfflineModels.listed("en", kept, arm64).map { it.id })
+        assertFalse("the note is about this language's model", OfflineCard.recommendedNotice("en", 37).contains("شنوا"))
+    }
+
+    @Test fun `a tinyasr model is not shared as a file - the pack carries the other engine`() {
+        assertFalse(OfflinePackShare.shareable("tiny-en"))
+        assertTrue(OfflinePackShare.shareable("en-conformer-small"))
     }
 
     @Test fun `a 32-bit phone cannot run Rizeh and gets the two earlier Persian models`() {
@@ -111,15 +137,24 @@ class OfflineModelChoiceTest {
 
     @Test fun `a new user gets each language's default`() {
         assertEquals("rizeh-v15", OfflineModels.resolve("fa", saved = null, legacyReady = false).id)
-        assertEquals("en-conformer-small", OfflineModels.resolve("en", saved = null, legacyReady = false).id)
+        assertEquals("tiny-en", OfflineModels.resolve("en", saved = null, legacyReady = false).id)
     }
 
     @Test fun `the saved choice wins only for its own language, and an unknown id falls back safely`() {
         assertEquals("koochik", OfflineModels.resolve("fa", saved = "koochik", legacyReady = true).id)
-        assertEquals("en-conformer-small", OfflineModels.resolve("en", saved = "koochik", legacyReady = false).id)
+        assertEquals("tiny-en", OfflineModels.resolve("en", saved = "koochik", legacyReady = false).id)
         assertEquals("rizeh-pizeh", OfflineModels.resolve("fa", saved = "gone-model", legacyReady = true).id)
         // A model of an earlier test build that is no longer in the catalog falls back to the default.
-        assertEquals("en-conformer-small", OfflineModels.resolve("en", saved = "parakeet-110m-en", legacyReady = false).id)
+        assertEquals("tiny-en", OfflineModels.resolve("en", saved = "parakeet-110m-en", legacyReady = false).id)
+    }
+
+    // Review, 31 Dec: deleting an old English model must not bring the old one back with the next download.
+    @Test fun `a replaced model is used while it is on the phone, and not downloaded again once deleted`() {
+        val arm64 = listOf("arm64-v8a")
+        assertEquals("en-conformer-medium", OfflineModels.resolve("en", "en-conformer-medium", legacyReady = false, savedReady = true, abis = arm64).id)
+        assertEquals("tiny-en", OfflineModels.resolve("en", "en-conformer-medium", legacyReady = false, savedReady = false, abis = arm64).id)
+        // On a phone where it is still offered, the choice stays (its download may be under way).
+        assertEquals("en-conformer-medium", OfflineModels.resolve("en", "en-conformer-medium", legacyReady = false, savedReady = false, abis = listOf("armeabi-v7a")).id)
     }
 
     // Owner, 31 Dec: koochik-plus is removed entirely; a phone that used it goes to its language's default.
@@ -157,6 +192,6 @@ class OfflineModelChoiceTest {
     // Review of alpha73: the note names the new model, not only «پیشنهادی».
     @Test fun `the switch note names the recommended model`() {
         assertEquals("مدل پیشنهادی (شنوا ریزه ۱٫۵) تازه است: دقیق‌تر و کم‌حجم‌تر، با متن همان لحظه. یک بار حدود ۳۷ مگابایت دانلود می‌شود و جای مدل فعلی را می‌گیرد.",
-            OfflineCard.recommendedNotice(37))
+            OfflineCard.recommendedNotice("fa", 37))
     }
 }

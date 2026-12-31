@@ -153,6 +153,31 @@ class OfflineModelsOnDeviceTest {
         File(root, "live-results.txt").writeText(report.toString())
     }
 
+    /**
+     * The models that run on the engine inside the app (no engine pack): each hears a clip of its own language. Push the
+     * models to `models/<their dir>/` and the clips to `device-test/fa-short.f32` and `device-test/en-short.f32`.
+     */
+    @Test
+    fun tinyAsrModelsHearTheirLanguage() {
+        assumeTrue("device-test files not pushed", File(root, "en-short.f32").isFile)
+        val lines = OfflineModels.languages.mapNotNull { OfflineModels.resolve(it, saved = null, legacyReady = false) }
+            .filter { it.runtime == ModelRuntime.TINYASR }.map { spec ->
+                OfflineModels.setLanguage(context, spec.language)
+                OfflineModels.setCurrent(context, spec)
+                val engine = OfflineEngine.get(context)
+                engine.release()
+                engine.prepare()
+                val speech = clip("${spec.language}-short")
+                val t = System.currentTimeMillis()
+                val text = engine.decode(speech)
+                val ms = System.currentTimeMillis() - t
+                engine.release()
+                "${spec.id}\taudio=${speech.size / 16}ms\tdecode=${ms}ms\ttext=$text".also { Log.i(TAG, it) }
+            }
+        File(root, "tiny-results.txt").writeText(lines.joinToString("\n"))
+        assertTrue(lines.toString(), lines.size == 2 && lines[0].contains(Regex("[\u0600-\u06FF]{3}")) && lines[1].contains(Regex("text=.*[A-Za-z]{3}")))
+    }
+
     private companion object {
         const val TAG = "OfflineModelsOnDevice"
     }
