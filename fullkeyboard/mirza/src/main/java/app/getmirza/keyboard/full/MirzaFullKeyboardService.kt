@@ -43,6 +43,8 @@ import app.getmirza.qalam.VoicePanel
 import app.getmirza.qalam.tr
 import android.view.inputmethod.ExtractedTextRequest
 import com.anysoftkeyboard.api.KeyCodes
+import com.anysoftkeyboard.dictionaries.Dictionary
+import com.anysoftkeyboard.dictionaries.DictionaryBackgroundLoader
 import com.anysoftkeyboard.keyboards.AnyKeyboard
 import com.anysoftkeyboard.keyboards.Keyboard
 import com.anysoftkeyboard.keyboards.views.AnyKeyboardViewBase
@@ -55,6 +57,9 @@ import com.menny.android.anysoftkeyboard.SoftKeyboard
 private val PAD_KINDS = setOf(FieldKind.PHONE, FieldKind.NUMBER, FieldKind.ONE_TIME_CODE, FieldKind.CARD)
 
 /** Fields that open with the keys, whatever mode was left (password: spec پ۹; phone and e-mail: owner, 23 Dec 2026). */
+/** The languages whose missing word list this process already reported. */
+private val wordListsReported = HashSet<String>()
+
 private val KEYS_KINDS = setOf(FieldKind.PASSWORD, FieldKind.PHONE, FieldKind.EMAIL)
 
 /**
@@ -2829,6 +2834,31 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val ask = ++lmAsk // a model answer still on its way was for the strip before this one
         showSuggestions(suggestions, highlightedSuggestionIndex, emptyList())
         askLm(ask, suggestions, highlightedSuggestionIndex)
+    }
+
+    /**
+     * A word list that ends its load while a word is typed fills the strip at once (it stayed empty until the next key),
+     * and one that could not be read is reported once a process for each language: the language and the reason only.
+     */
+    override fun getDictionaryLoadedListener(currentAlphabetKeyboard: AnyKeyboard): DictionaryBackgroundLoader.Listener {
+        val engine = super.getDictionaryLoadedListener(currentAlphabetKeyboard)
+        val language = currentAlphabetKeyboard.defaultDictionaryLocale.orEmpty()
+        return object : DictionaryBackgroundLoader.Listener {
+            override fun onDictionaryLoadingStarted(dictionary: Dictionary) = engine.onDictionaryLoadingStarted(dictionary)
+            override fun onDictionaryLoadingDone(dictionary: Dictionary) {
+                engine.onDictionaryLoadingDone(dictionary)
+                if (dictionary.isLoadedEmpty) wordListMissing(language, "empty")
+                if (offered.size <= 1 && isCurrentlyPredicting()) postUpdateSuggestions()
+            }
+            override fun onDictionaryLoadingFailed(dictionary: Dictionary, exception: Throwable) {
+                engine.onDictionaryLoadingFailed(dictionary, exception)
+                wordListMissing(language, exception.javaClass.simpleName)
+            }
+        }
+    }
+
+    private fun wordListMissing(language: String, reason: String) {
+        if (wordListsReported.add(language)) app.getmirza.qalam.Monitoring.event("full_word_list_missing", mapOf("language" to language, "reason" to reason))
     }
 
     // ---- Next words and completions from the language model (test build, MirzaNextWordLm) ---------------------------

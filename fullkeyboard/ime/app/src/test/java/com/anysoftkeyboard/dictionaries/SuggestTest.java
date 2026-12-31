@@ -946,4 +946,64 @@ public class SuggestTest {
     Assert.assertEquals("hellonworld", suggestions.get(0).toString());
     Assert.assertEquals(-1, mUnderTest.getLastValidSuggestionIndex());
   }
+
+  private List<String> suggestionsFor(String typed, List<Pair<String, Integer>> words) {
+    mUnderTest.setCorrectionMode(true, 2, 3, false);
+    Mockito.doAnswer(
+            invocation -> {
+              final Dictionary.WordCallback callback = invocation.getArgument(1);
+              final Dictionary dictionary = Mockito.mock(Dictionary.class);
+              for (Pair<String, Integer> word : words) {
+                callback.addWord(
+                    word.first.toCharArray(), 0, word.first.length(), word.second, dictionary);
+              }
+              return null;
+            })
+        .when(mProvider)
+        .getSuggestions(Mockito.any(), Mockito.any());
+    WordComposer wordComposer = new WordComposer();
+    typeWord(wordComposer, typed);
+    final List<String> result = new java.util.ArrayList<>();
+    for (CharSequence word : mUnderTest.getSuggestions(wordComposer)) result.add(word.toString());
+    return result;
+  }
+
+  @Test
+  public void testCommonLongCompletionComesBeforeRareWordOfCloseLength() {
+    // the answer of the phone's own English list for "avail"
+    Assert.assertEquals(
+        Arrays.asList("avail", "available", "availability", "availed", "availing"),
+        suggestionsFor(
+            "avail",
+            Arrays.asList(
+                Pair.create("avail", 71442),
+                Pair.create("available", 36936),
+                Pair.create("availability", 28674),
+                Pair.create("availed", 17253),
+                Pair.create("availing", 13365))));
+    Assert.assertEquals(0, mUnderTest.getLastValidSuggestionIndex());
+  }
+
+  @Test
+  public void testWordThatSpaceWritesKeepsItsPlaceBeforeCompletions() {
+    Assert.assertEquals(
+        Arrays.asList("diffe", "differ", "different", "differs"),
+        suggestionsFor(
+            "diffe",
+            Arrays.asList(
+                Pair.create("different", 400),
+                Pair.create("differ", 120),
+                Pair.create("differs", 100))));
+    Assert.assertEquals(1, mUnderTest.getLastValidSuggestionIndex());
+  }
+
+  @Test
+  public void testOrderOfPersianWordsDoesNotChange() {
+    Assert.assertEquals(
+        Arrays.asList("کتاب", "کتابی", "کتابخانه"),
+        suggestionsFor(
+            "کتاب",
+            Arrays.asList(
+                Pair.create("کتاب", 900), Pair.create("کتابخانه", 400), Pair.create("کتابی", 20))));
+  }
 }

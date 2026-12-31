@@ -32,8 +32,8 @@ object MirzaEnglishOffer {
     const val DAYS = 7
     /** Of the letters typed in [DAYS] days, at least this share is English. */
     const val MIN_SHARE_PERCENT = 30
-    /** And at least this many English words were typed in those days. */
-    const val MIN_WORDS = 200
+    /** And at least this many English words were typed in those days: reached on a first day of writing English (owner, 31 Dec 2026). */
+    val MIN_WORDS: Int get() = app.getmirza.qalam.RemoteFlags.number(app.getmirza.qalam.RemoteFlags.ENGLISH_OFFER_WORDS)
     val EVERY_MS: Long get() = app.getmirza.qalam.RemoteFlags.number(app.getmirza.qalam.RemoteFlags.ENGLISH_OFFER_DAYS) * DAY_MS
     val MAX_SHOWN: Int get() = app.getmirza.qalam.RemoteFlags.number(app.getmirza.qalam.RemoteFlags.ENGLISH_OFFER_MAX)
     const val MAX_NOT_NOW = 2
@@ -320,6 +320,7 @@ class MirzaEnglishOfferBar(private val context: Context, private val notice: (St
                 if (bar?.showOffer(true) != true) { bar?.showOffer(false); return@post }
                 showing = true
                 MirzaEnglishOffer.markShown(context, now)
+                report("shown")
             }
         }
     }
@@ -369,6 +370,7 @@ class MirzaEnglishOfferBar(private val context: Context, private val notice: (St
         }
         MirzaEnglishOffer.markDone(context)
         hide()
+        report("download")
         ask(wifiOnly = false)
         notice(MirzaEnglishOffer.STARTED(parts))
     }
@@ -385,12 +387,18 @@ class MirzaEnglishOfferBar(private val context: Context, private val notice: (St
         if (meteredStep) {
             // «با وای‌فای»: the person wants the model, only not on this line.
             MirzaEnglishOffer.markDone(context)
+            report("on_wifi")
             ask(wifiOnly = true)
             notice(MirzaEnglishOffer.WAITS_WIFI(parts))
         } else {
             MirzaEnglishOffer.markNotNow(context)
+            report("not_now")
         }
     }
+
+    /** What became of the offer: the step alone, never a count of what was typed. */
+    private fun report(step: String) =
+        app.getmirza.qalam.Monitoring.event("full_english_offer", mapOf("step" to step, "min_words" to MirzaEnglishOffer.MIN_WORDS))
 
     companion object {
         const val ROW_TAG = "english_offer_row"

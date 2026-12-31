@@ -314,6 +314,11 @@ public class ResourceBinaryDictionary extends Dictionary {
   }
 
   @Override
+  public boolean isLoadedEmpty() {
+    return !isLoading() && !isClosed() && mNativeDictPointer.get() == 0L;
+  }
+
+  @Override
   public boolean isValidWord(CharSequence word) {
     if (word == null || isLoading() || isClosed()) return false;
     char[] chars = word.toString().toCharArray();

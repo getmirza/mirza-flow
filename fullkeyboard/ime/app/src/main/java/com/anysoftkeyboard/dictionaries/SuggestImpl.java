@@ -71,6 +71,9 @@ public class SuggestImpl implements Suggest {
   private boolean mEnabledSuggestions;
   private boolean mSplitWords;
 
+  /** Mirza: from this many typed letters, a longer word that begins with them is ranked by its use. */
+  private static final int COMPLETION_MIN_TYPED = 3;
+
   @VisibleForTesting
   public SuggestImpl(@NonNull SuggestionsProvider provider) {
     mSuggestionsProvider = provider;
@@ -286,6 +289,7 @@ public class SuggestImpl implements Suggest {
       mSubWordDictionaryWordCallback.performSubWordsMatching(wordComposer, mSuggestionsProvider);
     // contacts, user and main dictionaries
     mSuggestionsProvider.getSuggestions(wordComposer, mTypingDictionaryWordCallback);
+    rankLatinCompletions();
 
     // now, we'll look at the next-words-suggestions list, and add all the ones that begins
     // with the typed word. These suggestions are top priority, so they will be added
@@ -309,6 +313,50 @@ public class SuggestImpl implements Suggest {
     IMEUtil.removeDupes(mSuggestions, mStringPool);
 
     return mSuggestions;
+  }
+
+  /**
+   * Mirza: words close in length to the typed one get a bonus as possible fixes, so for "avail" the rare "availed" and
+   * "avails" came before "available" and "availability", which did not fit in the strip. For Latin letters the words
+   * after the one space writes are ordered by their own frequency; longer words that begin with the typed letters
+   * compete with the fixes. The word space writes, and its place, do not change.
+   */
+  private void rankLatinCompletions() {
+    if (mLowerOriginalWord.length() < COMPLETION_MIN_TYPED
+        || Character.UnicodeScript.of(mLowerOriginalWord.charAt(0))
+            != Character.UnicodeScript.LATIN) {
+      return;
+    }
+    final int first = Math.max(mCorrectSuggestionIndex, 0) + 1;
+    final int count = Math.min(mSuggestions.size(), mPriorities.length);
+    for (int i = first; i < count; i++) {
+      final CharSequence word = mSuggestions.get(i);
+      final int rank = completionRank(word, mPriorities[i]);
+      int to = i;
+      // stable: equal ranks keep the order they came in
+      while (to > first && mPriorities[to - 1] < rank) {
+        mPriorities[to] = mPriorities[to - 1];
+        to--;
+      }
+      mPriorities[to] = rank;
+      if (to != i) mSuggestions.add(to, mSuggestions.remove(i));
+    }
+  }
+
+  private int completionRank(CharSequence word, int priority) {
+    if (priority >= POSSIBLE_FIX_THRESHOLD_FREQUENCY) {
+      return priority - POSSIBLE_FIX_THRESHOLD_FREQUENCY;
+    }
+    return startsWithTyped(word) ? priority : -1;
+  }
+
+  private boolean startsWithTyped(CharSequence word) {
+    final int length = mLowerOriginalWord.length();
+    if (word.length() < length) return false;
+    for (int i = 0; i < length; i++) {
+      if (Character.toLowerCase(word.charAt(i)) != mLowerOriginalWord.charAt(i)) return false;
+    }
+    return true;
   }
 
   @Override

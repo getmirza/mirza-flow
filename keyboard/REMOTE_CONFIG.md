@@ -35,7 +35,7 @@
 | خاموش و روشن کردن پیشنهادها و هشدارها | تنظیم یا فهرست خاموش | `clip_chip`، `english_offer`، `model_offer`، `rating_prompt`، `occasions`، `vault_offer`، `risk_warning`، `autofill`، `floating`، `clip_held`، `writing_hint`، `word_at_open`، `word_selected`، `private_notice` |
 | سکوتی که دیکته را تمام می‌کند (میلی‌ثانیه) | تنظیم | `silence_min_ms`، `silence_max_ms`، `silence_unfinished_ms`، `silence_open_ms`، `words_quiet_ms` |
 | صبر و جابه‌جایی مسیر دیکته | تنظیم | `link_stall_ms`، `link_first_ms`، `finish_wait_ms`، `answer_wait_ms`، `phone_beside_ms`، `packets_fair_ms`، `packets_silent_ms`، `packets_limit_ms`، `way_failed_min`، `way_stalled_min`، `slow_notice_ms` |
-| فاصله و شمار پیشنهادها | تنظیم | `english_offer_days`، `english_offer_max`، `rating_later_days` |
+| فاصله و شمار پیشنهادها | تنظیم | `english_offer_days`، `english_offer_max`، `english_offer_words`، `rating_later_days` |
 | متن شش پیام در نسخه‌های تا ۱.۲.۱۲: تمام شدن زمان، «وارد نشده‌اید»، پیشنهاد دانلود مدل، خاموش بودن دیکته، خاموش بودن ردیف «میرزا»، خطای سرور | تنظیم، بخش `texts` | `no_credit`، `signed_out`، `suggest_download`، `dictation_off`، `rewrite_off`، `server_error` |
 | بسته‌ی استیکر تازه، نسخه‌ی تازه‌ی یک بسته، پس گرفتن بسته | فهرست بسته‌ها | `stickers` |
 | جدول‌های موجود (واژه‌نامه، نیم‌فاصله، واژه‌ی بعدی، متن‌های ایرانی، مدل واژه‌ی بعدی) | فهرست بسته‌ها، مثل قبل ولی امضاشده | — |

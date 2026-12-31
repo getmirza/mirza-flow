@@ -1374,6 +1374,11 @@ public abstract class Dictionary {
     mSupportsGestureTyping = supportsGestureTyping;
   }
 
+  /** Mirza: the load ended but there is no word list to read (its library or file could not be opened). */
+  public boolean isLoadedEmpty() {
+    return false;
+  }
+
   protected boolean isLoading() {
     return mLoadingResources;
   }
