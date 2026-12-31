@@ -17,6 +17,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import app.getmirza.dictation.R as DictR
 import app.getmirza.keyboard.R as KbR
+import app.getmirza.qalam.RemoteFlags
 import app.getmirza.qalam.ProgressRing
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.tr
@@ -245,7 +246,7 @@ class MirzaClipboardPanel(
     }
 
     private fun renderNotKept() {
-        val why = clipboard.notKept()
+        val why = clipboard.notKept()?.takeIf { RemoteFlags.on(RemoteFlags.PRIVATE_NOTICE) }
         if (why == notKeptShown) return
         notKeptShown = why
         notKept.removeAllViews()

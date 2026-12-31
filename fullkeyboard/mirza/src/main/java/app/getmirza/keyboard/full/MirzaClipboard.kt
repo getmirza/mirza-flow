@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.getmirza.dictation.R as DictR
 import app.getmirza.keyboard.R as KbR
+import app.getmirza.qalam.RemoteFlags
 import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.tr
@@ -260,7 +261,7 @@ class MirzaClipboard(
     fun heldClip(): HeldClip? = readSystemClip()?.let(::heldOf)
 
     private fun heldOf(clip: SystemClip): HeldClip? {
-        if (personPrivate() || clip.key == heldDone) return null
+        if (!RemoteFlags.on(RemoteFlags.CLIP_HELD) || personPrivate() || clip.key == heldDone) return null
         val left = MirzaClipChip.FRESH_MS - (System.currentTimeMillis() - clip.copiedAt)
         if (left <= 0 || left > MirzaClipChip.FRESH_MS) return null
         val verdict = verdictFor(clip, heard = false)

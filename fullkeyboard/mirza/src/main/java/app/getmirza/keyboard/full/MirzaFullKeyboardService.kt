@@ -918,6 +918,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         layerWord = null
         clearOwnWords()
         mainHandler.removeCallbacks(wordAtOpen)
+        mainHandler.removeCallbacks(selectionOffer)
+        selectedWord = null
         clip?.onFinishInput()
         words?.flush() // off the typing path: the reporter sends on its own thread (spec ا۶)
         shots?.shots?.onFinishInput()
@@ -1047,7 +1049,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     private fun nextWritingHint(primaryCode: Int): MirzaWritingHint.Hint? {
-        if (primaryCode.toChar() !in " .،؛؟!" || !MirzaTypoFix.persianActive) return null
+        if (!RemoteFlags.on(RemoteFlags.WRITING_HINT) || primaryCode.toChar() !in " .،؛؟!" || !MirzaTypoFix.persianActive) return null
         if (keepsNothing() || fieldDigits.field.kind != FieldKind.TEXT || appAskedNoSuggestions) return null
         // Before the field is read: nothing to find for someone who turned it off or muted every kind.
         if (MirzaWritingHint.Kind.entries.none { MirzaWritingHint.offers(this, it) }) return null
@@ -1661,6 +1663,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val ic = editConnection ?: return@Runnable
         // Typing that already started is left alone, and so is a selection.
         if (currentComposedWord.typedWord.isNotEmpty()) return@Runnable
+        if (!ic.getSelectedText(0).isNullOrEmpty()) return@Runnable offerForSelection()
+        if (!RemoteFlags.on(RemoteFlags.WORD_AT_OPEN)) return@Runnable
         // Only a cursor inside a word, as a tap on it leaves it. At a word's end (a draft, a field just opened) the bar
         // keeps its paste chip, update line and buttons. One character each side: the field is not read further.
         fun letter(text: CharSequence?, last: Boolean) = !text.isNullOrEmpty() && !isWordSeparator((if (last) text.last() else text.first()).code)
@@ -1672,6 +1676,31 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // The field's start as it was at the first open may be stale: with it the bar keeps the tools over the words.
         cursorAtStart = false
         performRestartWordSuggestion(ic)
+    }
+
+    /** The word the strip is offering replacements for, while the person has it selected. */
+    private var selectedWord: String? = null
+    private val selectionOffer = Runnable { offerForSelection() }
+
+    /** A whole word selected (owner, 31 Dec 2026: select the misspelled word and pick the right one). Nothing is
+     *  composed or moved: the selection stays as the person made it, and typing over it works as before. */
+    private fun offerForSelection() {
+        if (!RemoteFlags.on(RemoteFlags.WORD_SELECTED) || fieldDigits.field.kind == FieldKind.PASSWORD) return
+        val ic = editConnection ?: return
+        val word = ic.getSelectedText(0)?.toString() ?: return
+        fun letter(c: Char) = c == '\u200c' || !isWordSeparator(c.code)
+        if (word.length !in 2..MAX_SELECTED || !word.all(::letter)) return
+        // A part of a longer word is not replaced.
+        if (ic.getTextBeforeCursor(1, 0)?.lastOrNull()?.let(::letter) == true) return
+        if (ic.getTextAfterCursor(1, 0)?.firstOrNull()?.let(::letter) == true) return
+        val list = mirzaSuggestionsFor(word)
+        if (list.none { it.toString() != word }) return
+        lmAsk++
+        selectedWord = word
+        super.setSuggestions(list, -1)
+        topBar?.setSuggestionsVisible(MirzaTopBarPolicy.showSuggestions(list.size, false))
+        syncTopBarVisibility()
+        Monitoring.event(SELECTED_WORD_EVENT, mapOf("result" to "shown"))
     }
 
     /** The paste chip that typing moved aside comes back to an emptied field. */
@@ -2066,6 +2095,15 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     override fun pickSuggestionManually(index: Int, suggestion: CharSequence, withAutoSpaceEnabled: Boolean) {
         lmAsk++ // a model answer on its way was for the text before this pick
+        selectedWord?.takeIf { !handlingKey }?.let { word ->
+            selectedWord = null
+            val ic = editConnection
+            if (ic != null && ic.getSelectedText(0)?.toString() == word && suggestion.toString() != word) {
+                ic.commitText(suggestion, 1)
+                Monitoring.event(SELECTED_WORD_EVENT, mapOf("result" to "picked"))
+            }
+            return clearSuggestions()
+        }
         dotCorrected = null
         mirzaCheckComposingLost()
         // By place in the strip, not by label: two masked or cut labels can be the same (review of #85).
@@ -3144,7 +3182,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (topBar?.isAiOpen == true) syncFieldEmpty()
         if (newSelStart == 0 && newSelEnd == 0) offerPasteAgainIfEmpty()
         voicePanel.onSelectionReported(newSelStart, newSelEnd, candidatesStart) // an editor change ends a voice command's undo (V5, review 3)
+        mainHandler.removeCallbacks(selectionOffer)
+        if (selectedWord != null) {
+            selectedWord = null
+            clearSuggestions()
+        }
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // After the engine: it drops the strip for a selection. Dragging the handles reports many times over.
+        if (newSelStart != newSelEnd) mainHandler.postDelayed(selectionOffer, SELECTION_SETTLE_MS)
         if (parenOpened) parenOpenedReport(newSelStart, newSelEnd) // پ۱۴
         if (bracketKey != 0) bracketReport(newSelStart, newSelEnd)
         // Moving the cursor away from the word ends its whole-word backspace (spec پ۴ب).
@@ -5114,6 +5159,9 @@ private const val CARET_LOOK_AHEAD = 512
 private const val WRITING_HINT_READ = 48
         /** After the keyboard opens: the keys are on screen by then. */
         const val WORD_AT_OPEN_MS = 300L
+        private const val SELECTION_SETTLE_MS = 150L
+        private const val MAX_SELECTED = 32
+        const val SELECTED_WORD_EVENT = "keyboard_selected_word"
 private const val T3_CODE_PACKAGE = "com.t3tools.t3code"
 private const val MIN_SWAPPED = 4
 /** How long the phone's lock may take before the password is no longer put in. */

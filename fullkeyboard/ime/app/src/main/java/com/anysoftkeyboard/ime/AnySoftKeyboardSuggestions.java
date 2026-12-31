@@ -1943,6 +1943,21 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     }
   }
 
+  /** Mirza: the suggestions for a word the person selected; nothing is composed or changed. */
+  protected List<CharSequence> mirzaSuggestionsFor(String word) {
+    if (!isPredictionOn() || !mShowSuggestions) return Collections.emptyList();
+    final WordComposer composer = new WordComposer();
+    final int[] nearBy = new int[1];
+    for (int index = 0; index < word.length(); index += Character.charCount(nearBy[0])) {
+      nearBy[0] = word.codePointAt(index);
+      composer.add(nearBy[0], nearBy);
+    }
+    final List<CharSequence> list = new ArrayList<>(mSuggest.getSuggestions(composer));
+    final SuggestionRewriter rewriter = sMirzaSuggestionRewriter;
+    if (rewriter != null) rewriter.rewrite(composer.getTypedWord(), list, -1, false);
+    return list;
+  }
+
   public void pickSuggestionManually(int index, CharSequence suggestion) {
     pickSuggestionManually(index, suggestion, mAutoSpace);
   }

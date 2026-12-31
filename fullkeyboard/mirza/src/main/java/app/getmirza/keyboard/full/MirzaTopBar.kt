@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.getmirza.dictation.R as DictR
 import app.getmirza.keyboard.R as KbR
+import app.getmirza.qalam.RemoteFlags
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.tr
 
@@ -557,6 +558,7 @@ class MirzaTopBar(
     }
 
     fun showPrivate(show: Boolean) {
+        @Suppress("NAME_SHADOWING") val show = show && RemoteFlags.on(RemoteFlags.PRIVATE_NOTICE)
         if (showingPrivate == show) return
         showingPrivate = show
         toolsOnPurpose = false

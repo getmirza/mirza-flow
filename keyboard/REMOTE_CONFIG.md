@@ -32,7 +32,7 @@
 | برگرداندن همه‌ی متن‌ها به متن خود برنامه، ظرف یک ساعت | فهرست خاموش | `remote_words` |
 | خاموش و روشن کردن تکه‌های دیکته: بسته‌های کوچک، مسیر کمکی، نوشتن متن هنگام رها کردن، فرمان صوتی | تنظیم یا فهرست خاموش | `dictation_packets`، `dictation_relay`، `dictation_early_text`، `voice_commands` |
 | خاموش و روشن کردن کمک‌های تایپ: اصلاح غلط فارسی، واژه‌ی زبان دیگر، مدل واژه‌ی بعدی، ترتیب سوایپ با مدل، ناحیه‌ی لمس | تنظیم یا فهرست خاموش | `typo_fix`، `wrong_language`، `next_word_model`، `swipe_model`، `touch_model` |
-| خاموش و روشن کردن پیشنهادها و هشدارها | تنظیم یا فهرست خاموش | `clip_chip`، `english_offer`، `model_offer`، `rating_prompt`، `occasions`، `vault_offer`، `risk_warning`، `autofill`، `floating` |
+| خاموش و روشن کردن پیشنهادها و هشدارها | تنظیم یا فهرست خاموش | `clip_chip`، `english_offer`، `model_offer`، `rating_prompt`، `occasions`، `vault_offer`، `risk_warning`، `autofill`، `floating`، `clip_held`، `writing_hint`، `word_at_open`، `word_selected`، `private_notice` |
 | سکوتی که دیکته را تمام می‌کند (میلی‌ثانیه) | تنظیم | `silence_min_ms`، `silence_max_ms`، `silence_unfinished_ms`، `silence_open_ms`، `words_quiet_ms` |
 | صبر و جابه‌جایی مسیر دیکته | تنظیم | `link_stall_ms`، `link_first_ms`، `finish_wait_ms`، `answer_wait_ms`، `phone_beside_ms`، `packets_fair_ms`، `packets_silent_ms`، `packets_limit_ms`، `way_failed_min`، `way_stalled_min`، `slow_notice_ms` |
 | فاصله و شمار پیشنهادها | تنظیم | `english_offer_days`، `english_offer_max`، `rating_later_days` |

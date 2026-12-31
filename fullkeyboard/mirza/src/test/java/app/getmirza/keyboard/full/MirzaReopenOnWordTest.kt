@@ -94,6 +94,54 @@ class MirzaReopenOnWordTest {
         assertEquals("hello woxrld", kb.field.value)
     }
 
+    /** A word the person selected, keys open (a user, 30 Dec 2026). */
+    private fun select(from: Int, to: Int) {
+        kb.field.setSelection(from, to)
+        kb.idle(1000)
+    }
+
+    @Test
+    fun `a selected whole word is offered a replacement, which takes only its place`() {
+        kb.service.ownEdit("teh cat ")
+        kb.idle(500)
+        select(0, 3)
+        assertTrue("strip ${kb.service.strip()}", "the" in kb.service.strip())
+        kb.pick("the")
+        assertEquals("the cat ", kb.field.value)
+    }
+
+    @Test
+    fun `a part of a word, or two words, are offered nothing`() {
+        kb.service.ownEdit("teh cat ")
+        kb.idle(500)
+        select(0, 2)
+        assertFalse("the" in kb.service.strip())
+        select(0, 7)
+        assertFalse("the" in kb.service.strip())
+    }
+
+    @Test
+    fun `typing over a selected word writes the letter in its place`() {
+        kb.service.ownEdit("teh cat ")
+        kb.idle(500)
+        select(0, 3)
+        kb.type("a")
+        kb.idle(500)
+        assertEquals("a cat ", kb.field.value)
+    }
+
+    @Test
+    fun `a word already selected when the keyboard opens is offered too`() {
+        kb.service.ownEdit("teh cat ")
+        kb.idle(500)
+        kb.service.onFinishInputView(false)
+        kb.idle(500)
+        select(0, 3)
+        kb.service.onStartInputView(kb.textField(), false)
+        kb.idle(1000)
+        assertTrue("strip ${kb.service.strip()}", "the" in kb.service.strip())
+    }
+
     private fun copy(text: String) {
         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", text))
         kb.idle()
