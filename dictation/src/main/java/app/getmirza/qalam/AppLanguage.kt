@@ -34,13 +34,19 @@ object AppLanguage {
     /** Off in an app that is Persian only (the Persian keyboard, owner 22 Nov): no English screens. English offline dictation models stay (owner, 22 Nov). */
     @Volatile var englishEnabled: Boolean = true
 
+    /**
+     * Off in the keyboard (31 Dec 2026): it stays Persian until the person picks English, whatever the phone speaks, so
+     * no one's keyboard turns English under them.
+     */
+    @Volatile var followsPhone: Boolean = true
+
     /** The language for a choice: SYSTEM is Persian on a Persian phone, English on any other. */
     fun resolve(mode: LanguageMode, phone: Locale): Lang = when {
         !englishEnabled -> Lang.FA
         else -> when (mode) {
         LanguageMode.FA -> Lang.FA
         LanguageMode.EN -> Lang.EN
-        LanguageMode.SYSTEM -> if (phone.language == "fa") Lang.FA else Lang.EN
+        LanguageMode.SYSTEM -> if (!followsPhone || phone.language == "fa") Lang.FA else Lang.EN
         }
     }
 

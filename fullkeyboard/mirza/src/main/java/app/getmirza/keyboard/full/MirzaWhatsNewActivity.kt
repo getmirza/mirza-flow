@@ -28,7 +28,7 @@ class MirzaWhatsNewActivity : Activity() {
                 applyType(if (heading) MirzaTokens.Type.subtitle1 else MirzaTokens.Type.subtitle2)
                 setTextColor(MirzaTokens.textPrimary)
                 textDirection = android.view.View.TEXT_DIRECTION_RTL
-                isAccessibilityHeading = heading
+                androidx.core.view.ViewCompat.setAccessibilityHeading(this, heading)
                 setPadding(0, if (heading) dp(20) else dp(6), 0, 0)
             })
             if (versions.isEmpty()) text(tr("چیزی برای نشان دادن نیست.", "Nothing to show."), false)

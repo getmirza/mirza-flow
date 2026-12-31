@@ -53,6 +53,8 @@ object AppStart {
         val telegramLoginHost: String = "",
         /** False in a Persian-only app (see [AppLanguage.englishEnabled]). */
         val english: Boolean = true,
+        /** See [AppLanguage.followsPhone]. */
+        val followsPhone: Boolean = true,
         /** See [AppIdentity.liveTextInField]. */
         val liveTextInField: Boolean = false,
     )
@@ -61,6 +63,7 @@ object AppStart {
     fun begin(app: Application, config: Config): Prefs {
         // The app's language first: every text after this point is in it ([AppLanguage]).
         AppLanguage.englishEnabled = config.english
+        AppLanguage.followsPhone = config.followsPhone
         AppLanguage.init(app)
         AppLanguage.applyTo(app)
         AppIdentity.appId = config.appId

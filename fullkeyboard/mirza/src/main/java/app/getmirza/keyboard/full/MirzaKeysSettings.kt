@@ -669,6 +669,14 @@ object MirzaKeysSettings {
         val factory = AnyApplication.getKeyboardFactory(activity)
         val present = factory.allAddOns.map { it.id }.toSet() // load the add-on list before reading which ones are on
 
+        // The app's own words (menus and settings), apart from the languages one types in. Each name in its own language.
+        addView(header(activity, tr("زبان برنامه", "App language")))
+        val appChoices = listOf(app.getmirza.qalam.LanguageMode.FA, app.getmirza.qalam.LanguageMode.EN)
+        addView(segmented(activity, listOf(tr("فارسی"), tr("English")), if (app.getmirza.qalam.AppLanguage.isFa) 0 else 1) { i ->
+            app.getmirza.qalam.AppLanguage.choose(activity, appChoices[i])
+            activity.recreate()
+        })
+
         addView(header(activity, tr("زبان‌های کیبورد", "Keyboard languages")))
         val dictRows = ArrayList<() -> Unit>()
         // A language whose pack is not in this build has no row.

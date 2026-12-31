@@ -72,5 +72,5 @@ object MirzaLook {
     }
 
     /** What a key view was made with; the service makes the view again at the next open when this changes. */
-    fun key(context: Context): String = "${palette(context)}|${MirzaKeyFont.percent(context)}"
+    fun key(context: Context): String = "${palette(context)}|${MirzaKeyFont.percent(context)}|${app.getmirza.qalam.AppLanguage.current}"
 }

@@ -48,7 +48,7 @@ android {
         // -PtelegramLoginHost= (empty) falls back to the browser sign-in.
         def telegramLoginHost = providers.gradleProperty('telegramLoginHost').getOrElse('app3616479706-login.tg.dev')
         buildConfigField 'String', 'TELEGRAM_LOGIN_HOST', "\"${telegramLoginHost}\""
-        buildConfigField 'boolean', 'ENGLISH', 'false'
+        buildConfigField 'boolean', 'ENGLISH', 'true'
         // Keyboard quality counters (keyboard/QUALITY_TELEMETRY.md): off unless built with -PqualityTelemetry=true.
         buildConfigField 'boolean', 'QUALITY_TELEMETRY', providers.gradleProperty('qualityTelemetry').getOrElse('true').toBoolean().toString()
         if (store == 'myket') {

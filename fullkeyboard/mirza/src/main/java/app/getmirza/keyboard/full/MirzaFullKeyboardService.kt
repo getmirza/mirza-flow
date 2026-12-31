@@ -770,6 +770,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         MirzaSpeed.waitForFrame(MirzaSpeed.OPEN, SystemClock.uptimeMillis())
         // C3: font size or high contrast changed in settings since the view was made (two preference reads at open).
         if (builtLook != null && builtLook != MirzaLook.key(this)) {
+            app.getmirza.qalam.AppLanguage.applyTo(this)
             MirzaLook.apply(this)
             setInputView(onCreateInputView())
         } else if (!restarting && builtRemote != null && builtRemote != remoteLook()) {
@@ -3949,6 +3950,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             OverflowAction.CODE_PAGE -> onKey(MirzaCodeKeys.CODE_PAGE, null, 0, intArrayOf(MirzaCodeKeys.CODE_PAGE), true)
             OverflowAction.IRANIAN_TEXTS -> openIranianTexts(occasion = false)
             OverflowAction.SETTINGS -> openMirzaSettings()
+            OverflowAction.WHATS_NEW -> runCatching {
+                startActivity(Intent(this, MirzaWhatsNewActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(MirzaWhatsNewActivity.EXTRA_FROM, "more"))
+            }
             OverflowAction.REPORT_PROBLEM -> runCatching {
                 startActivity(Intent(this, MirzaDiagReportActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }

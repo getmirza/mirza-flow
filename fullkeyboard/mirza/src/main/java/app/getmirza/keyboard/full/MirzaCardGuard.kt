@@ -84,19 +84,11 @@ object MirzaCardGuard {
         }.getOrNull()
     }
 
+    // Owner, 31 Dec 2026: the long ones were not understood. One short line: the danger, then what to do.
     fun message(reason: Reason): String = when (reason) {
-        Reason.BROWSER -> tr(
-            "پیش از رمز دوم، نشانی صفحه را ببین: درگاه بانک به shaparak.ir ختم می‌شود.",
-            "Before the second password, check the address: a bank gateway ends in shaparak.ir.",
-        )
-        Reason.BROWSER_PASSWORD -> tr(
-            "پیش از نوشتن رمز، نشانی صفحه را ببین. اگر از لینک پیامک آمده‌ای، رمز ننویس.",
-            "Before typing a password, check the address. If a text-message link brought you here, do not type it.",
-        )
-        Reason.OUTSIDE_STORE -> tr(
-            "این برنامه از فروشگاه نصب نشده. اگر لینکش با پیامک آمده، رمز ننویس.",
-            "No store installed this app. If its link came by text message, do not type a password.",
-        )
+        Reason.BROWSER -> tr("مراقب درگاه جعلی باشید: نشانی باید shaparak.ir باشد.", "Fake gateway? The address must end in shaparak.ir.")
+        Reason.BROWSER_PASSWORD -> tr("از لینک پیامک آمده‌اید؟ رمز ننویسید.", "Came from a text-message link? Don't type it.")
+        Reason.OUTSIDE_STORE -> tr("این برنامه ناشناس است؛ رمز ننویسید.", "Unknown app. Don't type a password.")
     }
 }
 

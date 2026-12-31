@@ -45,7 +45,7 @@ class MirzaOverflowIconsTest {
                 OverflowAction.REDO to tr("دوباره", "Redo"), OverflowAction.INCOGNITO to tr("خصوصی", "Private"),
                 OverflowAction.TEXT_SELECT to tr("انتخاب", "Select"), OverflowAction.CODE_PAGE to tr("کد", "Code"),
                 OverflowAction.IRANIAN_TEXTS to tr("شعر و پیام", "Verses"), OverflowAction.SETTINGS to tr("تنظیمات", "Settings"),
-                OverflowAction.REPORT_PROBLEM to tr("گزارش", "Report"),
+                OverflowAction.REPORT_PROBLEM to tr("گزارش", "Report"), OverflowAction.WHATS_NEW to tr("تازه‌ها", "New"),
             )
             for (action in offered) {
                 assertTrue("$action is in the row with its label: $labels", expected.getValue(action) in labels)
