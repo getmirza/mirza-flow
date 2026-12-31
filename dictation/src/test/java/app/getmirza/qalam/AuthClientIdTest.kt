@@ -11,6 +11,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import java.lang.reflect.Proxy
 import java.util.Base64
@@ -146,8 +147,10 @@ class AuthClientIdTest {
         val prefs = memoryPrefs(values)
         val auth = AuthManager(prefs, server.http)
         auth.exchangeCode("code-1", "verifier-1")
+        prefs.spellMarks = true
         auth.signOut()
 
+        assertFalse("the next account does not inherit the red line", prefs.spellMarks)
         assertEquals("", prefs.sessionClientId)
         assertEquals("", prefs.refreshToken)
     }

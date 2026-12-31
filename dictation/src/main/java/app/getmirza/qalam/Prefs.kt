@@ -328,6 +328,11 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("alpha_updates", false)
         set(value) = prefs.edit().putBoolean("alpha_updates", value).apply()
 
+    /** The red mark under an unknown word, switched on for this account by the server (owner, 31 Dec 2026). */
+    var spellMarks: Boolean
+        get() = prefs.getBoolean("spell_marks", false)
+        set(value) = prefs.edit().putBoolean("spell_marks", value).apply()
+
     /** The last device report the server took ([DeviceReport]). */
     var deviceReported: String
         get() = prefs.getString("device_reported", "").orEmpty()

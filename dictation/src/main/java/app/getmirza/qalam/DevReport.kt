@@ -73,6 +73,7 @@ object DevReport {
     fun refresh(api: MirzaApi, prefs: Prefs) {
         val switches = api.switches() ?: return
         prefs.alphaUpdates = switches.alphaUpdates
+        prefs.spellMarks = switches.spellMarks
         val on = switches.developer
         if (on && !prefs.developer) {
             prefs.debugLog = true

@@ -69,6 +69,8 @@ object RemoteFlags {
     val WORD_AT_OPEN = Switch("word_at_open", true)
     /** Suggestions for a whole word the person selected. */
     val WORD_SELECTED = Switch("word_selected", true)
+    /** The misspelled-word mark, for the accounts that have it ([Prefs.spellMarks]): off here, nobody has it. */
+    val SPELL_MARKS = Switch("spell_marks", true)
     /** The line that says private mode is on. */
     val PRIVATE_NOTICE = Switch("private_notice", true)
     /** Offers above the keys: the English models, the Persian swipe model, a rating, the day's occasion, keeping a sign-in. */
@@ -121,7 +123,7 @@ object RemoteFlags {
         DICTATION_PACKETS, DICTATION_RELAY, DICTATION_EARLY_TEXT, VOICE_COMMANDS, TYPO_FIX, WRONG_LANGUAGE,
         NEXT_WORD_MODEL, SWIPE_MODEL, TOUCH_MODEL, CLIP_CHIP, ENGLISH_OFFER, MODEL_OFFER, RATING_PROMPT, OCCASIONS,
         VAULT_OFFER, RISK_WARNING, AUTOFILL, FLOATING, REMOTE_WORDS,
-        CLIP_HELD, WRITING_HINT, WORD_AT_OPEN, WORD_SELECTED, PRIVATE_NOTICE,
+        CLIP_HELD, WRITING_HINT, WORD_AT_OPEN, WORD_SELECTED, PRIVATE_NOTICE, SPELL_MARKS,
         SILENCE_MIN_MS, SILENCE_MAX_MS, SILENCE_UNFINISHED_MS, SILENCE_OPEN_MS, WORDS_QUIET_MS, LINK_STALL_MS,
         LINK_FIRST_MS, FINISH_WAIT_MS, ANSWER_WAIT_MS, PHONE_BESIDE_MS, PACKETS_FAIR_MS, PACKETS_SILENT_MS,
         PACKETS_LIMIT_MS, WAY_FAILED_MIN, WAY_STALLED_MIN, SLOW_NOTICE_MS, ENGLISH_OFFER_DAYS, ENGLISH_OFFER_MAX,

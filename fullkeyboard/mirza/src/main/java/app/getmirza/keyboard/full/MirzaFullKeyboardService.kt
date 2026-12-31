@@ -837,6 +837,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         topBar?.setAiAvailable(!fieldDigits.field.sensitive)
         clip?.onStartInput(attribute)
         offerPasteAgainIfEmpty()
+        // Off for everyone (owner, 14 Dec 2026) but the accounts the server names (owner, 31 Dec 2026).
+        // Locked after a restart, the account is not readable yet: no line.
+        MirzaSpellCheck.systemMarksEnabled = !DirectBoot.locked(this) && RemoteFlags.on(RemoteFlags.SPELL_MARKS) && app.getmirza.qalam.Prefs(this).spellMarks
         // A tap in the text that also opened the keyboard: no cursor move is reported once the keys show, so the
         // word there is read a moment later (owner, 30 Dec 2026).
         mainHandler.removeCallbacks(wordAtOpen)

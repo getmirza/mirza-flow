@@ -157,6 +157,7 @@ class AuthManager(
         prefs.subscriptionCache = ""
         prefs.developer = false
         prefs.alphaUpdates = false
+        prefs.spellMarks = false
         prefs.devLinks = ""
         KeptReports.of(prefs).clear()
         prefs.subscriptionEnded = ""

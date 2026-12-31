@@ -143,6 +143,28 @@ class MirzaReopenOnWordTest {
         assertTrue("strip ${kb.service.strip()}", "the" in kb.service.strip())
     }
 
+    @Test
+    fun `the misspelled mark is on only for an account that has it, and the remote switch turns it off`() {
+        val prefs = app.getmirza.qalam.Prefs(context)
+        fun open(): Boolean {
+            kb.service.onFinishInputView(false)
+            kb.service.onStartInputView(kb.textField(), false)
+            kb.idle(500)
+            return MirzaSpellCheck.systemMarksEnabled
+        }
+        try {
+            assertFalse(open())
+            prefs.spellMarks = true
+            assertTrue(open())
+            app.getmirza.qalam.RemoteFlags.values = mapOf("spell_marks" to false)
+            assertFalse(open())
+        } finally {
+            app.getmirza.qalam.RemoteFlags.values = emptyMap()
+            prefs.spellMarks = false
+            MirzaSpellCheck.systemMarksEnabled = false
+        }
+    }
+
     private fun copy(text: String) {
         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", text))
         kb.idle()
