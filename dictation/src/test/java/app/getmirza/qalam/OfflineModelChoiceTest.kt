@@ -18,9 +18,9 @@ class OfflineModelChoiceTest {
         assertEquals(english.map { it.peakRamMb }.sorted(), english.map { it.peakRamMb })
     }
 
-    @Test fun `a 32-bit phone cannot run Rizeh and gets the three earlier Persian models`() {
+    @Test fun `a 32-bit phone cannot run Rizeh and gets the two earlier Persian models`() {
         val arm32 = listOf("armeabi-v7a")
-        assertEquals(listOf("shenava-stream-32m", "koochik", "koochik-plus"), OfflineModels.forLanguage("fa", arm32).map { it.id })
+        assertEquals(listOf("shenava-stream-32m", "koochik"), OfflineModels.forLanguage("fa", arm32).map { it.id })
         assertEquals("shenava-stream-32m", OfflineModels.resolve("fa", saved = null, legacyReady = false, abis = arm32).id)
         // A saved Rizeh (a restore onto another phone) falls back instead of failing to load.
         assertEquals("shenava-stream-32m", OfflineModels.resolve("fa", saved = "rizeh-v15", legacyReady = false, abis = arm32).id)
@@ -48,9 +48,9 @@ class OfflineModelChoiceTest {
     }
 
     // The Rizeh engine is built for arm64 only: an x86_64 device (the emulator, a Chromebook) keeps the earlier models.
-    @Test fun `an x86_64 device cannot run Rizeh and gets the three earlier Persian models`() {
+    @Test fun `an x86_64 device cannot run Rizeh and gets the two earlier Persian models`() {
         val x86 = listOf("x86_64")
-        assertEquals(listOf("shenava-stream-32m", "koochik", "koochik-plus"), OfflineModels.forLanguage("fa", x86).map { it.id })
+        assertEquals(listOf("shenava-stream-32m", "koochik"), OfflineModels.forLanguage("fa", x86).map { it.id })
         assertEquals("shenava-stream-32m", OfflineModels.resolve("fa", saved = null, legacyReady = false, abis = x86).id)
         assertEquals("shenava-stream-32m", OfflineModels.resolve("fa", saved = "rizeh-v15", legacyReady = false, abis = x86).id)
     }
@@ -76,11 +76,10 @@ class OfflineModelChoiceTest {
     }
 
     @Test fun `a model too heavy for the phone's memory is not offered on it`() {
-        val heavy = OfflineModels.byId("koochik-plus")!!
+        val heavy = OfflineModels.byId("koochik")!!
         val light = OfflineModels.byId("rizeh-v15")!!
-        assertTrue(OfflineModels.fits(heavy, totalRamMb = 3_700)) // a 4 GB phone takes every model
-        assertTrue(OfflineModels.all.all { OfflineModels.fits(it, 3_700) })
-        assertFalse(OfflineModels.fits(heavy, totalRamMb = 2_800)) // 3 GB
+        assertTrue(OfflineModels.all.all { OfflineModels.fits(it, 2_800) }) // a 3 GB phone takes every model
+        assertFalse(OfflineModels.fits(heavy, totalRamMb = 1_800)) // 2 GB
         assertTrue(OfflineModels.fits(light, totalRamMb = 1_800)) // 2 GB: the light ones still run
         assertTrue(OfflineModels.fits(OfflineModels.byId("en-conformer-small")!!, totalRamMb = 1_800))
         assertTrue(OfflineModels.fits(heavy, totalRamMb = 0)) // unknown: offer it
@@ -121,6 +120,13 @@ class OfflineModelChoiceTest {
         assertEquals("rizeh-pizeh", OfflineModels.resolve("fa", saved = "gone-model", legacyReady = true).id)
         // A model of an earlier test build that is no longer in the catalog falls back to the default.
         assertEquals("en-conformer-small", OfflineModels.resolve("en", saved = "parakeet-110m-en", legacyReady = false).id)
+    }
+
+    // Owner, 31 Dec: koochik-plus is removed entirely; a phone that used it goes to its language's default.
+    @Test fun `koochik-plus is gone and its users fall back`() {
+        assertEquals(null, OfflineModels.byId("koochik-plus"))
+        assertEquals("rizeh-v15", OfflineModels.resolve("fa", saved = "koochik-plus", legacyReady = false, abis = listOf("arm64-v8a")).id)
+        assertEquals("shenava-stream-32m", OfflineModels.resolve("fa", saved = "koochik-plus", legacyReady = false, abis = listOf("armeabi-v7a")).id)
     }
 
     @Test fun `offline language - saved, else Persian when its old model is on the phone, else the phone's first supported language`() {

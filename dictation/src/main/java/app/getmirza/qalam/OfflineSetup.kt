@@ -48,6 +48,7 @@ object OfflineSetup {
             done += f.bytes
         }
         if (andUse) use(context, model)
+        OfflineModel.deleteRemoved(context)
         AppLog.d("offline-setup", "download finished: model=${model.id}, ready=${isReady(context)}")
         onProgress(1f)
     }

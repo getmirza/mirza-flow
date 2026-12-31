@@ -83,7 +83,7 @@ object OfflinePackShare {
 
     /**
      * The biggest file a real pack can be: the largest engine and the largest model of [pins] (stored at most
-     * uncompressed), the manifest and notice at their caps, and [MARGIN_BYTES]. About 220 MB for the app's pins.
+     * uncompressed), the manifest and notice at their caps, and [MARGIN_BYTES]. About 160 MB for the app's pins.
      */
     fun maxPackBytes(pins: Pins): Long {
         val engine = pins.engineFiles.values.maxOfOrNull { m -> m.values.sumOf { it.bytes } } ?: 0L
@@ -130,7 +130,7 @@ object OfflinePackShare {
      */
     private val PACKED_ENGINE = mapOf("arm64-v8a" to 9_054_803L, "armeabi-v7a" to 8_168_312L, "x86_64" to 10_071_044L)
     private val PACKED_MODEL = mapOf(
-        "shenava-stream-32m" to 32_848_864L, "koochik" to 94_360_074L, "koochik-plus" to 157_721_753L,
+        "shenava-stream-32m" to 32_848_864L, "koochik" to 94_360_074L,
         "en-conformer-small" to 18_973_311L, "en-conformer-medium" to 38_108_641L, "en-fastconformer-large" to 101_037_178L,
     )
 

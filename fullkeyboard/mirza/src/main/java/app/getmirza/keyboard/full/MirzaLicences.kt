@@ -194,12 +194,12 @@ object MirzaLicences {
     val VAZIRMATN = "Persian and English keys: Vazirmatn v33.003 (https://github.com/rastikerdar/vazirmatn), " +
         "Copyright 2015 The Vazirmatn Project Authors, SIL Open Font License 1.1, https://openfontlicense.org"
 
-    /** Offline speech to text (alpha73): the model is downloaded, the engine is built into the app (owner accepted the GPL, 3 Dec). */
+    /** Offline speech to text (alpha73): the model is downloaded, the engine is built into the app (owner accepted the model's GPL, 3 Dec). */
     val RIZEH_ASR = "Offline speech to text: the Shenava Rizeh v1.5 model (Reza2kn/Shenava-Rizeh-v1.5, " +
         "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.5), GPL-3.0-or-later, downloaded on request; Mirza serves an unchanged copy. " +
-        "It runs on tinyasr (https://github.com/dkaraush/tinyasr, commit 5144cc9d), GPL-3.0-or-later, built into the app as " +
-        "libqalam_tinyasr.so. Its complete source (tinyasr and Mirza's bridge and build script): " +
-        "https://getmirza.ir/app/engine/source/qalam-tinyasr-source-5144cc9d.tar.gz. Licence text: https://www.gnu.org/licenses/gpl-3.0.html. " +
+        "Licence text: https://www.gnu.org/licenses/gpl-3.0.html. " +
+        "It runs on tinyasr (https://github.com/dkaraush/tinyasr, commit c2e03f26), Apache License 2.0, " +
+        "https://www.apache.org/licenses/LICENSE-2.0, built into the app as libqalam_tinyasr.so. " +
         "Speech detection: Silero VAD (https://github.com/snakers4/silero-vad), MIT License."
 
     private const val IRANIAN_TEXTS = "Iranian texts (iranian_texts.tsv): original Mirza messages and courtesy phrases, " +
@@ -308,7 +308,7 @@ object MirzaLicences {
         Notice(tr("مدل پیشنهاد واژه‌ی بعدی", "Next-word model"), tr("ساخته‌ی میرزا از داده‌های باز؛ نام هر داده و مجوزش", "Made by Mirza from open data; each set and its licence"), NEXTWORD_LM),
         Notice(tr("مدل پیشنهاد واژه‌ی بعدی انگلیسی", "English next-word model"), tr("ساخته‌ی میرزا از داده‌های باز؛ نام هر داده و مجوزش", "Made by Mirza from open data; each set and its licence"), NEXTWORD_LM_EN),
         Notice(tr("اجراکننده‌ی مدل", "Model runtime"), tr("ONNX Runtime از مایکروسافت، مجوز MIT", "ONNX Runtime by Microsoft, MIT"), ONNX_RUNTIME),
-        Notice(tr("گفتار به نوشتار بدون اینترنت", "Offline speech to text"), tr("مدل شنوا ریزه ۱٫۵ و موتور tinyasr، مجوز GPL-3.0؛ با نشانی کد منبع", "Shenava Rizeh 1.5 and tinyasr, GPL-3.0; with where the source is"), RIZEH_ASR),
+        Notice(tr("گفتار به نوشتار بدون اینترنت", "Offline speech to text"), tr("مدل شنوا ریزه ۱٫۵، مجوز GPL-3.0؛ موتور tinyasr، مجوز Apache-2.0", "Shenava Rizeh 1.5, GPL-3.0; tinyasr, Apache-2.0"), RIZEH_ASR),
         Notice(tr("فهرست واژه‌های انگلیسی", "English word list"), tr("AnySoftKeyboard، MASC و ویکی‌پدیا", "AnySoftKeyboard, MASC and Wikipedia"), ENGLISH),
         Notice(tr("فهرست واژه‌های عربی", "Arabic word list"), tr("lulua، OpenSubtitles و تنزیل", "lulua, OpenSubtitles and Tanzil"), ARABIC),
         Notice(tr("فهرست واژه‌های ترکی استانبولی", "Turkish word list"), tr("دانشگاه لایپزیگ، مجوز CC BY 4.0", "Leipzig University, CC BY 4.0"), TURKISH),
