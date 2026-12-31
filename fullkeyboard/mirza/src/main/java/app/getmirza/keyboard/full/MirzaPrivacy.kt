@@ -21,54 +21,53 @@ object MirzaPrivacy {
     fun usageAllowed(switchOn: Boolean, privateMode: Boolean) = switchOn && !privateMode
 
     /** Where a piece of work runs (spec ب۷). */
-    enum class Where(private val fa: String) {
-        PHONE("داخل گوشی"), SERVER("با سرور");
+    enum class Where(private val fa: String, private val en: String) {
+        PHONE("داخل گوشی", "On the phone"), SERVER("با سرور", "With the server");
 
-        val label get() = tr(fa)
+        val label get() = tr(fa, en)
     }
 
     /** «مرتب کن» while it runs: the row says the server does it (ب۷). */
-    val TIDY_RUNNING get() = tr("در حال مرتب کردن ${Where.SERVER.label}…")
+    val TIDY_RUNNING get() = tr("در حال مرتب کردن ${Where.SERVER.label}…", "Tidying up ${Where.SERVER.label}…")
 
     /** One line of «چه چیزی کجا می‌رود» (spec ا۲): what, where, and a short plain note. */
-    class Line(what: String, val where: Where, note: String) {
-        val what = tr(what)
-        val note = tr(note)
+    class Line(what: String, whatEn: String, val where: Where, note: String, noteEn: String = note) {
+        val what = tr(what, whatEn)
+        val note = tr(note, noteEn)
     }
 
     /** The lines of the page, in plain Persian; [wordReports]: the word-report line is shown (a build with a server). */
     fun lines(wordReports: Boolean): List<Line> = listOfNotNull(
-        Line("تایپ، پیشنهاد واژه و اصلاح خودکار", Where.PHONE, "واژه‌هایی که کیبورد یاد می‌گیرد فقط روی همین گوشی می‌ماند."),
-        Line("کلیپ‌بورد", Where.PHONE, "سابقه فقط روی همین گوشی می‌ماند؛ متن سنجاق‌شده، اگر وارد حساب باشید، به حساب شما می‌رود مگر همگام‌سازی سنجاق‌ها را خاموش کنید. چیزی که در کادر رمز، کد، شماره کارت و شبا، تلفن یا ایمیل، یا در حالت خصوصی کپی شود نگه داشته نمی‌شود."),
-        Line("رمز و مشخصاتی که خودتان می‌خواهید نگه داریم", Where.PHONE, "رمزشده روی همین گوشی می‌ماند. اگر وارد حساب باشید، نسخه‌ای که با عبارت بازیابی شما قفل شده و سرور نمی‌تواند بازش کند خودش به حسابتان می‌رود؛ از «رمزها و پشتیبان» خاموشش کنید."),
+        Line("تایپ، پیشنهاد واژه و اصلاح خودکار", "Typing, word suggestions and auto-correction", Where.PHONE, "واژه‌هایی که کیبورد یاد می‌گیرد فقط روی همین گوشی می‌ماند.", "Words the keyboard learns stay on this phone only."),
+        Line("کلیپ‌بورد", "Clipboard", Where.PHONE, "سابقه فقط روی همین گوشی می‌ماند؛ متن سنجاق‌شده، اگر وارد حساب باشید، به حساب شما می‌رود مگر همگام‌سازی سنجاق‌ها را خاموش کنید. چیزی که در کادر رمز، کد، شماره کارت و شبا، تلفن یا ایمیل، یا در حالت خصوصی کپی شود نگه داشته نمی‌شود.", "The history stays on this phone only; pinned text, if you are signed in, goes to your account unless you turn pin sync off. Anything copied in a password, code, card and IBAN, phone or email field, or in private mode, is not kept."),
+        Line("رمز و مشخصاتی که خودتان می‌خواهید نگه داریم", "Passwords and details you ask us to keep", Where.PHONE, "رمزشده روی همین گوشی می‌ماند. اگر وارد حساب باشید، نسخه‌ای که با عبارت بازیابی شما قفل شده و سرور نمی‌تواند بازش کند خودش به حسابتان می‌رود؛ از «رمزها و پشتیبان» خاموشش کنید.", "Kept encrypted on this phone. If you are signed in, a copy locked with your recovery phrase, which the server cannot open, goes to your account by itself; turn it off under \"Passwords and backup\"."),
         // Owner, 22 Dec 2026: the keyboard's settings live on the account ([MirzaSettingsSnapshot] lists what does not).
-        Line("تنظیمات کیبورد (وقتی وارد حساب شده‌اید)", Where.SERVER, SETTINGS_NOTE),
-        Line("گفتن با میکروفون بدون اینترنت", Where.PHONE, "صدا از گوشی بیرون نمی‌رود."),
-        Line("گفتن با میکروفون با اینترنت", Where.SERVER, "صدا برای نوشتن به سرور میرزا می‌رود؛ فقط وقتی خودتان میکروفون را بزنید."),
-        Line("«مرتب کن»", Where.SERVER, "متن همین کادر برای مرتب شدن به سرور میرزا می‌رود؛ فقط وقتی خودتان بزنید."),
+        Line("تنظیمات کیبورد (وقتی وارد حساب شده‌اید)", "Keyboard settings (when you are signed in)", Where.SERVER, SETTINGS_NOTE),
+        Line("گفتن با میکروفون بدون اینترنت", "Speaking with the microphone, offline", Where.PHONE, "صدا از گوشی بیرون نمی‌رود.", "The audio does not leave the phone."),
+        Line("گفتن با میکروفون با اینترنت", "Speaking with the microphone, online", Where.SERVER, "صدا برای نوشتن به سرور میرزا می‌رود؛ فقط وقتی خودتان میکروفون را بزنید.", "The audio goes to Mirza's server to be written down; only when you tap the microphone yourself."),
+        Line("«مرتب کن»", "\"Tidy\"", Where.SERVER, "متن همین کادر برای مرتب شدن به سرور میرزا می‌رود؛ فقط وقتی خودتان بزنید.", "The text of this field goes to Mirza's server to be tidied; only when you tap it yourself."),
         // V4 review 1: the same words as keyboard/PRIVACY_WORDS_DRAFT.md.
         Line(
-            "مرتب کن، لحن، ترجمه، ویراستاری", Where.SERVER,
+            "مرتب کن، لحن، ترجمه، ویراستاری", "Tidy, tone, translate, proofread", Where.SERVER,
             "فقط وقتی خودتان دکمه را بزنید، متن انتخاب‌شده (یا اگر چیزی انتخاب نشده، کل متن کادر) برای بازنویسی به سرور میرزا می‌رود. " +
                 "در حالت «فارسی بگو، انگلیسی بنویس» هم متنِ گفته‌شده برای ترجمه به سرور می‌رود. " +
                 "نتیجه تا خودتان «بگذار» را نزنید در کادر نوشته نمی‌شود. " +
-                "در حالت خصوصی و در کادرهای حساس هیچ‌کدام از این‌ها انجام نمی‌شود.",
-        ),
+                "در حالت خصوصی و در کادرهای حساس هیچ‌کدام از این‌ها انجام نمی‌شود.", "Only when you tap the button yourself, the selected text (or, if nothing is selected, the whole field) goes to Mirza's server to be rewritten. In \"Speak Persian, write English\" the spoken text also goes to the server to be translated. The result is not written into the field until you tap \"Insert\". None of this happens in private mode or in sensitive fields."),
         // K3 (spec ص۹): the same words as the «لحن‌یاد» page and keyboard/PRIVACY_WORDS_DRAFT.md.
-        Line("شیوه‌ی نوشتن شما در هر برنامه (اگر روشنش کنید)", Where.PHONE, MirzaTone.STORED_NOTE),
-        Line("«مثل خودم»", Where.SERVER, MirzaTone.SENT_NOTE),
-        Line("گزارش استفاده", Where.SERVER, "فقط شمار و زمان، مثل «چند بار مرتب کن زده شد»؛ هرگز متن شما. می‌توانید خاموشش کنید."),
-        Line("گزارش خطا", Where.SERVER, "وقتی برنامه از کار بیفتد، بدون متن شما؛ ایمیل و شماره در آن پوشانده می‌شود."),
-        if (wordReports) Line("واژه‌ها برای بهتر شدن کیبورد", Where.SERVER, "واژه‌ی تایپ‌شده، پیشنهاد کیبورد و انتخاب شما؛ نه متن کامل. روشن است و همین‌جا خاموش می‌شود.") else null,
+        Line("شیوه‌ی نوشتن شما در هر برنامه (اگر روشنش کنید)", "Your writing style in each app (if you turn it on)", Where.PHONE, MirzaTone.STORED_NOTE),
+        Line("«مثل خودم»", "\"Like me\"", Where.SERVER, MirzaTone.SENT_NOTE),
+        Line("گزارش استفاده", "Usage report", Where.SERVER, "فقط شمار و زمان، مثل «چند بار مرتب کن زده شد»؛ هرگز متن شما. می‌توانید خاموشش کنید.", "Only counts and times, such as how often \"Tidy\" was tapped; never your text. You can turn it off."),
+        Line("گزارش خطا", "Error report", Where.SERVER, "وقتی برنامه از کار بیفتد، بدون متن شما؛ ایمیل و شماره در آن پوشانده می‌شود.", "When the app crashes, without your text; email addresses and numbers are masked in it."),
+        if (wordReports) Line("واژه‌ها برای بهتر شدن کیبورد", "Words to improve the keyboard", Where.SERVER, "واژه‌ی تایپ‌شده، پیشنهاد کیبورد و انتخاب شما؛ نه متن کامل. روشن است و همین‌جا خاموش می‌شود.", "The typed word, the keyboard's suggestion and your choice; not the full text. It is on, and you can turn it off right here.") else null,
     )
 
     /** The same words as keyboard/PRIVACY_WORDS_DRAFT.md. */
     val SETTINGS_NOTE get() = tr("چیدمان، اندازه‌ها، کلیدهای روشن و خاموش و زبان‌های کیبورد روی حساب شما نگه داشته می‌شود تا روی گوشی تازه هم همان باشد. " +
-        "متن شما، واژه‌هایی که کیبورد یاد گرفته و کلیپ‌بورد در آن نیست.")
+        "متن شما، واژه‌هایی که کیبورد یاد گرفته و کلیپ‌بورد در آن نیست.", "Layout, sizes, on and off keys and keyboard languages are kept on your account so a new phone is the same. Your text, the words the keyboard has learned and the clipboard are not in it.")
 
     /** What private mode does, for the page. */
     val PRIVATE_NOTE get() = tr("در حالت خصوصی کیبورد چیزی یاد نمی‌گیرد، کلیپ‌بورد چیزی نگه نمی‌دارد و چیزی به سرور نمی‌رود، " +
-        "مگر خودتان میکروفون با اینترنت را بزنید. در کادر رمز و کد یک‌بارمصرف و در زبانه‌های ناشناس مرورگر، حالت خصوصی خودش روشن است.")
+        "مگر خودتان میکروفون با اینترنت را بزنید. در کادر رمز و کد یک‌بارمصرف و در زبانه‌های ناشناس مرورگر، حالت خصوصی خودش روشن است.", "In private mode the keyboard learns nothing, the clipboard keeps nothing and nothing goes to the server, unless you tap the online microphone yourself. In password and one-time code fields and in the browser's incognito tabs, private mode turns on by itself.")
 
     // ---- The usage-report switch (spec ا۳) ----
 

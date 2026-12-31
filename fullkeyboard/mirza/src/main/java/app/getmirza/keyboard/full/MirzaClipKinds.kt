@@ -153,17 +153,17 @@ object MirzaClipVariants {
         val compact = MirzaClipClassifier.latinDigits(text).replace(Regex("[\\s\\-()\\u200c\\u200e\\u200f]"), "")
         val out = when (kind) {
             ClipKind.CARD -> listOf(
-                Variant(tr("بی‌فاصله"), compact),
-                Variant(tr("با فاصله"), compact.chunked(4).joinToString(" ")),
+                Variant(tr("بی‌فاصله", "No spaces"), compact),
+                Variant(tr("با فاصله", "With spaces"), compact.chunked(4).joinToString(" ")),
             )
             ClipKind.PHONE -> MirzaClipClassifier.phone(compact)?.let {
-                listOf(Variant(if (it.startsWith("9")) tr("با ۰۹") else tr("با ۰"), "0$it"), Variant(tr("با ۹۸+"), "+98$it"))
+                listOf(Variant(if (it.startsWith("9")) tr("با ۰۹", "With 09") else tr("با ۰", "With 0"), "0$it"), Variant(tr("با ۹۸+", "With +98"), "+98$it"))
             }.orEmpty()
             ClipKind.IBAN -> MirzaClipClassifier.iban(compact)?.let {
-                listOf(Variant(tr("بی‌فاصله"), it), Variant(tr("با فاصله"), it.chunked(4).joinToString(" ")))
+                listOf(Variant(tr("بی‌فاصله", "No spaces"), it), Variant(tr("با فاصله", "With spaces"), it.chunked(4).joinToString(" ")))
             }.orEmpty()
-            ClipKind.CODE -> MirzaClipClassifier.codeIn(text)?.let { listOf(Variant(tr("فقط کد"), it)) }.orEmpty()
-            else -> if (formatted) listOf(Variant(tr("متن ساده"), plain(text))) else emptyList()
+            ClipKind.CODE -> MirzaClipClassifier.codeIn(text)?.let { listOf(Variant(tr("فقط کد", "Code only"), it)) }.orEmpty()
+            else -> if (formatted) listOf(Variant(tr("متن ساده", "Plain text"), plain(text))) else emptyList()
         }
         // The field's digit shape first, then the text as copied, so the person always sees the original (ع۵).
         val digits = digitHook?.invoke(text, kind).orEmpty()

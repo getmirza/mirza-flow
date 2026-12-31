@@ -54,6 +54,13 @@ object MirzaEmoji {
         Triple("flags", "🏳️", "پرچم‌ها"),
     )
 
+    /** The English name of each group, by its key. */
+    val TAB_NAMES_EN = mapOf(
+        RECENT to "Recent", IRANIAN to "Iranian", "smileys" to "Faces", "people" to "People", "nature" to "Animals and nature",
+        "food" to "Food", "activities" to "Activities", "travel" to "Travel and places", "objects" to "Objects",
+        "symbols" to "Symbols", "flags" to "Flags",
+    )
+
     fun parse(text: String): Map<String, List<String>> =
         text.lineSequence().mapNotNull { line ->
             val tab = line.indexOf('\t')
@@ -354,7 +361,7 @@ class MirzaEmojiPanel(
             LinearLayout.LayoutParams(context.dp(48), LinearLayout.LayoutParams.MATCH_PARENT),
         )
         for ((key, glyph, fa) in MirzaEmoji.TABS) {
-            val name = tr(fa)
+            val name = tr(fa, MirzaEmoji.TAB_NAMES_EN.getValue(key))
             val tabView = TextView(context).apply {
                 text = glyph
                 textSize = 18f

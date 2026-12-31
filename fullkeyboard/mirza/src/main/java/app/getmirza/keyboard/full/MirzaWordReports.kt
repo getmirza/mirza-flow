@@ -171,19 +171,19 @@ object MirzaWordReports {
     }
 
     /** The card's words: what goes, what never goes, and that it is kept apart from the name. */
-    val CARD_BODY get() = tr("هدف ما در کیبورد این که شما با کلیدهای کمتری بنویسید. برای همین می‌خواهیم کیبورد را به حدی خوب کنیم که هیچ موقع انتظار شما را ناکام نگذارد. از شما می‌خواهیم برای این هدف به ما کمک دهید. برای این کار اشتباه‌ها و خطاهای کیبورد برای تحلیل به صورت ناشناس به سرور میرزا فرستاده می‌شود.")
-    val NO get() = tr("مخالفم")
-    val MORE get() = tr("بیشتر بخوانید")
-    val TITLE get() = tr("کمک شما به بهتر شدن کیبورد")
+    val CARD_BODY get() = tr("هدف ما در کیبورد این که شما با کلیدهای کمتری بنویسید. برای همین می‌خواهیم کیبورد را به حدی خوب کنیم که هیچ موقع انتظار شما را ناکام نگذارد. از شما می‌خواهیم برای این هدف به ما کمک دهید. برای این کار اشتباه‌ها و خطاهای کیبورد برای تحلیل به صورت ناشناس به سرور میرزا فرستاده می‌شود.", "Our aim is that you write with fewer key presses. We want the keyboard to be good enough never to let you down, and we ask for your help. To do this, the keyboard's mistakes and errors are sent anonymously to Mirza's server for analysis.")
+    val NO get() = tr("مخالفم", "I disagree")
+    val MORE get() = tr("بیشتر بخوانید", "Read more")
+    val TITLE get() = tr("کمک شما به بهتر شدن کیبورد", "Your help makes the keyboard better")
     val BODY get() = listOf(
-        tr("می‌خواهیم با کلیدهای کمتری به نوشته‌ی دلخواهتان برسید. وقتی اصلاح میرزا را برمی‌گردانید، چیزی را پاک می‌کنید یا از دیکته به تایپ برمی‌گردید، ممکن است کیبورد درست کمکتان نکرده باشد."),
-        tr("برای رفع این مشکل‌ها، پس از ورود به حساب، آمار کار با کیبورد، زمان و ترتیب این کارها، مدل گوشی، نسخه‌ی کیبورد و نوع شبکه به سرور میرزا فرستاده می‌شود."),
-        tr("برای پشتیبانی، پس از ورود به حساب، مدل و سازنده‌ی گوشی، نسخه‌ی اندروید، زبان و اندازه‌ی صفحه، حافظه و نوع پردازنده، نسخه و محل نصب کیبورد و یک شناسه‌ی تصادفیِ همین نصب هم همراه حساب شما نگه داشته می‌شود. شماره‌ی سریال و آی‌ام‌ای‌آی گوشی برداشته نمی‌شود."),
-        tr("برای بهتر شدن پیشنهادها، هنگام انتخاب پیشنهاد، اصلاح خودکار یا برگرداندن آن، واژه‌ی تایپ‌شده، پیشنهاد میرزا و واژه‌ای که نگه داشتید جداگانه با زمان و شناسه‌ی تصادفی، جدا از نام و شماره‌ی شما فرستاده و نگه داشته می‌شوند. این نمونه‌ها شامل متن کامل، صدا یا محتوای کلیپ‌بورد نیستند."),
-        tr("در حالت خصوصی و کادرهای حساسِ شناسایی‌شده نمونه نمی‌گیریم. گزارش‌ها به‌طور پیش‌فرض روشن‌اند. با زدن «مخالفم» هر دو خاموش می‌شوند. در بخش حریم خصوصی می‌توانید هر کدام را جداگانه تنظیم کنید یا پاک شدن نمونه‌های واژه را بخواهید."),
+        tr("می‌خواهیم با کلیدهای کمتری به نوشته‌ی دلخواهتان برسید. وقتی اصلاح میرزا را برمی‌گردانید، چیزی را پاک می‌کنید یا از دیکته به تایپ برمی‌گردید، ممکن است کیبورد درست کمکتان نکرده باشد.", "We want you to get the text you mean with fewer key presses. When you undo a Mirza correction, delete something or switch from dictation back to typing, the keyboard may not have helped you properly."),
+        tr("برای رفع این مشکل‌ها، پس از ورود به حساب، آمار کار با کیبورد، زمان و ترتیب این کارها، مدل گوشی، نسخه‌ی کیبورد و نوع شبکه به سرور میرزا فرستاده می‌شود.", "To fix these problems, once you are signed in, statistics on your keyboard use, the time and order of these actions, the phone model, the keyboard version and the network type are sent to Mirza's server."),
+        tr("برای پشتیبانی، پس از ورود به حساب، مدل و سازنده‌ی گوشی، نسخه‌ی اندروید، زبان و اندازه‌ی صفحه، حافظه و نوع پردازنده، نسخه و محل نصب کیبورد و یک شناسه‌ی تصادفیِ همین نصب هم همراه حساب شما نگه داشته می‌شود. شماره‌ی سریال و آی‌ام‌ای‌آی گوشی برداشته نمی‌شود.", "For support, once you are signed in, the phone's model and maker, Android version, screen language and size, memory and processor type, the keyboard's version and where it was installed from, and a random id of this installation are also kept with your account. The phone's serial number and IMEI are not read."),
+        tr("برای بهتر شدن پیشنهادها، هنگام انتخاب پیشنهاد، اصلاح خودکار یا برگرداندن آن، واژه‌ی تایپ‌شده، پیشنهاد میرزا و واژه‌ای که نگه داشتید جداگانه با زمان و شناسه‌ی تصادفی، جدا از نام و شماره‌ی شما فرستاده و نگه داشته می‌شوند. این نمونه‌ها شامل متن کامل، صدا یا محتوای کلیپ‌بورد نیستند.", "To improve suggestions, when you pick a suggestion, or an automatic correction happens or you undo it, the typed word, Mirza's suggestion and the word you kept are sent and stored separately with the time and a random id, apart from your name and number. These samples do not include full text, audio or clipboard content."),
+        tr("در حالت خصوصی و کادرهای حساسِ شناسایی‌شده نمونه نمی‌گیریم. گزارش‌ها به‌طور پیش‌فرض روشن‌اند. با زدن «مخالفم» هر دو خاموش می‌شوند. در بخش حریم خصوصی می‌توانید هر کدام را جداگانه تنظیم کنید یا پاک شدن نمونه‌های واژه را بخواهید.", "We take no samples in private mode or in fields recognised as sensitive. Reports are on by default. Tapping \"I disagree\" turns both off. In the privacy section you can set each one separately or ask for the word samples to be deleted."),
     )
-    val AGREE get() = tr("باشه")
-    val DECLINE get() = tr("مخالفم")
+    val AGREE get() = tr("باشه", "OK")
+    val DECLINE get() = tr("مخالفم", "I disagree")
 }
 
 /**
