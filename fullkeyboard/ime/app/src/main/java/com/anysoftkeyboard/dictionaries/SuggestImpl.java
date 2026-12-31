@@ -62,6 +62,9 @@ public class SuggestImpl implements Suggest {
   private final int[] mScoreWorkspace = new int[(Dictionary.MAX_WORD_LENGTH + 1) * 3];
 
   private int mCorrectSuggestionIndex = -1;
+
+  /** The word being added is ranked like a close word but is never an automatic fix. */
+  private boolean mRankOnly;
   @NonNull private String mLowerOriginalWord = "";
   @NonNull private String mTypedOriginalWord = "";
   private boolean mIsFirstCharCapitalized;
@@ -604,6 +607,10 @@ public class SuggestImpl implements Suggest {
           wordLength,
           mScoreWorkspace)) {
         frequency += POSSIBLE_FIX_THRESHOLD_FREQUENCY;
+      } else if (isEnglishCompletion(word, wordOffset, wordLength)) {
+        // Owner, 31 Dec 2026: «Avail» offered availed and avails, never available or availability.
+        frequency += POSSIBLE_FIX_THRESHOLD_FREQUENCY;
+        mRankOnly = true;
       }
 
       // we are not allowing the main dictionary to suggest fixes for 1 length words
@@ -613,7 +620,20 @@ public class SuggestImpl implements Suggest {
       final boolean addWord =
           mBasicWordCallback.addWord(word, wordOffset, wordLength, frequency, from);
       if (resetSuggestionsFix) mCorrectSuggestionIndex = -1;
+      mRankOnly = false;
       return addWord;
+    }
+
+    /** A longer English word that starts with what is typed (three letters or more). */
+    private boolean isEnglishCompletion(char[] word, int offset, int length) {
+      final int typed = mLowerOriginalWord.length();
+      if (typed < 3 || length <= typed) return false;
+      for (int i = 0; i < typed; i++) {
+        final char c = mLowerOriginalWord.charAt(i);
+        if (c != '\'' && (c < 'a' || c > 'z')) return false;
+        if (Character.toLowerCase(word[offset + i]) != c) return false;
+      }
+      return true;
     }
   }
 
@@ -656,9 +676,14 @@ public class SuggestImpl implements Suggest {
         System.arraycopy(priorities, pos, priorities, pos + 1, prefMaxSuggestions - pos - 1);
         mSuggestions.add(pos, sb);
         priorities[pos] = frequency;
+        // the fix moved one place down (or out of the list)
+        if (mCorrectSuggestionIndex >= pos) {
+          mCorrectSuggestionIndex++;
+          if (mCorrectSuggestionIndex >= prefMaxSuggestions) mCorrectSuggestionIndex = -1;
+        }
       }
       // should we mark this as a possible suggestion fix?
-      if (frequency >= POSSIBLE_FIX_THRESHOLD_FREQUENCY) {
+      if (!mRankOnly && frequency >= POSSIBLE_FIX_THRESHOLD_FREQUENCY) {
         // this a suggestion that can be a fix
         if (mCorrectSuggestionIndex < 0 || priorities[mCorrectSuggestionIndex] < frequency) {
           mCorrectSuggestionIndex = pos;

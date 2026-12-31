@@ -115,6 +115,8 @@ object RemoteFlags {
     /** The English offer: days between two, and how many in all. The rating prompt: days after a «بعداً». */
     val ENGLISH_OFFER_DAYS = Number("english_offer_days", 14, 1, 180)
     val ENGLISH_OFFER_MAX = Number("english_offer_max", 3, 1, 10)
+    /** English words typed in a week before the English models are offered (owner, 31 Dec 2026: offer early). */
+    val ENGLISH_OFFER_WORDS = Number("english_offer_words", 30, 10, 500)
     val RATING_LATER_DAYS = Number("rating_later_days", 14, 7, 180)
 
     val ALL: List<Flag> = listOf(
@@ -127,6 +129,7 @@ object RemoteFlags {
         SILENCE_MIN_MS, SILENCE_MAX_MS, SILENCE_UNFINISHED_MS, SILENCE_OPEN_MS, WORDS_QUIET_MS, LINK_STALL_MS,
         LINK_FIRST_MS, FINISH_WAIT_MS, ANSWER_WAIT_MS, PHONE_BESIDE_MS, PACKETS_FAIR_MS, PACKETS_SILENT_MS,
         PACKETS_LIMIT_MS, WAY_FAILED_MIN, WAY_STALLED_MIN, SLOW_NOTICE_MS, ENGLISH_OFFER_DAYS, ENGLISH_OFFER_MAX,
+        ENGLISH_OFFER_WORDS,
         RATING_LATER_DAYS,
     )
 

@@ -95,6 +95,55 @@ public class SuggestTest {
     Assert.assertEquals(0, mUnderTest.getLastValidSuggestionIndex());
   }
 
+  private void dictionaryAnswers(Object... wordsAndFrequencies) {
+    Mockito.doAnswer(
+            invocation -> {
+              final Dictionary.WordCallback callback = invocation.getArgument(1);
+              for (int i = 0; i < wordsAndFrequencies.length; i += 2) {
+                final String word = (String) wordsAndFrequencies[i];
+                callback.addWord(
+                    word.toCharArray(),
+                    0,
+                    word.length(),
+                    (Integer) wordsAndFrequencies[i + 1],
+                    Mockito.mock(Dictionary.class));
+              }
+              return null;
+            })
+        .when(mProvider)
+        .getSuggestions(Mockito.any(), Mockito.any());
+  }
+
+  /** Owner, 31 Dec 2026: «Avail» offered availed and avails, never available or availability. */
+  @Test
+  public void testCommonEnglishCompletionsComeBeforeRareCloseForms() {
+    mUnderTest.setCorrectionMode(true, 2, 3, true);
+    dictionaryAnswers("availed", 20, "avails", 15, "available", 118, "availability", 100);
+    WordComposer wordComposer = new WordComposer();
+    typeWord(wordComposer, "avail");
+    Assert.assertEquals(
+        Arrays.asList("avail", "available", "availability", "availed", "avails"),
+        toStrings(mUnderTest.getSuggestions(wordComposer)));
+    // the automatic fix is still a close word, and its index follows it down the list
+    Assert.assertEquals(3, mUnderTest.getLastValidSuggestionIndex());
+  }
+
+  @Test
+  public void testFarEnglishCompletionIsNeverTheAutomaticFix() {
+    mUnderTest.setCorrectionMode(true, 2, 3, true);
+    dictionaryAnswers("availability", 100);
+    WordComposer wordComposer = new WordComposer();
+    typeWord(wordComposer, "avail");
+    mUnderTest.getSuggestions(wordComposer);
+    Assert.assertEquals(-1, mUnderTest.getLastValidSuggestionIndex());
+  }
+
+  private static List<String> toStrings(List<CharSequence> words) {
+    final List<String> result = new java.util.ArrayList<>();
+    for (CharSequence word : words) result.add(word.toString());
+    return result;
+  }
+
   @Test
   public void testDoesNotSuggestFixWhenLengthIsOne() {
     mUnderTest.setCorrectionMode(true, 1, 2, true);

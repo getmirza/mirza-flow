@@ -33,7 +33,7 @@ object MirzaEnglishOffer {
     /** Of the letters typed in [DAYS] days, at least this share is English. */
     const val MIN_SHARE_PERCENT = 30
     /** And at least this many English words were typed in those days. */
-    const val MIN_WORDS = 200
+    val MIN_WORDS: Int get() = app.getmirza.qalam.RemoteFlags.number(app.getmirza.qalam.RemoteFlags.ENGLISH_OFFER_WORDS)
     val EVERY_MS: Long get() = app.getmirza.qalam.RemoteFlags.number(app.getmirza.qalam.RemoteFlags.ENGLISH_OFFER_DAYS) * DAY_MS
     val MAX_SHOWN: Int get() = app.getmirza.qalam.RemoteFlags.number(app.getmirza.qalam.RemoteFlags.ENGLISH_OFFER_MAX)
     const val MAX_NOT_NOW = 2

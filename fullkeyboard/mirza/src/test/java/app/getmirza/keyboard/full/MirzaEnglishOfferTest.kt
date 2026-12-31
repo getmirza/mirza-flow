@@ -108,16 +108,16 @@ class MirzaEnglishOfferTest {
     private fun week(letters: Int, english: Int, words: Int) = listOf(MirzaEnglishOffer.Day(today, letters, english, words))
 
     @Test
-    fun `a person is asked from thirty percent English letters and two hundred English words in seven days`() {
-        assertEquals(listOf(7, 30, 200), listOf(MirzaEnglishOffer.DAYS, MirzaEnglishOffer.MIN_SHARE_PERCENT, MirzaEnglishOffer.MIN_WORDS))
-        assertTrue(MirzaEnglishOffer.typesEnglish(week(letters = 10_000, english = 3_000, words = 200), today))
-        assertFalse("29.99 percent", MirzaEnglishOffer.typesEnglish(week(10_000, 2_999, 200), today))
-        assertFalse("199 words", MirzaEnglishOffer.typesEnglish(week(10_000, 3_000, 199), today))
+    fun `a person is asked from thirty percent English letters and thirty English words in seven days`() {
+        assertEquals(listOf(7, 30, 30), listOf(MirzaEnglishOffer.DAYS, MirzaEnglishOffer.MIN_SHARE_PERCENT, MirzaEnglishOffer.MIN_WORDS))
+        assertTrue(MirzaEnglishOffer.typesEnglish(week(letters = 10_000, english = 3_000, words = 30), today))
+        assertFalse("29.99 percent", MirzaEnglishOffer.typesEnglish(week(10_000, 2_999, 30), today))
+        assertFalse("29 words", MirzaEnglishOffer.typesEnglish(week(10_000, 3_000, 29), today))
         assertFalse("nothing typed", MirzaEnglishOffer.typesEnglish(emptyList(), today))
         // The seven days are added up; an older day counts for nothing.
-        val spread = (0 until 7).map { MirzaEnglishOffer.Day(today - it, 100, 40, 30) }
+        val spread = (0 until 7).map { MirzaEnglishOffer.Day(today - it, 100, 40, 5) }
         assertTrue(MirzaEnglishOffer.typesEnglish(spread, today))
-        assertFalse(MirzaEnglishOffer.typesEnglish(spread, today + 1))
+        assertFalse(MirzaEnglishOffer.typesEnglish(spread, today + 2))
         assertFalse(MirzaEnglishOffer.typesEnglish(listOf(MirzaEnglishOffer.Day(today - 7, 10_000, 9_000, 900)), today))
     }
 
