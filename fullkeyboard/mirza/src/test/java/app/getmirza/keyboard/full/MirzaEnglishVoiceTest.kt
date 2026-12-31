@@ -176,7 +176,7 @@ class MirzaEnglishVoiceTest {
 
     @Test fun `the row says what a download the person asked for waits for`() {
         fun row(ok: Boolean = false, downloading: Boolean = false, percent: Int? = null, error: String? = null, wanted: Boolean = false, wifiOnly: Boolean = false) =
-            MirzaModelsStatus.englishVoice(ok, downloading, percent, error, wanted, wifiOnly, mb = 55)
+            MirzaModelsStatus.englishVoice(ok, downloading, percent, error, wanted, wifiOnly, mb = 37)
         assertEquals("✗ نصب نشده، ۳۷ مگابایت", row())
         assertEquals("منتظر وای‌فای؛ برای دانلود الان بزنید", row(wanted = true, wifiOnly = true))
         assertEquals("در صف دانلود…", row(wanted = true))

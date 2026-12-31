@@ -160,20 +160,16 @@ class OfflineModelsOnDeviceTest {
     @Test
     fun tinyAsrModelsHearTheirLanguage() {
         assumeTrue("device-test files not pushed", File(root, "en-short.f32").isFile)
-        val lines = OfflineModels.languages.mapNotNull { OfflineModels.resolve(it, saved = null, legacyReady = false) }
-            .filter { it.runtime == ModelRuntime.TINYASR }.map { spec ->
-                OfflineModels.setLanguage(context, spec.language)
-                OfflineModels.setCurrent(context, spec)
-                val engine = OfflineEngine.get(context)
-                engine.release()
-                engine.prepare()
-                val speech = clip("${spec.language}-short")
-                val t = System.currentTimeMillis()
-                val text = engine.decode(speech)
-                val ms = System.currentTimeMillis() - t
-                engine.release()
-                "${spec.id}\taudio=${speech.size / 16}ms\tdecode=${ms}ms\ttext=$text".also { Log.i(TAG, it) }
+        // The bridge itself, not the saved choice: an x86_64 emulator runs the arm64 app by translation, but is not offered these models.
+        val lines = OfflineModels.languages.map { OfflineModels.resolve(it, saved = null, legacyReady = false, abis = listOf("arm64-v8a")) }.map { spec ->
+            val dir = OfflineModel.find(context, spec) ?: error("${spec.id}: files not on the device")
+            val speech = clip("${spec.language}-short")
+            val t = System.currentTimeMillis()
+            TinyAsrBridge(File(dir, OfflineModel.MODEL_TZF).path, File(dir, OfflineModel.VAD_ONNX).path, spec.language).use { bridge ->
+                val text = bridge.decode(speech)
+                "${spec.id}\taudio=${speech.size / 16}ms\tloadAndDecode=${System.currentTimeMillis() - t}ms\ttext=$text".also { Log.i(TAG, it) }
             }
+        }
         File(root, "tiny-results.txt").writeText(lines.joinToString("\n"))
         assertTrue(lines.toString(), lines.size == 2 && lines[0].contains(Regex("[\u0600-\u06FF]{3}")) && lines[1].contains(Regex("text=.*[A-Za-z]{3}")))
     }
