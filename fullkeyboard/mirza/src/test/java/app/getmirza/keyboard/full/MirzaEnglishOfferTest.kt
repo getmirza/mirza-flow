@@ -218,7 +218,7 @@ class MirzaEnglishOfferTest {
         assertEquals("مدل‌های انگلیسی آماده شدند.", MirzaEnglishOffer.READY(words = true, voice = true))
         assertEquals("مدل صوتی انگلیسی آماده شد.", MirzaEnglishOffer.READY(words = false, voice = true))
         val all = listOf(both, voice).flatMap { listOf(MirzaEnglishOffer.TEXT(it), MirzaEnglishOffer.METERED_TEXT(it), MirzaEnglishOffer.STARTED(it), MirzaEnglishOffer.WAITS_WIFI(it)) } +
-            listOf(MirzaEnglishOffer.READY(true, true), MirzaEnglishOffer.READY(false, true), MirzaEnglishOffer.VOICE_REMOVED())
+            listOf(MirzaEnglishOffer.READY(true, true), MirzaEnglishOffer.READY(false, true))
         for (text in all) {
             assertFalse(text, 'ٔ' in text || 'ۀ' in text)
             assertFalse("no Latin letter in a Persian line: $text", text.any { it in 'a'..'z' || it in 'A'..'Z' })

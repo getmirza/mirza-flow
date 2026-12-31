@@ -50,7 +50,7 @@ data class OfflineModelSpec(
     val files: List<ModelFile>,
     /** Peak memory of a process that loads it and decodes 30 s on uln (2 threads); decides which phones can carry it ([OfflineModels.fits]). */
     val peakRamMb: Int,
-    /** For [ModelRuntime.STREAMING_TRANSDUCER]: the language prompt the model expects, e.g. `fa-IR`. */
+    /** The language as the engine names it, when it takes one: `fa-IR` ([ModelRuntime.STREAMING_TRANSDUCER]), `ku-Sorani` ([ModelRuntime.TINYASR]). */
     val languagePrompt: String? = null,
     /** Licence of the weights, kept beside the files we host. */
     val license: String,
@@ -78,8 +78,8 @@ object OfflineModels {
     const val PACK_BYTES = 9_000_000L
     private const val OURS = "${EnginePack.BASE_URL}/models"
     private const val HF = "https://huggingface.co/Reza2kn"
-    /** Peak memory of Rizeh v1.5; set from the run on uln (see the catalog entry). */
-    private const val RIZEH_PEAK_MB = 150
+    /** Peak memory of a tinyasr model (at most 120 MB in the runs on uln), with room. */
+    private const val TINY_PEAK_MB = 150
     private const val TOKENS_FA_SHA = "8e192963f6e666dfa5721e5cbd4710bc1ef592460a45f08cefc94b2db16a6954"
 
     /** A NeMo CTC model hosted at `<OURS>/<id>/`, with optional mirrors of the same bytes. */
@@ -94,17 +94,37 @@ object OfflineModels {
     private fun transducerFiles(id: String, vararg files: Triple<String, Long, String>) =
         files.map { (name, bytes, sha) -> ModelFile(name, bytes, sha, listOf("$OURS/$id/$name")) }
 
+    /** Telegram's TinyASR pack [pack] heard in [language]: models/[pack].tzf.gz of dkaraush/tinyasr@c2e03f2, unpacked. Languages of one pack share its folder. */
+    private fun tiny(language: String, pack: String, bytes: Long, sha: String, engineLanguage: String = language) = OfflineModelSpec(
+        id = "tiny-$language", language = language, runtime = ModelRuntime.TINYASR,
+        label = { tr("پیشنهادی", "Recommended") },
+        note = { tr("کم‌حجم و سبک؛ متن را همان لحظه نشان می‌دهد", "Small and light; shows the text as you speak") },
+        dir = "models/tinyasr-$pack",
+        files = listOf(
+            ModelFile(OfflineModel.MODEL_TZF, bytes, sha, listOf("$OURS/tinyasr-$pack/${OfflineModel.MODEL_TZF}")),
+            ModelFile(OfflineModel.VAD_ONNX, 2_204_103L, "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+                listOf("$OURS/tinyasr-common/${OfflineModel.VAD_ONNX}", "$OURS/rizeh-v15/${OfflineModel.VAD_ONNX}")),
+        ),
+        peakRamMb = TINY_PEAK_MB, languagePrompt = engineLanguage, license = "Apache-2.0",
+    )
+
     /**
-     * Three models per language, light to accurate (owner, 16 Nov: three to download per language, one in use per
+     * One model per language (owner, 31 Dec); a second one only where the first cannot run ([OfflineModelSpec.fallbackOnly]).
+     * Before: three models per language, light to accurate (owner, 16 Nov: three to download per language, one in use per
      * language). The comment above each [OfflineModelSpec.note] keeps its size and how often it gets a word wrong, from our own runs:
      * Persian on our 20 samples, English on 73 LibriSpeech clips (report: shenava-offline-choice-20261116, round 2).
      */
     val all: List<OfflineModelSpec> = listOf(
+        // Owner, 31 Dec: Persian is on Telegram's model too, as every language. Of its two packs with Persian this one hears as
+        // well as Rizeh v1.5 (16 real clips: 45 of 100 words differ from a draft text against 44; 72 FLEURS clips: 9 against 8),
+        // the Persian-only one needs 1.6 times the work and did worse. English is in the same pack: one download for both.
+        tiny("fa", "en-fa", 34_619_127L, "35464d05b0f542c898a1194fb7d5abcb99f2743760abcf4dc48934e08a0583c8"),
+        // Kept for the people who have it.
         OfflineModelSpec(
             id = "rizeh-v15", language = "fa", runtime = ModelRuntime.TINYASR,
-            label = { tr("پیشنهادی", "Recommended") },
+            label = { tr("قبلی", "Previous") },
             // شنوا ریزه ۱٫۵ (Shenava Rizeh v1.5): ۳۷ مگابایت. از هر ۱۰۰ واژه حدود ۲۵ تا اشتباه (کوچیک: ۲۸، بدون مدل زبانی)، متن زنده هم دارد.
-            note = { tr("دقیق‌ترین و کم‌حجم؛ متن را همان لحظه نشان می‌دهد", "Most accurate and small; shows the text as you speak") },
+            note = { tr("مدل قبلی؛ متن را همان لحظه نشان می‌دهد", "The previous model; shows the text as you speak") },
             dir = "models/shenava-rizeh-v15",
             // Reza2kn/Shenava-Rizeh-v1.5 at a pinned revision, GPL-3.0-or-later (tinyasr engine); our own copy first.
             files = listOf(
@@ -113,7 +133,7 @@ object OfflineModels {
                 ModelFile(OfflineModel.VAD_ONNX, 2_204_103L, "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
                     listOf("$OURS/rizeh-v15/${OfflineModel.VAD_ONNX}", "$HF/Shenava-Rizeh-v1.5/resolve/1ffa079afe0f093ce9074f1a5cebf8b7101d9813/silero_vad.onnx")),
             ),
-            peakRamMb = RIZEH_PEAK_MB, license = "GPL-3.0-or-later",
+            peakRamMb = TINY_PEAK_MB, license = "GPL-3.0-or-later", offered = false,
         ),
         OfflineModelSpec(
             id = "shenava-stream-32m", language = "fa", runtime = ModelRuntime.STREAMING_TRANSDUCER,
@@ -139,25 +159,12 @@ object OfflineModels {
             dir = "models/shenava-koochik-int8",
             // Our own INT8 copy of PersianML/Shenava-Koochik-v1.0-sherpa-onnx.
             files = ctcFiles("koochik-int8", 131_954_106L, "0eee62598091b73d93a3004866516e7a2d94bc0919b2f4c755d67cb1b82ae06e", 12_236L, TOKENS_FA_SHA),
-            peakRamMb = 460, license = "Apache-2.0", fallbackOnly = true,
+            peakRamMb = 460, license = "Apache-2.0", offered = false,
         ),
         // Owner, 31 Dec: Telegram's TinyASR replaces the three English models. Telegram has no English-only pack; of its four
         // with English this one made the fewest mistakes (tied with en-ru-uk, which is bigger).
-        OfflineModelSpec(
-            id = "tiny-en", language = "en", runtime = ModelRuntime.TINYASR,
-            label = { tr("پیشنهادی", "Recommended") },
-            // ۳۷ مگابایت. روی ۱۳۲ صدای خواندنی، جلسه و لهجه‌دار از هر ۱۰۰ واژه حدود ۱۶ تا اشتباه (سبک ۱۵، متعادل ۱۴، دقیق ۱۴)؛ متن زنده دارد.
-            note = { tr("کم‌حجم و سبک؛ متن را همان لحظه نشان می‌دهد", "Small and light; shows the text as you speak") },
-            dir = "models/tinyasr-en-fa",
-            // models/en-fa.tzf.gz of dkaraush/tinyasr@c2e03f2 (also TelegramMessenger/TinyASR on Hugging Face), unpacked.
-            files = listOf(
-                ModelFile(OfflineModel.MODEL_TZF, 34_619_127L, "35464d05b0f542c898a1194fb7d5abcb99f2743760abcf4dc48934e08a0583c8",
-                    listOf("$OURS/tinyasr-en-fa/${OfflineModel.MODEL_TZF}")),
-                ModelFile(OfflineModel.VAD_ONNX, 2_204_103L, "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
-                    listOf("$OURS/rizeh-v15/${OfflineModel.VAD_ONNX}", "$HF/Shenava-Rizeh-v1.5/resolve/1ffa079afe0f093ce9074f1a5cebf8b7101d9813/silero_vad.onnx")),
-            ),
-            peakRamMb = RIZEH_PEAK_MB, license = "Apache-2.0",
-        ),
+        // On 132 read, meeting and accented clips about 16 of 100 words wrong (light 15, balanced 14, accurate 14).
+        tiny("en", "en-fa", 34_619_127L, "35464d05b0f542c898a1194fb7d5abcb99f2743760abcf4dc48934e08a0583c8"),
         OfflineModelSpec(
             id = "en-conformer-small", language = "en", runtime = ModelRuntime.NEMO_CTC,
             label = { tr("سبک", "Light") },
@@ -176,7 +183,7 @@ object OfflineModels {
             dir = "models/en-conformer-medium-int8",
             // sherpa-onnx's INT8 export of NVIDIA NeMo stt_en_conformer_ctc_medium, renamed to model.onnx.
             files = ctcFiles("en-conformer-medium-int8", 67_632_742L, "c6a9ebcdd25bd7a4609ab64e694ce91b7e2503f4a8c77df6daca405b2734df6a", 11_611L, TOKENS_EN_SHA),
-            peakRamMb = 291, license = "NGC terms of use", fallbackOnly = true,
+            peakRamMb = 291, license = "NGC terms of use", offered = false,
         ),
         OfflineModelSpec(
             id = "en-fastconformer-large", language = "en", runtime = ModelRuntime.NEMO_CTC,
@@ -186,8 +193,32 @@ object OfflineModels {
             dir = "models/en-fastconformer-large-int8",
             // sherpa-onnx's INT8 export of nvidia/stt_en_fastconformer_ctc_large, renamed to model.onnx.
             files = ctcFiles("en-fastconformer-large-int8", 131_652_491L, "4cfe030e52d0c7022c9c92856ab34139469adc9ab1349ef496fd3e0f95ed7199", 11_433L, "89c165b98df7af718ec0e872177279bfad4ade51331f1be92753c9583a1ef30d"),
-            peakRamMb = 444, license = "CC-BY-4.0", fallbackOnly = true,
+            peakRamMb = 444, license = "CC-BY-4.0", offered = false,
         ),
+        // Owner, 31 Dec: every language of the keyboard has its Telegram model. Words wrong of 100 on 12 FLEURS clips each:
+        // ar 7, tr 15, az 10, de 5, fr 7, ru 8, uk 18, ur 15, hi 11, ckb 25, es 4, it 7, pt 10, nl 11, sv 18, pl 8, cs 5,
+        // id 11, ro 11, el 5, he 33. Telegram has no Pashto.
+        tiny("ar", "ar", 47_732_701L, "9d7104277ee5cb5e6e2b66ad135ea1eea841ea43b1eb4108227e1ad47bcfaf41"),
+        tiny("tr", "tr-az", 37_020_527L, "7026d94521e77c9a85daa14a24a5b255cb27fce9455de2bb4d1c92a3ff2cd3e6"),
+        tiny("az", "tr-az", 37_020_527L, "7026d94521e77c9a85daa14a24a5b255cb27fce9455de2bb4d1c92a3ff2cd3e6"),
+        tiny("de", "fr-de", 37_013_290L, "18d414e8063fc51930fde88790432d1072043f8a23962c494371471d3cdbb4dc"),
+        tiny("fr", "fr-de", 37_013_290L, "18d414e8063fc51930fde88790432d1072043f8a23962c494371471d3cdbb4dc"),
+        tiny("ru", "en-ru-uk", 38_257_705L, "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69"),
+        tiny("uk", "en-ru-uk", 38_257_705L, "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69"),
+        tiny("ur", "hi-mr-ur", 42_916_681L, "8b936c34c4aa1857425c016e5e304db87419129d3509835fd539ade5ddd4a133"),
+        tiny("hi", "hi-mr-ur", 42_916_681L, "8b936c34c4aa1857425c016e5e304db87419129d3509835fd539ade5ddd4a133"),
+        tiny("ckb", "ku", 41_178_347L, "0c0a05fb7876b20ebe3abbe58ccddf56f2294561bd75ee175e4a8939f26d20ca", engineLanguage = "ku-Sorani"),
+        tiny("es", "en-es-it-pt", 36_923_569L, "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3"),
+        tiny("it", "en-es-it-pt", 36_923_569L, "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3"),
+        tiny("pt", "en-es-it-pt", 36_923_569L, "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3"),
+        tiny("nl", "nl-sv-no-da-is-af", 42_774_575L, "e1e95c3cee91f2c3f812ef772588260b91312858924b791976af831baa1604be"),
+        tiny("sv", "nl-sv-no-da-is-af", 42_774_575L, "e1e95c3cee91f2c3f812ef772588260b91312858924b791976af831baa1604be"),
+        tiny("pl", "pl-cs-sk", 39_697_123L, "85fe86f3c4dd21c290d8e564def1b3c0b45c92590a39f17baf3205d16189ca84"),
+        tiny("cs", "pl-cs-sk", 39_697_123L, "85fe86f3c4dd21c290d8e564def1b3c0b45c92590a39f17baf3205d16189ca84"),
+        tiny("id", "id-ms", 37_020_915L, "6cf71c6dff66da4e56b82cba4aa1b2042674cd3da3ba599e84e9fdf9b3533b3b"),
+        tiny("ro", "ro-sq", 41_175_750L, "4e87e1938a0ec5c6e709c9e8188cb206e70c85abaa02097ce4ea2d7e6da335bf"),
+        tiny("el", "el", 40_113_843L, "1812d4438bf59356ffc03658f2a6889b59a7dec00269f3735a0c7465e55c5c6a"),
+        tiny("he", "he", 42_249_722L, "5e31c234cc34fa53237b0064ddf077f2d82379948b7897390817b63c9e6e02bf"),
         // Not offered any more, kept so that people who downloaded it before the choice keep offline dictation
         // without a new download. It is listed only while it is the one in use.
         OfflineModelSpec(
@@ -208,8 +239,26 @@ object OfflineModels {
     /** The model of the first offline version, kept for the people who have it. */
     const val LEGACY_ID = "rizeh-pizeh"
 
-    /** Spoken languages with at least one model, in catalog order. */
+    /** Every spoken language with a model, in catalog order. */
     val languages: List<String> get() = all.filter { it.offered }.map { it.language }.distinct()
+
+    /** The languages the person types in; the full keyboard puts its own here, an app without a keyboard has none. */
+    @Volatile var enabledLanguages: (Context) -> List<String> = { emptyList() }
+
+    /** The languages to choose from for speaking: Persian, English and the keyboard languages that are on, when a model of theirs runs here. */
+    fun languages(context: Context): List<String> =
+        (listOf("fa", "en") + runCatching { enabledLanguages(context) }.getOrDefault(emptyList())).distinct().filter { forLanguage(it).isNotEmpty() }
+
+    /** A language's name in its own script, so a speaker finds it whatever the app's language. */
+    fun languageName(code: String): String = when (code) {
+        "fa" -> "فارسی"
+        "en" -> "English"
+        "ckb" -> "کوردی"
+        else -> java.util.Locale(code).let { l -> l.getDisplayLanguage(l).replaceFirstChar { it.titlecase(l) } }
+    }
+
+    /** The other languages that run on [model]'s files (one Telegram pack holds several). */
+    fun sharing(model: OfflineModelSpec): List<String> = all.filter { it.dir == model.dir && it.id != model.id }.map { it.language }
 
     /** The models offered for [language], light to accurate (the old model is not offered). */
     fun forLanguage(language: String, abis: List<String> = deviceAbis()): List<OfflineModelSpec> {
@@ -236,9 +285,6 @@ object OfflineModels {
 
     fun byId(id: String?): OfflineModelSpec? = all.firstOrNull { it.id == id }
 
-    /** Each language's default for a new user: the light one (small download, runs on every phone). */
-    private val DEFAULTS = mapOf("fa" to "rizeh-v15", "en" to "tiny-en")
-
     /**
      * The model for [language]: the saved choice when it is a model of that language; with none, the light Persian
      * model when it is already on the phone (users from before the choice keep it, no new download), else the default.
@@ -248,7 +294,7 @@ object OfflineModels {
     fun resolve(language: String, saved: String?, legacyReady: Boolean, abis: List<String> = deviceAbis(), savedReady: Boolean = true): OfflineModelSpec {
         byId(saved)?.takeIf { it.language == language && it.runsOn(abis) && (savedReady || it in forLanguage(language, abis)) }?.let { return it }
         if (language == "fa" && legacyReady) return byId(LEGACY_ID)!!
-        return byId(DEFAULTS[language])?.takeIf { it.runsOn(abis) } ?: forLanguage(language, abis).first()
+        return forLanguage(language, abis).first()
     }
 
     /**
@@ -257,7 +303,7 @@ object OfflineModels {
      * Persian sign, so Iranian users get Persian whatever the phone's language); else English, as for the app's own
      * language (APP_PLAN 10b: Persian for Persian, English for everyone else).
      */
-    fun pickLanguage(saved: String?, deviceLanguages: List<String>, legacyFaReady: Boolean): String = when {
+    fun pickLanguage(saved: String?, deviceLanguages: List<String>, legacyFaReady: Boolean, languages: List<String> = this.languages): String = when {
         saved != null && saved in languages -> saved
         legacyFaReady -> "fa"
         else -> deviceLanguages.firstOrNull { it in languages } ?: "en"
@@ -278,7 +324,7 @@ object OfflineModels {
 
     fun language(context: Context): String {
         val saved = prefs(context).getString(KEY_LANGUAGE, null)
-        return pickLanguage(saved, deviceSpokenLanguages(context), legacyFaReady = saved == null && legacyReady(context))
+        return pickLanguage(saved, deviceSpokenLanguages(context), legacyFaReady = saved == null && legacyReady(context), languages(context))
     }
 
     fun setLanguage(context: Context, language: String) {
@@ -287,7 +333,9 @@ object OfflineModels {
 
     /** The model of [language] (by default the offline language). */
     fun current(context: Context, language: String = language(context)): OfflineModelSpec {
+        // Rizeh v1.5 was the Persian default before: a phone that has it and no saved choice keeps it.
         val saved = prefs(context).getString(keyModel(language), null)
+            ?: "rizeh-v15".takeIf { language == "fa" && OfflineModel.isReady(context, byId(it)!!) }
         return resolve(
             language, saved, legacyReady = saved == null && language == "fa" && legacyReady(context),
             savedReady = byId(saved)?.let { OfflineModel.isReady(context, it) } == true,

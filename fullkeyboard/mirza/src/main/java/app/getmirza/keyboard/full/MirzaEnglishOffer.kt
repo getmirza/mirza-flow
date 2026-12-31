@@ -82,7 +82,6 @@ object MirzaEnglishOffer {
         else -> tr("مدل انگلیسی آماده شد؛ کلمه‌ی بعدی انگلیسی پیشنهاد می‌شود.", "The English model is ready; your next English word is suggested.")
     }
     val REMOVED = { tr("مدل انگلیسی حذف شد.", "The English model was removed.") }
-    val VOICE_REMOVED = { tr("مدل صوتی انگلیسی حذف شد.", "The English voice model was removed.") }
 
     private fun digits(s: String) = Dates.persianDigits(s)
 

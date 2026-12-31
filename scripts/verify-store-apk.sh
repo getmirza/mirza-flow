@@ -82,16 +82,14 @@ not() { ! "$@"; }
 
 echo "== $apk ($store, want $want_name / $want_code)"
 
-# (a) The offline Persian engine (tinyasr, Shenava Rizeh 1.5) is inside the app; phones are arm64.
+# (a) The offline Persian engine (tinyasr) is inside the app; phones are arm64.
 lib_size=$({ unzip -Z -l "$apk" lib/arm64-v8a/libqalam_tinyasr.so 2>/dev/null || true; } | awk 'NR==1{print $4}')
 check a "lib/arm64-v8a/libqalam_tinyasr.so present (${lib_size:-0} bytes)" test "${lib_size:-0}" -gt 100000
 
-# (b) The Persian offline list offers Rizeh 1.5 as its default and labels it «پیشنهادی».
-check b1 "OfflineModels catalog holds the id rizeh-v15" code_has 'app.getmirza.qalam.OfflineModels.<clinit>' '"rizeh-v15"'
-check b1 "OfflineModels catalog holds its folder models/shenava-rizeh-v15" code_has 'app.getmirza.qalam.OfflineModels.<clinit>' '"models/shenava-rizeh-v15"'
-rizeh_refs=$(awk 'index($0, "app.getmirza.qalam.OfflineModels.<clinit>") == 1 && index($0, "\"rizeh-v15\"")' "$work/code" | wc -l)
-check b2 "rizeh-v15 is named twice in the catalog: its entry and the Persian default ($rizeh_refs)" test "$rizeh_refs" -ge 2
-check b3 "the catalog's label «پیشنهادی» is in an OfflineModels label" code_has 'app.getmirza.qalam.OfflineModels.all$lambda$' '"پیشنهادی"'
+# (b) The Persian offline list offers Telegram's model and labels it «پیشنهادی» (Rizeh 1.5 before 31 Dec 2026). Which one is
+# the default is checked by OfflineModelChoiceTest («release gate»), before the build.
+check b1 "OfflineModels catalog holds Telegram's Persian and English pack" code_has 'app.getmirza.qalam.OfflineModels.<clinit>' '"en-fa"'
+check b3 "the catalog's label «پیشنهادی» is in an OfflineModels label" code_has 'app.getmirza.qalam.OfflineModels.' '"پیشنهادی"'
 check b4 "the tinyasr runtime (ModelRuntime.TINYASR) is in the code" code_has 'app.getmirza.qalam.ModelRuntime.<clinit>' '"TINYASR"'
 check b5 "the tinyasr engine's Java side is in the code" dex_has qalam_tinyasr
 

@@ -184,4 +184,65 @@ class MirzaEnglishVoiceTest {
         assertEquals("✗ دانلود نشد", row(error = "دانلود نشد", wanted = true))
         assertTrue(row(ok = true).startsWith("✓"))
     }
+
+    // Owner, 31 Dec 2026: every language that is on has its word list and Telegram's voice model of that language.
+    private fun voice(language: String) = MirzaVoices.of(language).also { v -> v.clearForTests(context); v.start = { _, model -> started += model; true } }
+
+    private fun files(language: String) {
+        val spec = MirzaVoices.of(language).model(context)
+        val dir = File(context.filesDir, spec.dir).also { made += it; it.mkdirs() }
+        spec.runtime.requiredFiles.forEach { File(dir, it).writeText("x") }
+    }
+
+    private fun on(vararg languages: String, run: () -> Unit) {
+        val old = OfflineModels.enabledLanguages
+        OfflineModels.enabledLanguages = { languages.toList() }
+        try { run() } finally { OfflineModels.enabledLanguages = old }
+    }
+
+    @Test fun `every keyboard language has a word list, and a voice model but for Pashto`() {
+        for (language in MirzaLanguages.ALL) {
+            val code = MirzaLanguages.code(language.id)
+            assertTrue(language.englishName, code != null)
+            assertTrue("$code words", code in listOf("fa", "en", "ar") || MirzaLanguageDicts.forLocale(code!!) != null)
+            assertEquals("$code voice", code != "ps", MirzaVoices.of(code!!).supported())
+        }
+    }
+
+    @Test fun `a language that is on can be spoken and has its row, one that is off does not`() = on("fa", "tr") {
+        voice("tr")
+        assertEquals(listOf("fa", "en", "tr"), OfflineModels.languages(context))
+        val (_, view) = page()
+        assertTrue(texts(view).contains("مدل صوتی ترکی استانبولی"))
+        assertFalse(texts(view).contains("مدل صوتی آلمانی"))
+        views(view).first { it.contentDescription?.toString() == "مدل صوتی ترکی استانبولی" }.performClick()
+        assertEquals(listOf("tiny-tr"), started.map { it.id })
+        assertFalse("the English ask is its own", MirzaEnglishVoice.wanted(context))
+    }
+
+    @Test fun `switched off, its model goes, unless a language that is on shares it`() {
+        on("fa", "az") {
+            voice("tr"); files("tr")
+            MirzaVoices.release(context, "tr")
+            assertTrue("Azerbaijani runs on it", MirzaVoices.of("az").ready(context))
+        }
+        on("fa") {
+            MirzaVoices.release(context, "az")
+            assertFalse(MirzaVoices.of("az").ready(context))
+            files("en")
+            MirzaVoices.release(context, "en")
+            assertTrue("English is spoken without its keys too", MirzaEnglishVoice.ready(context))
+        }
+    }
+
+    @Test fun `the line under a language says what its voice model is doing`() {
+        fun line(supported: Boolean = true, ready: Boolean = false, downloading: Boolean = false, percent: Int? = null, error: String? = null, wanted: Boolean = false) =
+            MirzaLanguageVoiceRow.text(supported, ready, downloading, percent, error, wanted, mb = 39)
+        assertEquals("دانلود مدل صوتی برای دیکته‌ی بدون اینترنت (۳۹ مگابایت)", line())
+        assertEquals("دانلود مدل صوتی: ۴۰٪", line(downloading = true, percent = 40))
+        assertEquals("مدل صوتی در صف دانلود است…", line(wanted = true))
+        assertEquals("مدل صوتی آماده است؛ بدون اینترنت دیکته کنید.", line(ready = true))
+        assertTrue(line(error = "اینترنت قطع شد.").endsWith("تلاش دوباره"))
+        assertTrue(line(supported = false).contains("نیست"))
+    }
 }

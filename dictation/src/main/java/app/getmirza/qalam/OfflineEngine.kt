@@ -35,7 +35,8 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
     override fun prepare() {
         val spec = OfflineModels.current(context)
         val dir = OfflineModel.find(context, spec) ?: throw IllegalStateException(tr("مدل آفلاین دانلود نشده است", "The offline model isn't downloaded"))
-        if (bridge != null && loadedPath == dir.absolutePath) return
+        // The model too, not only its folder: languages of one pack share the folder, and the bridge hears one of them.
+        if (bridge != null && loadedPath == dir.absolutePath && loaded?.id == spec.id) return
         release()
         fun path(name: String) = File(dir, name).absolutePath
         val started = System.currentTimeMillis()
@@ -46,7 +47,7 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
                 ModelRuntime.STREAMING_TRANSDUCER -> SherpaStreamingBridge(
                     EnginePack.classLoader(context), path("encoder.onnx"), path("decoder.onnx"), path("joiner.onnx"), path(OfflineModel.TOKENS_TXT), spec.languagePrompt,
                 )
-                ModelRuntime.TINYASR -> TinyAsrBridge(path(OfflineModel.MODEL_TZF), path(OfflineModel.VAD_ONNX), spec.language)
+                ModelRuntime.TINYASR -> TinyAsrBridge(path(OfflineModel.MODEL_TZF), path(OfflineModel.VAD_ONNX), spec.languagePrompt ?: spec.language)
             }
             loadedPath = dir.absolutePath
             loaded = OfflineModelInfo(spec.id, spec.language)

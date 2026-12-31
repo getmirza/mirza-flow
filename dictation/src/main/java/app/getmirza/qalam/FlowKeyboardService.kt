@@ -1916,7 +1916,7 @@ class VoicePanel(
         Monitoring.event("voice_lang", mapOf("lang" to lang, "mode" to if (offline) "offline" else "online"))
     }
 
-    private fun spokenLanguages() = prefs.useOfflineModel && OfflineModels.languages.size > 1
+    private fun spokenLanguages() = prefs.useOfflineModel && OfflineModels.languages(this).size > 1
 
     /**
      * The full keyboard's language key, left of space (owner, 28 Nov: "one key for the language, with the language
@@ -1929,7 +1929,7 @@ class VoicePanel(
         val key = languageKey ?: return
         val offline = spokenLanguages()
         key.visibility = if (offline || englishOffered()) View.VISIBLE else View.GONE
-        val english = if (offline) OfflineModels.language(this) == "en" else englishOn
+        val english = if (offline) OfflineModels.language(this) != "fa" else englishOn
         key.isSelected = english
         key.background = if (english) rounded(MIRZA_CYAN, SIDE_DP / 2) else keyBackground(dp(SIDE_DP) / 2f)
         key.setColorFilter(if (english) MirzaTokens.white else theme.keyText)
@@ -1975,21 +1975,23 @@ class VoicePanel(
 
     private fun languageName(language: String) = when (language) {
         "fa" -> tr("فارسی", "Persian")
-        "en" -> "English"
-        else -> language
+        else -> OfflineModels.languageName(language)
     }
 
     private fun showLanguage() {
         syncLanguageKey()
         val button = languageButton ?: return
-        val many = OfflineModels.languages.size > 1
+        val many = OfflineModels.languages(this).size > 1
         button.visibility = if (prefs.useOfflineModel && many) View.VISIBLE else View.GONE
-        button.text = if (OfflineModels.language(this) == "en") "EN" else "فا"
+        button.text = OfflineModels.language(this).let { if (it == "fa") "فا" else it.uppercase(java.util.Locale.ROOT) }
     }
 
-    /** Next spoken language; one whose model is not on the phone says where to get it. */
+    /** Next spoken language whose model is on the phone; with no other one there, the next one says where to get it. */
     private fun switchLanguage() {
-        val language = KeyboardTools.nextLanguage(OfflineModels.languages, OfflineModels.language(this)) ?: return
+        val now = OfflineModels.language(this)
+        val all = OfflineModels.languages(this)
+        val here = all.filter { it == now || OfflineModel.isReady(this, OfflineModels.current(this, it)) }
+        val language = KeyboardTools.nextLanguage(here, now) ?: KeyboardTools.nextLanguage(all, now) ?: return
         val name = languageName(language)
         val model = OfflineModels.current(this, language)
         if (!OfflineModel.isReady(this, model)) {

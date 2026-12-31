@@ -12,29 +12,61 @@ import app.getmirza.qalam.OfflineModelSpec
 import app.getmirza.qalam.OfflineModels
 import app.getmirza.qalam.OfflineSetup
 
+/** The English one ([MirzaLanguageVoice]); the English offer has it beside the next-word model. */
+object MirzaEnglishVoice : MirzaLanguageVoice("en")
+
+/** The offline speech models of the keyboard's languages (owner, 31 Dec 2026: every language that is on has its words and its voice). */
+object MirzaVoices {
+    private val made = java.util.concurrent.ConcurrentHashMap<String, MirzaLanguageVoice>()
+
+    fun of(language: String): MirzaLanguageVoice = if (language == "en") MirzaEnglishVoice else made.getOrPut(language) { MirzaLanguageVoice(language) }
+
+    /** The voices of the languages to choose from on this phone. */
+    fun all(context: Context): List<MirzaLanguageVoice> = OfflineModels.languages(context).map(::of)
+
+    /** Goes on with the first download the person asked for ([MirzaLanguageVoice.resume]); the next one follows when it ends. */
+    fun resume(context: Context) {
+        if (DirectBoot.locked(context) || ModelDownloads.state != null) return
+        for (voice in all(context)) { voice.resume(context); if (ModelDownloads.state != null) return }
+    }
+
+    /** [language] was switched off: its model goes too, unless a language that is still there runs on the same files. Off the main thread. */
+    fun release(context: Context, language: String) {
+        if (!OfflineSetup.isSupported() || OfflineModels.forLanguage(language).isEmpty()) return
+        val left = OfflineModels.languages(context)
+        if (language in left) return // Persian and English stay to speak in
+        val voice = of(language)
+        if (voice.model(context).let { m -> OfflineModels.sharing(m).any { it in left } }) voice.forget(context) else voice.remove(context)
+    }
+}
+
 /**
- * The English offline speech model as the keyboard offers it (owner, 21 Dec 2026: «مدل صوتی انگلیسی را هم بده»): a row
- * of the models page and a part of the English offer's chip ([MirzaEnglishOffer]).
+ * The offline speech model of one language as the keyboard offers it: under the language's switch in the settings, on a row
+ * of the models page, and for English also in the English offer. First the English one alone (owner, 21 Dec 2026: «مدل صوتی انگلیسی را هم بده»).
  *
- * The model is the English one of [OfflineModels] (the light one, unless the person chose another in the settings) and
+ * The model is the language's one of [OfflineModels] and
  * the download is [ModelDownloads], the one download of every offline model; nothing is downloaded here. This object
  * only remembers that the person asked, so that a download which could not start (another one is running, or it waits
  * for Wi-Fi) or did not end (the app was closed) goes on at a later keyboard open ([resume]).
  *
- * The spoken language is not changed: dictation uses this model once the person picks English as the spoken language.
+ * The spoken language is not changed: dictation uses this model once the person picks the language as the spoken one.
  */
-object MirzaEnglishVoice {
-    private const val PREFS = "mirza_english_voice"
-    private const val KEY_WANTED = "wanted"
-    private const val KEY_WIFI_ONLY = "wifi_only"
+open class MirzaLanguageVoice(val language: String) {
+    // The English keys are from when it was the only one.
+    private val suffix = if (language == "en") "" else ".$language"
+    private val keyWanted = "wanted$suffix"
+    private val keyWifiOnly = "wifi_only$suffix"
 
-    fun model(context: Context): OfflineModelSpec = OfflineModels.current(context, "en")
+    fun model(context: Context): OfflineModelSpec = OfflineModels.current(context, language)
+
+    /** The phone runs a model of this language. */
+    fun supported(): Boolean = OfflineSetup.isSupported() && OfflineModels.forLanguage(language).isNotEmpty()
 
     /**
-     * The phone runs the offline engine, and English is not the spoken language already: there the page's voice row
+     * The phone runs the offline engine, and this language is not the spoken language already: there the page's voice row
      * («مدل صوتی») is this very model, and it is the one in use.
      */
-    fun offered(context: Context): Boolean = OfflineSetup.isSupported() && OfflineModels.language(context) != "en"
+    fun offered(context: Context): Boolean = supported() && OfflineModels.language(context) != language
 
     /** The model and the engine it runs on are on the phone. */
     fun ready(context: Context): Boolean = model(context).let {
@@ -48,9 +80,9 @@ object MirzaEnglishVoice {
     fun mb(context: Context): Int = OfflineModels.downloadMb(context, model(context))
 
     /** The person asked for the model and it is not on the phone yet. */
-    fun wanted(context: Context): Boolean = prefs(context)?.getBoolean(KEY_WANTED, false) == true
+    fun wanted(context: Context): Boolean = prefs(context)?.getBoolean(keyWanted, false) == true
 
-    fun waitsForWifi(context: Context): Boolean = wanted(context) && prefs(context)?.getBoolean(KEY_WIFI_ONLY, false) == true
+    fun waitsForWifi(context: Context): Boolean = wanted(context) && prefs(context)?.getBoolean(keyWifiOnly, false) == true
 
     /** The last download's failure, in the person's words, until it is tried again. */
     fun error(context: Context): String? = ModelDownloads.errors[model(context).id]
@@ -62,8 +94,8 @@ object MirzaEnglishVoice {
     /** The person asked for the model: now on any line, or ([wifiOnly]) once the phone is on Wi-Fi. */
     fun download(context: Context, wifiOnly: Boolean, surface: String) {
         val prefs = prefs(context) ?: return
-        prefs.edit().putBoolean(KEY_WANTED, true).putBoolean(KEY_WIFI_ONLY, wifiOnly).apply()
-        Monitoring.event("english_voice_asked", mapOf("model" to model(context).id, "wifi_only" to wifiOnly, "surface" to surface))
+        prefs.edit().putBoolean(keyWanted, true).putBoolean(keyWifiOnly, wifiOnly).apply()
+        Monitoring.event(if (language == "en") "english_voice_asked" else "language_voice_asked", mapOf("language" to language, "model" to model(context).id, "wifi_only" to wifiOnly, "surface" to surface))
         resume(context, asked = true)
     }
 
@@ -91,8 +123,8 @@ object MirzaEnglishVoice {
         Monitoring.event("offline_model_deleted", mapOf("model" to model.id))
     }
 
-    private fun forget(context: Context) {
-        prefs(context)?.edit()?.remove(KEY_WANTED)?.remove(KEY_WIFI_ONLY)?.apply()
+    internal fun forget(context: Context) {
+        prefs(context)?.edit()?.remove(keyWanted)?.remove(keyWifiOnly)?.apply()
     }
 
     /** [ModelDownloads.start]. A test puts its own here. */
@@ -105,4 +137,6 @@ object MirzaEnglishVoice {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         start = ModelDownloads::start
     }
+
+    private companion object { const val PREFS = "mirza_english_voice" }
 }
