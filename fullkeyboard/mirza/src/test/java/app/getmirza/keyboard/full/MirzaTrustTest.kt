@@ -152,7 +152,7 @@ class MirzaTrustTest {
         assertTrue(lines.containsAll(listOf(MirzaPrivacyPage.USAGE, MirzaPrivacyPage.WORDS, MirzaPrivacyPage.DELETE)))
         // The licences stay the last page (MirzaLicencesTest), «به میرزا امتیاز بدهید» and «ارسال گزارش مشکل» between them (owner, 29 and 14 Dec 2026).
         val sections = MirzaKeysSettings.sections(Robolectric.buildActivity(Activity::class.java).setup().get())
-        assertEquals(MirzaPrivacyPage.TITLE, sections[sections.size - 4].title)
+        assertEquals(MirzaPrivacyPage.TITLE, sections[sections.size - 5].title)
     }
 
     /** ب۷: «مرتب کن» says, while it runs, that it is done with the server. */

@@ -138,6 +138,19 @@ public class SuggestTest {
     Assert.assertEquals(-1, mUnderTest.getLastValidSuggestionIndex());
   }
 
+  /** The same word from two dictionaries: the list shrinks, and the fix must still be found, never past the end. */
+  @Test
+  public void testFixIsStillTheSameWordAfterDuplicatesAreRemoved() {
+    mUnderTest.setCorrectionMode(true, 2, 3, true);
+    dictionaryAnswers("available", 118, "available", 117, "availability", 100, "availed", 20);
+    WordComposer wordComposer = new WordComposer();
+    typeWord(wordComposer, "avail");
+    final List<String> suggestions = toStrings(mUnderTest.getSuggestions(wordComposer));
+    Assert.assertEquals(
+        Arrays.asList("avail", "available", "availability", "availed"), suggestions);
+    Assert.assertEquals(3, mUnderTest.getLastValidSuggestionIndex());
+  }
+
   private static List<String> toStrings(List<CharSequence> words) {
     final List<String> result = new java.util.ArrayList<>();
     for (CharSequence word : words) result.add(word.toString());

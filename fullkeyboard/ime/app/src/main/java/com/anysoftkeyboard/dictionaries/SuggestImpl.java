@@ -290,6 +290,11 @@ public class SuggestImpl implements Suggest {
     // contacts, user and main dictionaries
     mSuggestionsProvider.getSuggestions(wordComposer, mTypingDictionaryWordCallback);
 
+    // Mirza, 31 Dec 2026: the fix may now stand below the second place (English completions rank above it), so it is
+    // followed as a word through what moves the list; an index alone went past its end and closed the keyboard.
+    final int fixIndex = mCorrectSuggestionIndex;
+    String fix = fixIndex > 1 ? mSuggestions.get(fixIndex).toString() : null;
+
     // now, we'll look at the next-words-suggestions list, and add all the ones that begins
     // with the typed word. These suggestions are top priority, so they will be added
     // at the top of the list
@@ -308,8 +313,21 @@ public class SuggestImpl implements Suggest {
       }
     }
 
+    // a fix in the first two places keeps its place, as before.
+    if (fix == null && fixIndex >= 0) fix = mSuggestions.get(fixIndex).toString();
+
     // removing possible duplicates to typed.
     IMEUtil.removeDupes(mSuggestions, mStringPool);
+
+    if (fix != null) {
+      mCorrectSuggestionIndex = -1;
+      for (int i = 0; i < mSuggestions.size(); i++) {
+        if (TextUtils.equals(fix, mSuggestions.get(i))) {
+          mCorrectSuggestionIndex = i;
+          break;
+        }
+      }
+    }
 
     return mSuggestions;
   }
