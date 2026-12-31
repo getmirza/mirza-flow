@@ -186,7 +186,7 @@ class MirzaFeatureGuardTest {
         for (b in kb.buttons(bar)) assertTrue("${kb.name(b)} fills the bar's height, its icon centred", b.height == 46 && (b as ImageView).scaleType == ImageView.ScaleType.CENTER)
 
         kb.tap(bar, tr("بیشتر", "More"))
-        val more = listOf(tr("یک‌دستی", "1-hand"), tr("برگرد", "Undo"), tr("دوباره", "Redo"), tr("خصوصی", "Private"), tr("انتخاب", "Select"), tr("صفحه‌ی کد", "Code page"), tr("شعر و پیام", "Verses"), MirzaDiagReportActivity.TITLE, tr("تنظیمات", "Settings"))
+        val more = listOf(tr("یک‌دستی", "1-hand"), tr("برگرد", "Undo"), tr("دوباره", "Redo"), tr("خصوصی", "Private"), tr("انتخاب", "Select"), tr("صفحه‌ی کد", "Code page"), tr("شعر و پیام", "Verses"), tr("تازه‌ها", "New"), MirzaDiagReportActivity.TITLE, tr("تنظیمات", "Settings"))
         assertEquals((more + tr("بستن", "Close") + mic).toSet(), kb.buttons(bar).map(kb::name).toSet())
         kb.tap(bar, tr("خصوصی", "Private"))
         assertTrue("private mode on", kb.service.isPrivateNow())
@@ -427,7 +427,9 @@ class MirzaFeatureGuardTest {
         // Owner, 14 Dec 2026: «ارسال گزارش مشکل» after it.
         // Owner, 15 Dec 2026: «مدل‌های میرزا» after the sound page.
         // Owner, 29 Dec 2026: «به میرزا امتیاز بدهید» after the privacy page.
-        assertEquals(9, sections.size)
+        // Owner, 31 Dec 2026: «تازه‌ها» after the report.
+        assertEquals(10, sections.size)
+        assertEquals(MirzaWhatsNew.TITLE, sections[8].title)
         assertEquals(tr("مدل‌های میرزا", "Mirza's models"), sections[4].title)
         assertEquals(MirzaPrivacyPage.TITLE, sections[5].title)
         assertEquals(MirzaRatingPolicy.rowTitle(), sections[6].title)

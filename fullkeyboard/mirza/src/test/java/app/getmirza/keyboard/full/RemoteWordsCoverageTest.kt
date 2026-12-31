@@ -97,7 +97,7 @@ class RemoteWordsCoverageTest {
 
         /** Single strings: letters, words the code looks for, a language's name in its own script, texts built of `tr` parts. */
         val ALLOWED = listOf(
-            "\"پیام\"", "\"فارسی\"", "\"فا\"", "ض ص ث ق", "ش س ی ب", "ظ ط ز ر", "کد ورود\\\\s", "سلام، من با میرزا", "فردا ساعت ده جلسه", "mailto:",
+            "\"پیام\"", "\"فارسی\"", "\"فا\"", "\"فایل بیلد\"", "ض ص ث ق", "ش س ی ب", "ظ ط ز ر", "کد ورود\\\\s", "سلام، من با میرزا", "فردا ساعت ده جلسه", "mailto:",
             "[0-9۰-۹٠-٩]", "\"في\"", "\"اب\"", "آابپتثجچ", "\"امروز\"", "\${tr(origin.fa", "\"بازنویسی نشد؛ متن شما دست نخورد\"",
         )
     }
