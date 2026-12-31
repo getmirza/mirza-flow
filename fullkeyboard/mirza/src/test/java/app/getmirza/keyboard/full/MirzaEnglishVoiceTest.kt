@@ -146,6 +146,7 @@ class MirzaEnglishVoiceTest {
         MirzaEnglishVoice.resume(context)
         assertEquals(1, started.size)
         assertFalse("the ask is over", MirzaEnglishVoice.wanted(context))
+        rizeh() // Persian has its own file
         MirzaEnglishVoice.remove(context)
         assertFalse(MirzaEnglishVoice.ready(context))
         assertFalse(OfflineModel.isReady(context, MirzaEnglishVoice.model(context)))
@@ -162,6 +163,7 @@ class MirzaEnglishVoiceTest {
     }
 
     @Test fun `the page marks it installed and offers to remove it, and has no such row where English is the spoken language`() {
+        rizeh() // Persian has its own file
         onPhone()
         val (_, view) = page()
         val t = texts(view)
@@ -190,6 +192,12 @@ class MirzaEnglishVoiceTest {
 
     private fun files(language: String) {
         val spec = MirzaVoices.of(language).model(context)
+        val dir = File(context.filesDir, spec.dir).also { made += it; it.mkdirs() }
+        spec.runtime.requiredFiles.forEach { File(dir, it).writeText("x") }
+    }
+
+    private fun rizeh() {
+        val spec = OfflineModels.byId("rizeh-v15")!!
         val dir = File(context.filesDir, spec.dir).also { made += it; it.mkdirs() }
         spec.runtime.requiredFiles.forEach { File(dir, it).writeText("x") }
     }
@@ -232,6 +240,49 @@ class MirzaEnglishVoiceTest {
             files("en")
             MirzaVoices.release(context, "en")
             assertTrue("English is spoken without its keys too", MirzaEnglishVoice.ready(context))
+        }
+    }
+
+    @Test fun `a file the spoken language runs on is not removed with another language`() {
+        files("en")
+        assertTrue(MirzaEnglishVoice.sharedWithSpoken(context))
+        val (_, view) = page()
+        assertTrue(texts(view).any { it.contains("با مدل صوتی فارسی یک فایل است") })
+        MirzaEnglishVoice.remove(context)
+        assertTrue("Persian still works", OfflineModel.isReady(context, OfflineModels.current(context, "fa")))
+        assertEquals(listOf("fa"), OfflineModels.holders(context, OfflineModels.byId("tiny-en")!!))
+    }
+
+    @Test fun `with Rizeh in use, the shared file belongs to English once it was downloaded for English`() {
+        files("en"); rizeh()
+        val tinyFa = OfflineModels.byId("tiny-fa")!!
+        assertEquals("nobody asked for English", emptyList<String>(), OfflineModels.holders(context, tinyFa))
+        OfflineModels.setCurrent(context, OfflineModels.byId("tiny-en")!!)
+        assertEquals(listOf("en"), OfflineModels.holders(context, tinyFa))
+        assertTrue(runCatching { app.getmirza.qalam.OfflineSetup.deleteModel(context, tinyFa) }.isFailure)
+        assertTrue(MirzaEnglishVoice.ready(context))
+    }
+
+    @Test fun `a download the person stopped does not start again by itself`() = on("fa", "tr") {
+        val turkish = voice("tr")
+        turkish.download(context, wifiOnly = false, surface = "test")
+        assertEquals(1, started.size)
+        ModelDownloads.stoppedByUser += "tiny-tr"
+        try {
+            MirzaVoices.resume(context)
+            assertEquals(1, started.size)
+            assertFalse(turkish.wanted(context))
+            turkish.download(context, wifiOnly = false, surface = "test")
+            assertEquals("asked again", 2, started.size)
+        } finally { ModelDownloads.stoppedByUser.clear() }
+    }
+
+    @Test fun `the spoken language switched off gives the default back`() {
+        on("fa", "tr") { voice("tr"); files("tr"); OfflineModels.setLanguage(context, "tr"); assertEquals("tr", OfflineModels.language(context)) }
+        on("fa") { MirzaVoices.release(context, "tr") }
+        on("fa", "tr") {
+            assertTrue(OfflineModels.language(context) in listOf("fa", "en"))
+            assertFalse(MirzaVoices.of("tr").ready(context))
         }
     }
 

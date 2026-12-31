@@ -111,6 +111,10 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
         loaded = null
     }
 
+    /** Frees the memory only when [model] is the loaded one. */
+    @Synchronized
+    fun release(model: OfflineModelSpec) { if (loaded?.id == model.id) release() }
+
     companion object {
         @Volatile private var instance: OfflineEngine? = null
 

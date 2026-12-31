@@ -306,7 +306,8 @@ object OfflineBackup {
         stop(app)
         if (speech) {
             OfflineEngine.get(app).release()
-            OfflineModel.delete(app, OfflineFallbackDownloads.targetModel(app))
+            val model = OfflineFallbackDownloads.targetModel(app)
+            if (OfflineModels.holders(app, model).isEmpty()) OfflineModel.delete(app, model)
         }
         OcrModel.delete(app)
         Monitoring.event("offline_backup_deleted", mapOf("speech" to speech))

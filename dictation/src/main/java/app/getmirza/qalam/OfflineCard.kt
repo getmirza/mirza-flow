@@ -265,7 +265,7 @@ class OfflineCard(
                 ModelDownloads.stop()
             }
         })
-        if (OfflineRowLook.Action.DELETE in look.actions) row.addView(context.iconButton(Icon.TRASH, tr("حذف", "Delete"), MirzaTokens.textSecondary) { deleteModel(spec) })
+        if (OfflineRowLook.Action.DELETE in look.actions && OfflineModels.holders(context, spec).isEmpty()) row.addView(context.iconButton(Icon.TRASH, tr("حذف", "Delete"), MirzaTokens.textSecondary) { deleteModel(spec) })
         if (canDownload) row.addView(context.iconButton(Icon.CLOUD_DOWNLOAD, if (OfflineRowLook.Action.CONTINUE in look.actions) tr("ادامه‌ی دانلود", "Continue download") else tr("دانلود", "Download"), MirzaTokens.Accent.primary) { download(spec) })
         return row
     }

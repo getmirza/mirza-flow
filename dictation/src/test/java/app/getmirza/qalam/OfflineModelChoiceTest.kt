@@ -188,6 +188,8 @@ class OfflineModelChoiceTest {
         assertEquals("en", OfflineModels.pickLanguage(saved = null, deviceLanguages = listOf("de", "en", "fa"), legacyFaReady = false, languages = listOf("fa", "en")))
         assertEquals("fa", OfflineModels.pickLanguage(saved = null, deviceLanguages = listOf("fa", "en"), legacyFaReady = false))
         assertEquals("en", OfflineModels.pickLanguage(saved = null, deviceLanguages = listOf("de"), legacyFaReady = false, languages = listOf("fa", "en")))
+        assertEquals("keys switched on do not change the spoken language", "en",
+            OfflineModels.pickLanguage(saved = null, deviceLanguages = listOf("de", "en"), legacyFaReady = false, languages = listOf("fa", "en", "de")))
         // A language is spoken only while it is one of the keyboard's.
         assertEquals("tr", OfflineModels.pickLanguage(saved = "tr", deviceLanguages = listOf("fa"), legacyFaReady = false, languages = listOf("fa", "en", "tr")))
         assertEquals("fa", OfflineModels.pickLanguage(saved = "tr", deviceLanguages = listOf("fa"), legacyFaReady = false, languages = listOf("fa", "en")))

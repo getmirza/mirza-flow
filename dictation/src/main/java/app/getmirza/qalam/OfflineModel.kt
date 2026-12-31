@@ -260,6 +260,19 @@ object OfflineModels {
     /** The other languages that run on [model]'s files (one Telegram pack holds several). */
     fun sharing(model: OfflineModelSpec): List<String> = all.filter { it.dir == model.dir && it.id != model.id }.map { it.language }
 
+    /**
+     * The other languages that need [model]'s files on the phone: the spoken one, and those whose own model the person
+     * downloaded or picked. Deleting [model] must leave the files to them.
+     */
+    fun holders(context: Context, model: OfflineModelSpec): List<String> {
+        if (!OfflineModel.isReady(context, model)) return emptyList()
+        val here = languages(context)
+        val spoken = language(context)
+        return sharing(model).filter { other ->
+            other in here && current(context, other).let { it.dir == model.dir && (other == spoken || prefs(context).getString(keyModel(other), null) == it.id) }
+        }
+    }
+
     /** The models offered for [language], light to accurate (the old model is not offered). */
     fun forLanguage(language: String, abis: List<String> = deviceAbis()): List<OfflineModelSpec> {
         val here = all.filter { it.language == language && it.offered && it.runsOn(abis) }
@@ -299,14 +312,15 @@ object OfflineModels {
 
     /**
      * The spoken language offline dictation uses: the user's choice; else Persian when its old model is already on
-     * the phone; else the phone's first language we have a model for ([deviceLanguages] puts Persian first on any
+     * the phone; else Persian or English, the phone's first of the two ([deviceLanguages] puts Persian first on any
      * Persian sign, so Iranian users get Persian whatever the phone's language); else English, as for the app's own
-     * language (APP_PLAN 10b: Persian for Persian, English for everyone else).
+     * language (APP_PLAN 10b: Persian for Persian, English for everyone else). Another language is spoken only once the
+     * person picks it: switching its keys on must not take a working model out of use.
      */
     fun pickLanguage(saved: String?, deviceLanguages: List<String>, legacyFaReady: Boolean, languages: List<String> = this.languages): String = when {
         saved != null && saved in languages -> saved
         legacyFaReady -> "fa"
-        else -> deviceLanguages.firstOrNull { it in languages } ?: "en"
+        else -> deviceLanguages.firstOrNull { (it == "fa" || it == "en") && it in languages } ?: "en"
     }
 
     /** Megabytes still to download to get [model] working (decimal MB, rounded): only what is not on the phone. */
@@ -329,6 +343,13 @@ object OfflineModels {
 
     fun setLanguage(context: Context, language: String) {
         prefs(context).edit().putString(KEY_LANGUAGE, language).commit()
+    }
+
+    /** [language] can no longer be spoken (its keys are off): true when it was the person's spoken language, which is then the default again. */
+    fun forgetLanguage(context: Context, language: String): Boolean {
+        if (prefs(context).getString(KEY_LANGUAGE, null) != language) return false
+        prefs(context).edit().remove(KEY_LANGUAGE).commit()
+        return true
     }
 
     /** The model of [language] (by default the offline language). */
@@ -382,10 +403,18 @@ object OfflineModel {
     private val REMOVED_DIRS = mapOf("models/shenava-koochik-plus-int8" to "koochik-plus")
 
     /** Frees the space of models the app can no longer use. Called once another model is on the phone. */
-    fun deleteRemoved(context: Context) = REMOVED_DIRS.forEach { (dir, id) ->
-        val there = listOfNotNull(context.getExternalFilesDir(null)?.let { File(it, dir) }, File(context.filesDir, dir)).filter { it.exists() }
-        there.forEach { it.deleteRecursively() }
-        if (there.isNotEmpty()) Monitoring.event("offline_model_deleted", mapOf("model" to id, "reason" to "removed_from_app"))
+    fun deleteRemoved(context: Context) {
+        REMOVED_DIRS.forEach { (dir, id) ->
+            val there = listOfNotNull(context.getExternalFilesDir(null)?.let { File(it, dir) }, File(context.filesDir, dir)).filter { it.exists() }
+            there.forEach { it.deleteRecursively() }
+            if (there.isNotEmpty()) Monitoring.event("offline_model_deleted", mapOf("model" to id, "reason" to "removed_from_app"))
+        }
+        // A half-downloaded Rizeh v1.5 is never finished: the app no longer offers it.
+        val rizeh = OfflineModels.byId("rizeh-v15")!!
+        if (!isReady(context, rizeh) && bytesOnPhone(context, rizeh) > 0) {
+            delete(context, rizeh)
+            Monitoring.event("offline_model_deleted", mapOf("model" to rizeh.id, "reason" to "half_done_not_offered"))
+        }
     }
 
     /** Where a new download of [model] is written. */

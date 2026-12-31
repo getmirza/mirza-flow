@@ -169,22 +169,27 @@ object MirzaModelsPage : ModelsPage {
             val name = MirzaLanguages.ofCode(voice.language)
             val fa = name?.name ?: voice.language
             val en = name?.englishName ?: voice.language
+            val shared = here && voice.sharedWithSpoken(activity)
+            val spokenName = MirzaLanguages.ofCode(OfflineModels.language(activity))
             val running = if (here) null else voice.running(activity)
             val percent = running?.fraction?.let { (it * 100f).toInt().coerceIn(0, 100) }
             val state = MirzaModelsStatus.englishVoice(here, running != null, percent, voice.error(activity),
                 voice.wanted(activity), voice.waitsForWifi(activity), if (here) 0 else voice.mb(activity))
             addView(navRow(activity, null, tr("مدل صوتی $fa", "$en voice model"), state) {
-                if (here) {
+                if (here && shared) {
+                    // Nothing to remove: the line below says whose file it is.
+                } else if (here) {
                     askRemoveVoice(activity, voice, fa, en, redraw)
                 } else if (running == null) {
                     // A tap downloads now, on this line; behind another download it waits for its turn.
-                    voice.download(activity, wifiOnly = false, surface = "models_page"); answer(activity, if (voice.language == "en") "download_english_voice" else "download_voice"); redraw()
+                    voice.download(activity, wifiOnly = false, surface = "models_page"); answer(activity, if (voice.language == "en") "download_english_voice" else "download_voice_${voice.language}"); redraw()
                 }
             })
             if (running != null) {
                 addView(downloadBar(activity, percent), LinearLayout.LayoutParams(MATCH, activity.dp(6)).apply { bottomMargin = activity.dp(4) })
             }
-            addView(activity.text(if (here) tr("برای دیکته‌ی $fa بدون اینترنت. برای حذف بزنید.", "For $en dictation without internet. Tap to remove.")
+            addView(activity.text(if (shared) tr("برای دیکته‌ی $fa بدون اینترنت. با مدل صوتی ${spokenName?.name.orEmpty()} یک فایل است.", "For $en dictation without internet. One file with the ${spokenName?.englishName.orEmpty()} voice model.")
+                else if (here) tr("برای دیکته‌ی $fa بدون اینترنت. برای حذف بزنید.", "For $en dictation without internet. Tap to remove.")
                 else tr("برای دیکته‌ی $fa بدون اینترنت.", "For $en dictation without internet."),
                 MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         }
@@ -244,7 +249,7 @@ object MirzaModelsPage : ModelsPage {
         val app = context.applicationContext
         check.execute {
             runCatching { voice.remove(app) }
-            Monitoring.event("models_page_answer", mapOf("answer" to if (voice.language == "en") "remove_english_voice" else "remove_voice"))
+            Monitoring.event("models_page_answer", mapOf("answer" to if (voice.language == "en") "remove_english_voice" else "remove_voice_${voice.language}"))
             main.post {
                 android.widget.Toast.makeText(app, tr("مدل صوتی $fa حذف شد.", "The $en voice model was removed."), android.widget.Toast.LENGTH_SHORT).show()
                 redraw()

@@ -7,6 +7,7 @@ import app.getmirza.qalam.EnginePack
 import app.getmirza.qalam.ModelDownloads
 import app.getmirza.qalam.Monitoring
 import app.getmirza.qalam.OfflineEngine
+import app.getmirza.qalam.OfflineFallbackDownloads
 import app.getmirza.qalam.OfflineModel
 import app.getmirza.qalam.OfflineModelSpec
 import app.getmirza.qalam.OfflineModels
@@ -36,7 +37,22 @@ object MirzaVoices {
         val left = OfflineModels.languages(context)
         if (language in left) return // Persian and English stay to speak in
         val voice = of(language)
-        if (voice.model(context).let { m -> OfflineModels.sharing(m).any { it in left } }) voice.forget(context) else voice.remove(context)
+        val model = voice.model(context)
+        val spoken = OfflineModels.forgetLanguage(context, language)
+        voice.forget(context)
+        stopDownload(context, model)
+        OfflineEngine.get(context).release(model)
+        val kept = OfflineModels.sharing(model).any { it in left }
+        Monitoring.event("language_voice_released", mapOf("language" to language, "model" to model.id, "was_spoken" to spoken, "files_kept" to kept))
+        if (!kept) voice.remove(context, reason = "language_off")
+    }
+
+    /** Stops [model]'s download and waits for its end: files must not go from under it. */
+    private fun stopDownload(context: Context, model: OfflineModelSpec) {
+        val running = ModelDownloads.state?.takeIf { it.modelId == model.id } ?: return
+        if (running.fallback) OfflineFallbackDownloads.stop(context) else ModelDownloads.stop()
+        val until = System.currentTimeMillis() + 10_000
+        while (ModelDownloads.state?.modelId == model.id && System.currentTimeMillis() < until) Thread.sleep(50)
     }
 }
 
@@ -109,18 +125,23 @@ open class MirzaLanguageVoice(val language: String) {
         if (!wanted(context) || ModelDownloads.state != null) return
         if (ready(context)) { forget(context); return }
         val model = model(context)
+        if (!asked && model.id in ModelDownloads.stoppedByUser) { forget(context); return }
         if (!asked && (!OfflineEngine.isOnline(context) || ModelDownloads.errors.containsKey(model.id))) return
         if (waitsForWifi(context) && MirzaEnglishOffer.metered(context)) return
         start(context.applicationContext, model)
     }
 
-    /** The model leaves the phone (the engine stays: «صدای من» and other models run on it). Off the main thread. */
-    fun remove(context: Context) {
+    /** The spoken language runs on this very file (one Telegram pack holds both): it cannot be removed alone. */
+    fun sharedWithSpoken(context: Context): Boolean = OfflineModels.language(context).let { it != language && OfflineModels.current(context, it).dir == model(context).dir }
+
+    /** The model leaves the phone (the engine stays: «صدای من» and other models run on it), but not from under the spoken language. Off the main thread. */
+    fun remove(context: Context, reason: String = "user") {
         val model = model(context)
         forget(context)
+        if (sharedWithSpoken(context)) return
         OfflineModel.delete(context, model)
         ModelDownloads.errors.remove(model.id)
-        Monitoring.event("offline_model_deleted", mapOf("model" to model.id))
+        Monitoring.event("offline_model_deleted", mapOf("model" to model.id, "language" to language, "reason" to reason))
     }
 
     internal fun forget(context: Context) {

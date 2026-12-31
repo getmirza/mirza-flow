@@ -29,6 +29,9 @@ object ModelDownloads {
     /** The last failure of each model, shown on its row until it is tried again. */
     val errors = ConcurrentHashMap<String, String>()
 
+    /** The models whose last download the person stopped: it does not go on by itself, only when it is started again. */
+    val stoppedByUser: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** Called on the main thread after any change; [finished] is the model that just became ready, if any. */
     fun interface Listener { fun changed(finished: OfflineModelSpec?) }
 
@@ -96,6 +99,7 @@ object ModelDownloads {
             stopping = false
         }
         errors.remove(model.id)
+        stoppedByUser.remove(model.id)
         want(model)
         val kept = OfflineModel.bytesOnPhone(app, model)
         Monitoring.event("offline_download_start", mapOf("model" to model.id, "kept_bytes" to kept))
@@ -154,6 +158,7 @@ object ModelDownloads {
             return WorkerOutcome.STOPPED(byUser = stopping)
         } finally {
             slotLock.withLock {
+                if (stopping && !ready) stoppedByUser += model.id
                 state = null
                 stopping = false
                 slotChanged.signalAll()

@@ -566,7 +566,7 @@ class AccountActivity : android.app.Activity() {
         (minutesBox.parent as? ViewGroup)?.removeView(minutesBox)
         account.addView(minutesBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         signInMethod()?.let { (icon, label, value) -> account.addView(infoRow(icon, label, value)) }
-        val models = app.getmirza.qalam.OfflineModels.all.filter { app.getmirza.qalam.OfflineModel.isReady(this, it) }
+        val models = app.getmirza.qalam.OfflineModels.all.distinctBy { it.dir }.filter { app.getmirza.qalam.OfflineModel.isReady(this, it) }
         account.addView(infoRow(Icon.DEVICE, tr("مدل‌های آفلاین روی این گوشی", "Offline models on this phone"),
             if (models.isEmpty()) tr("هیچ‌کدام", "None") else models.joinToString(tr("، ", ", ")) { "${it.label()} (${mb(it.downloadBytes)})" }))
         account.addView(rowDivider(this), LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
