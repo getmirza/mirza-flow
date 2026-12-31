@@ -24,4 +24,14 @@ class PersianOnlyTest {
         assertEquals(Lang.EN, AppLanguage.resolve(LanguageMode.SYSTEM, Locale.ENGLISH))
         assertEquals("en", OfflineModels.pickLanguage(saved = null, deviceLanguages = listOf("en"), legacyFaReady = false))
     }
+
+    @Test fun `the keyboard stays Persian on an English phone until English is picked`() {
+        AppLanguage.followsPhone = false
+        try {
+            assertEquals(Lang.FA, AppLanguage.resolve(LanguageMode.SYSTEM, java.util.Locale.US))
+            assertEquals(Lang.EN, AppLanguage.resolve(LanguageMode.EN, java.util.Locale.US))
+        } finally {
+            AppLanguage.followsPhone = true
+        }
+    }
 }

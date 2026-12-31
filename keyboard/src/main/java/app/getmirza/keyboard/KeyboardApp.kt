@@ -47,6 +47,7 @@ fun startMirzaKeyboard(application: Application, betaUpdateUrl: String = "https:
         clientId = "mirza-keyboard",
         telegramLoginHost = BuildConfig.TELEGRAM_LOGIN_HOST,
         english = BuildConfig.ENGLISH,
+        followsPhone = false,
         liveTextInField = true,
     ))
     app.getmirza.qalam.AppIdentity.displayName = app.getmirza.qalam.AppName("کیبورد صوتی فارسی میرزا", "Mirza Persian Voice Keyboard")

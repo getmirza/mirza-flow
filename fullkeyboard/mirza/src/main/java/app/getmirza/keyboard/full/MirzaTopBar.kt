@@ -1133,6 +1133,7 @@ class MirzaTopBar(
         OverflowAction.CODE_PAGE -> DictR.drawable.sol_keyboard
         OverflowAction.IRANIAN_TEXTS -> DictR.drawable.sol_bubble
         OverflowAction.SETTINGS -> DictR.drawable.sol_settings
+        OverflowAction.WHATS_NEW -> DictR.drawable.sol_sparkles
         OverflowAction.REPORT_PROBLEM -> DictR.drawable.sol_bug
         OverflowAction.CONVERT_DIGITS -> DictR.drawable.sol_translate
     }
@@ -1147,6 +1148,7 @@ class MirzaTopBar(
         OverflowAction.CODE_PAGE -> tr("کد", "Code")
         OverflowAction.IRANIAN_TEXTS -> tr("شعر و پیام", "Verses")
         OverflowAction.SETTINGS -> tr("تنظیمات", "Settings")
+        OverflowAction.WHATS_NEW -> tr("تازه‌ها", "New")
         OverflowAction.REPORT_PROBLEM -> tr("گزارش", "Report")
         OverflowAction.CONVERT_DIGITS -> tr("عدد", "Digits")
     }
