@@ -21,7 +21,7 @@ enum class ModelRuntime(val requiredFiles: List<String>, val needsPack: Boolean 
     STREAMING_TRANSDUCER(listOf("encoder.onnx", "decoder.onnx", "joiner.onnx", OfflineModel.TOKENS_TXT), isLive = true),
 
     /**
-     * tinyasr (GPL-3.0-or-later): Shenava Rizeh v1.5 and models of its family. The engine is inside the app
+     * tinyasr (Apache-2.0): the TinyASR language packs and Shenava Rizeh v1.5. The engine is inside the app
      * (libqalam_tinyasr.so), so it needs no engine pack; it decodes live.
      */
     TINYASR(listOf(OfflineModel.MODEL_TZF, OfflineModel.VAD_ONNX), needsPack = false, isLive = true, abis = setOf("arm64-v8a")),
@@ -142,16 +142,6 @@ object OfflineModels {
             peakRamMb = 460, license = "Apache-2.0", fallbackOnly = true,
         ),
         OfflineModelSpec(
-            id = "koochik-plus", language = "fa", runtime = ModelRuntime.NEMO_CTC,
-            label = { tr("دقیق", "Accurate") },
-            // شنوا کوچیک، فشرده‌سازی دقیق‌تر: شنوا کوچیک، فشرده‌سازی دقیق‌تر، ۱۷۵ مگابایت. از هر ۱۰۰ واژه حدود ۲۹ تا اشتباه؛ برای گوشی‌های با حافظه‌ی بیشتر.
-            note = { tr("بیشترین دقت، برای گوشی‌های قوی", "Most accurate, for powerful phones") },
-            dir = "models/shenava-koochik-plus-int8",
-            // Same model as Balanced, INT8 per channel on matrix products only: closer to the original, bigger.
-            files = ctcFiles("koochik-plus-int8", 174_839_480L, "2c7614230f84194548dcd762b08a213ed09a10f9346cbecdcc0b72b92af61cf9", 12_236L, TOKENS_FA_SHA),
-            peakRamMb = 601, license = "Apache-2.0", fallbackOnly = true,
-        ),
-        OfflineModelSpec(
             id = "en-conformer-small", language = "en", runtime = ModelRuntime.NEMO_CTC,
             label = { tr("سبک", "Light") },
             // NVIDIA Conformer small: NVIDIA Conformer کوچک، ۴۶ مگابایت. از هر ۱۰۰ واژه حدود ۶ تا اشتباه.
@@ -222,7 +212,7 @@ object OfflineModels {
     /**
      * Whether [model] can run on a phone with [totalRamMb] of memory. The keyboard decodes inside other apps, so the
      * model may use at most a fifth of the phone's memory (the peak we measured, with headroom); a heavier one would
-     * get the keyboard closed by Android. A 4 GB phone takes every model; a 3 GB phone all but Persian «دقیق»; a 2 GB
+     * get the keyboard closed by Android. A 3 GB phone takes every model; a 2 GB
      * phone the light and balanced English and the light Persian.
      */
     fun fits(model: OfflineModelSpec, totalRamMb: Long): Boolean = totalRamMb <= 0 || model.peakRamMb * 5L <= totalRamMb
@@ -313,7 +303,18 @@ object OfflineModel {
         dirs(context, model).forEach { it.deleteRecursively() }
     }
 
-    fun deleteAll(context: Context) = OfflineModels.all.forEach { delete(context, it) }
+    fun deleteAll(context: Context) {
+        OfflineModels.all.forEach { delete(context, it) }
+        deleteRemoved(context)
+    }
+
+    /** Folders of models that left the catalog: koochik-plus, 175 MB (owner, 31 Dec 2026: removed entirely). */
+    private val REMOVED_DIRS = listOf("models/shenava-koochik-plus-int8")
+
+    /** Frees the space of models the app can no longer use. Called once another model is on the phone. */
+    fun deleteRemoved(context: Context) = REMOVED_DIRS.forEach { dir ->
+        listOfNotNull(context.getExternalFilesDir(null)?.let { File(it, dir) }, File(context.filesDir, dir)).forEach { it.deleteRecursively() }
+    }
 
     /** Where a new download of [model] is written. */
     /** [targetDir] without making it (recovery must see whether it is there). */

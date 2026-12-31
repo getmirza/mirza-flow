@@ -46,7 +46,7 @@ class OfflineEngine private constructor(private val context: Context) : OfflineD
                 ModelRuntime.STREAMING_TRANSDUCER -> SherpaStreamingBridge(
                     EnginePack.classLoader(context), path("encoder.onnx"), path("decoder.onnx"), path("joiner.onnx"), path(OfflineModel.TOKENS_TXT), spec.languagePrompt,
                 )
-                ModelRuntime.TINYASR -> TinyAsrBridge(path(OfflineModel.MODEL_TZF), path(OfflineModel.VAD_ONNX))
+                ModelRuntime.TINYASR -> TinyAsrBridge(path(OfflineModel.MODEL_TZF), path(OfflineModel.VAD_ONNX), spec.language)
             }
             loadedPath = dir.absolutePath
             loaded = OfflineModelInfo(spec.id, spec.language)
