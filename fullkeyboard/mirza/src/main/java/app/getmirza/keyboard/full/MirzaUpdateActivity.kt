@@ -15,7 +15,7 @@ import app.getmirza.qalam.tr
 /**
  * The update's few screens outside the keyboard, over whatever is open (a see-through activity): the one-time
  * «اجازه‌ی نصب از این برنامه» with a plain explanation, the start of the install after the person's tap (Android's own
- * «نصب» screen opens over this one when the phone wants it), and «تازه‌ها» after an update.
+ * «نصب» screen opens over this one when the phone wants it), the changelog page is [MirzaWhatsNewActivity].
  */
 class MirzaUpdateActivity : Activity() {
     private var waitingForPermission = false
@@ -23,7 +23,7 @@ class MirzaUpdateActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val updater = MirzaUpdates.instance ?: return finish()
-        if (intent.getStringExtra(EXTRA_MODE) == MODE_NOTES) showNotes() else proceed(updater)
+        proceed(updater)
     }
 
     override fun onResume() {
@@ -80,13 +80,6 @@ class MirzaUpdateActivity : Activity() {
         dialog.setOnDismissListener { if (!waitingForPermission) finish() }
     }
 
-    private fun showNotes() {
-        val version = intent.getStringExtra(EXTRA_VERSION).orEmpty()
-        val notes = intent.getStringExtra(EXTRA_NOTES).orEmpty().ifEmpty { tr("یادداشتی برای این نسخه نیست.", "There are no notes for this version.") }
-        val dialog = MirzaDialog.show(this, tr("تازه‌های نسخه‌ی ${MirzaUpdateText.version(version)}", "What's new in $version"), notes, listOf(DialogButton(tr("باشه", "OK"), DialogButton.Style.PRIMARY)))
-        dialog.setOnDismissListener { finish() }
-    }
-
     private fun say(text: String) {
         Snack.show(applicationContext, text, long = true)
         finish()
@@ -94,10 +87,7 @@ class MirzaUpdateActivity : Activity() {
 
     companion object {
         const val EXTRA_MODE = "mode"
-        const val EXTRA_NOTES = "notes"
-        const val EXTRA_VERSION = "version"
         const val MODE_INSTALL = "install"
-        const val MODE_NOTES = "notes"
 
         fun intent(context: Context, mode: String): Intent =
             Intent(context, MirzaUpdateActivity::class.java).putExtra(EXTRA_MODE, mode).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

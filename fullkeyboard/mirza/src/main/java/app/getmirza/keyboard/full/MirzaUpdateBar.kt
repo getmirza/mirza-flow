@@ -94,10 +94,9 @@ class MirzaUpdateBar(
         val updater = MirzaUpdates.instance ?: return
         when (kind) {
             ChipKind.UPDATED -> {
-                val notes = MirzaUpdateActivity.intent(context, MirzaUpdateActivity.MODE_NOTES)
-                    .putExtra(MirzaUpdateActivity.EXTRA_NOTES, updater.noticeNotes).putExtra(MirzaUpdateActivity.EXTRA_VERSION, updater.runningName)
                 updater.noticeDone()
-                start(notes)
+                start(Intent(context, MirzaWhatsNewActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(MirzaWhatsNewActivity.EXTRA_FROM, "chip"))
             }
             ChipKind.UPDATE -> if (updater.config.store.isNotEmpty()) MirzaUpdates.openStore(context, updater.config.store)
             else start(MirzaUpdateActivity.intent(context, MirzaUpdateActivity.MODE_INSTALL))

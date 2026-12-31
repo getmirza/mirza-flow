@@ -971,4 +971,19 @@ public class AnySoftKeyboardSuggestionsTest extends AnySoftKeyboardBaseTest {
         "Should not restart word prediction on delete when auto-correct is OFF",
         mAnySoftKeyboardUnderTest.isCurrentlyPredicting());
   }
+
+  @Test
+  public void testMostlyCapsWordIsNotFixedByALaterSuggestion() {
+    // A completion can take the second slot, so the fix is further along the strip.
+    org.mockito.Mockito.doReturn(java.util.Arrays.asList("COMP", "COMPANY", "COME"))
+        .when(mAnySoftKeyboardUnderTest.getSuggest())
+        .getSuggestions(org.mockito.Mockito.any());
+    org.mockito.Mockito.doReturn(2)
+        .when(mAnySoftKeyboardUnderTest.getSuggest())
+        .getLastValidSuggestionIndex();
+
+    mAnySoftKeyboardUnderTest.simulateTextTyping("COMP ");
+
+    Assert.assertEquals("COMP ", mAnySoftKeyboardUnderTest.getCurrentInputConnectionText());
+  }
 }

@@ -1924,7 +1924,7 @@ public abstract class AnySoftKeyboardSuggestions extends AnySoftKeyboardKeyboard
     int highlightedSuggestionIndex = isAutoCorrect() ? mSuggest.getLastValidSuggestionIndex() : -1;
 
     // Don't auto-correct words with multiple capital letter
-    if (highlightedSuggestionIndex == 1 && mWord.isMostlyCaps()) highlightedSuggestionIndex = -1;
+    if (highlightedSuggestionIndex >= 1 && mWord.isMostlyCaps()) highlightedSuggestionIndex = -1;
 
     // Mirza: language-specific fixes of the list (Persian half-space: «میروم» -> «می‌روم»).
     final SuggestionRewriter rewriter = sMirzaSuggestionRewriter;

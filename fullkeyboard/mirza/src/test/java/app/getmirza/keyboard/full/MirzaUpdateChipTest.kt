@@ -149,10 +149,21 @@ class MirzaUpdateChipTest {
         assertTrue(kb.views(kb.topBar.view).any { (it as? android.widget.TextView)?.text?.toString() == "میرزا به‌روز شد" && kb.shown(it, kb.topBar.view) })
         kb.tap(kb.topBar.view, "تازه‌ها")
         val started = shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity
-        assertEquals(MirzaUpdateActivity::class.java.name, started.component?.className)
-        assertEquals(MirzaUpdateActivity.MODE_NOTES, started.getStringExtra(MirzaUpdateActivity.EXTRA_MODE))
+        assertEquals(MirzaWhatsNewActivity::class.java.name, started.component?.className)
         kb.closeAndOpen()
         assertFalse("once only", kb.views(kb.topBar.view).any { (it as? android.widget.TextView)?.text?.toString() == "میرزا به‌روز شد" && kb.shown(it, kb.topBar.view) })
+    }
+
+    @Test
+    fun `an update from a store or a file says it too, a first install does not`() {
+        fun notice() = kb.views(kb.topBar.view).any { (it as? android.widget.TextView)?.text?.toString() == "میرزا به‌روز شد" && kb.shown(it, kb.topBar.view) }
+        MirzaUpdates.instance = updater(running = 17)
+        openKeys()
+        assertFalse(notice())
+        kb.closeAndOpen()
+        MirzaUpdates.instance = updater(running = 18)
+        kb.closeAndOpen()
+        assertTrue(notice())
     }
 
     /** Emulator, 25 Nov: a key pressed at once hid the notice before the keyboard closed, and it came back at the next open. */

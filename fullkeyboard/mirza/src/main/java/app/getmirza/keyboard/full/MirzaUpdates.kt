@@ -139,21 +139,18 @@ class MirzaUpdater(
 
     val phase: Phase get() = runCatching { Phase.valueOf(prefs.getString(K_PHASE, Phase.IDLE.name).orEmpty()) }.getOrDefault(Phase.IDLE)
     val percent: Int? get() = if (prefs.contains(K_PERCENT)) prefs.getInt(K_PERCENT, 0) else null
-    /** The notes of the version installed silently, for «تازه‌ها». */
-    val noticeNotes: String get() = prefs.getString(K_NOTICE_NOTES, "").orEmpty()
-
     /** First thing after the process starts: did the last install go through? On the update thread (R9). */
     fun onStart() = io.execute { startUp() }
 
     private fun startUp() {
+        noteUpdate()
         val installing = prefs.getInt(K_INSTALLING, 0)
         if (installing > 0) {
             val at = prefs.getLong(K_INSTALLING_AT, 0)
             if (running >= installing) {
                 val route = prefs.getString(K_INSTALLING_ROUTE, ROUTE_PROMPT).orEmpty()
                 report(MirzaUpdatePolicy.event(MirzaUpdatePolicy.INSTALLED, null, mapOf("from" to prefs.getInt(K_INSTALLING_FROM, 0), "to" to running, "route" to route)))
-                val notes = prefs.getString(K_INSTALLING_NOTES, "").orEmpty()
-                clearInstalling(prefs.edit()).apply { if (route == ROUTE_SILENT) putInt(K_NOTICE, running).putString(K_NOTICE_NOTES, notes) }.commit()
+                clearInstalling(prefs.edit()).apply { if (route == ROUTE_SILENT) putInt(K_NOTICE, running) }.commit()
             } else if (clock() - at > LOST_MS || clock() < at) {
                 report(MirzaUpdatePolicy.failed(offer, "install", "lost"))
                 clearInstalling(prefs.edit()).commit()
@@ -161,6 +158,17 @@ class MirzaUpdater(
         }
         // Installed already, or no longer acceptable to this build (U-2): the kept offer and its files go.
         if (prefs.getInt(O_CODE, 0) > 0 && offer == null) clearOffer()
+    }
+
+    /**
+     * «میرزا به‌روز شد» after any update, a store's or a file's too (31 Dec 2026). A version that ran before this note
+     * was kept is known by its earlier look at the lists.
+     */
+    private fun noteUpdate() {
+        val seen = prefs.getInt(K_SEEN, 0)
+        if (seen == running) return
+        val updated = if (seen > 0) running > seen else prefs.contains(K_LAST_TRY)
+        prefs.edit().putInt(K_SEEN, running).apply { if (updated) putInt(K_NOTICE, running) }.commit()
     }
 
     /** At keyboard open: a background look when it is due (never before the first unlock: this object exists only then). */
@@ -546,7 +554,7 @@ class MirzaUpdater(
     /** «میرزا به‌روز شد» was shown (or closed): it does not come back. */
     fun noticeDone() {
         if (!prefs.contains(K_NOTICE)) return
-        prefs.edit().remove(K_NOTICE).remove(K_NOTICE_NOTES).apply()
+        prefs.edit().remove(K_NOTICE).apply()
         changed()
     }
 
@@ -625,8 +633,8 @@ class MirzaUpdater(
         private const val K_SILENT_REFUSED = "silent_refused"
         private const val K_DISMISSED_CODE = "dismissed_code"
         private const val K_DISMISSED_UNTIL = "dismissed_until"
+        private const val K_SEEN = "seen_code"
         private const val K_NOTICE = "notice_code"
-        private const val K_NOTICE_NOTES = "notice_notes"
         private const val K_INSTALLING = "installing_code"
         private const val K_INSTALLING_FROM = "installing_from"
         private const val K_INSTALLING_AT = "installing_at"

@@ -121,6 +121,10 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- «گزارش توسعه‌دهنده», for developer accounts (DevReport). -->
         <activity
+            android:name="app.getmirza.keyboard.full.MirzaWhatsNewActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.Light" />
+        <activity
             android:name="app.getmirza.keyboard.full.MirzaDevReportActivity"
             android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.Light" />

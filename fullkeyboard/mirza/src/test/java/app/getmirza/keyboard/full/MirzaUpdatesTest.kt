@@ -196,7 +196,6 @@ class MirzaUpdatesTest {
         assertTrue(events.toString(), events.any { it.startsWith("full_update_installed") && "to=18" in it && "route=silent" in it })
         assertNull("the installed version is no longer offered", after.offer)
         assertEquals(MirzaUpdatePolicy.ChipKind.UPDATED, after.chip(typing = false)?.kind)
-        assertEquals("• نوار بالا نسخهٔ تازه را نشان می‌دهد", after.noticeNotes)
         after.noticeDone()
         assertNull(updater(running = 18).chip(typing = false))
     }
