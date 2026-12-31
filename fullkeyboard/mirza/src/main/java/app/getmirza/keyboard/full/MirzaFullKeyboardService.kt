@@ -566,7 +566,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             )
             clipSearch = search
             MirzaClipboardPanel(
-                this, palette, clipboard, onPaste = ::pasteClip, onKeys = ::closePages,
+                this, palette, clipboard, onPaste = ::pasteClip, onKeys = ::closeClipPage,
                 shots = shotFeature.shots, onShot = shotFeature::onAction, search = search, onFile = shotFeature::sendFile,
                 onPrivateOff = { switchPrivate(false, "clipboard") },
             )
@@ -811,6 +811,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         keepTopBarRoom()
         hideAskStripActions(inputViewContainer)
         modeController.onStartInputView(restarting, keysField = fieldDigits.field.kind in KEYS_KINDS)
+        clipFromVoice = false // the pages close below, and the saved mode shows again
         if (!ratingBlocked()) MirzaRatingStore.recordActiveDay(this)
         if (modeController.mode == KeyboardMode.VOICE) ensureVoiceView()
         voicePanel.onStartInputView(restarting)
@@ -3799,6 +3800,40 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         topBar?.setOpenPage(null)
     }
 
+    /** The clipboard page was opened from the voice screen: closing it goes back there. */
+    private var clipFromVoice = false
+
+    /**
+     * The voice screen's clipboard button (owner, 31 Dec 2026: the same clipboard in both modes): the keys' own page,
+     * with its bar, search and screenshots. The saved mode stays voice, so a hidden keyboard opens on voice again.
+     */
+    private fun openClipboardFromVoice() {
+        // As in [switchToKeys], without counting it as a return to typing.
+        if (offlineTidyFresh) { endTypedState(); ownWordOffer = null } else foreignInsert()
+        modeController.peekKeys()
+        syncModeVisibility()
+        val open = {
+            if (clipPanel?.isShowing != true) togglePage(ToolbarAction.CLIPBOARD)
+            clipFromVoice = true
+            ui("clip_open_from_voice")
+        }
+        // Sideways the voice screen is shorter than the keys: the page is sized after they are laid out again.
+        val frame = askContainerView
+        if (voicePanel.ownHeight && frame != null) frame.post(open) else open()
+    }
+
+    private fun closeClipPage() {
+        closePages()
+        returnToVoice()
+    }
+
+    private fun returnToVoice() {
+        if (!clipFromVoice) return
+        clipFromVoice = false
+        modeController.endPeek()
+        syncModeVisibility()
+    }
+
     /**
      * The emoji and clipboard buttons open their page below the bar and close it on a second tap. The bar stays as it
      * is, so the button that opened the page is where it was (owner, 26 Nov).
@@ -3807,7 +3842,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         val container = askContainerView ?: return
         val wasOpen = if (action == ToolbarAction.EMOJI) emojiPanel?.isShowing == true else clipPanel?.isShowing == true
         closePages()
-        if (wasOpen) return
+        if (wasOpen) {
+            if (action == ToolbarAction.CLIPBOARD) returnToVoice()
+            return
+        }
+        clipFromVoice = false
         // The page takes the keys' frame under the strip: the bar is above it.
         val height = (container.height - resources.getDimensionPixelSize(AskR.dimen.candidate_strip_height)).coerceAtLeast(0)
         if (action == ToolbarAction.EMOJI) {
@@ -4625,12 +4664,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /**
      * Voice follows the keys (findings 1, 7): the same privacy decision for Recent Dictations and the voice timing, and
-     * the keys' clipboard is the only clipboard history (the voice panel's own writer stays off).
+     * the keys' clipboard is the only one (the voice panel's own writer and list stay off).
      */
     private fun hookVoicePrivacy() {
         // Private mode and the sensitive-field rule reach voice through privateNow and sensitiveField (set in onCreate).
-        // Texts only: a kept screenshot's item has a name, not a text to paste (review TOPROW 1, F1).
-        voicePanel.keysClipboard = { clip?.store?.visible()?.filter { it.uri == null }?.map { it.text }.orEmpty() }
+        voicePanel.openKeysClipboard = ::openClipboardFromVoice
     }
 
     /**

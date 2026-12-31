@@ -237,10 +237,11 @@ class VoicePanel(
     }
 
     /**
-     * The host keyboard's clipboard history (finding 1): when set, the panel keeps no history of its own and lists
-     * these. The full keyboard sets it before [onCreate], so its one store and its privacy gate are the only writer.
+     * The host keyboard's clipboard page (owner, 31 Dec 2026: one clipboard in both modes): when set, the clipboard
+     * button opens it, and this screen keeps no history and draws no list of its own, so the host's one store and its
+     * privacy gate are the only writer. The full keyboard sets it before [onCreate].
      */
-    var keysClipboard: (() -> List<String>)? = null
+    var openKeysClipboard: (() -> Unit)? = null
     private val currentInputConnection get() = ims.currentInputConnection.also { if (it != null) beforeWrite() }
     private val currentInputEditorInfo get() = ims.currentInputEditorInfo
     private val main = Handler(Looper.getMainLooper())
@@ -410,7 +411,7 @@ class VoicePanel(
             // Live text that is or may become a command stays in the panel ([showLiveInField]): it is not written early.
             mayBeCommand = { voiceCommands && !liveInField && englishRecordSession == null && VoiceCommands.couldBe(it) },
         )
-        if (keysClipboard == null) runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
+        if (openKeysClipboard == null) runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
         else clips = emptyList() // copies an older build kept here without the keys' privacy gate go
     }
 
@@ -1126,7 +1127,7 @@ class VoicePanel(
             // The service ends while a dictation runs: the words already shown stay, as when the keyboard closes.
             if (!controller.cancelPending) keepLive(ims.currentInputConnection)
             leaveField()
-            if (keysClipboard == null) runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
+            if (openKeysClipboard == null) runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
             controller.cancel()
         }
         io.shutdownNow()
@@ -1177,7 +1178,7 @@ class VoicePanel(
         privacyChanged()
         refreshHints()
         showLanguage()
-        if (keysClipboard == null) readClip() // the keyboard in use may read the clipboard; a copy made in another app shows up here
+        if (openKeysClipboard == null) readClip() // the keyboard in use may read the clipboard; a copy made in another app shows up here
         if (!restarting && controller.shown == DictationState.Idle) render(controller.shown)
     }
 
@@ -1785,6 +1786,11 @@ class VoicePanel(
     /** Opens [panel] over the dictation area, or closes the open one when null. */
     private fun showPanel(panel: KeyboardTools.Panel?) {
         if (panel != KeyboardTools.Panel.RECENT) recentAll = false
+        if (panel == KeyboardTools.Panel.CLIPBOARD) openKeysClipboard?.let { open ->
+            showPanel(null)
+            open()
+            return
+        }
         openPanel = panel
         toolButtons.forEach { (p, v) ->
             v.background = if (p == panel) rounded(theme.key, 12) else null
@@ -1801,9 +1807,6 @@ class VoicePanel(
             // A password field never shows copied texts: before Android 13 a copied password is not marked (review, 21 Nov).
             KeyboardTools.Panel.CLIPBOARD -> if (inPrivateField()) {
                 textList(emptyList(), tr("در خانه‌ی رمز، متن‌های کپی‌شده نشان داده نمی‌شوند.", "Copied texts are not shown in a password field."))
-            } else if (keysClipboard != null) {
-                // The keys' one history (finding 1): its page manages it; nothing of it is kept here.
-                textList(keysClipboard?.invoke().orEmpty(), tr("هنوز چیزی کپی نشده است.", "Nothing copied yet."))
             } else {
                 textList(clips, tr("هنوز چیزی کپی نشده است.", "Nothing copied yet.")).apply {
                     if (clips.isNotEmpty()) addView(listRow(tr("پاک کردن فهرست کپی‌ها", "Clear copied texts")) {

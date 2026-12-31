@@ -121,21 +121,6 @@ class MirzaOwner28Test {
         assertTrue("closed: the buttons again", kb.buttons(kb.topBar.view).any { kb.name(it) == keysDots })
     }
 
-    /** Review TOPROW 1, F1: the voice screen's clipboard list is texts only; a kept screenshot is not pasted as words. */
-    @Test
-    fun `the voice clipboard list never shows a kept screenshot's name`() {
-        kb.start()
-        val store = MirzaClipStore.get(context)
-        store.addImage("content://media/external/images/media/7", "عکس صفحه", System.currentTimeMillis())
-        // The store writes on its own thread.
-        val until = System.currentTimeMillis() + 5_000
-        while (store.items.none { it.uri != null } && System.currentTimeMillis() < until) Thread.sleep(20)
-        kb.settle()
-        assertTrue("kept in the store", store.items.any { it.uri != null })
-        val list = kb.service.voicePanel.keysClipboard?.invoke().orEmpty()
-        assertFalse("no «عکس صفحه»: $list", "عکس صفحه" in list)
-    }
-
     @Test
     fun `3 coming back to the voice screen, the tools are closed`() {
         kb.start()

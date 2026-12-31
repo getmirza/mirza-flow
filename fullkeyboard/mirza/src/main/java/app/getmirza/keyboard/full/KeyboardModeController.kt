@@ -42,6 +42,12 @@ class KeyboardModeController(private val store: Store) {
 
     fun onFinishInputView() { keysForField = false }
 
+    /** The keys for a short visit from voice (its clipboard page): the saved mode is not changed. */
+    fun peekKeys() { keysForField = true }
+
+    /** Ends that visit: the saved mode shows again. */
+    fun endPeek() { keysForField = false }
+
     fun showKeys(): KeyboardMode = set(KeyboardMode.KEYS)
 
     fun showVoice(): KeyboardMode = set(KeyboardMode.VOICE)
