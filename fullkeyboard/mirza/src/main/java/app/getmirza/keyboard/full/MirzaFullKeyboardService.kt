@@ -2825,6 +2825,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         highlightedSuggestionIndex: Int,
     ) {
         if (writingHint != null && currentComposedWord.typedWord.isNotEmpty()) dropWritingHint(passed = true) // the next word, also by swipe
+        selectedWord = null // a strip of the engine's own: a pick is no longer for the selection
         val ask = ++lmAsk // a model answer still on its way was for the strip before this one
         showSuggestions(suggestions, highlightedSuggestionIndex, emptyList())
         askLm(ask, suggestions, highlightedSuggestionIndex)
@@ -3185,7 +3186,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         mainHandler.removeCallbacks(selectionOffer)
         if (selectedWord != null) {
             selectedWord = null
-            clearSuggestions()
+            // A letter or swipe typed over the selection is composing now: its strip stays.
+            if (currentComposedWord.typedWord.isEmpty()) clearSuggestions()
         }
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         // After the engine: it drops the strip for a selection. Dragging the handles reports many times over.

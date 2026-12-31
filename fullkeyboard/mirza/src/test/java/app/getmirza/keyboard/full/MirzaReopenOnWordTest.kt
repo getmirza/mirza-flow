@@ -128,6 +128,7 @@ class MirzaReopenOnWordTest {
         kb.type("a")
         kb.idle(500)
         assertEquals("a cat ", kb.field.value)
+        assertTrue("the new word's strip stays: ${kb.service.strip()}", kb.service.strip().isNotEmpty())
     }
 
     @Test
