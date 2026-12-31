@@ -1,1 +1,1 @@
-/home/mahdi/rjobs/kb-one-package/fullkeyboard/ime/dictionaries/jnidictionaryv1/CMakeLists.txt
+/home/mahdi/Projects/mirza-worktrees/qalam-english-tiny/fullkeyboard/ime/dictionaries/jnidictionaryv1/CMakeLists.txt
