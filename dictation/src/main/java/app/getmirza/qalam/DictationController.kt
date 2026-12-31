@@ -515,6 +515,8 @@ class DictationController(
      * 37 s dictation reached it as 13 s and the half live text was written at release. False on a server without it.
      */
     @Volatile private var progressSeen = false
+    /** This link has answered at least once: until then it has [FIRST_PROGRESS_MS], also a new link after a stall. */
+    @Volatile private var linkAnswered = false
     /** ms of this link's audio the server heard. */
     @Volatile private var heardMs = 0L
     /** When this link last showed it is alive: its last progress, or when it was opened. */
@@ -572,17 +574,18 @@ class DictationController(
         // The names and the status words of the event schema (stream_quality_events.py); [outcome] is "ok",
         // "taken_by_app", "cancelled" or the code of the failure.
         val status = when (outcome) {
-            "ok" -> if (fileWhy != null) "degraded" else "ok"
+            "ok" -> if (fileWhy != null || stalls > 0) "degraded" else "ok"
             "taken_by_app" -> "ok"
             "cancelled" -> "abandoned"
             else -> "failed"
         }
         val reason = when (status) {
             "failed" -> outcome.takeUnless { it == "failed" } ?: fileWhy
-            else -> fileWhy ?: outcome.takeIf { it == "taken_by_app" }
+            else -> fileWhy ?: outcome.takeIf { it == "taken_by_app" } ?: "link_stalled".takeIf { stalls > 0 }
         }
         ports.link(
             mapOf(
+                "link_stalls" to stalls.takeIf { it > 0 },
                 "path" to if (fileWhy != null) "file" else if (onPhoneAttempt) "phone" else "live",
                 "status" to status,
                 "failure_reason" to reason,
@@ -971,6 +974,7 @@ class DictationController(
     private fun openNewSession(): RealtimeSession {
         val mine = ++generation
         heardMs = fromMs // the warm-up was heard before
+        linkAnswered = false
         linkAliveAtMs = ports.nowMs()
         leastBehindMs = Long.MAX_VALUE
         gainedAtMs = linkAliveAtMs
@@ -1115,10 +1119,11 @@ class DictationController(
     private fun hasStalled(): Boolean {
         val now = ports.nowMs()
         val behindMs = recordedMs() - heardMs
-        // A first link that is open but has said nothing yet may still be opening its own link to the recogniser.
-        val limit = if (progressSeen) stallMs() else maxOf(stallMs(), FIRST_PROGRESS_MS)
+        // A link that is open but has said nothing yet may still be opening its own link to the recogniser, and a new
+        // one is still sending what was recorded so far (31 Dec 2026: it was dropped about 3 s after it was made).
+        val limit = if (linkAnswered) stallMs() else maxOf(stallMs(), FIRST_PROGRESS_MS)
         val silent = now - linkAliveAtMs > limit && behindMs > stallMs() - STALL_CHECK_MS
-        return silent || (progressSeen && behindMs > lagLimitMs() && now - gainedAtMs > stallMs())
+        return silent || (linkAnswered && behindMs > lagLimitMs() && now - gainedAtMs > stallMs())
     }
 
     private fun startWatch() {
@@ -1471,6 +1476,7 @@ class DictationController(
                 }
                 if (stable.tick(linkAliveAtMs)) showLive()
                 progressSeen = true
+                linkAnswered = true
                 startWatch()
             }
             ServerMessage.Unknown -> Unit

@@ -1783,11 +1783,27 @@ class DictationStallTest {
         repeat(4) { i ->
             assertEquals(i + 1, ports.openCount)
             assertEquals(0, ports.phoneOpened)
-            talk(4, heard = false)
+            talk(if (i == 0) 4 else 7, heard = false)
         }
         assertEquals(1, ports.phoneOpened)
         assertEquals(4, ports.openCount)
-        assertEquals("all the audio, from the start", 16 * 32_000, ports.phoneSession.audio.size())
+        assertEquals("all the audio, from the start", 25 * 32_000, ports.phoneSession.audio.size())
+    }
+
+    /** 31 Dec 2026: two stalls and a 13.5 s wait were recorded as "ok", with no stall count (no cleanup ran). */
+    @Test
+    fun `a dictation whose link stalled is recorded as degraded, with the count`() {
+        start()
+        talk(9, heard = true)
+        talk(4, heard = false)
+        ports.listener!!.onOpen()
+        talk(1, heard = true)
+        controller.release()
+        speak(ServerMessage.Final("سلام "), ServerMessage.Finished("t"))
+        ports.runDelayed()
+        val record = ports.links.single()
+        assertEquals("degraded", record["status"])
+        assertEquals(1, record["link_stalls"])
     }
 
     private fun speak(vararg messages: ServerMessage) = messages.forEach { ports.listener!!.onMessage(it) }
@@ -1807,6 +1823,33 @@ class DictationStallTest {
         controller.press()
         ports.listener!!.onOpen()
         speak(ServerMessage.Progress(0))
+    }
+
+    /** 31 Dec 2026: on a slow uplink a replay link was dropped about 3 s after it was made, before its first answer. */
+    @Test
+    fun `a new link has the first link's time to answer for the first time`() {
+        ports.ways = 4
+        start()
+        talk(9, heard = true)
+        talk(4, heard = false)
+        assertEquals(2, ports.openCount)
+        ports.listener!!.onOpen()
+        talk(5, heard = false) // still sending what was recorded so far
+        assertEquals("not dropped before it could answer", 2, ports.openCount)
+        talk(2, heard = false)
+        assertEquals("silent past that time: left", 3, ports.openCount)
+    }
+
+    @Test
+    fun `a new link that answered is watched as closely as any`() {
+        ports.ways = 4
+        start()
+        talk(9, heard = true)
+        talk(4, heard = false)
+        ports.listener!!.onOpen()
+        talk(2, heard = true)
+        talk(4, heard = false)
+        assertEquals(3, ports.openCount)
     }
 
     @Test
@@ -1830,10 +1873,10 @@ class DictationStallTest {
         talk(9, heard = true)
         talk(4, heard = false)
         ports.listener!!.onOpen()
-        talk(4, heard = false)
+        talk(7, heard = false)
 
         assertEquals(1, ports.phoneOpened)
-        assertEquals("all the audio, from the start", 17 * 32_000, ports.phoneSession.audio.size())
+        assertEquals("all the audio, from the start", 20 * 32_000, ports.phoneSession.audio.size())
         assertTrue(controller.state is DictationState.Recording)
     }
 
@@ -1842,13 +1885,13 @@ class DictationStallTest {
         start()
         talk(9, heard = true)
         talk(4, heard = false)
-        talk(4, heard = false)
+        talk(7, heard = false)
         assertTrue(controller.state is DictationState.AsyncRecording)
 
         talk(3, heard = false)
         controller.release()
 
-        assertEquals(20 * 32_000, ports.asyncAudio!!.size)
+        assertEquals(23 * 32_000, ports.asyncAudio!!.size)
     }
 
     @Test
@@ -1887,13 +1930,13 @@ class DictationStallTest {
         talk(9, heard = true)
         talk(4, heard = false)
         ports.listener!!.onOpen()
-        talk(4, heard = false)
+        talk(7, heard = false)
         ports.phoneListener!!.onMessage(ServerMessage.Final("نه ثانیه‌ی اول "))
         controller.release()
         ports.runDelayed()
         ports.runDelayed()
 
-        assertEquals("all of it goes as one file", 17 * 32_000, ports.asyncAudio!!.size)
+        assertEquals("all of it goes as one file", 20 * 32_000, ports.asyncAudio!!.size)
     }
 
     @Test
@@ -2078,9 +2121,9 @@ class DictationStallTest {
     fun `the phone's engine goes on from the last word heard too`() {
         ports.phoneAvailable = true
         heardTenThenStalled()
-        repeat(3) { talk(4, heard = false) }
+        repeat(3) { talk(7, heard = false) }
         assertEquals(1, ports.phoneOpened)
-        assertEquals(17_100 * 32, ports.phoneSession.audio.size())
+        assertEquals(26_100 * 32, ports.phoneSession.audio.size())
         ports.phoneListener!!.onMessage(ServerMessage.Partial("سه چهار"))
         assertEquals("یک دو سه چهار", (controller.state as DictationState.Recording).live)
     }

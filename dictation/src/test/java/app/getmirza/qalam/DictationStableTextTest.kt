@@ -168,7 +168,7 @@ class DictationStableTextTest {
         ports.runDelayed() // the first stall: a new link
         assertEquals(2, ports.openCount)
         ports.listener!!.onOpen()
-        ports.clockMs += DictationController.STALL_MS + 1_000
+        ports.clockMs += DictationController.FIRST_PROGRESS_MS + 1_000
         ports.runDelayed() // the second: the phone's engine
         assertEquals(1, ports.phoneOpened)
         assertEquals("یک دو سه چهار ", now)
