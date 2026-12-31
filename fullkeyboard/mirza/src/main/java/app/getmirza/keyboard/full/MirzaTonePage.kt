@@ -35,18 +35,18 @@ object MirzaTonePage {
     /** The app's own name when the phone tells it, else a known messenger's name, else the package name. */
     fun appName(activity: Activity, packageName: String): String =
         runCatching { activity.packageManager.run { getApplicationLabel(getApplicationInfo(packageName, 0)).toString() } }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: KNOWN[packageName]?.let { tr(it) } ?: packageName
+            ?: KNOWN[packageName]?.let { (fa, en) -> tr(fa, en) } ?: packageName
 
     private val KNOWN = mapOf(
-        "org.telegram.messenger" to "تلگرام",
-        "com.whatsapp" to "واتس‌اپ",
-        "com.instagram.android" to "اینستاگرام",
-        "ir.nasim" to "بله",
-        "ir.eitaa.messenger" to "ایتا",
-        "ir.resaneh1.iptv" to "روبیکا",
-        "mobi.mmdt.ottplus" to "سروش پلاس",
-        "com.google.android.gm" to "جیمیل",
-        "com.google.android.apps.messaging" to "پیام‌ها",
+        "org.telegram.messenger" to ("تلگرام" to "Telegram"),
+        "com.whatsapp" to ("واتس‌اپ" to "WhatsApp"),
+        "com.instagram.android" to ("اینستاگرام" to "Instagram"),
+        "ir.nasim" to ("بله" to "Bale"),
+        "ir.eitaa.messenger" to ("ایتا" to "Eitaa"),
+        "ir.resaneh1.iptv" to ("روبیکا" to "Rubika"),
+        "mobi.mmdt.ottplus" to ("سروش پلاس" to "Soroush Plus"),
+        "com.google.android.gm" to ("جیمیل" to "Gmail"),
+        "com.google.android.apps.messaging" to ("پیام‌ها" to "Messages"),
     )
 
     /** The card under «حریم خصوصی» ([MirzaPrivacyPage.section]). */

@@ -22,29 +22,29 @@ object MirzaTone {
     const val MAX_BUFFER = 2000
 
     /** One thing a profile may say: [wire] goes to the server, [label] is what the settings page shows. */
-    enum class Descriptor(val wire: String, private val fa: String) {
-        FORMAL("formal", "رسمی"),
-        COLLOQUIAL("colloquial", "خودمانی"),
-        SHORT_SENTENCES("short_sentences", "جمله‌های کوتاه"),
-        LONG_SENTENCES("long_sentences", "جمله‌های بلند"),
-        EMOJI("emoji", "با شکلک"),
-        NO_EMOJI("no_emoji", "بدون شکلک"),
-        END_MARK("end_mark", "با نقطه در پایان جمله"),
-        NO_END_MARK("no_end_mark", "بدون نقطه در پایان"),
-        EXCLAIMS("exclaims", "با علامت تعجب"),
-        GREET_SALAM("greet_salam", "سلام با «سلام»"),
-        GREET_DOROOD("greet_dorood", "سلام با «درود»"),
-        GREET_SALAM_ALEYKOM("greet_salam_aleykom", "سلام با «سلام علیکم»"),
-        GREET_VAGHT_BEKHEYR("greet_vaght_bekheyr", "سلام با «وقت بخیر»"),
-        GREET_SOBH_BEKHEYR("greet_sobh_bekheyr", "سلام با «صبح بخیر»"),
-        THANKS_MAMNOON("thanks_mamnoon", "تشکر با «ممنون»"),
-        THANKS_MERCI("thanks_merci", "تشکر با «مرسی»"),
-        THANKS_MOTESHAKERAM("thanks_moteshakeram", "تشکر با «متشکرم»"),
-        THANKS_SEPAS("thanks_sepas", "تشکر با «سپاس»"),
-        THANKS_TASHAKOR("thanks_tashakor", "تشکر با «تشکر»"),
-        THANKS_DAMET_GARM("thanks_damet_garm", "تشکر با «دمت گرم»");
+    enum class Descriptor(val wire: String, private val fa: String, private val en: String) {
+        FORMAL("formal", "رسمی", "Formal"),
+        COLLOQUIAL("colloquial", "خودمانی", "Casual"),
+        SHORT_SENTENCES("short_sentences", "جمله‌های کوتاه", "Short sentences"),
+        LONG_SENTENCES("long_sentences", "جمله‌های بلند", "Long sentences"),
+        EMOJI("emoji", "با شکلک", "With emoji"),
+        NO_EMOJI("no_emoji", "بدون شکلک", "No emoji"),
+        END_MARK("end_mark", "با نقطه در پایان جمله", "Full stop at the end"),
+        NO_END_MARK("no_end_mark", "بدون نقطه در پایان", "No full stop at the end"),
+        EXCLAIMS("exclaims", "با علامت تعجب", "Exclamation marks"),
+        GREET_SALAM("greet_salam", "سلام با «سلام»", "Greets with «سلام»"),
+        GREET_DOROOD("greet_dorood", "سلام با «درود»", "Greets with «درود»"),
+        GREET_SALAM_ALEYKOM("greet_salam_aleykom", "سلام با «سلام علیکم»", "Greets with «سلام علیکم»"),
+        GREET_VAGHT_BEKHEYR("greet_vaght_bekheyr", "سلام با «وقت بخیر»", "Greets with «وقت بخیر»"),
+        GREET_SOBH_BEKHEYR("greet_sobh_bekheyr", "سلام با «صبح بخیر»", "Greets with «صبح بخیر»"),
+        THANKS_MAMNOON("thanks_mamnoon", "تشکر با «ممنون»", "Thanks with «ممنون»"),
+        THANKS_MERCI("thanks_merci", "تشکر با «مرسی»", "Thanks with «مرسی»"),
+        THANKS_MOTESHAKERAM("thanks_moteshakeram", "تشکر با «متشکرم»", "Thanks with «متشکرم»"),
+        THANKS_SEPAS("thanks_sepas", "تشکر با «سپاس»", "Thanks with «سپاس»"),
+        THANKS_TASHAKOR("thanks_tashakor", "تشکر با «تشکر»", "Thanks with «تشکر»"),
+        THANKS_DAMET_GARM("thanks_damet_garm", "تشکر با «دمت گرم»", "Thanks with «دمت گرم»");
 
-        val label get() = tr(fa)
+        val label get() = tr(fa, en)
     }
 
     // The counts, by place. The greetings and thanks follow, one count for each descriptor of the two lists.
@@ -167,13 +167,13 @@ object MirzaTone {
         "واژه‌های رسمی یا خودمانی، سلام و تشکری که به کار می‌برید (از یک فهرست ثابت)، شکلک، بلندی جمله و نقطه‌گذاری. " +
         "خودِ متن نگه داشته نمی‌شود و این شمارش‌ها فقط روی همین گوشی می‌ماند. " +
         "در حالت خصوصی و در کادر رمز، کد، شماره کارت و شبا، تلفن یا ایمیل چیزی شمرده نمی‌شود؛ " +
-        "متنی که با صدا گفته‌اید، چسبانده‌اید یا میرزا بازنویسی کرده هم شمرده نمی‌شود.")
+        "متنی که با صدا گفته‌اید، چسبانده‌اید یا میرزا بازنویسی کرده هم شمرده نمی‌شود.", "While the tone learner is on, the keyboard keeps a few counts, separately for each app, of what you type on the keys: formal or casual words, the greetings and thanks you use (from a fixed list), emoji, sentence length and punctuation. The text itself is not kept and these counts stay on this phone only. Nothing is counted in private mode or in password, code, card and IBAN, phone or email fields; text you dictated, pasted or Mirza rewrote is not counted either.")
     val SENT_NOTE get() = tr("فقط وقتی خودتان «مثل خودم» را بزنید، همراه متن انتخاب‌شده (یا اگر چیزی انتخاب نشده، کل متن کادر) " +
         "یک توصیف کوتاه از لحن شما در همان برنامه به سرور میرزا می‌رود. این توصیف فقط از چند واژه‌ی ثابت ساخته می‌شود " +
         "(مثل «خودمانی، جمله‌های کوتاه، با شکلک») و هیچ متنی از نوشته‌های قبلی شما در آن نیست. " +
-        "روشن کردن لحن‌یاد یعنی با همین موافقید.")
+        "روشن کردن لحن‌یاد یعنی با همین موافقید.", "Only when you tap \"Like me\" yourself, a short description of your tone in that app goes to Mirza's server together with the selected text (or, if nothing is selected, the whole field). The description is built from a few fixed words (such as \"casual, short sentences, with emoji\") and holds none of your earlier writing. Turning on the tone learner means you agree to this.")
     val CONTROL_NOTE get() = tr("لحن‌یاد تا خودتان روشنش نکنید خاموش است. با خاموش کردن آن، یا کلید هر برنامه، شمارش‌های آن پاک می‌شود؛ " +
-        "«پاک کردن همه» همه را پاک می‌کند.")
+        "«پاک کردن همه» همه را پاک می‌کند.", "The tone learner is off until you turn it on. Turning it off, or an app's own switch, deletes its counts; \"Delete all\" deletes everything.")
 
     /** The counts of one app: [SIZE] numbers and nothing else. */
     class Counts internal constructor(internal val n: IntArray = IntArray(SIZE)) {

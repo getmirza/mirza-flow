@@ -143,7 +143,7 @@ class MirzaUserWordsActivity : Activity() {
 
     companion object {
         val LOCALES = listOf("fa", "en", "ar")
-        val LANGUAGE_NAMES get() = listOf(tr("فارسی"), tr("انگلیسی"), tr("عربی"))
+        val LANGUAGE_NAMES get() = listOf(tr("فارسی", "Persian"), tr("انگلیسی", "English"), tr("عربی", "Arabic"))
     }
 }
 

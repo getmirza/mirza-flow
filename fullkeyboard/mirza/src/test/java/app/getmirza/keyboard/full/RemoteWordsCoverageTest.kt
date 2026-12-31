@@ -88,7 +88,7 @@ class RemoteWordsCoverageTest {
             "AppIdentity" to "AppName", "MirzaFullKeyboardApp" to "AppName", "KeyboardApp" to "AppName", "DevReport" to "listOf",
             "TraceConsentText" to "*", "UpdateCard" to "Triple", "WaitReason" to "SERVER_DOWN NO_INTERNET NO_CREDIT SLOW_LINK",
             "MirzaAiRow" to "Target MirzaAiRow Chip", "MirzaRewrite" to "MirzaRewrite", "MirzaTranslateTargets" to "Target",
-            "MirzaEmojiPanel" to "Triple", "MirzaStickers" to "listOf", "MirzaTonePage" to "mapOf", "MirzaPrivacy" to "Line PHONE SERVER",
+            "MirzaEmojiPanel" to "Triple", "MirzaStickers" to "listOf", "MirzaTonePage" to "mapOf to", "MirzaPrivacy" to "Line PHONE SERVER",
             "MirzaKeysSettings" to "Language MIRZA SAMSUNG GOOGLE CUSTOM PERSIAN LATIN AUTO NO_ROW BOTH_LATIN BOTH_PERSIAN",
             "MirzaPreviousKeyboard" to "SAMSUNG GBOARD SWIFTKEY IPHONE OTHER", "ServerActionState" to "SIGN_IN CANCEL",
             // Poets' names and month names stand as data beside what the person reads.

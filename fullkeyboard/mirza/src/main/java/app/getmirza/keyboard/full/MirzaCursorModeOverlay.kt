@@ -65,7 +65,7 @@ class MirzaCursorModeOverlay(context: Context, palette: TopBarPalette) {
 
     companion object {
         const val TAG = "mirza_cursor_mode_label"
-        val LABEL get() = tr("کنترل مکان‌نما")
+        val LABEL get() = tr("کنترل مکان‌نما", "Cursor control")
         const val KEYS_ALPHA = 0.25f
         const val FADE_MS = 120L
     }

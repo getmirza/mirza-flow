@@ -30,6 +30,8 @@ object MirzaStickers {
     /** The groups in the page's order, with their Persian headings. */
     val GROUPS = listOf("food" to "خوراکی", "place" to "جاها", "art" to "هنر", "culture" to "آیین‌ها", "music" to "موسیقی")
 
+    private val GROUP_NAMES_EN = mapOf("food" to "Food", "place" to "Places", "art" to "Art", "culture" to "Customs", "music" to "Music")
+
     data class Item(val id: String, val file: String, val fa: String, val en: String, val tags: List<String>)
 
     /** [dir] is the pack's folder: an asset path when [fromAssets], else a file path. */
@@ -68,7 +70,7 @@ object MirzaStickers {
         val all = packs.flatMap { p -> p.items.map { p to it } }
         val names = GROUPS.map { it.first }
         val groupOf = all.associateWith { (_, item) -> item.tags.firstOrNull { it in names } }
-        return GROUPS.mapNotNull { (key, label) -> all.filter { groupOf[it] == key }.takeIf { it.isNotEmpty() }?.let { tr(label) to it } } +
+        return GROUPS.mapNotNull { (key, label) -> all.filter { groupOf[it] == key }.takeIf { it.isNotEmpty() }?.let { tr(label, GROUP_NAMES_EN.getValue(key)) to it } } +
             listOfNotNull(all.filter { groupOf[it] == null }.takeIf { it.isNotEmpty() }?.let { "" to it })
     }
 

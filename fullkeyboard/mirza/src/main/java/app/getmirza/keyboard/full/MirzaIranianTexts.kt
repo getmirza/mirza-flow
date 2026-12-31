@@ -311,7 +311,7 @@ class MirzaOccasionChipView(context: Context, palette: TopBarPalette, onTap: () 
     }
 
     companion object {
-        val MESSAGES get() = tr("پیام‌ها")
+        val MESSAGES get() = tr("پیام‌ها", "Messages")
     }
 }
 
@@ -444,8 +444,8 @@ class MirzaIranianTextsPanel(
 
     companion object {
         const val OCCASIONS = "occasions"
-        val VERSES get() = tr("شعر")
-        val PHRASES get() = tr("تعارف")
-        val KEYS get() = tr("صفحه‌کلید")
+        val VERSES get() = tr("شعر", "Poetry")
+        val PHRASES get() = tr("تعارف", "Courtesies")
+        val KEYS get() = tr("صفحه‌کلید", "Keyboard")
     }
 }

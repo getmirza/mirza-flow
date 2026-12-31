@@ -34,10 +34,10 @@ class ServerActionState {
         SESSION_ENDED("session_ended"),
     }
 
-    enum class Button(private val fa: String) {
-        NONE(""), SIGN_IN("ورود"), CANCEL("لغو");
+    enum class Button(private val fa: String, private val en: String) {
+        NONE("", ""), SIGN_IN("ورود", "Sign in"), CANCEL("لغو", "Cancel");
 
-        val label get() = tr(fa)
+        val label get() = tr(fa, en)
     }
 
     /** A network call of the running request (okhttp's `Call::cancel`). */
@@ -139,18 +139,18 @@ class ServerActionState {
         const val SERVER_ERROR_FA = "بازنویسی نشد؛ متن شما دست نخورد"
 
         fun messageOf(outcome: Outcome): String = when (outcome) {
-            Outcome.PRIVATE_MODE -> tr("در حالت خصوصی این کار خاموش است")
-            Outcome.SIGNED_OUT -> tr("برای این کار وارد حساب شوید")
-            Outcome.OFFLINE -> tr("این کار اینترنت می‌خواهد")
-            Outcome.RUNNING -> tr("در حال کار…")
+            Outcome.PRIVATE_MODE -> tr("در حالت خصوصی این کار خاموش است", "This is off in private mode")
+            Outcome.SIGNED_OUT -> tr("برای این کار وارد حساب شوید", "Sign in to do this")
+            Outcome.OFFLINE -> tr("این کار اینترنت می‌خواهد", "This needs the internet")
+            Outcome.RUNNING -> tr("در حال کار…", "Working…")
             Outcome.SUCCESS -> ""
-            Outcome.TIMEOUT -> tr("جواب دیر رسید؛ دوباره بزنید")
-            Outcome.CANCELLED -> tr("لغو شد")
+            Outcome.TIMEOUT -> tr("جواب دیر رسید؛ دوباره بزنید", "The answer was too slow; tap again")
+            Outcome.CANCELLED -> tr("لغو شد", "Cancelled")
             // Owner, 16 Dec 2026: «حداقل متنش باید واضح باشه». Says whose fault it is and that the text is safe; the server
             // may reword it (remote text «server_error»).
             Outcome.SERVER_ERROR -> app.getmirza.qalam.tr("server_error", SERVER_ERROR_FA, "The rewrite did not work; your text is unchanged")
-            Outcome.NO_CREDIT -> tr("اعتبار حسابتان تمام شده")
-            Outcome.SESSION_ENDED -> tr("از حساب بیرون آمده‌اید") // «ورود» stands next to it
+            Outcome.NO_CREDIT -> tr("اعتبار حسابتان تمام شده", "Your account is out of credit")
+            Outcome.SESSION_ENDED -> tr("از حساب بیرون آمده‌اید", "You have been signed out") // «ورود» stands next to it
         }
 
         /** The server answered with no text: a failure, shown and counted as one. Nothing is applied. */
