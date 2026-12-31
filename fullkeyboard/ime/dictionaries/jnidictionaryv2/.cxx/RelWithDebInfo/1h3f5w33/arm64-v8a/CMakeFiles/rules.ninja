@@ -42,7 +42,7 @@ rule CUSTOM_COMMAND
 # Rule for re-running cmake.
 
 rule RERUN_CMAKE
-  command = /opt/android-sdk/cmake/3.22.1/bin/cmake --regenerate-during-build -S/home/mahdi/Projects/mirza-worktrees/qalam-english-tiny/fullkeyboard/ime/dictionaries/jnidictionaryv2 -B/home/mahdi/Projects/mirza-worktrees/qalam-english-tiny/fullkeyboard/ime/dictionaries/jnidictionaryv2/.cxx/RelWithDebInfo/1h3f5w33/arm64-v8a
+  command = /opt/android-sdk/cmake/3.22.1/bin/cmake --regenerate-during-build -S/home/mahdi/rjobs/kb-one-package/fullkeyboard/ime/dictionaries/jnidictionaryv2 -B/home/mahdi/rjobs/kb-one-package/fullkeyboard/ime/dictionaries/jnidictionaryv2/.cxx/RelWithDebInfo/1h3f5w33/arm64-v8a
   description = Re-running CMake...
   generator = 1
 

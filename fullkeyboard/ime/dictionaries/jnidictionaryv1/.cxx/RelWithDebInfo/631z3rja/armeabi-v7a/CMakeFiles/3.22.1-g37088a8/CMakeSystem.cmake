@@ -1,6 +1,6 @@
-set(CMAKE_HOST_SYSTEM "Linux-6.18.67-1-lts")
+set(CMAKE_HOST_SYSTEM "Linux-6.18.66-1-lts")
 set(CMAKE_HOST_SYSTEM_NAME "Linux")
-set(CMAKE_HOST_SYSTEM_VERSION "6.18.67-1-lts")
+set(CMAKE_HOST_SYSTEM_VERSION "6.18.66-1-lts")
 set(CMAKE_HOST_SYSTEM_PROCESSOR "x86_64")
 
 include("/opt/android-sdk/ndk/29.0.14206865/build/cmake/android.toolchain.cmake")

@@ -1,1 +1,1 @@
-/home/mahdi/Projects/mirza-worktrees/qalam-english-tiny/fullkeyboard/ime/dictionaries/jnidictionaryv1/build/intermediates/cxx/RelWithDebInfo/631z3rja/obj/x86_64
+/home/mahdi/rjobs/kb-one-package/fullkeyboard/ime/dictionaries/jnidictionaryv1/build/intermediates/cxx/RelWithDebInfo/631z3rja/obj/x86_64
