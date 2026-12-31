@@ -20,6 +20,9 @@ class ProgressRing(context: Context) : View(context) {
         style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.ROUND; color = MirzaTokens.Accent.primary
     }
     private val box = RectF()
+
+    /** For a host with its own palette (the keyboard's themes). */
+    fun colors(arc: Int, track: Int) { this.arc.color = arc; this.track.color = track; invalidate() }
     private var turn = 0f
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }

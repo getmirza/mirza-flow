@@ -167,6 +167,21 @@ class MirzaClipboardPrivacyTest {
     }
 
     @Test
+    fun `the circle on the held card empties with the time left`() {
+        val clipboard = clipboard()
+        copySensitive("482913")
+        clipboard.onStartInput(textField)
+        val page = page(clipboard)
+        org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get().setContentView(page.view)
+        page.show(800, 0)
+        fun left() = views(held(page)!!).filterIsInstance<app.getmirza.qalam.ProgressRing>().single().percent!!
+        val first = left()
+        assertTrue("full at the copy: $first", first > 90)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(MirzaClipChip.FRESH_MS / 2))
+        assertTrue("half gone: ${left()} of $first", left() in (first - 52)..(first - 48))
+    }
+
+    @Test
     fun `a held copy is not offered in private mode, nor a secret in a password field`() {
         val clipboard = clipboard()
         copySensitive("Xk7pQ2vL")

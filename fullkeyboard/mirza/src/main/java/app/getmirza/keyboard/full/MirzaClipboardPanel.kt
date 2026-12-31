@@ -3,6 +3,7 @@ package app.getmirza.keyboard.full
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -16,6 +17,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import app.getmirza.dictation.R as DictR
 import app.getmirza.keyboard.R as KbR
+import app.getmirza.qalam.ProgressRing
 import app.getmirza.qalam.dp
 import app.getmirza.qalam.tr
 
@@ -87,6 +89,16 @@ class MirzaClipboardPanel(
     /** A fresh code or secret on the page ([MirzaClipboard.heldClip]): its card ticks away by itself. */
     private var heldCode: Boolean? = null
     private val heldEnds = Runnable { if (isShowing) render() }
+    private var heldRing: ProgressRing? = null
+    private var heldUntil = 0L
+    private val heldTick: Runnable = object : Runnable {
+        override fun run() {
+            val ring = heldRing?.takeIf { isShowing } ?: return
+            ring.percent = percentLeft()
+            list.postDelayed(this, HELD_TICK_MS)
+        }
+    }
+    private fun percentLeft() = ((heldUntil - SystemClock.uptimeMillis()) * 100 / MirzaClipChip.FRESH_MS).toInt()
     private val list = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(context.dp(8), context.dp(2), context.dp(8), context.dp(8))
@@ -153,6 +165,7 @@ class MirzaClipboardPanel(
     /** The page is hidden or replaced (a rebuilt keyboard view): it stops listening to the shared store (C5). */
     fun detach() {
         list.removeCallbacks(heldEnds)
+        list.removeCallbacks(heldTick)
         clipboard.store.removeListener(refresh)
         if (clipboard.onSystemClipChanged === refresh) clipboard.onSystemClipChanged = {}
         if (shots?.onNewest === refresh) shots.onNewest = {}
@@ -245,10 +258,20 @@ class MirzaClipboardPanel(
     /** The fresh code's card: the size of the others, with an accent frame and «تازه»; its text is not on it. */
     private fun heldTile(): View? {
         list.removeCallbacks(heldEnds)
+        list.removeCallbacks(heldTick)
+        heldRing = null
         val clip = clipboard.heldClip()
         heldCode = clip?.code
         if (clip == null) return null
         list.postDelayed(heldEnds, clip.remainingMs)
+        // How long the card stays, as a circle that empties (owner, 31 Dec 2026).
+        heldUntil = SystemClock.uptimeMillis() + clip.remainingMs
+        val ring = ProgressRing(context).apply {
+            colors(palette.accent, palette.accent and 0x00FFFFFF or 0x40000000)
+            percent = percentLeft()
+        }
+        heldRing = ring
+        list.postDelayed(heldTick, HELD_TICK_MS)
         val paste = { clipboard.takeHeld()?.let(onPaste); if (isShowing) render() }
         fun line(value: String, size: Float, color: Int) = TextView(context).apply {
             text = value
@@ -270,7 +293,11 @@ class MirzaClipboardPanel(
             }
             isClickable = true
             setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); paste() }
-            addView(line(if (clip.code) HELD_CODE else HELD_SECRET, 14f, palette.accent).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD })
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER
+                addView(ring, LinearLayout.LayoutParams(context.dp(16), context.dp(16)).apply { marginEnd = context.dp(6) })
+                addView(line(if (clip.code) HELD_CODE else HELD_SECRET, 14f, palette.accent).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD })
+            })
             addView(line("••••••", 20f, palette.icon))
             addView(line(PASTE, 13f, palette.background).apply {
                 setPadding(context.dp(16), context.dp(5), context.dp(16), context.dp(5))
@@ -741,6 +768,7 @@ class MirzaClipboardPanel(
         const val PINNED_SECTION_TAG = "pinned-section"
 
         const val HELD_TAG = "held"
+        private const val HELD_TICK_MS = 1_000L
         val HELD_CODE get() = tr("کد تازه", "New code")
         val HELD_SECRET get() = tr("رمز تازه", "New secret")
         val PASTE get() = tr("چسباندن", "Paste")
