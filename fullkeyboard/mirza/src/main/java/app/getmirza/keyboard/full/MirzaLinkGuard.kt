@@ -17,9 +17,11 @@ object MirzaLinkGuard {
     enum class Reason { FAKE_NAME, APP_FILE, HIDDEN_ADDRESS }
 
     /** Names the text-message frauds copy, and the only places they truly live. */
-    private val COPIED = listOf("shaparak", "shapark", "shapparak", "adliran", "adliiran", "eblagh", "sahamedalat", "yaraneh")
+    private val COPIED = listOf("shaparak", "shapark", "shapparak", "adliran", "adliiran", "eblagh", "sahamedalat")
     private val TRUE_HOMES = listOf("shaparak.ir", "adliran.ir", "sahamedalat.ir", "gov.ir")
     private const val OWN_HOME = "getmirza.ir"
+
+    private val PRIVATE = Regex("^(10|127|192\\.168|172\\.(1[6-9]|2\\d|3[01]))\\.")
 
     private fun under(host: String, home: String) = host == home || host.endsWith(".$home")
 
@@ -33,7 +35,8 @@ object MirzaLinkGuard {
         if (uri.encodedUserInfo != null || runCatching { URI(url.trim()).rawUserInfo }.getOrNull() != null) return Reason.HIDDEN_ADDRESS
         val plain = host.replace("-", "").replace(".", "")
         if (COPIED.any { it in plain }) return Reason.FAKE_NAME
-        if (host.all { it.isDigit() || it == '.' }) return Reason.HIDDEN_ADDRESS
+        // A modem or a device at home is not a public address.
+        if (host.all { it.isDigit() || it == '.' } && !PRIVATE.containsMatchIn(host)) return Reason.HIDDEN_ADDRESS
         if (uri.path?.lowercase()?.endsWith(".apk") == true) return Reason.APP_FILE
         return null
     }
@@ -49,7 +52,15 @@ object MirzaLinkGuard {
     private fun opener(context: Context) = ComponentName(context, MirzaLinkActivity::class.java)
     private val probe get() = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE)
 
-    fun isOn(context: Context): Boolean =
+    /** Switched on and really the default browser: Android's question may have been refused. */
+    fun isOn(context: Context): Boolean {
+        if (!isEnabled(context)) return false
+        if (android.os.Build.VERSION.SDK_INT < 29) return true
+        val roles = context.getSystemService(android.app.role.RoleManager::class.java) ?: return true
+        return roles.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER)
+    }
+
+    fun isEnabled(context: Context): Boolean =
         context.packageManager.getComponentEnabledSetting(opener(context)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 
     /** Switching on first notes the browser in use, so links go on to it. */
