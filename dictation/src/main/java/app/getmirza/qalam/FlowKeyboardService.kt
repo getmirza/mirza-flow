@@ -390,6 +390,7 @@ class VoicePanel(
                 override fun writeEarly(text: String, origin: TextOrigin) = writeLiveEarly(asWritten(text, origin))
                 override fun growEarly(text: String, origin: TextOrigin) = growLiveEarly(asWritten(text, origin))
                 override fun releaseEarly() = letGoEarly()
+                override fun earlyStays(text: String, origin: TextOrigin) { if (origin.onDevice) keepOffline(asWritten(text, origin), text) }
                 override fun replaceEarly(text: String, origin: TextOrigin): Boolean {
                     val written = asWritten(text, origin)
                     if (origin.onDevice) keepOffline(written, text)
@@ -444,7 +445,7 @@ class VoicePanel(
 
     /** A dictation went into the field: Recent Dictations lists it, unless [keepsNothing] now or when it was recorded. */
     fun keepInRecent(text: String) {
-        if (!keepsNothing() && !attemptProtected()) RecentDictations.add(this, text, heardRaw)
+        if (!keepsNothing() && !attemptProtected()) RecentDictations.add(this, text, heardRaw, instead = earlyListed)
     }
 
     /** A dictation decoded on the phone is kept for the history ([OfflineDictations]), under the gate of [keepInRecent]. */
@@ -454,6 +455,8 @@ class VoicePanel(
 
     /** The raw words of the dictation of this recording ([DictationPorts.heard]): listed in one item with its written text. */
     private var heardRaw: String? = null
+    /** What this dictation wrote at release, as Recent Dictations has it: the better text takes its place there too. */
+    private var earlyListed: String? = null
 
     /** The last dictation's final text was not written ([notWrittenNote]): shown while idle, until the next recording. */
     private var notWritten: String? = null
@@ -475,6 +478,7 @@ class VoicePanel(
     /** A recording starts: its command belongs to the input session of this moment. */
     private fun markRecordStart() {
         heardRaw = null
+        earlyListed = null
         notWritten = null
         liveDropped = false
         recordCount++
@@ -753,6 +757,7 @@ class VoicePanel(
             return false
         }
         earlyText = written
+        earlyListed = text
         earlyEnd = cursorAt(ic)
         reportedEmpty = false
         return true

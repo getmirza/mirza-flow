@@ -311,6 +311,12 @@ object DictationEngines {
             else openGated(context, api, to, gate, sampleRate, languageHints, attemptId, words, cleanup)
         if (engine == Engine.ONLINE && phoneFirst && phoneFirstReady(context)) {
             val model = OfflineModels.current(context)
+            fun event(end: PhoneFirstSession.Outcome, from: String) = mapOf(
+                "operation_id" to attemptId, "text_from" to from, "why" to end.why,
+                "waited_ms" to end.waitedMs, "phone_ms" to end.phoneMs, "server_ms" to end.serverMs,
+                "phone_words" to end.phoneWords, "server_words" to end.serverWords, "links" to end.links,
+                "model" to model.id, "language" to model.language,
+            )
             return PhoneFirstSession(
                 openPhone = { phoneSession(context, it) },
                 // Too many hints are one reason the server refuses a session: a second link sends none.
@@ -321,12 +327,9 @@ object DictationEngines {
                 phoneFailed = { failedLive = model.id },
                 settled = { end ->
                     lastWasOffline = !end.server
-                    onPhoneFirst(mapOf(
-                        "operation_id" to attemptId, "text_from" to if (end.server) "server" else "phone", "why" to end.why,
-                        "waited_ms" to end.waitedMs, "phone_ms" to end.phoneMs, "server_ms" to end.serverMs,
-                        "phone_words" to end.phoneWords, "server_words" to end.serverWords, "links" to end.links,
-                        "model" to model.id, "language" to model.language), end.noCredit)
+                    onPhoneFirst(event(end, if (end.server) "server" else "phone"), end.noCredit)
                 },
+                abandoned = { end -> onPhoneFirst(event(end, "none"), false) },
             )
         }
         return if (engine == Engine.OFFLINE && offline.isLive()) LiveOfflineSession(offline, listener, gate = gate)

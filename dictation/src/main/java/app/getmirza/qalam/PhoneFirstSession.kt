@@ -6,7 +6,7 @@ package app.getmirza.qalam
  *
  * The phone's live model and the server hear the same recording. The words the person sees come from the phone. After
  * the stop the server's text is the result when it comes in time; else the phone's is. Nothing that goes wrong with
- * the server reaches the person: a lost or stalled link is opened again with the whole recording, and then left.
+ * the server reaches the person: a lost or stalled link is opened again from the last word heard for sure, and then left.
  *
  * To [DictationController] it is a session on the phone ([onDevice]) until the server's text was taken. The phone's text is
  * sent as one growing partial text, and the text taken as the only final one, so the two are never mixed.
@@ -28,6 +28,8 @@ class PhoneFirstSession(
     private val phoneFailed: () -> Unit = {},
     /** Called once, just before the text taken is sent. */
     private val settled: (Outcome) -> Unit = {},
+    /** Called once instead of [settled] when it ends with no text taken: cancelled, or neither side had one. */
+    private val abandoned: (Outcome) -> Unit = {},
 ) : RealtimeSession() {
     /** How a dictation ended: whose text was taken and why. Numbers and the app's own words, never text. */
     class Outcome(
@@ -54,9 +56,21 @@ class PhoneFirstSession(
     private var answered = false
     private var heardMs = 0L
 
-    /** The recording so far, for a new link; null once it is too long to send again. */
+    /** The recording from [soundFrom] (bytes) on, for a new link; null once it is too long to send again. */
     private var sound: MutableList<ByteArray>? = mutableListOf()
+    private var soundFrom = 0L
     private var soundBytes = 0L
+
+    /**
+     * What earlier links heard for sure, the word after it, and the ms it begins at. The recogniser takes sound at the
+     * speed of speech, so a new link goes on from there ([DictationController] does the same); the whole recording
+     * again would be far too late.
+     */
+    private var carried = ""
+    private var carriedWord = ""
+    private var fromMs = 0L
+    /** Where in the recording the audio of the link in use begins. */
+    private var linkFromMs = 0L
     private var ended = false
     private var endedAt = 0L
     private var hurried = false
@@ -87,7 +101,8 @@ class PhoneFirstSession(
             soundBytes += length
             val kept = sound
             if (kept != null) {
-                if (soundBytes > DictationController.REPLAY_LIMIT_BYTES) sound = null else kept += buffer.copyOf(length)
+                kept += buffer.copyOf(length)
+                if (soundBytes - soundFrom > DictationController.REPLAY_LIMIT_BYTES) trim()
             }
             if (serverState != Side.RUNNING) return
             server?.sendAudio(buffer, length)
@@ -104,8 +119,11 @@ class PhoneFirstSession(
             if (over || ended) return
             ended = true
             endedAt = now()
+            if (serverState == Side.RUNNING) {
+                if (server == null) openLink() // a lost link's pause: the little that is left may still come in time
+                server?.end()
+            }
             sound = null
-            if (serverState == Side.RUNNING) server?.end()
             settle()
             if (!over) look()
         }
@@ -116,6 +134,7 @@ class PhoneFirstSession(
 
     override fun cancel() {
         synchronized(lock) {
+            if (!over) abandoned(outcome(false, if (ended) "cancelled_waiting" else "cancelled"))
             over = true
             sound = null
             server?.cancel()
@@ -145,7 +164,7 @@ class PhoneFirstSession(
         phoneDoneAt = now()
         phoneFailed()
         // While the person speaks, the controller goes on with the server alone and the whole recording.
-        if (!ended) giveUp(error) else settle()
+        if (!ended) giveUp("phone_failed", error) else settle()
     }
 
     private fun openLink() {
@@ -153,8 +172,9 @@ class PhoneFirstSession(
         aliveAt = now()
         answered = false
         heardMs = 0L
-        serverText = TranscriptAccumulator()
-        fun heard(block: () -> Unit) = later(0) { synchronized(lock) { if (mine == link && !over && serverState == Side.RUNNING) block() } }
+        linkFromMs = (fromMs - DictationController.WARM_MS).coerceAtLeast(0)
+        serverText = TranscriptAccumulator().apply { startFrom(carried, fromMs - linkFromMs) }
+        fun heard(block: () -> Unit) = later(0) { synchronized(lock) { if (mine == link && server != null && !over && serverState == Side.RUNNING) block() } }
         val fresh = openServer(object : RealtimeListener {
             override fun onOpen() = heard { aliveAt = now() }
             override fun onMessage(message: ServerMessage) = heard { fromServer(message) }
@@ -162,13 +182,55 @@ class PhoneFirstSession(
             override fun onClosed() = heard { serverLost("closed") }
         }, mine > 1)
         server = fresh
-        sound?.forEach { fresh.sendAudio(it, it.size) }
+        soundAfter(linkFromMs).forEach { fresh.sendAudio(it, it.size) }
     }
+
+    private fun soundAfter(ms: Long): List<ByteArray> {
+        var skip = (bytesAt(ms) - soundFrom).coerceAtLeast(0)
+        return sound.orEmpty().mapNotNull { piece ->
+            val from = minOf(skip, piece.size.toLong()).toInt()
+            skip -= from
+            if (from == 0) piece else if (from == piece.size) null else piece.copyOfRange(from, piece.size)
+        }
+    }
+
+    private fun bytesAt(ms: Long) = ms * DictationController.BYTES_PER_SECOND / 1000 / 2 * 2
+
+    /** What the link in use heard for sure is kept: the next one goes on after it. */
+    private fun carry() {
+        serverText.cut()?.let {
+            carried = it.text
+            carriedWord = it.word
+            fromMs = linkFromMs + it.atMs
+        }
+    }
+
+    /** A long recording: only the sound a new link would need stays. */
+    private fun trim() {
+        val sure = serverText.cut()?.let { linkFromMs + it.atMs } ?: fromMs
+        val from = bytesAt((sure - DictationController.WARM_MS).coerceAtLeast(0))
+        if (soundBytes - from > DictationController.REPLAY_LIMIT_BYTES / 2) { sound = null; return }
+        sound = soundAfter((sure - DictationController.WARM_MS).coerceAtLeast(0)).toMutableList()
+        soundFrom = maxOf(soundFrom, from)
+    }
+
+    /** The server's text: what earlier links heard, then this one's; nothing more heard: the last word was there all the same. */
+    private fun better() = if (carried.isEmpty() || serverText.hasNew) serverText.liveText else "$carried $carriedWord"
 
     private fun fromServer(message: ServerMessage) {
         aliveAt = now()
         when (message) {
-            is ServerMessage.Partial, is ServerMessage.Final -> serverText.apply(message)
+            is ServerMessage.Partial, is ServerMessage.Final -> {
+                serverText.apply(message)
+                // Without times the words of the warm-up cannot be told from the new ones ([TranscriptAccumulator.untimed]).
+                if (serverText.untimed) {
+                    carried = ""
+                    fromMs = 0L
+                    serverText.reset()
+                    if (soundFrom > 0) sound = null
+                    serverLost("untimed")
+                }
+            }
             is ServerMessage.Progress -> {
                 answered = true
                 heardMs = message.receivedMs
@@ -178,7 +240,8 @@ class PhoneFirstSession(
             is ServerMessage.Finished -> if (!ended) serverLost("ended") else {
                 serverState = Side.DONE
                 serverDoneAt = aliveAt
-                serverTask = message.taskUid
+                // The task has the tidied parts of its own link only.
+                serverTask = message.taskUid.takeIf { carried.isEmpty() }
                 settle()
             }
             is ServerMessage.Error -> {
@@ -193,16 +256,22 @@ class PhoneFirstSession(
     private fun stalled(): Boolean {
         val stallMs = server?.stallMs ?: return false
         val limit = if (answered) stallMs else maxOf(stallMs, DictationController.FIRST_PROGRESS_MS)
-        return now() - aliveAt > limit && soundBytes * 1000 / DictationController.BYTES_PER_SECOND - heardMs > stallMs
+        return now() - aliveAt > limit && soundBytes * 1000 / DictationController.BYTES_PER_SECOND - linkFromMs - heardMs > stallMs
     }
 
     private fun serverLost(why: String) {
         server?.cancel()
         serverWhy = why
         // No credit and no account are answers, not faults of the link.
-        if (!ended && link < LINKS && sound != null && !noCredit && why != "http_401") return openLink()
-        serverState = Side.DEAD
         server = null
+        if (!ended && link < LINKS && sound != null && !noCredit && why != "http_401") {
+            carry()
+            val lost = link
+            // A change of network takes a moment: three links at once would all be lost in it.
+            later(RELINK_MS * link) { synchronized(lock) { if (!over && !ended && link == lost && server == null) openLink() } }
+            return
+        }
+        serverState = Side.DEAD
         settle()
     }
 
@@ -227,15 +296,15 @@ class PhoneFirstSession(
     /** Sends the result once it is known which text is taken. */
     private fun settle() {
         if (over || !ended) return
-        val better = serverText.liveText.isNotBlank()
+        val better = better().isNotBlank()
         if (serverState == Side.DONE && better) return take(true, "server")
         if (phoneState == Side.RUNNING) return
         val hasText = phoneState == Side.DONE && phoneText.liveText.isNotBlank()
         when (serverState) {
-            Side.DONE -> if (phoneState == Side.DONE) take(false, "server_empty") else giveUp(java.io.IOException("no text from either"))
-            Side.DEAD -> if (hasText) take(false, serverWhy) else giveUp(java.io.IOException("no text on the phone; server $serverWhy"))
+            Side.DONE -> if (phoneState == Side.DONE) take(false, "server_empty") else giveUp("no_text", java.io.IOException("no text from either"))
+            Side.DEAD -> if (hasText) take(false, serverWhy) else giveUp("no_text", java.io.IOException("no text on the phone; server $serverWhy"))
             Side.RUNNING -> if (late()) {
-                if (hasText) take(false, "late") else giveUp(java.io.IOException("no text on the phone; server late"))
+                if (hasText) take(false, "late") else giveUp("no_text", java.io.IOException("no text on the phone; server late"))
             }
         }
     }
@@ -243,21 +312,24 @@ class PhoneFirstSession(
     private fun take(fromServer: Boolean, why: String) {
         over = true
         serverTaken = fromServer
-        val text = (if (fromServer) serverText else phoneText).liveText
-        settled(Outcome(
-            fromServer, why, now() - endedAt,
-            phoneMs = (phoneDoneAt - endedAt).takeIf { phoneState == Side.DONE }?.coerceAtLeast(0),
-            serverMs = (serverDoneAt - endedAt).takeIf { serverState == Side.DONE },
-            phoneWords = KeptWords.count(phoneText.liveText), serverWords = KeptWords.count(serverText.liveText), links = link, noCredit = noCredit,
-        ))
+        val text = if (fromServer) better() else phoneText.liveText
+        settled(outcome(fromServer, why))
         if (fromServer) { if (phoneState == Side.RUNNING) phone.cancel() } else server?.cancel()
         listener.onMessage(ServerMessage.Final(text))
         listener.onMessage(ServerMessage.Finished(serverTask.takeIf { fromServer }))
     }
 
+    private fun outcome(fromServer: Boolean, why: String) = Outcome(
+        fromServer, why, if (ended) now() - endedAt else 0,
+        phoneMs = (phoneDoneAt - endedAt).takeIf { ended && phoneState == Side.DONE }?.coerceAtLeast(0),
+        serverMs = (serverDoneAt - endedAt).takeIf { serverState == Side.DONE },
+        phoneWords = KeptWords.count(phoneText.liveText), serverWords = KeptWords.count(better()), links = link, noCredit = noCredit,
+    )
+
     /** Neither has a text: the controller's own ways take the recording ([DictationController] sends it whole). */
-    private fun giveUp(error: Throwable) {
+    private fun giveUp(why: String, error: Throwable) {
         over = true
+        abandoned(outcome(false, why))
         server?.cancel()
         listener.onFailure(error)
     }
@@ -266,6 +338,8 @@ class PhoneFirstSession(
         /** Links to the server in one recording. */
         const val LINKS = 3
         private const val LOOK_MS = 250L
+        /** The pause before the second link; twice as long before the third. */
+        private const val RELINK_MS = 1_000L
         /** After the stop: a server that said nothing for this long is not about to answer. */
         private const val SILENT_MS = 2_000L
     }

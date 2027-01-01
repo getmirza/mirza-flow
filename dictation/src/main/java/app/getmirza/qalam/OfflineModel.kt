@@ -273,6 +273,12 @@ object OfflineModels {
         }
     }
 
+    /** The keyboard's other languages that would speak with [model]'s files now: deleting them takes their dictation too, and the person is told. */
+    fun lostWith(context: Context, model: OfflineModelSpec): List<String> {
+        val here = languages(context)
+        return sharing(model).filter { it in here && current(context, it).dir == model.dir && OfflineModel.isReady(context, model) }
+    }
+
     /** The models offered for [language], light to accurate (the old model is not offered). */
     fun forLanguage(language: String, abis: List<String> = deviceAbis()): List<OfflineModelSpec> {
         val here = all.filter { it.language == language && it.offered && it.runsOn(abis) }

@@ -15,6 +15,8 @@ class PhoneFirstDictationTest {
     private var offline = false
     private var commands: (String) -> VoiceCommand? = { null }
     private var opened = 0
+    private var failed = false
+    private val stayed = mutableListOf<String>()
 
     private inner class Link(private val local: Boolean) : RealtimeSession() {
         override val onDevice get() = local
@@ -25,14 +27,18 @@ class PhoneFirstDictationTest {
     }
 
     private val ports = object : DictationPorts by base {
+        override fun earlyStays(text: String, origin: TextOrigin) { stayed += text }
         override fun openSession(listener: RealtimeListener, attemptId: String): RealtimeSession {
             opened++
             base.listener = listener
+            if (failed) return Link(false)
             return PhoneFirstSession({ phone = it; Link(true) }, { to, _ -> server = to; Link(false) }, listener,
+                phoneFailed = { failed = true },
                 later = { ms, run -> if (ms == 0L) run() else waiting += run }, now = base::nowMs, settled = { offline = !it.server })
         }
     }
-    private val controller = DictationController(ports, { !offline }, {}, matchCommand = { commands(it) })
+    private var private = false
+    private val controller = DictationController(ports, { !offline }, {}, protectedNow = { private }, matchCommand = { commands(it) })
 
     private fun pass(ms: Long) { repeat((ms / 250).toInt()) { base.clockMs += 250; waiting.toList().also { waiting.clear() }.forEach { it() } } }
 
@@ -59,8 +65,30 @@ class PhoneFirstDictationTest {
         assertEquals("live", base.links.single()["path"])
     }
 
+    @Test fun `the phone's engine fails in a private field - the online link goes on as before`() {
+        controller.cancel()
+        private = true
+        record()
+        phone.onFailure(IllegalStateException("model"))
+        assertTrue(controller.state is DictationState.Recording)
+        base.listener!!.onOpen()
+        controller.release()
+        base.listener!!.onMessage(ServerMessage.Final("سلام دنیا"))
+        base.listener!!.onMessage(ServerMessage.Finished("t"))
+        base.cleanupDone!!(Result.success("سلام دنیا."))
+        assertTrue("$base.field", "سلام دنیا." in base.committed || base.field == "سلام دنیا.")
+    }
+
+    @Test fun `a new press in the wait - the phone's words stay and are kept in the history`() {
+        controller.release()
+        phone.onMessage(ServerMessage.Finished(null))
+        controller.press()
+        assertEquals(listOf("سلم دنیا"), stayed)
+        assertEquals("سلم دنیا", base.field)
+    }
+
     @Test fun `the internet goes away - the phone's words stay, no failure, no cleanup`() {
-        repeat(3) { server.onFailure(java.io.IOException("reset")) }
+        repeat(3) { server.onFailure(java.io.IOException("reset")); pass(2_000) }
         controller.release()
         phone.onMessage(ServerMessage.Finished(null))
         assertEquals("سلم دنیا", base.field)

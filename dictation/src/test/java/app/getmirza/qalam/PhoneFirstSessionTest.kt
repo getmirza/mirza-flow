@@ -31,6 +31,7 @@ class PhoneFirstSessionTest {
     private val agains = mutableListOf<Boolean>()
     private val poor = mutableListOf<String>()
     private var outcome: PhoneFirstSession.Outcome? = null
+    private var left: PhoneFirstSession.Outcome? = null
     private var phoneFailed = false
 
     private fun start() = PhoneFirstSession(
@@ -38,7 +39,8 @@ class PhoneFirstSessionTest {
         openServer = { to, again -> agains += again; Fake(to, false).also { s -> servers += s } },
         listener = heard,
         later = { ms, run -> if (ms == 0L) run() else waiting += clock + ms to run },
-        now = { clock }, serverPoor = { poor += it }, phoneFailed = { phoneFailed = true }, settled = { outcome = it },
+        now = { clock }, serverPoor = { poor += it }, phoneFailed = { phoneFailed = true },
+        settled = { outcome = it }, abandoned = { left = it },
     )
 
     private fun pass(ms: Long) {
@@ -143,8 +145,11 @@ class PhoneFirstSessionTest {
         session.speak(2)
         phone.to.onMessage(ServerMessage.Partial("سلام"))
         servers[0].to.onFailure(java.io.IOException("reset"))
+        assertEquals("a pause first: the network may be changing", 1, servers.size)
+        pass(1_000)
         assertEquals(64_000, servers[1].bytes)
         servers[1].to.onFailure(java.io.IOException("reset"))
+        pass(2_000)
         servers[2].to.onClosed()
         assertEquals("no more links", 3, servers.size)
         assertEquals("a second link sends no hints", listOf(false, true, true), agains)
@@ -160,11 +165,58 @@ class PhoneFirstSessionTest {
     @Test fun `a stalled link goes another way`() {
         val session = start()
         session.speak(2)
-        session.speak(5, progress = false)
+        session.speak(7, progress = false)
         assertEquals(listOf("stalled"), poor)
         assertEquals(2, servers.size)
         assertTrue(servers[0].cancelled)
-        assertEquals("the new link has all of it", 7 * 32_000, servers[1].bytes)
+        assertEquals("the new link has all of it", 9 * 32_000, servers[1].bytes)
+    }
+
+    @Test fun `a new link goes on from the last word heard for sure`() {
+        val session = start()
+        session.speak(10)
+        servers[0].to.onMessage(ServerMessage.Final("سلام دنیا خوبی", listOf(
+            TimedPiece("سلام", 0, 500), TimedPiece(" دنیا", 7_000, 7_400), TimedPiece(" خوبی", 8_000, 8_500))))
+        servers[0].to.onFailure(java.io.IOException("reset"))
+        pass(1_000)
+        assertEquals("3 s before the last word, not all 10 s", 5_100 * 32, servers[1].bytes)
+        session.end()
+        servers[1].to.onMessage(ServerMessage.Final(" دنیا خوبی هستی", listOf(
+            TimedPiece(" دنیا", 2_100, 2_500), TimedPiece(" خوبی", 3_100, 3_600), TimedPiece(" هستی", 4_000, 4_400))))
+        servers[1].to.onMessage(ServerMessage.Finished("t"))
+        assertEquals("سلام دنیا خوبی هستی", written)
+        assertNull("the task has only its own part tidied", finished.single().taskUid)
+    }
+
+    @Test fun `a stop in the pause after a lost link opens the new one at once`() {
+        val session = start()
+        session.speak(1)
+        servers[0].to.onFailure(java.io.IOException("reset"))
+        session.end()
+        assertEquals(2, servers.size)
+        assertTrue(servers[1].ended)
+        assertEquals(32_000, servers[1].bytes)
+        pass(5_000)
+        assertEquals("the pause's own link is not opened too", 2, servers.size)
+    }
+
+    @Test fun `a long recording keeps only the sound a new link needs`() {
+        val session = start()
+        session.speak(120)
+        servers[0].to.onMessage(ServerMessage.Final("الف ب پ", listOf(
+            TimedPiece("الف", 0, 500), TimedPiece(" ب", 110_000, 110_400), TimedPiece(" پ", 118_000, 118_400))))
+        session.speak(20)
+        servers[0].to.onFailure(java.io.IOException("reset"))
+        pass(1_000)
+        assertEquals(140_000 * 32 - 114_900 * 32, servers[1].bytes)
+    }
+
+    @Test fun `a dictation that ends with no text is counted too`() {
+        val session = start()
+        session.speak(1)
+        session.cancel()
+        assertEquals("cancelled", left!!.why)
+        assertNull(outcome)
     }
 
     @Test fun `no credit - one link, and the phone writes`() {
