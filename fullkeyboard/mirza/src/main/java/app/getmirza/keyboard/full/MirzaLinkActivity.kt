@@ -31,11 +31,13 @@ class MirzaLinkActivity : Activity() {
 
     private fun forward() {
         val browser = MirzaLinkGuard.browser(this)
-        val sent = browser != null && runCatching {
-            // A new intent: the caller's flags and target are not taken over; its extras (custom tabs) are.
+        // A new intent: the caller's flags and target are not taken over; its extras (custom tabs) are.
+        fun send(extras: Boolean) = runCatching {
             startActivity(Intent(Intent.ACTION_VIEW, intent.data).addCategory(Intent.CATEGORY_BROWSABLE)
-                .setPackage(browser).apply { intent.extras?.let { putExtras(it) } })
+                .setPackage(browser).apply { if (extras) intent.extras?.let { putExtras(it) } })
         }.isSuccess
+        // Extras this app cannot read must not cost the person their link.
+        val sent = browser != null && (send(extras = true) || send(extras = false))
         if (!sent) {
             Monitoring.event("link_forward_failed")
             Toast.makeText(this, tr("مرورگر دیگری پیدا نشد.", "No other browser found."), Toast.LENGTH_LONG).show()

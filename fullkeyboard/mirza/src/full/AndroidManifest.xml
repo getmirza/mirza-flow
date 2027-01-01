@@ -78,7 +78,6 @@
         <activity
             android:name="app.getmirza.keyboard.full.MirzaLinkActivity"
             android:enabled="false"
-            android:excludeFromRecents="true"
             android:exported="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar">

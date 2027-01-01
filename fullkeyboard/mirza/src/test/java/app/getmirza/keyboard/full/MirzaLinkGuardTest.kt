@@ -28,6 +28,7 @@ class MirzaLinkGuardTest {
             "https://shaparak.ir/pay", "https://bpm.shaparak.ir/pgwchannel", "https://adliran.ir", "https://www.adliran.ir/x",
             "https://getmirza.ir/app/keyboard.apk", "https://example.com/news/shaparak-eblagh", "http://example.com",
             "https://sep.shaparak.ir:443/OnlinePG", "https://my_site.example.com",
+            "https://yaraneh10.ir", "http://192.168.1.1", "http://10.0.0.1/admin",
         )) assertNull(url, MirzaLinkGuard.reason(url))
     }
 
@@ -57,11 +58,11 @@ class MirzaLinkGuardTest {
 
     @Test
     fun `off until switched on`() {
-        assertFalse(MirzaLinkGuard.isOn(context))
+        assertFalse(MirzaLinkGuard.isEnabled(context))
         MirzaLinkGuard.setOn(context, true)
-        assertTrue(MirzaLinkGuard.isOn(context))
+        assertTrue(MirzaLinkGuard.isEnabled(context))
         MirzaLinkGuard.setOn(context, false)
-        assertFalse(MirzaLinkGuard.isOn(context))
+        assertFalse(MirzaLinkGuard.isEnabled(context))
     }
 
     @Test

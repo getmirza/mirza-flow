@@ -973,7 +973,8 @@ object MirzaKeysSettings {
         }
         addView(toggle(activity, tr("بازکننده‌ی امن لینک (آزمایشی)", "Safe link opener (test)"), tr("میرزا را مرورگر پیش‌فرض کنید؛ لینک مشکوک پیش از باز شدن هشدار می‌گیرد و بقیه مثل قبل در مرورگر خودتان باز می‌شود.", "Make Mirza the default browser; a suspicious link is warned about first, the rest open in your browser as before."), MirzaLinkGuard.isOn(activity)) { on ->
             MirzaLinkGuard.setOn(activity, on)
-            if (on) askToBeBrowser(activity)
+            // Off: Android leaves no default browser behind, so its page for choosing one is opened.
+            if (on) askToBeBrowser(activity) else defaultApps(activity)
         })
         addView(clipSync)
         addView(emojiSync)
@@ -1179,9 +1180,13 @@ object MirzaKeysSettings {
             if (roles != null && android.os.Build.VERSION.SDK_INT >= 29) {
                 activity.startActivityForResult(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_BROWSER), 0)
             } else {
-                activity.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                defaultApps(activity)
             }
         }
+    }
+
+    private fun defaultApps(activity: Activity) {
+        runCatching { activity.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
     }
 
     private fun toggle(activity: Activity, title: String, caption: String?, checked: Boolean, onChange: (Boolean) -> Unit) =
