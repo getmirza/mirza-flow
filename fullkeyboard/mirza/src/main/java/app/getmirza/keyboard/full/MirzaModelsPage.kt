@@ -230,13 +230,13 @@ object MirzaModelsPage : ModelsPage {
     private fun askRemoveVoice(activity: Activity, voice: MirzaLanguageVoice, fa: String, en: String, redraw: () -> Unit) {
         val on = OfflineModels.languages(activity)
         val also = OfflineModels.sharing(voice.model(activity)).filter { it in on }.mapNotNull { MirzaLanguages.ofCode(it) }
-        val alsoFa = if (also.isEmpty()) "" else " این فایل مدل صوتی ${also.joinToString("، ") { it.name }} هم هست و آن هم حذف می‌شود."
-        val alsoEn = if (also.isEmpty()) "" else " The same file is the ${also.joinToString(", ") { it.englishName }} voice model, which goes too."
+        val alsoText = if (also.isEmpty()) "" else tr(" این فایل مدل صوتی ${also.joinToString("، ") { it.name }} هم هست و آن هم حذف می‌شود.",
+            " The same file is the ${also.joinToString(", ") { it.englishName }} voice model, which goes too.")
         MirzaDialog.show(
             activity,
             tr("مدل صوتی $fa حذف شود؟", "Remove the $en voice model?"),
-            tr("دیکته‌ی $fa بدون اینترنت دیگر کار نمی‌کند.$alsoFa هر وقت بخواهید می‌توانید دوباره دانلودش کنید.",
-                "$en dictation without internet stops working.$alsoEn You can download it again whenever you like."),
+            tr("دیکته‌ی $fa بدون اینترنت دیگر کار نمی‌کند.$alsoText هر وقت بخواهید می‌توانید دوباره دانلودش کنید.",
+                "$en dictation without internet stops working.$alsoText You can download it again whenever you like."),
             listOf(
                 DialogButton(tr("انصراف", "Cancel")) {},
                 DialogButton(tr("حذف", "Remove"), DialogButton.Style.PRIMARY) { removeVoice(activity, voice, fa, en, redraw) },

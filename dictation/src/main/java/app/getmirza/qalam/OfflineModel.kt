@@ -253,7 +253,7 @@ object OfflineModels {
     fun languageName(code: String): String = when (code) {
         "fa" -> "فارسی"
         "en" -> "English"
-        "ckb" -> "کوردی"
+        "ckb" -> tr("کوردی", "کوردی") // its own name in both
         else -> java.util.Locale(code).let { l -> l.getDisplayLanguage(l).replaceFirstChar { it.titlecase(l) } }
     }
 
