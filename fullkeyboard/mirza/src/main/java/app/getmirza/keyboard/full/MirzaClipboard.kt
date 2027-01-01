@@ -188,6 +188,9 @@ class MirzaClipboard(
         if (inputShown && chip.takeTypedOver()) offerSystemClip()
     }
 
+    /** Enter: a typed-over chip comes back although the field still holds text (owner, 1 Jan 2027). */
+    fun onEnter() = onFieldEmpty()
+
     fun isPrivateNow() = isPrivate()
 
     /** Copies are not kept now, and why: true by the person's own switch, false by the field alone, null: they are kept. */

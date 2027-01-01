@@ -44,14 +44,17 @@ object RecentDictations {
     /**
      * [list] with the dictation [text] first, its [raw] words in the same item (P0 review 1, 27 Nov 2026: listed apart,
      * the raw copies pushed each other out after five dictations). The raw words listed alone before the rewrite came
-     * ([text] only) become part of this item; a repeat moves to the top and keeps the raw words it had.
+     * ([text] only) become part of this item; a repeat moves to the top and keeps the raw words it had. [instead]: the
+     * same dictation as the phone wrote it at first; this text takes its place.
      */
-    fun pushItem(list: List<Item>, text: String, raw: String? = null, max: Int = MAX): List<Item> {
+    fun pushItem(list: List<Item>, text: String, raw: String? = null, max: Int = MAX, instead: String? = null): List<Item> {
         val clean = text.trim()
         if (clean.isEmpty()) return list
         val heard = raw?.trim()?.takeIf { it.isNotEmpty() && it != clean }
         val item = Item(clean, heard ?: list.firstOrNull { it.text == clean }?.raw)
-        return (listOf(item) + list.filter { it.text != clean && !(it.raw == null && it.text == heard) }).take(max)
+        // Only the newest item can be this dictation: an older one may have the same words.
+        val others = if (instead != null && list.firstOrNull()?.text == instead.trim()) list.drop(1) else list
+        return (listOf(item) + others.filter { it.text != clean && !(it.raw == null && it.text == heard) }).take(max)
     }
 
     /** What the lists show: each dictation's written text, then its raw words. */
@@ -68,8 +71,8 @@ object RecentDictations {
 
     fun list(context: Context): List<String> = texts(items(context))
 
-    fun add(context: Context, text: String, raw: String? = null) {
-        val next = JSONArray(pushItem(items(context), text, raw).map { if (it.raw == null) it.text else JSONObject().put("text", it.text).put("raw", it.raw) })
+    fun add(context: Context, text: String, raw: String? = null, instead: String? = null) {
+        val next = JSONArray(pushItem(items(context), text, raw, instead = instead).map { if (it.raw == null) it.text else JSONObject().put("text", it.text).put("raw", it.raw) })
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, next.toString()).apply()
     }
 }

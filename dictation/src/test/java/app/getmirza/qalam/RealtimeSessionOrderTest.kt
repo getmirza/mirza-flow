@@ -37,6 +37,20 @@ class RealtimeSessionOrderTest {
     }
 
     @Test
+    fun `an end said before the link is open goes after the audio`() {
+        for (attached in listOf(false, true)) {
+            val session = RealtimeSession()
+            val ws = FakeSocket()
+            if (attached) session.attach(ws)
+            session.say("a")
+            session.end()
+            session.attach(ws)
+            session.ready(ws, "CONFIG")
+            assertEquals(listOf("text:CONFIG", "audio:a", "text:{\"type\":\"end\"}"), ws.sent)
+        }
+    }
+
+    @Test
     fun `nothing is sent after a cancel`() {
         val session = RealtimeSession()
         val ws = FakeSocket()

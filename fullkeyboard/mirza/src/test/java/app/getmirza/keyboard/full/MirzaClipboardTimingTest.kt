@@ -85,6 +85,20 @@ class MirzaClipboardTimingTest {
     private fun labelled(hint: String, type: Int = InputType.TYPE_CLASS_TEXT) = EditorInfo().apply { inputType = type; hintText = hint }
 
     @Test
+    fun `Enter brings the typed-over chip back, a used one stays away`() {
+        copy("the address")
+        val clipboard = clipboard().also { started += it }
+        clipboard.onStartInput(EditorInfo())
+        clipboard.onTyping()
+        assertNull(clipboard.chip.shown)
+        clipboard.onEnter()
+        assertNotNull(clipboard.chip.shown)
+        clipboard.takeChip()
+        clipboard.onEnter()
+        assertNull(clipboard.chip.shown)
+    }
+
+    @Test
     fun `C2c-2 a copy made in private mode is not saved when the keyboard hears of it after private mode ended`() {
         val clipboard = clipboard()
         clipboard.onInputSession(textField)
