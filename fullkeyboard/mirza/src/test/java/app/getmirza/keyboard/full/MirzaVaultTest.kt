@@ -157,9 +157,9 @@ class MirzaVaultTest {
     }
 
     @Test
-    fun `a browser gets no password offer, and a warning before the password`() {
+    fun `a browser gets no password offer and no warning`() {
         open("com.android.chrome", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
-        assertEquals(MirzaCardGuard.message(MirzaCardGuard.Reason.BROWSER_PASSWORD), kb.service.cardWarning)
+        assertNull(kb.service.cardWarning)
         write("s3cret-pass")
         assertEquals(emptyList<String>(), offers)
     }
@@ -241,7 +241,7 @@ class MirzaVaultTest {
         val next = EditorInfo().apply { packageName = "com.android.chrome"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD }
         kb.service.onStartInputView(next, true)
         settle()
-        assertEquals(MirzaCardGuard.message(MirzaCardGuard.Reason.BROWSER_PASSWORD), kb.service.cardWarning)
+        assertNull(kb.service.cardWarning)
     }
 
     @Test
