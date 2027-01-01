@@ -29,4 +29,10 @@ class TinyAsrTextTest {
         t.apply("""[{"type":"eou","at":3.1,"p":0.93},{"type":"language","lang":"fa"}]""")
         assertEquals("", t.text())
     }
+
+    @Test fun `a joined word is written without a space before it`() {
+        val t = TinyAsrText()
+        t.apply("""[{"type":"commit","words":[{"text":"你","start":0.0,"end":0.1},{"text":"好","start":0.1,"end":0.2,"join":true}]}]""")
+        assertEquals("你好", t.text())
+    }
 }

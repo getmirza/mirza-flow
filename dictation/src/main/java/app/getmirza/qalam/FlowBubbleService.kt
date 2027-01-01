@@ -573,11 +573,11 @@ class FlowBubbleService : Service() {
 
     /** «زبان گفتار»: one button per language; a language whose model is not on the phone says where to get it. */
     private fun languageRow(): View = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
+        orientation = LinearLayout.VERTICAL
         setPadding(dp(8), dp(6), dp(8), dp(4))
         val current = OfflineModels.language(this@FlowBubbleService)
-        OfflineModels.languages.forEach { lang ->
-            val name = if (lang == "fa") "فارسی" else if (lang == "en") "English" else lang
+        OfflineModels.languages(this@FlowBubbleService).chunked(3).forEach { some -> addView(LinearLayout(this@FlowBubbleService).apply { some.forEach { lang ->
+            val name = OfflineModels.languageName(lang)
             addView(TextView(this@FlowBubbleService).apply {
                 text = name
                 textSize = 14f
@@ -590,14 +590,14 @@ class FlowBubbleService : Service() {
                 }
                 setOnClickListener { switchLanguage(lang) }
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
-        }
+        } }) }
     }
 
     private fun switchLanguage(language: String) {
         closeMenu()
         if (language == OfflineModels.language(this)) return
         val model = OfflineModels.current(this, language)
-        val name = if (language == "fa") "فارسی" else "English"
+        val name = OfflineModels.languageName(language)
         if (!OfflineModel.isReady(this, model)) {
             flash(tr("$name هنوز روی گوشی دانلود نشده؛ در تنظیمات ← ${OfflineCard.TITLE()} دانلودش کنید.", "$name isn't downloaded yet; download it in Settings → ${OfflineCard.TITLE()}."), error = true)
             return

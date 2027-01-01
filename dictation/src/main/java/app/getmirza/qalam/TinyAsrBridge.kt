@@ -12,8 +12,11 @@ interface LiveBridge {
  * (the open sentence and its streaming tail) replace the previous partial. Pure, so it is tested on the JVM.
  */
 class TinyAsrText {
-    private val committed = ArrayList<String>()
-    private var open = emptyList<String>()
+    /** A word; [join] is true when it is written without a space before it (Chinese, Japanese, Thai). */
+    private class Word(val text: String, val join: Boolean)
+
+    private val committed = ArrayList<Word>()
+    private var open = emptyList<Word>()
 
     fun apply(eventsJson: String) {
         val events = JSONArray(eventsJson)
@@ -30,7 +33,12 @@ class TinyAsrText {
     }
 
     /** Everything the speaker said so far, final and not yet final. */
-    fun text(): String = (committed + open).joinToString(" ").trim()
+    fun text(): String = buildString {
+        for (w in committed + open) {
+            if (isNotEmpty() && !w.join) append(' ')
+            append(w.text)
+        }
+    }.trim()
 
     /** After the audio ended: no word is left open. */
     fun settle() {
@@ -38,12 +46,12 @@ class TinyAsrText {
         open = emptyList()
     }
 
-    private fun words(array: JSONArray?): List<String> =
-        if (array == null) emptyList() else List(array.length()) { array.getJSONObject(it).getString("text") }
+    private fun words(array: JSONArray?): List<Word> =
+        if (array == null) emptyList() else List(array.length()) { i -> array.getJSONObject(i).let { Word(it.getString("text"), it.optBoolean("join")) } }
 }
 
-/** Shenava Rizeh v1.5 on the tinyasr engine ([ModelRuntime.TINYASR]): live text, no engine pack. */
-class TinyAsrBridge(modelPath: String, vadPath: String) : SpeechBridge, LiveBridge {
+/** A model on the tinyasr engine ([ModelRuntime.TINYASR]), heard in [language]: live text, no engine pack. */
+class TinyAsrBridge(modelPath: String, vadPath: String, private val language: String) : SpeechBridge, LiveBridge {
     private val models: Long = TinyAsr.load(modelPath, vadPath, THREADS)
 
     override fun openStream(): LiveStream = Live()
@@ -59,7 +67,7 @@ class TinyAsrBridge(modelPath: String, vadPath: String) : SpeechBridge, LiveBrid
     }
 
     private inner class Live : LiveStream {
-        private val session = TinyAsr.sessionNew(models, 1)
+        private val session = TinyAsr.sessionNew(models, language, 1)
         private val words = TinyAsrText()
 
         override fun accept(samples: FloatArray) = words.apply(TinyAsr.push(session, samples))

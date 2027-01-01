@@ -291,7 +291,7 @@ class OfflinePackShareTest {
         val most = OfflinePackShare.maxPackBytes(pins)
         assertEquals(lib.size + jar.size + modelBytes.values.sumOf { it.size } + 2 * 64 * 1024 + OfflinePackShare.MARGIN_BYTES, most)
         val app = OfflinePackShare.maxPackBytes(OfflinePackShare.appPins())
-        assertTrue("about 220 MB, not 900: $app", app in 150_000_000L..260_000_000L)
+        assertTrue("about 110 MB, not 900: $app", app in 60_000_000L..260_000_000L)
     }
 
     // Finding 5: a model the app no longer offers is never selected by an import.

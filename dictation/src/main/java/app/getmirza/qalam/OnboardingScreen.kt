@@ -487,6 +487,7 @@ class OnboardingScreen(
     /** «مدل‌های میرزا» (owner, 15 Dec 2026; see [OnboardingFlow.afterModels]). */
     private fun models() {
         val page = KeyboardSettingsExtras.models ?: return show(OnboardingFlow.afterModels())
+        page.begin(activity)
         body.addView(title(tr("مدل‌های میرزا", "Mirza's models")), LinearLayout.LayoutParams(MATCH, WRAP))
         body.addView(line(tr("با این‌ها سوایپ و پیشنهاد کلمه دقیق‌تر می‌شود و دیکته فقط صدای شما را می‌نویسد. روی همین گوشی می‌مانند.",
             "With these, swipe and word suggestions get more accurate and dictation writes only your voice. They stay on this phone.")),

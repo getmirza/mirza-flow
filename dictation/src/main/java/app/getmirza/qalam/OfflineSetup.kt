@@ -48,6 +48,7 @@ object OfflineSetup {
             done += f.bytes
         }
         if (andUse) use(context, model)
+        OfflineModel.deleteRemoved(context)
         AppLog.d("offline-setup", "download finished: model=${model.id}, ready=${isReady(context)}")
         onProgress(1f)
     }
@@ -93,6 +94,7 @@ object OfflineSetup {
     fun deleteModel(context: Context, model: OfflineModelSpec) {
         // The model in use goes only with [delete]; a half-downloaded one (not on the phone yet) can always go.
         check(OfflineModels.current(context, model.language).id != model.id || !OfflineModel.isReady(context, model)) { "the model in use is deleted with the engine" }
+        check(OfflineModels.holders(context, model).isEmpty()) { "another language runs on these files" }
         OfflineModel.delete(context, model)
         Monitoring.event("offline_model_deleted", mapOf("model" to model.id))
     }

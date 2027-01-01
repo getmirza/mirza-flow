@@ -853,7 +853,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         occasionBar.onOpen(blocked = keepsNothing(), restarting = restarting)
         ratingBar.onOpen(blocked = ratingBlocked(), fieldEmpty = isFieldEmpty(), visible = modeController.mode == KeyboardMode.KEYS && !voiceRewriteReview, restarting = restarting)
         englishOffer.onOpen(blocked = englishOfferBlocked(), visible = modeController.mode == KeyboardMode.KEYS && !voiceRewriteReview, restarting = restarting)
-        if (!restarting) runCatching { MirzaEnglishVoice.resume(this) } // a download the person asked for goes on
+        if (!restarting) runCatching { MirzaVoices.resume(this) } // a download the person asked for goes on
         topBar?.setIranianTextsAvailable(!keepsNothing())
         MirzaPacks.onKeyboardOpen()
         if (!restarting) remindModels()
@@ -4630,11 +4630,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     }
 
     /**
-     * The English speech model the person asked for ([MirzaEnglishVoice]): it starts once the one download slot is free,
+     * A speech model the person asked for ([MirzaVoices]): it starts once the one download slot is free,
      * and its end is said in the bar, with the next-word model named too when that is on the phone.
      */
     private val englishVoiceChanged = app.getmirza.qalam.ModelDownloads.Listener { finished ->
-        runCatching { MirzaEnglishVoice.resume(this) }
+        runCatching { MirzaVoices.resume(this) }
         if (finished != null && finished.language == "en" && isInputViewShown) MirzaPacks.post {
             val words = MirzaPacks.modelReady(MirzaLmLanguage.ENGLISH)
             mainHandler.post { if (isInputViewShown) sayNotice(MirzaEnglishOffer.READY(words = words, voice = true)) }

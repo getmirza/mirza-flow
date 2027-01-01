@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Run on uln. Builds libqalam_tinyasr.so (tinyasr engine + JNI shim) for the phone types the app supports and puts
-# them in dictation/src/main/jniLibs/<abi>/. tinyasr is GPL-3.0-or-later, so the app is released under the GPL too.
+# them in dictation/src/main/jniLibs/<abi>/. tinyasr is Apache-2.0 since 2026-12 (5144cc9d, used before, was GPL-3.0-or-later).
 # Usage: native/tinyasr/build.sh
 set -euo pipefail
-TINYASR_COMMIT=5144cc9dc6251fc6f451d59f3431e1664ab07fc3
+TINYASR_COMMIT=c2e03f26442ab2e4b9e14c3919a85eede2f86d84
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 sdk=${ANDROID_HOME:-/opt/android-sdk}
 ndk=$(ls -d "$sdk"/ndk/* | sort -V | tail -1)
@@ -11,7 +11,7 @@ tc=$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin
 work=$(mktemp -d /tmp/qalam-tinyasr.XXXXXX); trap 'rm -rf "$work"' EXIT
 curl -fsSL "https://github.com/dkaraush/tinyasr/archive/$TINYASR_COMMIT.tar.gz" | tar xz -C "$work"
 src=$work/tinyasr-$TINYASR_COMMIT
-# rust target : android abi : clang triple. No armeabi-v7a: tinyasr has no 32-bit ARM code (384 compile errors, 3 Dec),
+# rust target : android abi : clang triple. No armeabi-v7a: tinyasr has no 32-bit ARM code (351 compile errors, 31 Dec),
 # and the app ships only arm64 libraries, so 32-bit phones keep the sherpa-onnx models (ModelRuntime.TINYASR.abis).
 for t in "aarch64-linux-android arm64-v8a aarch64-linux-android26"; do
   set -- $t

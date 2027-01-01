@@ -143,6 +143,10 @@ object MirzaSettingsSnapshot {
                 val on = id in wanted
                 if (factory.isAddOnEnabled(id) == on) continue
                 factory.setAddOnEnabled(id, on)
+                MirzaLanguages.code(id)?.let { code ->
+                    if (on) MirzaVoices.of(code).switchedOn(context, "account_settings")
+                    else Thread({ runCatching { MirzaVoices.release(context, code) } }, "mirza-voice-release").start()
+                }
                 MirzaLanguageDicts.forKeyboard(id)?.let { if (on) MirzaLanguageDicts.request(context, it) else MirzaLanguageDicts.release(context, it) }
             }
         }

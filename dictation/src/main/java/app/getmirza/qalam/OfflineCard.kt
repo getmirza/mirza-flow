@@ -117,12 +117,15 @@ class OfflineCard(
             renderOffline()
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = if (compact) 0 else context.dp(8) })
         if (offline || modelsAlways) {
-            val languages = OfflineModels.languages
+            val languages = OfflineModels.languages(context)
             offlineActions.addView(label(tr("زبانی که صحبت می‌کنید", "The language you speak")))
-            offlineActions.addView(segmented(context, languages.map { languageName(it) }, languages.indexOf(model.language)) { i ->
-                pickLanguage(languages[i])
-            }.apply { for (c in 0 until childCount) getChildAt(c).layoutParams = LinearLayout.LayoutParams(0, context.dp(36), 1f) },
-                LinearLayout.LayoutParams(MATCH, WRAP))
+            // Three in a row, so a name is never cut.
+            languages.chunked(3).forEach { some ->
+                offlineActions.addView(segmented(context, some.map { OfflineModels.languageName(it) }, some.indexOf(model.language)) { i ->
+                    pickLanguage(some[i])
+                }.apply { for (c in 0 until childCount) getChildAt(c).layoutParams = LinearLayout.LayoutParams(0, context.dp(36), 1f) },
+                    LinearLayout.LayoutParams(MATCH, WRAP))
+            }
             // The first run explains this above the chooser, and has no online to fall back on yet.
             if (offline && !ready && !chooserOnly) offlineActions.addView(notice(tr("برای این زبان هنوز چیزی دانلود نشده. یکی از سطح‌های زیر را دانلود کنید؛ تا آن موقع دیکته با اینترنت انجام می‌شود.", "Nothing is downloaded for this language yet. Download one of the levels below; until then dictation uses the internet.")))
             offlineActions.addView(label(tr("کیفیت", "Quality")))
@@ -262,7 +265,7 @@ class OfflineCard(
                 ModelDownloads.stop()
             }
         })
-        if (OfflineRowLook.Action.DELETE in look.actions) row.addView(context.iconButton(Icon.TRASH, tr("حذف", "Delete"), MirzaTokens.textSecondary) { deleteModel(spec) })
+        if (OfflineRowLook.Action.DELETE in look.actions && OfflineModels.holders(context, spec).isEmpty()) row.addView(context.iconButton(Icon.TRASH, tr("حذف", "Delete"), MirzaTokens.textSecondary) { deleteModel(spec) })
         if (canDownload) row.addView(context.iconButton(Icon.CLOUD_DOWNLOAD, if (OfflineRowLook.Action.CONTINUE in look.actions) tr("ادامه‌ی دانلود", "Continue download") else tr("دانلود", "Download"), MirzaTokens.Accent.primary) { download(spec) })
         return row
     }
@@ -297,13 +300,6 @@ class OfflineCard(
             ModelDownloads.errors.remove(spec.id)
             main.post { if (!activity.isDestroyed) renderOffline() }
         }, "mirza-offline-delete-model").start()
-    }
-
-    /** Names a spoken language in its own script, so a speaker finds it whatever the app's language. */
-    private fun languageName(code: String) = when (code) {
-        "fa" -> "فارسی"
-        "en" -> "English"
-        else -> java.util.Locale(code).let { it.getDisplayLanguage(it) }
     }
 
     /**
@@ -371,6 +367,7 @@ class OfflineCard(
 
         /** An earlier model is in use and the recommended one is not on the phone yet (owner, 3 Dec: name it). */
         fun recommendedNotice(mb: Int): String = Dates.persianDigits(tr(
-            "مدل پیشنهادی (شنوا ریزه ۱٫۵) تازه است: دقیق‌تر و کم‌حجم‌تر، با متن همان لحظه. یک بار حدود $mb مگابایت دانلود می‌شود و جای مدل فعلی را می‌گیرد.", "The recommended model (Shenava Rizeh 1.5) is new: more accurate and smaller, with live text. One download of about $mb MB, and it takes the current one's place."))
+            "مدل پیشنهادی تازه است: کم‌حجم و سبک، با متن همان لحظه. یک بار حدود $mb مگابایت دانلود می‌شود و جای مدل فعلی را می‌گیرد.",
+            "The recommended model is new: small and light, with live text. One download of about $mb MB, and it takes the current model's place."))
     }
 }

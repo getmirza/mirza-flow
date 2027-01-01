@@ -420,7 +420,7 @@ PASS or FAIL for every check and exits 1 when any check fails. It never prints a
 | Check | The APK must have |
 |---|---|
 | a | `lib/arm64-v8a/libqalam_tinyasr.so` (the offline Persian engine) |
-| b | `rizeh-v15` and `models/shenava-rizeh-v15` in `OfflineModels`, named twice (catalog entry and Persian default), the label «پیشنهادی», `ModelRuntime.TINYASR` |
+| b | Telegram's pack `en-fa` in `OfflineModels`, the label «پیشنهادی», `ModelRuntime.TINYASR` |
 | c | package `app.getmirza.keyboard`, the expected versionName and versionCode (badging and BuildConfig) |
 | d | a valid signature by the one release certificate (SHA-256 `43293f45…3663f`) |
 | e | BuildConfig `IN_APP_UPDATE=false`, `STORE` = the store, `UPDATE_CHANNEL="stable"`, `DEBUG=false`; Myket: `MYKET_RSA_KEY` set |
@@ -431,8 +431,8 @@ PASS or FAIL for every check and exits 1 when any check fails. It never prints a
 
 How it runs: a store build (`-Pstore=bazaar|myket :mirza:assembleRelease`) is finalized by `:mirza:checkStoreApk`, so
 a failed check fails the build. The store build job copies an APK to `~/store-builds/keyboard-full/` only after the
-gate passed. `OfflineModelChoiceTest` (`release gate - Rizeh 1_5 is the Persian default and first choice on arm64`)
-fails before a build when Rizeh 1.5 stops being the Persian default on arm64.
+gate passed. `OfflineModelChoiceTest` (`release gate - the Telegram model is the Persian default and first choice on arm64`)
+fails before a build when it stops being the Persian default on arm64.
 
-What the gate cannot see: that Rizeh really transcribes on a phone, and what the store's reviewers accept.
+What the gate cannot see: that the model really transcribes on a phone, and what the store's reviewers accept.
 `CoinPacks` itself stays in the code (the site build sells coin packs; old Myket coin purchases are still restored).

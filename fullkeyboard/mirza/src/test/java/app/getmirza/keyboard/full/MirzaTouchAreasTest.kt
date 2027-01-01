@@ -9,6 +9,7 @@ import app.getmirza.keyboard.full.bench.TouchReplay
 import com.anysoftkeyboard.AnySoftKeyboardRobolectricTestRunner
 import com.anysoftkeyboard.api.KeyCodes
 import com.anysoftkeyboard.keyboards.Keyboard
+import com.anysoftkeyboard.keyboards.KeyboardAddOnAndBuilder
 import com.anysoftkeyboard.keyboards.views.MirzaTouchAreas
 import com.menny.android.anysoftkeyboard.AnyApplication
 import java.io.File
@@ -297,7 +298,10 @@ class MirzaTouchAreasTest {
 
     @Test
     fun `پ۴ج on the shifted page a key takes part with the letter it types`() {
-        val layout = TouchReplay.layout(context, MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, "fa")
+        // The split Persian layout: the full one, which another test may have left on, has no second letters on shift.
+        val chosen = KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId
+        KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId = 0
+        val layout = try { TouchReplay.layout(context, MirzaFullKeyboardApp.PERSIAN_KEYBOARD_ID, "fa") } finally { KeyboardAddOnAndBuilder.sMirzaPersianFullLayoutResId = chosen }
         val letters = layout.keyboard.keys.filter { it.getCodesCount() > 0 && Character.isLetter(it.getPrimaryCode()) }
         // b: a key whose shifted letter is another letter (ص → ض); a: the letter key on its left.
         val (a, b) = letters.filter { it.getCodeAtIndex(0, true) != it.getPrimaryCode() && Character.isLetter(it.getCodeAtIndex(0, true)) }

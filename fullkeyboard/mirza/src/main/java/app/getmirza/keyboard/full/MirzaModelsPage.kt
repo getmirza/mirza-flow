@@ -17,6 +17,7 @@ import app.getmirza.qalam.ModelDownloads
 import app.getmirza.qalam.OfflineEngine
 import app.getmirza.qalam.OfflineFallbackDownloads
 import app.getmirza.qalam.OfflineModelSpec
+import app.getmirza.qalam.OfflineModels
 import app.getmirza.qalam.OfflineSetup
 import app.getmirza.qalam.OwnVoiceStore
 import app.getmirza.qalam.ModelsPage
@@ -103,11 +104,11 @@ object MirzaModelsPage : ModelsPage {
         val voiceQueued = !voice && OfflineFallbackDownloads.isQueued(activity)
         val voiceOnline = voiceQueued && OfflineEngine.isOnline(activity)
         // The English speech model (owner, 21 Dec 2026: «مدل صوتی انگلیسی را هم بده»): a row of its own ([MirzaEnglishVoice]).
-        val enVoiceShown = MirzaEnglishVoice.offered(activity)
-        val enVoice = enVoiceShown && MirzaEnglishVoice.ready(activity)
-        val enVoiceRunning = if (enVoiceShown && !enVoice) MirzaEnglishVoice.running(activity) else null
-        val counted = listOfNotNull(lm, en.takeIf { enShown }, voice.takeIf { voiceSupported }, enVoice.takeIf { enVoiceShown }, mine)
-        val busy = lmDownloading || enDownloading || enVoiceRunning != null || (voiceSupported && voiceOnline && !OfflineFallbackDownloads.isWifiOnly(activity)) || OwnVoiceStore.hasPending(activity)
+        // Since 31 Dec 2026 one for every language that is on.
+        val voices = MirzaVoices.all(activity).filter { it.offered(activity) }
+        val voicesReady = voices.map { it.ready(activity) }
+        val counted = listOfNotNull(lm, en.takeIf { enShown }, voice.takeIf { voiceSupported }, mine) + voicesReady
+        val busy = lmDownloading || enDownloading || voices.any { it.running(activity) != null } || (voiceSupported && voiceOnline && !OfflineFallbackDownloads.isWifiOnly(activity)) || OwnVoiceStore.hasPending(activity)
         addView(activity.text(MirzaModelsStatus.head(counted.count { it }, counted.size, busy), MirzaTokens.Type.body1, MirzaTokens.textPrimary))
 
         addView(navRow(activity, null, tr("مدل زبانی فارسی", "Persian language model"), MirzaModelsStatus.state(lm, lmDownloading,
@@ -149,7 +150,9 @@ object MirzaModelsPage : ModelsPage {
                 voice -> MirzaModelsStatus.state(true, false, "")
                 running != null && voicePercent != null -> persianDigits(tr("دانلود $voicePercent٪", "Downloading $voicePercent%"))
                 running != null -> tr("در حال دانلود…", "Downloading…")
-                voiceQueued && OfflineFallbackDownloads.isWifiOnly(activity) -> tr("منتظر وای‌فای؛ برای دانلود الان بزنید", "Waits for Wi-Fi; tap to download now")
+                voiceQueued && OfflineFallbackDownloads.isWifiOnly(activity) -> OfflineModels.downloadMb(activity, OfflineModels.current(activity)).let { mb ->
+                    persianDigits(tr("منتظر وای‌فای ($mb مگابایت)؛ برای دانلود الان بزنید", "Waits for Wi-Fi ($mb MB); tap to download now"))
+                }
                 voiceQueued -> tr("در صف دانلود…", "Queued…")
                 else -> MirzaModelsStatus.state(false, false, tr("نصب نشده", "Not installed"))
             }
@@ -163,23 +166,33 @@ object MirzaModelsPage : ModelsPage {
             }
         }
 
-        if (enVoiceShown) {
-            val percent = enVoiceRunning?.fraction?.let { (it * 100f).toInt().coerceIn(0, 100) }
-            val state = MirzaModelsStatus.englishVoice(enVoice, enVoiceRunning != null, percent, MirzaEnglishVoice.error(activity),
-                MirzaEnglishVoice.wanted(activity), MirzaEnglishVoice.waitsForWifi(activity), if (enVoice) 0 else MirzaEnglishVoice.mb(activity))
-            addView(navRow(activity, null, tr("مدل صوتی انگلیسی", "English voice model"), state) {
-                if (enVoice) {
-                    askRemoveEnglishVoice(activity, redraw)
-                } else if (enVoiceRunning == null) {
+        voices.forEachIndexed { i, voice ->
+            val here = voicesReady[i]
+            val name = MirzaLanguages.ofCode(voice.language)
+            val fa = name?.name ?: voice.language
+            val en = name?.englishName ?: voice.language
+            val shared = here && voice.sharedWithSpoken(activity)
+            val spokenName = MirzaLanguages.ofCode(OfflineModels.language(activity))
+            val running = if (here) null else voice.running(activity)
+            val percent = running?.fraction?.let { (it * 100f).toInt().coerceIn(0, 100) }
+            val state = MirzaModelsStatus.englishVoice(here, running != null, percent, voice.error(activity),
+                voice.wanted(activity), voice.waitsForWifi(activity), if (here) 0 else voice.mb(activity))
+            addView(navRow(activity, null, tr("مدل صوتی $fa", "$en voice model"), state) {
+                if (here && shared) {
+                    // Nothing to remove: the line below says whose file it is.
+                } else if (here) {
+                    askRemoveVoice(activity, voice, fa, en, redraw)
+                } else if (running == null) {
                     // A tap downloads now, on this line; behind another download it waits for its turn.
-                    MirzaEnglishVoice.download(activity, wifiOnly = false, surface = "models_page"); answer(activity, "download_english_voice"); redraw()
+                    voice.download(activity, wifiOnly = false, surface = "models_page"); answer(activity, if (voice.language == "en") "download_english_voice" else "download_voice_${voice.language}"); redraw()
                 }
             })
-            if (enVoiceRunning != null) {
+            if (running != null) {
                 addView(downloadBar(activity, percent), LinearLayout.LayoutParams(MATCH, activity.dp(6)).apply { bottomMargin = activity.dp(4) })
             }
-            addView(activity.text(if (enVoice) tr("برای دیکته‌ی انگلیسی بدون اینترنت. برای حذف بزنید.", "For English dictation without internet. Tap to remove.")
-                else tr("برای دیکته‌ی انگلیسی بدون اینترنت.", "For English dictation without internet."),
+            addView(activity.text(if (shared) tr("برای دیکته‌ی $fa بدون اینترنت. با مدل صوتی ${spokenName?.name.orEmpty()} یک فایل است.", "For $en dictation without internet. One file with the ${spokenName?.englishName.orEmpty()} voice model.")
+                else if (here) tr("برای دیکته‌ی $fa بدون اینترنت. برای حذف بزنید.", "For $en dictation without internet. Tap to remove.")
+                else tr("برای دیکته‌ی $fa بدون اینترنت.", "For $en dictation without internet."),
                 MirzaTokens.Type.caption, MirzaTokens.textSecondary))
         }
 
@@ -215,28 +228,32 @@ object MirzaModelsPage : ModelsPage {
         }
     }
 
-    /** The English speech model leaves the phone only after a yes. */
-    private fun askRemoveEnglishVoice(activity: Activity, redraw: () -> Unit) {
+    /** A speech model leaves the phone only after a yes; the other languages on the same files are named. */
+    private fun askRemoveVoice(activity: Activity, voice: MirzaLanguageVoice, fa: String, en: String, redraw: () -> Unit) {
+        val on = OfflineModels.languages(activity)
+        val also = OfflineModels.sharing(voice.model(activity)).filter { it in on }.mapNotNull { MirzaLanguages.ofCode(it) }
+        val alsoText = if (also.isEmpty()) "" else tr(" این فایل مدل صوتی ${also.joinToString("، ") { it.name }} هم هست و آن هم حذف می‌شود.",
+            " The same file is the ${also.joinToString(", ") { it.englishName }} voice model, which goes too.")
         MirzaDialog.show(
             activity,
-            tr("مدل صوتی انگلیسی حذف شود؟", "Remove the English voice model?"),
-            tr("دیکته‌ی انگلیسی بدون اینترنت دیگر کار نمی‌کند. هر وقت بخواهید می‌توانید دوباره دانلودش کنید.",
-                "English dictation without internet stops working. You can download it again whenever you like."),
+            tr("مدل صوتی $fa حذف شود؟", "Remove the $en voice model?"),
+            tr("دیکته‌ی $fa بدون اینترنت دیگر کار نمی‌کند.$alsoText هر وقت بخواهید می‌توانید دوباره دانلودش کنید.",
+                "$en dictation without internet stops working.$alsoText You can download it again whenever you like."),
             listOf(
                 DialogButton(tr("انصراف", "Cancel")) {},
-                DialogButton(tr("حذف", "Remove"), DialogButton.Style.PRIMARY) { removeEnglishVoice(activity, redraw) },
+                DialogButton(tr("حذف", "Remove"), DialogButton.Style.PRIMARY) { removeVoice(activity, voice, fa, en, redraw) },
             ),
         )
     }
 
     /** Off the main thread: files are deleted. Then the row says «نصب نشده» again. */
-    internal fun removeEnglishVoice(context: Context, redraw: () -> Unit) {
+    internal fun removeVoice(context: Context, voice: MirzaLanguageVoice, fa: String, en: String, redraw: () -> Unit) {
         val app = context.applicationContext
         check.execute {
-            runCatching { MirzaEnglishVoice.remove(app) }
-            Monitoring.event("models_page_answer", mapOf("answer" to "remove_english_voice"))
+            runCatching { voice.remove(app) }
+            Monitoring.event("models_page_answer", mapOf("answer" to if (voice.language == "en") "remove_english_voice" else "remove_voice_${voice.language}"))
             main.post {
-                android.widget.Toast.makeText(app, MirzaEnglishOffer.VOICE_REMOVED(), android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(app, tr("مدل صوتی $fa حذف شد.", "The $en voice model was removed."), android.widget.Toast.LENGTH_SHORT).show()
                 redraw()
             }
         }
@@ -308,6 +325,18 @@ object MirzaModelsPage : ModelsPage {
         wantedEn = !readyEn && runCatching { MirzaPacks.modelWanted(MirzaLmLanguage.ENGLISH) }.getOrDefault(false)
     }
 
+    /**
+     * Everyone gets the speech models of Persian and English in the first run, with an account too (owner, 1 Jan 2027).
+     * One Telegram file holds both; where they are two (a 32-bit phone) the other one follows.
+     */
+    override fun begin(activity: Activity) {
+        startVoiceModel(activity)
+        val spoken = OfflineModels.current(activity)
+        for (language in listOf("fa", "en")) MirzaVoices.of(language).let { v ->
+            if (v.supported() && v.model(activity).dir != spoken.dir) v.switchedOn(activity, "onboarding")
+        }
+    }
+
     override fun download(activity: Activity, done: (() -> Unit)?) {
         if (ready != true) MirzaPacks.downloadModelNow(activity)
         if (offeredEn && !readyEn) { MirzaPacks.downloadModelNow(activity, MirzaLmLanguage.ENGLISH); MirzaEnglishOffer.markDone(activity) }
@@ -361,7 +390,7 @@ object MirzaModelsStatus {
     fun englishVoice(ok: Boolean, downloading: Boolean, percent: Int?, error: String?, wanted: Boolean, wifiOnly: Boolean, mb: Int): String = when {
         ok || downloading -> state(ok, downloading, "", percent)
         error != null -> state(false, false, error)
-        wanted && wifiOnly -> tr("منتظر وای‌فای؛ برای دانلود الان بزنید", "Waits for Wi-Fi; tap to download now")
+        wanted && wifiOnly -> app.getmirza.qalam.Dates.persianDigits(tr("منتظر وای‌فای ($mb مگابایت)؛ برای دانلود الان بزنید", "Waits for Wi-Fi ($mb MB); tap to download now"))
         wanted -> tr("در صف دانلود…", "Queued…")
         else -> state(false, false, tr("نصب نشده، $mb مگابایت", "Not installed, $mb MB"))
     }

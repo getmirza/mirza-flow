@@ -17,7 +17,7 @@ class PersianOnlyTest {
 
     @Test fun `with English screens off, English offline models are still offered (owner, 22 Nov)`() {
         AppLanguage.englishEnabled = false
-        assertEquals(listOf("fa", "en"), OfflineModels.languages)
+        assertEquals(listOf("fa", "en"), OfflineModels.languages.take(2))
     }
 
     @Test fun `with English on nothing changes`() {

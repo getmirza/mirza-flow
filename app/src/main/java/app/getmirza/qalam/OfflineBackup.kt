@@ -304,12 +304,15 @@ object OfflineBackup {
     fun delete(context: Context, speech: Boolean) {
         val app = context.applicationContext
         stop(app)
+        var kept = false
         if (speech) {
             OfflineEngine.get(app).release()
-            OfflineModel.delete(app, OfflineFallbackDownloads.targetModel(app))
+            val model = OfflineFallbackDownloads.targetModel(app)
+            kept = OfflineModels.holders(app, model).isNotEmpty() // another language the person downloaded runs on it
+            if (!kept) OfflineModel.delete(app, model)
         }
         OcrModel.delete(app)
-        Monitoring.event("offline_backup_deleted", mapOf("speech" to speech))
+        Monitoring.event("offline_backup_deleted", mapOf("speech" to (speech && !kept), "speech_kept" to kept))
         changed()
     }
 

@@ -153,6 +153,27 @@ class OfflineModelsOnDeviceTest {
         File(root, "live-results.txt").writeText(report.toString())
     }
 
+    /**
+     * The models that run on the engine inside the app (no engine pack): each hears a clip of its own language. Push the
+     * models to `models/<their dir>/` and a clip of each language to `device-test/<language>-short.f32`; a language without a clip is left out.
+     */
+    @Test
+    fun tinyAsrModelsHearTheirLanguage() {
+        assumeTrue("device-test files not pushed", File(root, "en-short.f32").isFile)
+        // The bridge itself, not the saved choice: an x86_64 emulator runs the arm64 app by translation, but is not offered these models.
+        val lines = OfflineModels.languages.filter { File(root, "$it-short.f32").isFile }.map { OfflineModels.resolve(it, saved = null, legacyReady = false, abis = listOf("arm64-v8a")) }.map { spec ->
+            val dir = OfflineModel.find(context, spec) ?: error("${spec.id}: files not on the device")
+            val speech = clip("${spec.language}-short")
+            val t = System.currentTimeMillis()
+            TinyAsrBridge(File(dir, OfflineModel.MODEL_TZF).path, File(dir, OfflineModel.VAD_ONNX).path, spec.languagePrompt ?: spec.language).use { bridge ->
+                val text = bridge.decode(speech)
+                "${spec.id}\taudio=${speech.size / 16}ms\tloadAndDecode=${System.currentTimeMillis() - t}ms\ttext=$text".also { Log.i(TAG, it) }
+            }
+        }
+        File(root, "tiny-results.txt").writeText(lines.joinToString("\n"))
+        assertTrue(lines.toString(), lines.all { it.substringAfter("text=").count(Char::isLetter) > 10 })
+    }
+
     private companion object {
         const val TAG = "OfflineModelsOnDevice"
     }
