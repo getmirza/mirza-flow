@@ -1039,6 +1039,7 @@ open class RealtimeSession {
             ws.send(chunk)
         }
         live = true
+        if (endHeld) ws.send(END)
     }
 
     /** How long, after the user stops, to wait for the last words before inserting what is already there. */
@@ -1049,6 +1050,12 @@ open class RealtimeSession {
 
     /** True when the words come from recognition on the phone, not over the network. */
     open val onDevice: Boolean get() = false
+
+    /** The phone's words are there at the stop and the server's text may take their place ([PhoneFirstSession]). */
+    open val betterTextFollows: Boolean get() = false
+
+    /** The person waits with nothing in the field: a better text that is not here soon is not worth it. */
+    open fun hurry() = Unit
 
     /**
      * The phone's speech model that decoded every text of this session so far ([onDevice]); null for the server, and
@@ -1071,8 +1078,14 @@ open class RealtimeSession {
     /** Bytes accepted but not yet written to the network; used for file-upload backpressure. */
     open fun queuedBytes(): Long = (socket?.takeIf { live }?.queueSize() ?: 0L) + pendingAudio.sumOf { it.size.toLong() }
 
+    /** The end came before the link was open: it goes after the config and the audio held so far ([ready]). */
+    private var endHeld = false
+
     open fun end() {
-        socket?.send("""{"type":"end"}""")
+        synchronized(sendLock) {
+            val ws = socket
+            if (live && ws != null) ws.send(END) else endHeld = true
+        }
         onEnd?.invoke()
     }
 
@@ -1083,6 +1096,8 @@ open class RealtimeSession {
         }
         socket?.cancel()
     }
+
+    private companion object { const val END = """{"type":"end"}""" }
 }
 
 /**

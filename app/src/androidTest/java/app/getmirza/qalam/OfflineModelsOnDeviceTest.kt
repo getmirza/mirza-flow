@@ -161,7 +161,9 @@ class OfflineModelsOnDeviceTest {
     fun tinyAsrModelsHearTheirLanguage() {
         assumeTrue("device-test files not pushed", File(root, "en-short.f32").isFile)
         // The bridge itself, not the saved choice: an x86_64 emulator runs the arm64 app by translation, but is not offered these models.
-        val lines = OfflineModels.languages.filter { File(root, "$it-short.f32").isFile }.map { OfflineModels.resolve(it, saved = null, legacyReady = false, abis = listOf("arm64-v8a")) }.map { spec ->
+        val lines = OfflineModels.languages.filter { File(root, "$it-short.f32").isFile }.map { OfflineModels.resolve(it, saved = null, legacyReady = false, abis = listOf("arm64-v8a")) }
+            // No longer offered, but it stays on the phones that have it, and it runs on the same engine.
+            .plus(listOfNotNull(OfflineModels.byId("rizeh-v15").takeIf { File(root, "fa-short.f32").isFile })).map { spec ->
             val dir = OfflineModel.find(context, spec) ?: error("${spec.id}: files not on the device")
             val speech = clip("${spec.language}-short")
             val t = System.currentTimeMillis()

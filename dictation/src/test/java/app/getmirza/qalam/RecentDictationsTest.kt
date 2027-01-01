@@ -5,6 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecentDictationsTest {
+    @Test
+    fun `the better text takes the place of the phone's first one`() {
+        var list = RecentDictations.pushItem(emptyList(), "سلم دنیا")
+        list = RecentDictations.pushItem(list, "سلام دنیا", "سلام دنیا", instead = "سلم دنیا") // the server's words
+        list = RecentDictations.pushItem(list, "سلام، دنیا.", "سلام دنیا", instead = "سلم دنیا") // tidied
+        assertEquals(listOf(RecentDictations.Item("سلام، دنیا.", "سلام دنیا")), list)
+    }
+
     @Test fun `newest first, no blanks, a repeat moves to the top, at most ten`() {
         var list = emptyList<String>()
         list = RecentDictations.push(list, " سلام ")

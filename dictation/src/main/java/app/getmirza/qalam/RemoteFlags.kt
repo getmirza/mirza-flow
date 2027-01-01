@@ -47,6 +47,8 @@ object RemoteFlags {
     val DICTATION_RELAY = Switch("dictation_relay", true)
     /** The live text goes into the field at release, before the final one ([DictationController]). */
     val DICTATION_EARLY_TEXT = Switch("dictation_early_text", true)
+    /** Online dictation shows the phone's own live words and takes the server's text when it comes in time ([PhoneFirstSession]). */
+    val DICTATION_PHONE_FIRST = Switch("dictation_phone_first", true)
     /** Spoken commands («پاک کن»): off, they are written as words. */
     val VOICE_COMMANDS = Switch("voice_commands", true)
     /** The Persian word corrector over the engine's suggestions. */
@@ -102,6 +104,8 @@ object RemoteFlags {
     /** The longest wait for the last words after the stop, and for the whole answer. */
     val FINISH_WAIT_MS = Number("finish_wait_ms", 30_000, 10_000, 60_000)
     val ANSWER_WAIT_MS = Number("answer_wait_ms", 45_000, 20_000, 120_000)
+    /** How long the server's better text is waited for after the stop, and twice this while it is still at work ([PhoneFirstSession]). */
+    val BETTER_TEXT_MS = Number("better_text_ms", 4_000, 1_000, 15_000)
     /** The phone's own engine starts beside the packets after this; its text is taken after the fair wait. */
     val PHONE_BESIDE_MS = Number("phone_beside_ms", 5_000, 1_000, 20_000)
     val PACKETS_FAIR_MS = Number("packets_fair_ms", 10_000, 5_000, 30_000)
@@ -122,7 +126,7 @@ object RemoteFlags {
     val ALL: List<Flag> = listOf(
         DICTATION_ONLINE, REWRITE, CLIPBOARD_SYNC, STICKERS, SWIPE, LOW_MINUTES, PLAN_LOW_DAYS,
         AI_TONE, AI_TRANSLATE, AI_PROOFREAD, AI_WRITER, DICTATION_END_ON_SILENCE, SETTINGS_SYNC,
-        DICTATION_PACKETS, DICTATION_RELAY, DICTATION_EARLY_TEXT, VOICE_COMMANDS, TYPO_FIX, WRONG_LANGUAGE,
+        DICTATION_PACKETS, DICTATION_RELAY, DICTATION_EARLY_TEXT, DICTATION_PHONE_FIRST, VOICE_COMMANDS, TYPO_FIX, WRONG_LANGUAGE,
         NEXT_WORD_MODEL, SWIPE_MODEL, TOUCH_MODEL, CLIP_CHIP, ENGLISH_OFFER, MODEL_OFFER, RATING_PROMPT, OCCASIONS,
         VAULT_OFFER, RISK_WARNING, AUTOFILL, FLOATING, REMOTE_WORDS,
         CLIP_HELD, WRITING_HINT, WORD_AT_OPEN, WORD_SELECTED, PRIVATE_NOTICE, SPELL_MARKS,
@@ -130,7 +134,7 @@ object RemoteFlags {
         LINK_FIRST_MS, FINISH_WAIT_MS, ANSWER_WAIT_MS, PHONE_BESIDE_MS, PACKETS_FAIR_MS, PACKETS_SILENT_MS,
         PACKETS_LIMIT_MS, WAY_FAILED_MIN, WAY_STALLED_MIN, SLOW_NOTICE_MS, ENGLISH_OFFER_DAYS, ENGLISH_OFFER_MAX,
         ENGLISH_OFFER_WORDS,
-        RATING_LATER_DAYS,
+        RATING_LATER_DAYS, BETTER_TEXT_MS,
     )
 
     /** The first texts the server could word, by key; versions up to 1.2.12 know only these. Any other text: [RemoteWords]. */

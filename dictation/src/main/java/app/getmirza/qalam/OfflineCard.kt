@@ -296,9 +296,14 @@ class OfflineCard(
     private fun deleteModel(spec: OfflineModelSpec) {
         offlineActions.removeAllViews(); offlineButtons.removeAllViews()
         Thread({
-            runCatching { OfflineSetup.deleteModel(activity, spec) }
+            val lost = OfflineModels.lostWith(activity, spec).joinToString(tr("، ", ", ")) { OfflineModels.languageName(it) }
+            val deleted = runCatching { OfflineSetup.deleteModel(activity, spec) }.isSuccess
             ModelDownloads.errors.remove(spec.id)
-            main.post { if (!activity.isDestroyed) renderOffline() }
+            main.post {
+                if (activity.isDestroyed) return@post
+                if (deleted && lost.isNotEmpty()) Snack.show(activity, tr("دیکته‌ی بدون اینترنتِ $lost هم با همین مدل بود و پاک شد.", "Offline dictation in $lost used the same model and was deleted too."))
+                renderOffline()
+            }
         }, "mirza-offline-delete-model").start()
     }
 

@@ -257,6 +257,7 @@ class MirzaEnglishVoiceTest {
         files("en"); rizeh()
         val tinyFa = OfflineModels.byId("tiny-fa")!!
         assertEquals("nobody asked for English", emptyList<String>(), OfflineModels.holders(context, tinyFa))
+        assertEquals("but the person is told it goes too", listOf("en"), OfflineModels.lostWith(context, tinyFa))
         OfflineModels.setCurrent(context, OfflineModels.byId("tiny-en")!!)
         assertEquals(listOf("en"), OfflineModels.holders(context, tinyFa))
         assertTrue(runCatching { app.getmirza.qalam.OfflineSetup.deleteModel(context, tinyFa) }.isFailure)

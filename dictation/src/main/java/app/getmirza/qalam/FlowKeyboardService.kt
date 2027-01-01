@@ -188,8 +188,20 @@ class VoicePanel(
         { listener, languages, attemptId, terms ->
             // The dictation's cleanup has no rewrite style: the server cleans it when the person's cleanup is on.
             DictationEngines.open(this, prefs, api, listener, MicRecorder.SAMPLE_RATE, languages, attemptId, terms,
-                cleanup = englishRecordSession == null && prefs.cleanupEnabled)
+                cleanup = englishRecordSession == null && prefs.cleanupEnabled,
+                phoneFirst = keysRow != null && englishRecordSession == null, onPhoneFirst = { event, noCredit ->
+                    val allowed = usageAllowed() // of this dictation, not of one that starts before the post runs
+                    main.post { phoneFirstEnded(event.takeIf { allowed }, noCredit) }
+                })
         }
+
+    private fun phoneFirstEnded(event: Map<String, Any?>?, noCredit: Boolean) {
+        if (event != null) Monitoring.event("dictation_phone_first", event)
+        // Said once in each run of the keyboard: the phone writes on for free, so nothing has failed (owner, 30 Dec 2026).
+        if (!noCredit || noCreditTold) return
+        noCreditTold = true
+        Snack.show(this, tr("زمان آنلاین شما تمام شده است. دیکته با مدل رایگان روی گوشی نوشته شد.", "Your online time is used up. The free model on the phone wrote this dictation."), long = true)
+    }
 
     /** Where the hints are read; tests run it in place. */
     var background: (Runnable) -> Unit = { io.execute(it) }
@@ -376,10 +388,17 @@ class VoicePanel(
                     if (insertDictation(written) && origin.onDevice) offlineWritten()
                 }
 
-                override fun writeEarly(text: String, origin: TextOrigin) = writeLiveEarly(text, origin)
-                override fun growEarly(text: String, origin: TextOrigin) = growLiveEarly(text)
+                /** Words of the phone's engine get the offline Persian rules here as in [commit]. */
+                private fun asWritten(text: String, origin: TextOrigin) = if (origin.onDevice) offlineText(text, origin.modelLanguage) else text
+                override fun writeEarly(text: String, origin: TextOrigin) = writeLiveEarly(asWritten(text, origin))
+                override fun growEarly(text: String, origin: TextOrigin) = growLiveEarly(asWritten(text, origin))
                 override fun releaseEarly() = letGoEarly()
-                override fun replaceEarly(text: String, origin: TextOrigin) = replaceLiveEarly(text)
+                override fun earlyStays(text: String, origin: TextOrigin) { if (origin.onDevice) keepOffline(asWritten(text, origin), text) }
+                override fun replaceEarly(text: String, origin: TextOrigin): Boolean {
+                    val written = asWritten(text, origin)
+                    if (origin.onDevice) keepOffline(written, text)
+                    return replaceLiveEarly(written).also { if (it && origin.onDevice) offlineWritten() }
+                }
 
                 override fun post(block: () -> Unit) {
                     main.post(block)
@@ -429,7 +448,7 @@ class VoicePanel(
 
     /** A dictation went into the field: Recent Dictations lists it, unless [keepsNothing] now or when it was recorded. */
     fun keepInRecent(text: String) {
-        if (!keepsNothing() && !attemptProtected()) RecentDictations.add(this, text, heardRaw)
+        if (!keepsNothing() && !attemptProtected()) RecentDictations.add(this, text, heardRaw, instead = earlyListed)
     }
 
     /** A dictation decoded on the phone is kept for the history ([OfflineDictations]), under the gate of [keepInRecent]. */
@@ -439,6 +458,8 @@ class VoicePanel(
 
     /** The raw words of the dictation of this recording ([DictationPorts.heard]): listed in one item with its written text. */
     private var heardRaw: String? = null
+    /** What this dictation wrote at release, as Recent Dictations has it: the better text takes its place there too. */
+    private var earlyListed: String? = null
 
     /** The last dictation's final text was not written ([notWrittenNote]): shown while idle, until the next recording. */
     private var notWritten: String? = null
@@ -460,6 +481,7 @@ class VoicePanel(
     /** A recording starts: its command belongs to the input session of this moment. */
     private fun markRecordStart() {
         heardRaw = null
+        earlyListed = null
         notWritten = null
         liveDropped = false
         recordCount++
@@ -719,15 +741,15 @@ class VoicePanel(
 
     /**
      * The live text goes into the field at release (owner, 14 Dec 2026), through the dictation insert path. Not in
-     * English mode (its review), for text decoded on the phone, or when the result must not reach the field.
+     * English mode (its review), or when the result must not reach the field.
      */
-    private fun writeLiveEarly(text: String, origin: TextOrigin): Boolean {
+    private fun writeLiveEarly(text: String): Boolean {
         earlyText = null
         earlyGoneWhy = ""
         earlyTail = 0
         earlyToleratedTold = false
         letGoEarly()
-        if (origin.onDevice || englishRecordSession != null || liveDropped || !ready) return false
+        if (englishRecordSession != null || liveDropped || !ready) return false
         val ic = currentInputConnection ?: return false
         val written = currentInputEditorInfo?.let { forSearchField(text, it.inputType, it.imeOptions) } ?: text
         voiceTurn?.result()
@@ -738,6 +760,7 @@ class VoicePanel(
             return false
         }
         earlyText = written
+        earlyListed = text
         earlyEnd = cursorAt(ic)
         reportedEmpty = false
         return true
@@ -1152,7 +1175,7 @@ class VoicePanel(
                 io.execute { DevReport.refresh(api, prefs) }
             }
             // The phone's speech model too, when the next dictation will use it (DictationEngines.prepareAhead).
-            DictationEngines.prepareAhead(ims, prefs, api.auth.isSignedIn)
+            DictationEngines.prepareAhead(ims, prefs, api.auth.isSignedIn, phoneFirst = keysRow != null)
         }
         // A new field: Android has already settled any live text left in the old one. The text written at release
         // ([earlyText]) is given up at the input's own end where the service tells of it ([onInputRestarted]): the
@@ -2866,6 +2889,8 @@ class VoicePanel(
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
+        /** [phoneFirstEnded] said that the online time is used up. */
+        private var noCreditTold = false
         /**
          * The full keyboard says only «صحبت کنید…» (owner, 28 Nov: "«تبدیل صدا به متن: سرور» from the start is vague and
          * geeky; «صحبت کنید» is a better call to action"); a lost link still says so ([DictationState.AsyncRecording]).
