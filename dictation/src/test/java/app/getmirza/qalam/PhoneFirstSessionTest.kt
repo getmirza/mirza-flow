@@ -211,6 +211,52 @@ class PhoneFirstSessionTest {
         assertEquals(140_000 * 32 - 114_900 * 32, servers[1].bytes)
     }
 
+    private fun trimmed(session: PhoneFirstSession) {
+        session.speak(120)
+        servers[0].to.onMessage(ServerMessage.Final("الف ب پ", listOf(
+            TimedPiece("الف", 0, 500), TimedPiece(" ب", 110_000, 110_400), TimedPiece(" پ", 118_000, 118_400))))
+        session.speak(20)
+        servers[0].to.onMessage(ServerMessage.Final(" ت")) // the backup recogniser: no times, so no cut any more
+    }
+
+    @Test fun `after a trim the words before it are never lost with the link`() {
+        val session = start()
+        trimmed(session)
+        servers[0].to.onFailure(java.io.IOException("reset"))
+        pass(1_000)
+        assertEquals(140_000 * 32 - 114_900 * 32, servers[1].bytes)
+        session.end()
+        servers[1].to.onMessage(ServerMessage.Final(" پ ت", listOf(TimedPiece(" پ", 3_100, 3_500), TimedPiece(" ت", 5_000, 5_500))))
+        servers[1].to.onMessage(ServerMessage.Finished("t"))
+        assertEquals("الف ب پ ت", written)
+    }
+
+    @Test fun `sound given up in the pause after a lost link opens no new one`() {
+        val session = start()
+        session.speak(131)
+        servers[0].to.onFailure(java.io.IOException("reset"))
+        phone.to.onMessage(ServerMessage.Partial("همه‌ی حرف"))
+        session.sendAudio(ByteArray(64_000), 64_000)
+        pass(1_000)
+        session.end()
+        phone.to.onMessage(ServerMessage.Finished(null))
+        assertEquals(1, servers.size)
+        assertEquals("همه‌ی حرف", written)
+    }
+
+    @Test fun `a pieced text that lost most words does not take the phone's place`() {
+        val session = start()
+        session.speak(2)
+        phone.to.onMessage(ServerMessage.Partial("یک دو سه چهار پنج"))
+        servers[0].to.onFailure(java.io.IOException("reset"))
+        pass(1_000)
+        session.end()
+        phone.to.onMessage(ServerMessage.Finished(null))
+        servers[1].to.onMessage(ServerMessage.Final("پنج"))
+        servers[1].to.onMessage(ServerMessage.Finished("t"))
+        assertEquals("یک دو سه چهار پنج", written)
+    }
+
     @Test fun `a dictation that ends with no text is counted too`() {
         val session = start()
         session.speak(1)

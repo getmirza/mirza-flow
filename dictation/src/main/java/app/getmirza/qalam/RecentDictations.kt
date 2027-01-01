@@ -52,7 +52,9 @@ object RecentDictations {
         if (clean.isEmpty()) return list
         val heard = raw?.trim()?.takeIf { it.isNotEmpty() && it != clean }
         val item = Item(clean, heard ?: list.firstOrNull { it.text == clean }?.raw)
-        return (listOf(item) + list.filter { it.text != clean && it.text != instead?.trim() && !(it.raw == null && it.text == heard) }).take(max)
+        // Only the newest item can be this dictation: an older one may have the same words.
+        val others = if (instead != null && list.firstOrNull()?.text == instead.trim()) list.drop(1) else list
+        return (listOf(item) + others.filter { it.text != clean && !(it.raw == null && it.text == heard) }).take(max)
     }
 
     /** What the lists show: each dictation's written text, then its raw words. */

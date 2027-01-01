@@ -847,7 +847,7 @@ class DictationController(
         // The live text is in the field: nothing is lost, so no audio is kept for a later try.
         // The words that came after it are kept in Recent Dictations.
         early?.let { e ->
-            if (e.onPhone && session?.onDevice == true) ports.earlyStays(e.text, liveOrigin())
+            if (e.onPhone && session?.onDevice == true) ports.earlyStays(cleanText(stable.shown.trim()).ifEmpty { e.text }, liveOrigin())
             if (finishedViaAsync || retryCount > 0 || stalls > 0) {
                 // The text in the field may be part of the recording only: its audio stays for a later try (15 Dec 2026).
                 keepSpool()

@@ -189,11 +189,14 @@ class VoicePanel(
             // The dictation's cleanup has no rewrite style: the server cleans it when the person's cleanup is on.
             DictationEngines.open(this, prefs, api, listener, MicRecorder.SAMPLE_RATE, languages, attemptId, terms,
                 cleanup = englishRecordSession == null && prefs.cleanupEnabled,
-                phoneFirst = keysRow != null && englishRecordSession == null, onPhoneFirst = { event, noCredit -> main.post { phoneFirstEnded(event, noCredit) } })
+                phoneFirst = keysRow != null && englishRecordSession == null, onPhoneFirst = { event, noCredit ->
+                    val allowed = usageAllowed() // of this dictation, not of one that starts before the post runs
+                    main.post { phoneFirstEnded(event.takeIf { allowed }, noCredit) }
+                })
         }
 
-    private fun phoneFirstEnded(event: Map<String, Any?>, noCredit: Boolean) {
-        if (usageAllowed()) Monitoring.event("dictation_phone_first", event)
+    private fun phoneFirstEnded(event: Map<String, Any?>?, noCredit: Boolean) {
+        if (event != null) Monitoring.event("dictation_phone_first", event)
         // Said once in each run of the keyboard: the phone writes on for free, so nothing has failed (owner, 30 Dec 2026).
         if (!noCredit || noCreditTold) return
         noCreditTold = true

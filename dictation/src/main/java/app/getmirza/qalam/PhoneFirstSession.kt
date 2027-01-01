@@ -71,6 +71,8 @@ class PhoneFirstSession(
     private var fromMs = 0L
     /** Where in the recording the audio of the link in use begins. */
     private var linkFromMs = 0L
+    /** The last cut the sound was trimmed at ([trim]), in ms of the recording: the link may give none later. */
+    private var sure: TranscriptAccumulator.Cut? = null
     private var ended = false
     private var endedAt = 0L
     private var hurried = false
@@ -168,11 +170,18 @@ class PhoneFirstSession(
     }
 
     private fun openLink() {
+        val from = (fromMs - DictationController.WARM_MS).coerceAtLeast(0)
+        // The sound from there on is gone: a link without it would give a part of the text for the whole.
+        if (link > 0 && (sound == null || bytesAt(from) < soundFrom)) {
+            serverState = Side.DEAD
+            return settle()
+        }
+        sure = null
         val mine = ++link
         aliveAt = now()
         answered = false
         heardMs = 0L
-        linkFromMs = (fromMs - DictationController.WARM_MS).coerceAtLeast(0)
+        linkFromMs = from
         serverText = TranscriptAccumulator().apply { startFrom(carried, fromMs - linkFromMs) }
         fun heard(block: () -> Unit) = later(0) { synchronized(lock) { if (mine == link && server != null && !over && serverState == Side.RUNNING) block() } }
         val fresh = openServer(object : RealtimeListener {
@@ -198,19 +207,22 @@ class PhoneFirstSession(
 
     /** What the link in use heard for sure is kept: the next one goes on after it. */
     private fun carry() {
-        serverText.cut()?.let {
+        (cutNow() ?: sure)?.let {
             carried = it.text
             carriedWord = it.word
-            fromMs = linkFromMs + it.atMs
+            fromMs = it.atMs
         }
     }
 
+    private fun cutNow() = serverText.cut()?.let { TranscriptAccumulator.Cut(it.text, it.word, linkFromMs + it.atMs) }
+
     /** A long recording: only the sound a new link would need stays. */
     private fun trim() {
-        val sure = serverText.cut()?.let { linkFromMs + it.atMs } ?: fromMs
-        val from = bytesAt((sure - DictationController.WARM_MS).coerceAtLeast(0))
+        cutNow()?.let { sure = it }
+        val fromHere = ((sure?.atMs ?: fromMs) - DictationController.WARM_MS).coerceAtLeast(0)
+        val from = bytesAt(fromHere)
         if (soundBytes - from > DictationController.REPLAY_LIMIT_BYTES / 2) { sound = null; return }
-        sound = soundAfter((sure - DictationController.WARM_MS).coerceAtLeast(0)).toMutableList()
+        sound = soundAfter(fromHere).toMutableList()
         soundFrom = maxOf(soundFrom, from)
     }
 
@@ -296,12 +308,13 @@ class PhoneFirstSession(
     /** Sends the result once it is known which text is taken. */
     private fun settle() {
         if (over || !ended) return
-        val better = better().isNotBlank()
+        // A text pieced together over more than one link that has under half the phone's words lost a part of them.
+        val better = better().let { it.isNotBlank() && (link == 1 || phoneState == Side.DEAD || KeptWords.count(it) * 2 >= KeptWords.count(phoneText.liveText)) }
         if (serverState == Side.DONE && better) return take(true, "server")
         if (phoneState == Side.RUNNING) return
         val hasText = phoneState == Side.DONE && phoneText.liveText.isNotBlank()
         when (serverState) {
-            Side.DONE -> if (phoneState == Side.DONE) take(false, "server_empty") else giveUp("no_text", java.io.IOException("no text from either"))
+            Side.DONE -> if (phoneState == Side.DONE) take(false, if (better().isBlank()) "server_empty" else "server_short") else giveUp("no_text", java.io.IOException("no text from either"))
             Side.DEAD -> if (hasText) take(false, serverWhy) else giveUp("no_text", java.io.IOException("no text on the phone; server $serverWhy"))
             Side.RUNNING -> if (late()) {
                 if (hasText) take(false, "late") else giveUp("no_text", java.io.IOException("no text on the phone; server late"))
