@@ -274,6 +274,7 @@ class MirzaEnglishVoiceTest {
             assertFalse(turkish.wanted(context))
             turkish.download(context, wifiOnly = false, surface = "test")
             assertEquals("asked again", 2, started.size)
+            assertTrue("also while it waits", "tiny-tr" !in ModelDownloads.stoppedByUser && turkish.wanted(context))
         } finally { ModelDownloads.stoppedByUser.clear() }
     }
 

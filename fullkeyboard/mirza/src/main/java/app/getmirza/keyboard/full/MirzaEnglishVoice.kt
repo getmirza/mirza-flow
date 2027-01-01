@@ -110,6 +110,7 @@ open class MirzaLanguageVoice(val language: String) {
     /** The person asked for the model: now on any line, or ([wifiOnly]) once the phone is on Wi-Fi. */
     fun download(context: Context, wifiOnly: Boolean, surface: String) {
         val prefs = prefs(context) ?: return
+        ModelDownloads.stoppedByUser.remove(model(context).id) // asked again, also when it has to wait for its turn
         prefs.edit().putBoolean(keyWanted, true).putBoolean(keyWifiOnly, wifiOnly).apply()
         Monitoring.event(if (language == "en") "english_voice_asked" else "language_voice_asked", mapOf("language" to language, "model" to model(context).id, "wifi_only" to wifiOnly, "surface" to surface))
         resume(context, asked = true)

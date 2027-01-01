@@ -230,8 +230,8 @@ object MirzaModelsPage : ModelsPage {
     private fun askRemoveVoice(activity: Activity, voice: MirzaLanguageVoice, fa: String, en: String, redraw: () -> Unit) {
         val on = OfflineModels.languages(activity)
         val also = OfflineModels.sharing(voice.model(activity)).filter { it in on }.mapNotNull { MirzaLanguages.ofCode(it) }
-        val alsoFa = if (also.isEmpty()) "" else " این مدل برای ${also.joinToString("، ") { it.name }} هم هست."
-        val alsoEn = if (also.isEmpty()) "" else " ${also.joinToString(", ") { it.englishName }} uses it too."
+        val alsoFa = if (also.isEmpty()) "" else " این فایل مدل صوتی ${also.joinToString("، ") { it.name }} هم هست و آن هم حذف می‌شود."
+        val alsoEn = if (also.isEmpty()) "" else " The same file is the ${also.joinToString(", ") { it.englishName }} voice model, which goes too."
         MirzaDialog.show(
             activity,
             tr("مدل صوتی $fa حذف شود؟", "Remove the $en voice model?"),
