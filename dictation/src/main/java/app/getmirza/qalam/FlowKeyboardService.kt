@@ -110,6 +110,8 @@ class VoicePanel(
     var offlineWritten: () -> Unit = {}
     /** Called with each dictation's text right after it is written (the full keyboard's «آمار من», spec م۹). */
     var dictationWritten: (String) -> Unit = {}
+    /** Called with the words that took the place of a dictation's first text in the field (later words, the tidied text). */
+    var dictationReplaced: (String) -> Unit = {}
     /** Around the space key of the voice screen: the full keyboard watches where the app leaves the caret. */
     var aroundSpace: (write: () -> Unit) -> Unit = { it() }
     /** Non-blocking store rating offer shown in the fixed status slot when idle after a clean win. */
@@ -124,6 +126,8 @@ class VoicePanel(
     var ratingOffer: (() -> RatingOffer?)? = null
     /** Called when dictation fails or is cancelled by the user (local rating-prompt cooldown). */
     var onDictationFriction: (() -> Unit)? = null
+    /** Called when a dictation failed (not for a cancel, a missing sign-in or no credit: the person knows why). */
+    var onDictationFailed: (() -> Unit)? = null
     /** Called when backspace is pressed on the voice panel (local immediate-edit check). */
     var onVoiceDelete: (() -> Unit)? = null
     /** Voice commands (spec ص۷, keyboard/VOICE_COMMANDS.md): the full keyboard turns them on; the voice keyboard does not. */
@@ -842,6 +846,7 @@ class VoicePanel(
             earlyToleratedTold = true
             Monitoring.event("keyboard_early_tolerated", shape)
         }
+        if (done && !keepsNothing() && !attemptProtected()) dictationReplaced(written)
         return done
     }
 
@@ -2719,6 +2724,7 @@ class VoicePanel(
             if (lastFailedForFriction !== state) {
                 lastFailedForFriction = state
                 onDictationFriction?.invoke()
+                if (!state.noCredit && !state.signIn) onDictationFailed?.invoke()
             }
         } else if (state == DictationState.Idle) {
             lastFailedForFriction = null

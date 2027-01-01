@@ -327,7 +327,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             CARET_CHECKS_MS.forEach { mainHandler.postDelayed(caretCheck, it) }
             MirzaStats.voiceWritten(written) // م۹, memory only
             if (!keepsNothing()) MirzaRatingStore.recordDictationWritten(this, MirzaStats.countWords(written))
+            voiceDictated(written)
         }
+        voicePanel.dictationReplaced = ::voiceDictated
+        voicePanel.onDictationFailed = { voiceDictated("") }
         voicePanel.onDictationFriction = {
             if (!keepsNothing()) MirzaRatingStore.recordFriction(this)
         }
@@ -926,6 +929,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         mainHandler.removeCallbacks(selectionOffer)
         selectedWord = null
         clip?.onFinishInput()
+        voiceEnd()
+        missReset()
+        MirzaWordReports.misses?.flush()
         words?.flush() // off the typing path: the reporter sends on its own thread (spec ا۶)
         shots?.shots?.onFinishInput()
         closePages()
@@ -1585,6 +1591,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun beforeKeyboardEdit(range: IntRange?, restoring: MirzaOwnWords.Change? = null, exact: Boolean = false) {
         offlineTidyFresh = false
         endTypedState()
+        voiceFix.edited()
         ownWordOffer = null
         when {
             restoring != null -> ownWords.restored(restoring, exact)
@@ -2011,7 +2018,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             codeMode = codeOn,
         )
         // A field with suggestions off gets no swipe words (a password): no swipe there, whatever the decoder holds.
-        if (reason == null) return isPredictionOn() && super.onGestureTypingInputStart(x, y, key, eventTime)
+        if (reason == null) {
+            if (missOut != null) swipePath.start(eventTime)
+            return isPredictionOn() && super.onGestureTypingInputStart(x, y, key, eventTime)
+        }
         swipeProbe = SwipeProbe(reason, x, y)
         return true
     }
@@ -2023,7 +2033,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 quality?.swipeAttempt()
             }
         }
-        val probe = swipeProbe ?: return super.onGestureTypingInput(x, y, eventTime)
+        val probe = swipeProbe ?: run {
+            if (missOut != null) swipePath.add(x, y, eventTime)
+            return super.onGestureTypingInput(x, y, eventTime)
+        }
         val dx = (x - probe.x).toLong()
         val dy = (y - probe.y).toLong()
         probe.far = maxOf(probe.far, dx * dx + dy * dy)
@@ -2084,6 +2097,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             val word = currentComposedWord.typedWord.toString()
             quality?.swipeInserted(QualityAccumulator.clusterCount(word))
             wordFinished(MirzaRedoProbe.Origin.SWIPE, word, word)
+            missSwiped(word)
             lastWord.swiped(word, charBefore, inputSession, snapshot(word.length + 1))
             if (!keepsNothing()) {
                 MirzaStats.swiped(word) // م۹
@@ -2144,13 +2158,15 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         }
         val fromPersonal = fromModel && suggestion.toString() in layerOnStrip
         val offeredAtPick = offered
+        if (!handlingKey && typed.isNotEmpty() && !swiped) missTyped(suggestion.toString(), typed)
         super.pickSuggestionManually(index, suggestion, autoSpace)
-        if (!handlingKey) wordFinished(MirzaRedoProbe.Origin.TYPED, suggestion.toString(), typed, offeredAtPick)
+        if (!handlingKey) wordFinished(MirzaRedoProbe.Origin.TYPED, suggestion.toString(), typed, offeredAtPick, picked = true)
         // A picked word: read now with the words before it; the personal layer learns it at the next question.
         if (!handlingKey) layerWord = layerCapture(suggestion)
         if (!handlingKey) spaceTyped = false // a space the bar added: a closing bracket still goes before it
         // Another suggestion for the swiped word: a correction (the other choice is not counted).
         if (!handlingKey && swiped && suggestion.toString() != typed) quality?.swipePickedOther()
+        if (!handlingKey && swiped && suggestion.toString() != typed) missSwipeFixed(typed, suggestion.toString(), "pick")
         // A word picked from the strip: the cause for a delete that follows it (counts only, never the word).
         // Not when a new gesture or a letter only confirms the swiped word (the engine calls this with the word itself).
         if (!handlingKey && !(swiped && suggestion.toString() == typed)) quality?.suggestionPicked(QualityAccumulator.clusterCount(suggestion.toString()))
@@ -2188,6 +2204,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         super.commitWordToInput(committed, typedWord)
         val changed = handlingKey && typedWord.isNotEmpty() && !committed.contentEquals(typedWord)
         wordFinished(if (changed) MirzaRedoProbe.Origin.AUTO else MirzaRedoProbe.Origin.TYPED, committed.toString(), typedWord.toString())
+        // An auto-corrected word is a correction event, not a word the bar failed to offer.
+        if (handlingKey) if (changed) noOffer.cancel() else missTyped(committed.toString(), typedWord.toString())
         if (handlingKey && typedWord.isNotEmpty() && !committed.contentEquals(typedWord)) quality?.autoApplied()
         // Space or punctuation wrote another word than the one typed: an auto-correction.
         if (handlingKey) lastWord.corrected(typedWord.toString(), written.toString(), fromKeys = words?.typingFromKeys == true && !privacyFence)
@@ -3009,9 +3027,14 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private var offered: List<String> = emptyList()
 
     /** Counts what replaced an erased word; only the two names leave the phone, never a word. */
-    private fun wordFinished(origin: MirzaRedoProbe.Origin, written: String, typed: String, offers: List<String> = offered) {
+    private fun wordFinished(origin: MirzaRedoProbe.Origin, written: String, typed: String, offers: List<String> = offered, picked: Boolean = false) {
         if (keepsNothing()) return redo.reset()
-        redo.finished(origin, written, typed, offers, SystemClock.elapsedRealtime())?.let { quality?.redo(it.origin.name.lowercase(), it.outcome.name.lowercase()) }
+        redo.finished(origin, written, typed, offers, SystemClock.elapsedRealtime())?.let {
+            quality?.redo(it.origin.name.lowercase(), it.outcome.name.lowercase())
+            // A swiped word erased and another written in its place: the swipe was read wrong (a test build's misses).
+            if (it.origin == MirzaRedoProbe.Origin.SWIPE && it.outcome != MirzaRedoProbe.Outcome.SAME)
+                missSwipeFixed(redo.replaced, written.trim(), if (origin == MirzaRedoProbe.Origin.SWIPE) "swipe" else if (picked) "pick" else "typed")
+        }
     }
     /** A key that is not a whole-word delete: a character is typed, a backspace deletes one, a cursor key moves the caret. */
     private fun countKey(primaryCode: Int) {
@@ -3045,6 +3068,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // What the person sees: the places a replacement word is looked up in.
         offered = trimmed.suggestions.map { it.toString() }
         redo.reoffered(offered)
+        // The misses (a test build): what the bar shows for this count of letters; the person's saved texts are left out.
+        if (typedNow.isNotEmpty() && missOut != null) noOffer.strip(typedNow.length, if (savedOffers.isEmpty()) offered else offered.filter { w -> savedOffers.none { it.label == w } })
         // full_typing_daily: which words on the strip only the next-word model gave.
         modelOnly = lmWords.filter { w -> list.none { it.toString() == w } }.toSet()
         layerOnStrip = modelOnly intersect fromLayer
@@ -3188,6 +3213,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         if (topBar?.isAiOpen == true) syncFieldEmpty()
         if (newSelStart == 0 && newSelEnd == 0) offerPasteAgainIfEmpty()
         voicePanel.onSelectionReported(newSelStart, newSelEnd, candidatesStart) // an editor change ends a voice command's undo (V5, review 3)
+        // A marked dictation (a test build's misses): the field is read once the person pauses, never on a key.
+        if (voiceFix.watching) {
+            mainHandler.removeCallbacks(voiceSeen)
+            mainHandler.postDelayed(voiceSeen, VOICE_READ_MS)
+        }
         mainHandler.removeCallbacks(selectionOffer)
         if (selectedWord != null) {
             selectedWord = null
@@ -3690,9 +3720,11 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         MirzaSpeed.waitForFrame(MirzaSpeed.SWITCH, SystemClock.uptimeMillis())
         modeController.showKeys()
         syncModeVisibility()
+        voiceMark()
     }
 
     private fun switchToVoice() {
+        voiceEnd()
         // Close emoji / utility overlay if open before switching back to voice.
         closePages()
         handleCloseRequest()
@@ -4550,6 +4582,106 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         words?.report(kind, typed, suggested, chosen, fieldDigits.field.kind, privateNow())
     }
 
+    // ---- Misses (owner, 1 Jan 2027; keyboard/WORD_REPORTING.md): a test build only, after their own notice ------------
+
+    /** The misses' reporter while they are on. Null in every build for the public: then no hook of the misses does any work. */
+    private val missOut: WordReporter? get() = MirzaWordReports.misses?.takeIf { it.consented }
+    private val noOffer = MirzaNoOffer()
+    private val swipePath = MirzaSwipePath()
+    private val voiceFix = MirzaVoiceFix()
+
+    /** The last swiped word while a fix of it may still come: the word, the bar's words, the finger's way and the keys. */
+    private class Swiped(val written: String, val guesses: List<String>, val path: IntArray, val keys: String)
+    private var missSwipe: Swiped? = null
+    /** The letter keys of the keyboard the last swipe ran on, as JSON; made again only for another keyboard or size. */
+    private var missKeys = "[]"
+    private var missKeysOf: Any? = null
+    private var missKeysSize = 0L
+
+    /** One miss goes to the reporter under the same rule as a word ([mayReportWord]); the reporter checks the rest. */
+    private fun reportMiss(json: String?) {
+        if (json == null || !mayReportWord()) return
+        missOut?.reportMiss(json, fieldDigits.field.kind, privateNow())
+    }
+
+    /** Another field or private mode: nothing of the misses is carried over. */
+    private fun missReset() {
+        mainHandler.removeCallbacks(voiceSeen)
+        voiceFix.reset()
+        missSwipe = null
+        noOffer.cancel()
+    }
+
+    /** A word from the keys ended as [word] (typed out, or picked from the bar with [typed] in the keys): was it offered? */
+    private fun missTyped(word: String, typed: String) {
+        if (missOut == null || words?.typingFromKeys != true || wordTakenUp || privacyFence) return noOffer.cancel()
+        reportMiss(noOffer.finish(word, typed, MirzaMisses.lang(currentLanguage), System.currentTimeMillis()))
+    }
+
+    /** A swipe wrote [word]: it is kept, with what the bar shows for it, until the person changes it or moves on. */
+    private fun missSwiped(word: String) {
+        missSwipe = null
+        noOffer.cancel()
+        val kb = currentAlphabetKeyboard
+        if (missOut == null || kb == null || !mayReportWord()) return
+        val path = swipePath.end(kb.minWidth, kb.height) ?: return
+        val size = kb.minWidth.toLong() shl 32 or kb.height.toLong()
+        if (kb !== missKeysOf || size != missKeysSize) {
+            missKeysOf = kb
+            missKeysSize = size
+            missKeys = MirzaMisses.keys(
+                kb.keys.filter { Character.isLetter(it.primaryCode) }.map { Triple(String(Character.toChars(it.primaryCode)), it.x + it.width / 2, it.y + it.height / 2) },
+                kb.minWidth, kb.height,
+            )
+        }
+        missSwipe = Swiped(word, offered, path, missKeys)
+    }
+
+    /** The person put [chosen] in the place of the swiped word [written]: by a word of the bar, another swipe or the keys. */
+    private fun missSwipeFixed(written: String?, chosen: String, via: String) {
+        val swipe = missSwipe ?: return
+        missSwipe = null
+        if (swipe.written == written) reportMiss(MirzaMisses.swipeFix(swipe.written, swipe.guesses, chosen, via, swipe.path, swipe.keys, MirzaMisses.lang(currentLanguage), System.currentTimeMillis()))
+    }
+
+    /** The field's whole text and the cursor in one read; null: the app does not say, text is selected, or it is long. */
+    private fun missField(): Pair<String, Int>? = runCatching {
+        val e = editConnection?.getExtractedText(ExtractedTextRequest(), 0) ?: return null
+        val text = e.text ?: return null
+        if (e.startOffset != 0 || e.selectionStart != e.selectionEnd || e.selectionEnd !in 0..text.length || text.length > MISS_FIELD_LIMIT) null
+        else text.toString() to e.selectionEnd
+    }.getOrNull()
+
+    /** The voice screen wrote [text] (empty: the dictation failed). Marked at once when the keys are already up. */
+    private fun voiceDictated(text: String) {
+        if (missOut == null || !mayReportWord()) return voiceFix.reset()
+        voiceFix.dictated(text, SystemClock.elapsedRealtime())
+        if (modeController.mode == KeyboardMode.KEYS) voiceMark()
+    }
+
+    /** The person is on the keys: the last dictation is marked where the field holds it. One read, never on a key. */
+    private fun voiceMark() {
+        if (missOut == null) return
+        val field = missField()?.takeIf { mayReportWord() } ?: return voiceFix.reset()
+        voiceFix.toKeys(field.first, field.second)
+    }
+
+    private val voiceSeen = Runnable { voiceRead() }
+
+    private fun voiceRead() {
+        if (!voiceFix.watching) return
+        if (missOut == null || !mayReportWord()) return voiceFix.reset()
+        missField()?.let { voiceFix.seen(it.first, SystemClock.elapsedRealtime()) }
+    }
+
+    /** The person leaves the marked dictation (back to voice, the keyboard closes): what the keys changed in it, if anything. */
+    private fun voiceEnd() {
+        mainHandler.removeCallbacks(voiceSeen)
+        voiceRead()
+        val fix = voiceFix.take() ?: return
+        reportMiss(MirzaMisses.voiceFix(fix.before, fix.after, fix.ms, MirzaMisses.lang(currentLanguage), System.currentTimeMillis()))
+    }
+
     // ---- «لحن‌یاد» (K3, spec ص۹): counts of the person's own typing, per app, kept on the phone ----------------------
 
     /** What the keys typed since the field opened; memory only, read into counts when the keyboard closes. */
@@ -4699,6 +4831,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         privacyFence = true
         privateInSession = true
         layerWord = null
+        missReset()
     }
 
     /** Private mode was on at some time while this field has been open: part of its text was typed in private. */
@@ -4727,6 +4860,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // F2: the read starts with the word, off the main thread; only where space may correct (never a password field).
         if (super.isAutoCorrect()) startBeforeWordRead()
         if (!privacyFence) words?.wordFromKeys()
+        if (missOut != null) noOffer.start()
     }
 
     private fun showServerRow(row: ServerActionState.Row) {
@@ -5235,6 +5369,9 @@ private val SHORT_ANSWER get() = tr("کوتاه‌تر از متن شما", "Sho
 
 /** The longest field the own-word check reads whole (R1); a longer one drops the records at its next report. */
 private const val OWN_WORDS_TEXT_LIMIT = 4_000
+/** The misses (a test build): a longer field is not read for a changed dictation; the read waits for this long a pause. */
+private const val MISS_FIELD_LIMIT = 20_000
+private const val VOICE_READ_MS = 700L
 
 /** Characters read on each side of the cursor to check a changed word (spec پ۴الف). */
 private const val OWN_WORD_AROUND = 64

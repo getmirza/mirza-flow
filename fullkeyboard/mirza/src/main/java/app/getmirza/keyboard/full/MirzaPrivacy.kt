@@ -36,8 +36,11 @@ object MirzaPrivacy {
         val note = tr(note, noteEn)
     }
 
-    /** The lines of the page, in plain Persian; [wordReports]: the word-report line is shown (a build with a server). */
-    fun lines(wordReports: Boolean): List<Line> = listOfNotNull(
+    /**
+     * The lines of the page, in plain Persian; [wordReports]: the word-report line is shown (a build with a server);
+     * [misses]: the line of the misses too (a test build, [MirzaWordReports.missesShown]).
+     */
+    fun lines(wordReports: Boolean, misses: Boolean = false): List<Line> = listOfNotNull(
         Line("تایپ، پیشنهاد واژه و اصلاح خودکار", "Typing, word suggestions and auto-correction", Where.PHONE, "واژه‌هایی که کیبورد یاد می‌گیرد فقط روی همین گوشی می‌ماند.", "Words the keyboard learns stay on this phone only."),
         Line("کلیپ‌بورد", "Clipboard", Where.PHONE, "سابقه فقط روی همین گوشی می‌ماند؛ متن سنجاق‌شده، اگر وارد حساب باشید، به حساب شما می‌رود مگر همگام‌سازی سنجاق‌ها را خاموش کنید. چیزی که در کادر رمز، کد، شماره کارت و شبا، تلفن یا ایمیل، یا در حالت خصوصی کپی شود نگه داشته نمی‌شود.", "The history stays on this phone only; pinned text, if you are signed in, goes to your account unless you turn pin sync off. Anything copied in a password, code, card and IBAN, phone or email field, or in private mode, is not kept."),
         Line("رمز و مشخصاتی که خودتان می‌خواهید نگه داریم", "Passwords and details you ask us to keep", Where.PHONE, "رمزشده روی همین گوشی می‌ماند. اگر وارد حساب باشید، نسخه‌ای که با عبارت بازیابی شما قفل شده و سرور نمی‌تواند بازش کند خودش به حسابتان می‌رود؛ از «رمزها و پشتیبان» خاموشش کنید.", "Kept encrypted on this phone. If you are signed in, a copy locked with your recovery phrase, which the server cannot open, goes to your account by itself; turn it off under \"Passwords and backup\"."),
@@ -59,6 +62,8 @@ object MirzaPrivacy {
         Line("گزارش استفاده", "Usage report", Where.SERVER, "فقط شمار و زمان، مثل «چند بار مرتب کن زده شد»؛ هرگز متن شما. می‌توانید خاموشش کنید.", "Only counts and times, such as how often \"Tidy\" was tapped; never your text. You can turn it off."),
         Line("گزارش خطا", "Error report", Where.SERVER, "وقتی برنامه از کار بیفتد، بدون متن شما؛ ایمیل و شماره در آن پوشانده می‌شود.", "When the app crashes, without your text; email addresses and numbers are masked in it."),
         if (wordReports) Line("واژه‌ها برای بهتر شدن کیبورد", "Words to improve the keyboard", Where.SERVER, "واژه‌ی تایپ‌شده، پیشنهاد کیبورد و انتخاب شما؛ نه متن کامل. روشن است و همین‌جا خاموش می‌شود.", "The typed word, the keyboard's suggestion and your choice; not the full text. It is on, and you can turn it off right here.") else null,
+        // Owner, 1 Jan 2027: the same items as the misses notice ([MirzaWordReports.MISS_BODY]).
+        if (misses) Line("جاهایی که کیبورد کمک نکرد (فقط نسخه‌ی آزمایشی)", "Where the keyboard did not help (test version only)", Where.SERVER, "فقط اگر خودتان موافقت کرده باشید: واژه‌ای که پیشنهاد نشد یا دیر پیشنهاد شد، واژه‌ای که با کشیدن انگشت اشتباه نوشته شد همراه مسیر انگشت، و تکه‌ای از متن دیکته که با کلیدها عوضش کردید (می‌تواند چند جمله باشد). بدون نام و شماره، به سرور آزمایشی میرزا، حداکثر ۹۰ روز. همین‌جا خاموش می‌شود.", "Only if you agreed: a word that was not offered or was offered late, a word a swipe wrote wrong with the finger's path, and a stretch of dictated text you changed with the keys (it can be several sentences). Without name or number, to Mirza's trial server, for at most 90 days. You can turn it off right here.") else null,
     )
 
     /** The same words as keyboard/PRIVACY_WORDS_DRAFT.md. */

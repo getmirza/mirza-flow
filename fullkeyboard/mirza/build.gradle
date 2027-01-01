@@ -23,6 +23,10 @@ def flowProp = { String key -> providers.gradleProperty(key).getOrElse(flowProps
 def store = providers.gradleProperty('store').getOrElse('')
 // Next-word LM test build for the owner (-PlmTest=true): release-signed, own package, never installs updates.
 def lmTest = providers.gradleProperty('lmTest').getOrElse('false').toBoolean()
+// Misses test build for the owner (-PmissTest=true; keyboard/WORD_REPORTING.md, "Misses"): own package, so it installs
+// beside the real keyboard, never installs updates, and is the only build with an address for the misses.
+def missTest = providers.gradleProperty('missTest').getOrElse('false').toBoolean()
+if (missTest && (lmTest || store)) throw new GradleException('missTest is its own build: not with lmTest or store')
 if (!(store in ['', 'bazaar', 'myket'])) throw new GradleException("store must be bazaar or myket, not '${store}'")
 
 android {
@@ -61,6 +65,8 @@ android {
         // Words for analysis (spec ا۶, WordReporter): ALWAYS set, in every build (owner, 21 Dec 2026, a standing rule: it
         // must be on). Only the person's «موافقم» turns reporting on; the address itself is never empty.
         buildConfigField 'String', 'WORD_REPORT_URL', '"https://getmirza.ir/api/ai/v1/dictation/words"'
+        // Misses go to the trial server, from the misses test build only (missTest above): empty in every other build.
+        buildConfigField 'String', 'WORD_MISS_URL', '""'
         manifestPlaceholders['telegramLoginHost'] = telegramLoginHost ?: 'unset.invalid'
     }
 
@@ -117,6 +123,12 @@ android {
                 versionNameSuffix '-lmtest'
                 buildConfigField 'boolean', 'IN_APP_UPDATE', 'false'
             }
+            if (missTest) {
+                applicationIdSuffix '.misstest'
+                versionNameSuffix '-alpha-misses' // MirzaWordReports.missAddress: no "-alpha" in the name, no misses
+                buildConfigField 'boolean', 'IN_APP_UPDATE', 'false'
+                buildConfigField 'String', 'WORD_MISS_URL', '"https://staging.getmirza.ir/api/ai/v1/dictation/words"'
+            }
         }
         release {
             if (lmTest) {
@@ -124,6 +136,12 @@ android {
                 versionNameSuffix '-lmtest'
                 buildConfigField 'boolean', 'IN_APP_UPDATE', 'false'
                 ndk { abiFilters 'arm64-v8a' }
+            }
+            if (missTest) {
+                applicationIdSuffix '.misstest'
+                versionNameSuffix '-alpha-misses' // MirzaWordReports.missAddress: no "-alpha" in the name, no misses
+                buildConfigField 'boolean', 'IN_APP_UPDATE', 'false'
+                buildConfigField 'String', 'WORD_MISS_URL', '"https://staging.getmirza.ir/api/ai/v1/dictation/words"'
             }
             // R8 shrinks the code and drops unused resources (owner, 30 Nov: a small install file). Rules: proguard-rules.pro
             // and the engine's own release rules (ime/app/proguard-anysoftkeyboard.txt: log calls removed in release).
@@ -248,7 +266,7 @@ androidComponents {
     }
     // U3: the site and test builds install their own updates (src/selfUpdate); a store build never does (src/store).
     onVariants(selector().all()) { variant ->
-        variant.sources.manifests.addStaticManifestFile(store || lmTest ? 'src/store/AndroidManifest.xml' : 'src/selfUpdate/AndroidManifest.xml')
+        variant.sources.manifests.addStaticManifestFile(store || lmTest || missTest ? 'src/store/AndroidManifest.xml' : 'src/selfUpdate/AndroidManifest.xml')
         // The store's payment screen (and for Myket its billing permission and query).
         if (store) variant.sources.manifests.addStaticManifestFile("${kb}/src/${store}/AndroidManifest.xml")
     }

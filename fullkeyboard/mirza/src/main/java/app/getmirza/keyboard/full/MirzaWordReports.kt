@@ -40,12 +40,33 @@ object MirzaWordReports {
     private const val PREF_DELETE_PENDING = "mirza_word_reports_delete_pending"
     /** A failed delete request is tried again after this long while the app runs, and at every start. */
     private const val RETRY_MINUTES = 15L
+    /** The misses notice (owner, 1 Jan 2027): accepted, and answered at all. Off until «موافقم» on that notice. */
+    private const val PREF_MISSES = "mirza_word_misses"
+    private const val PREF_MISSES_ASKED = "mirza_word_misses_asked"
+    private const val PREF_MISS_DELETE_PENDING = "mirza_word_misses_delete_pending"
 
     /** The disclosure and the switch show: a build with a server address, or a debug build (for review on the emulator). */
     val shown: Boolean get() = app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL.isNotEmpty() || app.getmirza.keyboard.BuildConfig.DEBUG
 
     /** Set at start ([start]); tests put their own. The keyboard service reports through it only. */
     @Volatile var reporter: WordReporter? = null
+
+    /**
+     * The places the keyboard did not serve the person ([MirzaMisses]), to the trial server. Null in every build for
+     * the public: only a test build has an address ([missAddress]). On with word reports on AND the misses notice
+     * accepted ([missesOn]); tests put their own.
+     */
+    @Volatile var misses: WordReporter? = null
+
+    /** The misses' address: none unless the build's version name says it is a test build ("-alpha"). */
+    internal fun missAddress(url: String = app.getmirza.keyboard.BuildConfig.WORD_MISS_URL, version: String = app.getmirza.keyboard.BuildConfig.VERSION_NAME) =
+        if ("-alpha" in version) url else ""
+
+    /** This build can record misses: their notice, switch and privacy line show. */
+    val missesShown: Boolean get() = misses != null
+
+    fun missesOn(context: Context) = prefs(context).getBoolean(PREF_MISSES, false)
+    fun missesAsked(context: Context) = prefs(context).getBoolean(PREF_MISSES_ASKED, false)
 
     private fun prefs(context: Context) = DirectBootAwareSharedPreferences.create(context)
 
@@ -60,7 +81,7 @@ object MirzaWordReports {
      * the first unlock after a restart the settings cannot be read: until then the reporter has no consent and no id,
      * and the choice, the id and the waiting delete requests are read right after the unlock (C2 review 2, finding 6).
      */
-    fun start(context: Context, endpoint: String = app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL) {
+    fun start(context: Context, endpoint: String = app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL, missEndpoint: String = missAddress()) {
         val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
         val io = Executors.newSingleThreadScheduledExecutor { Thread(it, "mirza-words").apply { priority = Thread.MIN_PRIORITY; isDaemon = true } }
         val appContext = context.applicationContext
@@ -75,10 +96,24 @@ object MirzaWordReports {
             retryLater = { task -> io.schedule(task, RETRY_MINUTES, TimeUnit.MINUTES) },
         )
         reporter = made
+        // The misses: the same reporter code with its own address, its own waiting delete requests and the build's name.
+        val missUploader = WordUploader(http, dropRefused = true) { misses?.eventsWanted() == true }
+        val missed = if (missEndpoint.isEmpty()) null else WordReporter(
+            missEndpoint,
+            io,
+            missUploader::upload,
+            cancel = missUploader::cancel,
+            saveDeletions = { prefs(appContext).edit().putStringSet(PREF_MISS_DELETE_PENDING, it).apply() },
+            retryLater = { task -> io.schedule(task, RETRY_MINUTES, TimeUnit.MINUTES) },
+            path = "misses",
+            appVersion = app.getmirza.keyboard.BuildConfig.VERSION_NAME.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '.' || it == '-' }.take(32),
+        )
+        misses = missed
         app.getmirza.qalam.DirectBoot.whenUnlocked(appContext) {
             migrateChoice(appContext)
             made.addDeletions(pendingDeletions(appContext)) // left from the last run: they go now, without waiting for typing
-            sync(appContext, made)
+            missed?.addDeletions(prefs(appContext).getStringSet(PREF_MISS_DELETE_PENDING, null).orEmpty().toSet())
+            sync(appContext, made, missed)
         }
     }
 
@@ -97,10 +132,14 @@ object MirzaWordReports {
     /** Delete requests saved by the last run and not yet taken by the server. */
     fun pendingDeletions(context: Context): Set<String> = prefs(context).getStringSet(PREF_DELETE_PENDING, null).orEmpty().toSet()
 
-    private fun sync(context: Context, r: WordReporter? = reporter) {
-        r ?: return
-        r.reportId = reportId(context)
-        r.consented = isOn(context)
+    private fun sync(context: Context, r: WordReporter? = reporter, m: WordReporter? = misses) {
+        if (r == null && m == null) return
+        val id = reportId(context)
+        r?.reportId = id
+        r?.consented = isOn(context)
+        // The misses go under the same id; the word switch off turns them off too.
+        m?.reportId = id
+        m?.consented = isOn(context) && missesOn(context)
     }
 
     private fun reportId(context: Context): String {
@@ -129,6 +168,20 @@ object MirzaWordReports {
         sync(context)
     }
 
+    /** The misses notice's answer, or their switch in «حریم خصوصی»; word reports stay as they are. */
+    internal fun setMisses(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(PREF_MISSES, on).putBoolean(PREF_MISSES_ASKED, true).apply()
+        sync(context)
+        app.getmirza.qalam.Monitoring.event("keyboard_misses_choice", mapOf("on" to on))
+    }
+
+    /** The misses switch: off at once; on opens their notice, whose «موافقم» turns them on. */
+    fun missesSwitchTapped(activity: Activity, on: Boolean) {
+        if (on) activity.startActivity(missesNotice(activity)) else setMisses(activity, false)
+    }
+
+    private fun missesNotice(context: Context) = Intent(context, MirzaWordsConsentActivity::class.java).putExtra(MirzaWordsConsentActivity.MISSES, true)
+
     /**
      * «درخواست پاک شدن داده‌هایم»: the switch goes off, nothing waiting is sent, the server is asked to delete what it
      * keeps under the old id, and a new id starts, so later reports (after a new «موافقم») are not joined to the old ones.
@@ -138,9 +191,14 @@ object MirzaWordReports {
         val next = UUID.randomUUID().toString()
         // One write: the switch, the new id and the waiting request are on disk together (C2 review 2, findings 4, 6).
         val waiting = if (endpoint.isEmpty()) pendingDeletions(context) else pendingDeletions(context) + old
-        prefs(context).edit().putBoolean(PREF_ON, false).putString(PREF_ID, next).putStringSet(PREF_DELETE_PENDING, waiting)
-            .putLong(PREF_DELETE_ASKED, System.currentTimeMillis()).apply()
+        val edit = prefs(context).edit().putBoolean(PREF_ON, false).putString(PREF_ID, next).putStringSet(PREF_DELETE_PENDING, waiting)
+            .putLong(PREF_DELETE_ASKED, System.currentTimeMillis())
+        // The misses are kept on their own server: it is asked too, and they stay off until the person turns them on again.
+        if (misses != null) edit.putBoolean(PREF_MISSES, false)
+            .putStringSet(PREF_MISS_DELETE_PENDING, prefs(context).getStringSet(PREF_MISS_DELETE_PENDING, null).orEmpty() + old)
+        edit.apply()
         reporter?.requestDeletion(old, next)
+        misses?.requestDeletion(old, next)
         sync(context)
     }
 
@@ -153,21 +211,34 @@ object MirzaWordReports {
      * [onAnswered] takes the card away.
      */
     fun consentCard(activity: Activity, onAnswered: () -> Unit): View? {
-        if (!shown || !cardDue(wasAsked(activity))) return null
-        return activity.card {
-            addView(activity.text(TITLE, MirzaTokens.Type.subtitle1))
-            addView(activity.text(CARD_BODY, MirzaTokens.Type.body2, MirzaTokens.textSecondary),
-                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
-            addView(LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(activity.primaryButton(AGREE) { setOn(activity, true); onAnswered() }.apply { contentDescription = AGREE },
-                    LinearLayout.LayoutParams(0, WRAP, 1f))
-                addView(activity.secondaryButton(NO) { answerNotice(activity, false); onAnswered() }.apply { contentDescription = NO },
-                    LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = activity.dp(8) })
-            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
-            addView(activity.textButton(MORE) { activity.startActivity(Intent(activity, MirzaWordsConsentActivity::class.java)) }.apply { contentDescription = MORE },
-                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+        if (shown && cardDue(wasAsked(activity))) return noticeCard(activity, TITLE, CARD_BODY, AGREE, Intent(activity, MirzaWordsConsentActivity::class.java)) { on ->
+            if (on) setOn(activity, true) else answerNotice(activity, false)
+            onAnswered()
         }
+        // A test build, once the first notice is answered and word reports are on: the misses notice, until it is answered.
+        if (missesCardDue(missesShown, isOn(activity), missesAsked(activity))) return noticeCard(activity, MISS_TITLE, MISS_CARD_BODY, MISS_AGREE, missesNotice(activity)) { on ->
+            setMisses(activity, on)
+            onAnswered()
+        }
+        return null
+    }
+
+    /** The misses notice shows only where they can be recorded, with word reports on, until it is answered. */
+    fun missesCardDue(build: Boolean, wordsOn: Boolean, asked: Boolean): Boolean = build && wordsOn && !asked
+
+    private fun noticeCard(activity: Activity, title: String, body: String, agree: String, more: Intent, answer: (Boolean) -> Unit): View = activity.card {
+        addView(activity.text(title, MirzaTokens.Type.subtitle1))
+        addView(activity.text(body, MirzaTokens.Type.body2, MirzaTokens.textSecondary),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(activity.primaryButton(agree) { answer(true) }.apply { contentDescription = agree },
+                LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(activity.secondaryButton(NO) { answer(false) }.apply { contentDescription = NO },
+                LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = activity.dp(8) })
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(12) })
+        addView(activity.textButton(MORE) { activity.startActivity(more) }.apply { contentDescription = MORE },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(4) })
     }
 
     /** The card's words: what goes, what never goes, and that it is kept apart from the name. */
@@ -184,6 +255,21 @@ object MirzaWordReports {
     )
     val AGREE get() = tr("باشه", "OK")
     val DECLINE get() = tr("مخالفم", "I disagree")
+
+    // The misses notice (owner, 1 Jan 2027; the text waits for the owner's approval). It names every item that goes:
+    // the first notice says no full text is sent, and a changed dictation is a stretch of text.
+    val MISS_TITLE get() = tr("نسخه‌ی آزمایشی: کیبورد کجا کمکتان نکرد؟", "Test version: where did the keyboard not help you?")
+    val MISS_CARD_BODY get() = tr("این نسخه‌ی آزمایشی کیبورد است. اگر موافق باشید، هر جا کیبورد کمکتان نکرد همان مورد بدون نام و شماره‌ی شما برای ما فرستاده می‌شود: واژه‌ای که پیشنهاد نشد، واژه‌ای که با کشیدن انگشت اشتباه نوشته شد، و تکه‌ای از متن دیکته که با کلیدها عوضش کردید. این تکه می‌تواند چند جمله باشد.", "This is a test version of the keyboard. If you agree, wherever the keyboard did not help you, that item is sent to us without your name or number: a word that was not offered, a word a swipe wrote wrong, and a stretch of dictated text you changed with the keys. That stretch can be several sentences.")
+    val MISS_BODY get() = listOf(
+        tr("این نسخه‌ی آزمایشی کیبورد است. می‌خواهیم ببینیم کیبورد کجا کمکتان نکرد تا همان‌جا را درست کنیم. اگر موافق باشید، این چهار مورد به سرور آزمایشی میرزا فرستاده می‌شود:", "This is a test version of the keyboard. We want to see where the keyboard did not help you, so that we fix exactly that. If you agree, these four items are sent to Mirza's trial server:"),
+        tr("۱. واژه‌ای که خودتان با کلیدها نوشتید و کیبورد هیچ‌وقت پیشنهادش نکرد: همان واژه، و واژه‌هایی که نوار پیشنهاد هنگام نوشتنش نشان می‌داد.", "1. A word you wrote with the keys that the keyboard never offered: that word, and the words the suggestion bar showed while you wrote it."),
+        tr("۲. واژه‌ای که کیبورد دیر پیشنهاد کرد، یعنی بعد از حرف پنجم: همان واژه، و واژه‌هایی که نوار پیشنهاد هنگام نوشتنش نشان می‌داد.", "2. A word the keyboard offered late, that is after the fifth letter: that word, and the words the suggestion bar showed while you wrote it."),
+        tr("۳. واژه‌ای که با کشیدن انگشت نوشتید و کیبورد اشتباه نوشت: واژه‌ای که کیبورد نوشت، واژه‌های دیگری که پیشنهاد داد، واژه‌ای که به جایش گذاشتید، و مسیر انگشتتان روی کلیدها.", "3. A word you swiped that the keyboard wrote wrong: the word it wrote, the other words it offered, the word you put in its place, and the path of your finger over the keys."),
+        tr("۴. متن دیکته‌ای که بعد با کلیدها عوضش کردید: همان تکه از متن، پیش از تغییر و پس از آن. این تکه می‌تواند چند جمله باشد. اگر دیکته چیزی ننوشت و خودتان با کلیدها نوشتید، آنچه به جایش نوشتید هم فرستاده می‌شود (تا ۲۰۰ حرف). رقم‌ها پوشانده می‌شوند و تکه‌ای که ایمیل یا نشانی سایت دارد فرستاده نمی‌شود.", "4. Dictated text you then changed with the keys: that stretch of text, before the change and after it. The stretch can be several sentences. If dictation wrote nothing and you wrote with the keys yourself, what you wrote in its place is sent too (up to 200 characters). Digits are masked, and a stretch with an e-mail or a web address is not sent."),
+        tr("این موردها بدون نام، شماره و حساب شما و فقط با یک شناسه‌ی تصادفی فرستاده می‌شوند و حداکثر ۹۰ روز نگه داشته می‌شوند. صدا، متن کامل کادر و کلیپ‌بورد فرستاده نمی‌شود. در حالت خصوصی و در کادر رمز، کد، کارت، تلفن، نشانی و ایمیل چیزی برداشته نمی‌شود.", "These items are sent without your name, number or account, only with a random id, and are kept for at most 90 days. Audio, the field's full text and the clipboard are not sent. Nothing is taken in private mode or in password, code, card, phone, address and e-mail fields."),
+        tr("اگر «مخالفم» را بزنید، هیچ‌کدام از این چهار مورد فرستاده نمی‌شود و بقیه‌ی کیبورد مثل قبل کار می‌کند. هر وقت خواستید، در «حریم خصوصی» خاموشش کنید یا پاک شدن داده‌هایتان را بخواهید.", "If you tap \"I disagree\", none of these four items is sent and the rest of the keyboard works as before. Whenever you like, turn it off under \"Privacy\" or ask for your data to be deleted."),
+    )
+    val MISS_AGREE get() = tr("موافقم", "I agree")
 }
 
 /**
@@ -191,7 +277,7 @@ object MirzaWordReports {
  * request is never cancelled. [eventsWanted] is asked once the events call can be cancelled: a «نه» that came between
  * the reporter's last check and that moment found no call to stop, so the call is stopped here (C2 review 2, finding 4).
  */
-internal class WordUploader(private val http: OkHttpClient, private val eventsWanted: () -> Boolean) {
+internal class WordUploader(private val http: OkHttpClient, private val dropRefused: Boolean = false, private val eventsWanted: () -> Boolean) {
     private val json = "application/json; charset=utf-8".toMediaType()
     private val eventsCall = java.util.concurrent.atomic.AtomicReference<okhttp3.Call?>()
 
@@ -203,10 +289,30 @@ internal class WordUploader(private val http: OkHttpClient, private val eventsWa
             eventsCall.set(call)
             if (!eventsWanted()) call.cancel()
         }
-        try { return call.execute().use { it.isSuccessful } } finally { if (events) eventsCall.compareAndSet(call, null) }
+        try {
+            return call.execute().use {
+                // The misses only: when a request went, how many of each kind and what the server said (never the body), for support.
+                if (dropRefused) app.getmirza.qalam.AppLog.d("misses", (if (events) "batch " + KINDS.joinToString(" ") { k -> "$k=${body.split("\"kind\":\"$k\"").size - 1}" } else "delete") + " status=${it.code}")
+                it.isSuccessful || (events && refused(it.code))
+            }
+        } finally { if (events) eventsCall.compareAndSet(call, null) }
+    }
+
+    /**
+     * The misses' server said the batch is too large or not valid (413, 422): the same batch would be refused again,
+     * so it is dropped, and counted (the status only) so a build that writes refused batches shows.
+     */
+    private fun refused(status: Int): Boolean {
+        if (!dropRefused || (status != 413 && status != 422)) return false
+        app.getmirza.qalam.Monitoring.event("keyboard_miss_refused", mapOf("status" to status))
+        return true
     }
 
     fun cancel() { eventsCall.getAndSet(null)?.cancel() }
+
+    private companion object {
+        val KINDS = listOf("no_offer", "swipe_fix", "voice_fix")
+    }
 }
 
 /** The first-run disclosure (spec ا۶ (2)): one short page, «موافقم» turns word reports on, «نه، ممنون» leaves them off. */
@@ -217,14 +323,16 @@ class MirzaWordsConsentActivity : Activity() {
         Appearance.styleBars(window, dark)
         window.statusBarColor = MirzaTokens.background
         window.navigationBarColor = MirzaTokens.background
+        misses = intent?.getBooleanExtra(MISSES, false) == true
+        val agree = if (misses) MirzaWordReports.MISS_AGREE else MirzaWordReports.AGREE
         val page = scrollPage {
-            addView(pageHeader(MirzaWordReports.TITLE, null))
+            addView(pageHeader(if (misses) MirzaWordReports.MISS_TITLE else MirzaWordReports.TITLE, null))
             addView(card {
-                for (paragraph in MirzaWordReports.BODY) {
+                for (paragraph in if (misses) MirzaWordReports.MISS_BODY else MirzaWordReports.BODY) {
                     addView(text(paragraph, MirzaTokens.Type.body1), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(10) })
                 }
             })
-            addView(primaryButton(MirzaWordReports.AGREE) { choose(true) }.apply { contentDescription = MirzaWordReports.AGREE }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+            addView(primaryButton(agree) { choose(true) }.apply { contentDescription = agree }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
             addView(textButton(MirzaWordReports.DECLINE) { choose(false) }.apply { contentDescription = MirzaWordReports.DECLINE }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
         }
         val root = FrameLayout(this).apply { setBackgroundColor(MirzaTokens.background) }
@@ -235,12 +343,19 @@ class MirzaWordsConsentActivity : Activity() {
         }
         root.addView(page, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(root)
-        app.getmirza.qalam.Monitoring.screen("keyboard_words_consent")
+        app.getmirza.qalam.Monitoring.screen(if (misses) "keyboard_misses_consent" else "keyboard_words_consent")
     }
 
+    /** This page is the misses notice ([MISSES]): its answer changes only them. */
+    private var misses = false
+
     private fun choose(on: Boolean) {
-        MirzaWordReports.answerNotice(this, on)
+        if (misses) MirzaWordReports.setMisses(this, on) else MirzaWordReports.answerNotice(this, on)
         finish()
+    }
+
+    companion object {
+        const val MISSES = "misses"
     }
 
 }

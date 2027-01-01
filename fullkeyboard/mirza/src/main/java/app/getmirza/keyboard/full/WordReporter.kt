@@ -30,6 +30,10 @@ import java.util.concurrent.Executor
  * an id it was not kept for. The uploader asks [eventsWanted] once its call can be cancelled, which closes the gap
  * between the last check here and the call. The waiting delete requests are saved in the order they change.
  * Plain Kotlin, so JVM tests cover it (WordReporterTest); the app's wiring is [MirzaWordReports].
+ *
+ * Misses (owner, 1 Jan 2027): a second reporter of this class, with [path] "misses", sends the places the keyboard did
+ * not serve the person ([reportMiss], built by [MirzaMisses]) to its own address. Consent, generations, the cap and the
+ * delete requests are the same code; it has its own notice and is on only in a test build ([MirzaWordReports.misses]).
  */
 class WordReporter(
     private val endpoint: String,
@@ -47,6 +51,10 @@ class WordReporter(
     private val saveDeletions: (Set<String>) -> Unit = {},
     /** Runs [send] again later after a failed delete request (the app waits some minutes); no-op in tests. */
     private val retryLater: (Runnable) -> Unit = {},
+    /** The events go to [endpoint]/[path]: "events" (corrections) or "misses". */
+    private val path: String = "events",
+    /** Sent with every batch when not empty: the build that saw the misses. */
+    private val appVersion: String = "",
 ) {
     private val lock = Any()
 
@@ -59,7 +67,8 @@ class WordReporter(
         RESTORE("restore"),
     }
 
-    private class Event(val kind: Kind, val typed: String, val suggested: String, val chosen: String, val at: Long, val generation: Int)
+    /** [raw]: a miss, its JSON object already built; the three words are empty then. */
+    private class Event(val kind: Kind, val typed: String, val suggested: String, val chosen: String, val at: Long, val generation: Int, val raw: String? = null)
 
     /** The person said «موافقم» and the switch is on. Every change starts a new generation; off drops what waits. */
     @Volatile var consented = false
@@ -139,14 +148,21 @@ class WordReporter(
         }
     }
 
-    private fun keep(kind: Kind, typed: String, suggested: String, chosen: String, field: FieldKind, privateMode: Boolean): Boolean {
+    /**
+     * One miss ([MirzaMisses] built [json] and checked its words); true when it was kept for sending. The same
+     * refusals as a correction; the caller answers for where the words came from. Constant time: the typing thread.
+     */
+    fun reportMiss(json: String, field: FieldKind, privateMode: Boolean): Boolean =
+        keep(Kind.PICK, "", "", "", field, privateMode, json)
+
+    private fun keep(kind: Kind, typed: String, suggested: String, chosen: String, field: FieldKind, privateMode: Boolean, raw: String? = null): Boolean {
         if (!active || privateMode || field != FieldKind.TEXT) return false
-        if (!isWord(typed) || !isWord(suggested) || !isWord(chosen)) return false
+        if (raw == null && (!isWord(typed) || !isWord(suggested) || !isWord(chosen))) return false
         val start: Boolean
         synchronized(lock) {
             if (!consented) return false
             if (queue.size >= cap) queue.removeFirst()
-            queue.addLast(Event(kind, typed, suggested, chosen, now(), generation))
+            queue.addLast(Event(kind, typed, suggested, chosen, now(), generation, raw))
             start = queue.size >= batch && !sending
             if (start) sending = true
         }
@@ -248,7 +264,7 @@ class WordReporter(
             // Checked again just before the call: «نه» may have come after the batch was taken.
             val go = synchronized(lock) { (consented && generation == gen).also { if (it) flightGeneration = gen } }
             if (!go) return true
-            val taken = safeUpload("$endpoint/events", body(id, events))
+            val taken = safeUpload("$endpoint/$path", body(id, events))
             synchronized(lock) {
                 flightGeneration = -1
                 // Offline or refused: back in front, keeping only the newest [cap], and only into its own generation.
@@ -259,6 +275,23 @@ class WordReporter(
     }
 
     private fun safeUpload(url: String, body: String) = runCatching { upload(url, body) }.getOrDefault(false)
+
+    private fun body(id: String, events: List<Event>) = buildString {
+        append("{\"report_id\":\"").append(json(id))
+        if (appVersion.isNotEmpty()) append("\",\"app_version\":\"").append(json(appVersion))
+        append("\",\"events\":[")
+        events.forEachIndexed { i, e ->
+            if (i > 0) append(',')
+            if (e.raw != null) append(e.raw) else {
+                append("{\"kind\":\"").append(e.kind.wire)
+                append("\",\"typed\":\"").append(json(e.typed))
+                append("\",\"suggested\":\"").append(json(e.suggested))
+                append("\",\"chosen\":\"").append(json(e.chosen))
+                append("\",\"at\":").append(e.at).append('}')
+            }
+        }
+        append("]}")
+    }
 
     companion object {
         const val BATCH = 20
@@ -274,19 +307,6 @@ class WordReporter(
                 return false
             }
             return true
-        }
-
-        private fun body(id: String, events: List<Event>) = buildString {
-            append("{\"report_id\":\"").append(json(id)).append("\",\"events\":[")
-            events.forEachIndexed { i, e ->
-                if (i > 0) append(',')
-                append("{\"kind\":\"").append(e.kind.wire)
-                append("\",\"typed\":\"").append(json(e.typed))
-                append("\",\"suggested\":\"").append(json(e.suggested))
-                append("\",\"chosen\":\"").append(json(e.chosen))
-                append("\",\"at\":").append(e.at).append('}')
-            }
-            append("]}")
         }
 
         /** A JSON string's inside: quotes, backslashes and control characters escaped. */

@@ -30,6 +30,7 @@ object MirzaPrivacyPage {
     val CONTACTS get() = tr("نام مخاطبین در پیشنهادها", "Contact names in suggestions")
     val QUALITY get() = tr("آمار کیفیت تایپ و دیکته", "Typing and dictation quality statistics")
     val WORDS get() = tr("فرستادن واژه‌ها برای بهتر شدن کیبورد", "Send words to improve the keyboard")
+    val MISSES get() = tr("فرستادن جاهایی که کیبورد کمک نکرد (نسخه‌ی آزمایشی)", "Send where the keyboard did not help (test version)")
     val DELETE get() = tr("درخواست پاک شدن داده‌هایم", "Ask to delete my data")
     val POLICY get() = tr("متن کامل سیاست حریم خصوصی", "Full privacy policy")
 
@@ -50,7 +51,7 @@ object MirzaPrivacyPage {
         addView(activity.text(MirzaPrivacy.PRIVATE_NOTE, MirzaTokens.Type.body2, MirzaTokens.textSecondary))
 
         addView(header(activity, tr("چه چیزی کجا می‌رود", "What goes where")))
-        for (line in MirzaPrivacy.lines(MirzaWordReports.shown)) addView(line(activity, line))
+        for (line in MirzaPrivacy.lines(MirzaWordReports.shown, MirzaWordReports.missesShown)) addView(line(activity, line))
 
         addView(header(activity, tr("انتخاب شما", "Your choices")))
         addView(ToggleRow(activity, USAGE, tr("فقط شمار و زمان، هرگز متن شما", "Counts and timings only, never your text")).apply {
@@ -102,6 +103,16 @@ object MirzaPrivacyPage {
                 // Back from the disclosure: the switch shows the answer given there.
                 viewTreeObserver.addOnWindowFocusChangeListener { focused -> if (focused) isChecked = MirzaWordReports.isOn(activity) }
             })
+            // A test build: the misses, off until their own notice is accepted; off with the word switch off.
+            if (MirzaWordReports.missesShown) addView(ToggleRow(activity, MISSES, tr("واژه‌ی پیشنهادنشده، کشیدن اشتباه و متن دیکته‌ای که عوض کردید", "A word not offered, a wrong swipe and dictated text you changed")).apply {
+                fun on() = MirzaWordReports.missesOn(activity) && MirzaWordReports.isOn(activity)
+                isChecked = on()
+                onChange = { on ->
+                    if (on) isChecked = false
+                    MirzaWordReports.missesSwitchTapped(activity, on)
+                }
+                viewTreeObserver.addOnWindowFocusChangeListener { focused -> if (focused) isChecked = on() }
+            })
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -112,7 +123,7 @@ object MirzaPrivacyPage {
                 setOnClickListener {
                     MirzaWordReports.requestDeletion(activity)
                     (parent as? LinearLayout)?.let { list ->
-                        (0 until list.childCount).map(list::getChildAt).filterIsInstance<ToggleRow>().firstOrNull { it.contentDescription == WORDS }?.isChecked = false
+                        (0 until list.childCount).map(list::getChildAt).filterIsInstance<ToggleRow>().filter { it.contentDescription == WORDS || it.contentDescription == MISSES }.forEach { it.isChecked = false }
                     }
                     Toast.makeText(activity, tr("درخواست ثبت شد؛ فرستادن واژه‌ها خاموش شد.", "Request recorded; word sending is off."), Toast.LENGTH_LONG).show()
                 }

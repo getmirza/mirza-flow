@@ -23,6 +23,10 @@ class MirzaRedoProbe {
     private var erased: Word? = null
     private var erasedAt = 0L
 
+    /** The erased word the last [finished] answered for (memory only; [MirzaMisses] reads a swipe's from it). */
+    var replaced: String? = null
+        private set
+
     /**
      * A word is finished: [written] is in the field, [typed] is what the keys held, [offered] is the strip's words.
      * Returns the answer for the erased word this one replaces, or null when nothing was erased.
@@ -37,6 +41,7 @@ class MirzaRedoProbe {
         if (old == null && word == last?.written) return null
         last = Word(origin, word, typed, others(offered, word, typed))
         if (old == null) return null
+        replaced = old.written
         val place = old.others.indexOf(word)
         val outcome = when {
             word == old.written -> Outcome.SAME
