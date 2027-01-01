@@ -50,23 +50,25 @@ class MirzaCardGuardTest {
     }
 
     @Test
-    fun `a card number in a browser warns about the address`() {
+    fun `a card number in a browser stays quiet, there is no sign of risk`() {
         writeIn("com.android.chrome", card)
-        assertEquals(MirzaCardGuard.message(MirzaCardGuard.Reason.BROWSER), kb.service.cardWarning)
+        assertNull(kb.service.cardWarning)
     }
 
     @Test
     fun `the server can switch the warning off`() {
         app.getmirza.qalam.RemoteFlags.values = mapOf("risk_warning" to false)
+        install("com.example.sana", "com.google.android.packageinstaller")
         try {
-            writeIn("com.android.chrome", card)
+            writeIn("com.example.sana", card)
             assertNull(kb.service.cardWarning)
         } finally { app.getmirza.qalam.RemoteFlags.values = emptyMap() }
     }
 
     @Test
-    fun `other numbers in a browser stay quiet`() {
-        writeIn("com.android.chrome", "1234567812345678")
+    fun `other numbers stay quiet`() {
+        install("com.example.sana", "com.google.android.packageinstaller")
+        writeIn("com.example.sana", "1234567812345678")
         assertNull(kb.service.cardWarning)
     }
 
@@ -99,7 +101,8 @@ class MirzaCardGuardTest {
         kb.start()
         writeIn("com.example.sana", card)
         assertNull(kb.service.cardWarning)
-        writeIn("com.android.chrome", card)
-        assertEquals("closed for one app only", MirzaCardGuard.message(MirzaCardGuard.Reason.BROWSER), kb.service.cardWarning)
+        install("com.example.other", "com.google.android.packageinstaller")
+        writeIn("com.example.other", card)
+        assertEquals("closed for one app only", MirzaCardGuard.message(MirzaCardGuard.Reason.OUTSIDE_STORE), kb.service.cardWarning)
     }
 }

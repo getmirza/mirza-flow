@@ -3290,10 +3290,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         beforeWordReader().execute {
             var reason: MirzaCardGuard.Reason? = null
             if (kind == FieldKind.PASSWORD || kind == FieldKind.CARD) {
-                reason = when {
-                    browser -> MirzaCardGuard.Reason.BROWSER_PASSWORD.takeIf { kind == FieldKind.PASSWORD }
-                    else -> MirzaCardGuard.reason(this, target)
-                }
+                reason = MirzaCardGuard.reason(this, target)
             }
             // A sign-in is for an app's own fields only: a web page inside any app may be anybody's.
             val login = if (browser || web) null else MirzaVault.login(this, target)

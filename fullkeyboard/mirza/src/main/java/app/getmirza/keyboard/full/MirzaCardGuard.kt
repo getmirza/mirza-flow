@@ -12,14 +12,15 @@ import androidx.core.os.UserManagerCompat
 import app.getmirza.qalam.tr
 
 /**
- * A warning before a bank card is given away (owner, 26 Dec 2026). The keyboard cannot see a page's address, but it
- * sees that a card number was written, and where: in a browser (a copied gateway behind a text-message link) or in an
- * app that no store installed (the fake «ابلاغیه» apps). Looked at on the phone only; nothing is sent, and only which warning was closed is kept.
+ * A warning before a bank card or a password is given to an app that no store installed (the fake «ابلاغیه» apps).
+ * Only when there is a sign of risk (owner, 1 Jan 2027): a browser gets no warning, because the keyboard cannot see
+ * a page's address and a true payment page looks the same to it as a copied one. Looked at on the phone only; nothing
+ * is sent, and only which warning was closed is kept.
  */
 object MirzaCardGuard {
     // Only ever about the app being typed in (owner, 26 Dec 2026): another app is never named or judged from here.
 
-    enum class Reason { BROWSER, OUTSIDE_STORE, BROWSER_PASSWORD }
+    enum class Reason { OUTSIDE_STORE }
 
     fun isBrowser(app: String) = app in BROWSERS
 
@@ -69,8 +70,7 @@ object MirzaCardGuard {
 
     /** Why a card number written in [app] is worth a warning, or null. An app Android will not describe gets none. */
     fun reason(context: Context, app: String): Reason? {
-        if (app == context.packageName) return null
-        if (app in BROWSERS) return Reason.BROWSER
+        if (app == context.packageName || app in BROWSERS) return null
         return runCatching {
             val pm = context.packageManager
             val info = pm.getApplicationInfo(app, 0)
@@ -86,8 +86,6 @@ object MirzaCardGuard {
 
     // Owner, 31 Dec 2026: the long ones were not understood. One short line: the danger, then what to do.
     fun message(reason: Reason): String = when (reason) {
-        Reason.BROWSER -> tr("مراقب درگاه جعلی باشید: نشانی باید shaparak.ir باشد.", "Fake gateway? The address must end in shaparak.ir.")
-        Reason.BROWSER_PASSWORD -> tr("از لینک پیامک آمده‌اید؟ رمز ننویسید.", "Came from a text-message link? Don't type it.")
         Reason.OUTSIDE_STORE -> tr("این برنامه ناشناس است؛ رمز ننویسید.", "Unknown app. Don't type a password.")
     }
 }
