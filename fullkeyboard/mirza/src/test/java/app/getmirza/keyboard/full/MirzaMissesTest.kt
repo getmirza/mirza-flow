@@ -214,6 +214,8 @@ class MirzaMissesTest {
 
     @Test fun `voice gave nothing - what the keys wrote in its place, up to 200 letters, and only while it grows`() {
         val fix = watch("قبلی ", dictation = "")
+        fix.seen("قبلی متنی که خود برنامه گذاشت", 1_000) // no key yet: not the person's
+        fix.keyed()
         fix.seen("قبلی سلام", 2_000)
         fix.seen("قبلی سلام خوبی", 5_000)
         fix.seen("", 6_000) // sent
@@ -225,6 +227,7 @@ class MirzaMissesTest {
         val silent = watch("", dictation = "")
         assertEquals("nothing typed either: the failure alone", "", silent.take()!!.after)
         val long = watch("", dictation = "")
+        long.keyed()
         long.seen("ب".repeat(500), 2_000)
         assertEquals(200, long.take()!!.after.length)
     }

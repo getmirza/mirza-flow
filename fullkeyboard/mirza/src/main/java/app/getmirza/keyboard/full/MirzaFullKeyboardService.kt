@@ -760,6 +760,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
             cardRow?.hide()
             cardWarned = false
             vaultRow?.hide()
+            // The misses: what was last read of the old field is reported; the new one is never read for it.
+            mainHandler.removeCallbacks(voiceSeen)
+            voiceFix.take()?.let { reportMiss(MirzaMisses.voiceFix(it.before, it.after, it.ms, MirzaMisses.lang(currentLanguage), System.currentTimeMillis())) }
+            missReset()
         }
         // Phone evidence, 19 Dec 2026 (Bale): Send empties the field and restarts the input with an empty selection; no
         // selection report with the old text comes. Same field, text was there, now empty, symbols page: letters back.
@@ -1258,6 +1262,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
         // Another key ends the whole-word backspace; a separator may start a new one (an auto-correction).
         if (primaryCode != KeyCodes.DELETE) lastWord.clear()
         countKey(primaryCode)
+        voiceFix.keyed()
         // Enter is not typing: a fresh copy stays offered after it (owner, 8 Dec), and one typing moved aside returns.
         if (primaryCode != KeyCodes.ENTER) clip?.onTyping() else clip?.onEnter()
         shots?.shots?.onTyping()
@@ -4634,7 +4639,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 kb.minWidth, kb.height,
             )
         }
-        missSwipe = Swiped(word, offered, path, missKeys)
+        missSwipe = Swiped(word, offered.filter { w -> savedOffers.none { it.label == w } }, path, missKeys)
     }
 
     /** The person put [chosen] in the place of the swiped word [written]: by a word of the bar, another swipe or the keys. */
@@ -4646,7 +4651,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** The field's whole text and the cursor in one read; null: the app does not say, text is selected, or it is long. */
     private fun missField(): Pair<String, Int>? = runCatching {
-        val e = editConnection?.getExtractedText(ExtractedTextRequest(), 0) ?: return null
+        val e = editConnection?.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = MISS_FIELD_LIMIT }, 0) ?: return null
         val text = e.text ?: return null
         if (e.startOffset != 0 || e.selectionStart != e.selectionEnd || e.selectionEnd !in 0..text.length || text.length > MISS_FIELD_LIMIT) null
         else text.toString() to e.selectionEnd
@@ -4661,8 +4666,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
 
     /** The person is on the keys: the last dictation is marked where the field holds it. One read, never on a key. */
     private fun voiceMark() {
-        if (missOut == null) return
-        val field = missField()?.takeIf { mayReportWord() } ?: return voiceFix.reset()
+        if (missOut == null || !voiceFix.pending) return
+        // The gate first: a field that reports nothing is never read.
+        if (!mayReportWord()) return voiceFix.reset()
+        val field = missField() ?: return voiceFix.reset()
         voiceFix.toKeys(field.first, field.second)
     }
 

@@ -206,7 +206,14 @@ class MirzaVoiceFix {
         var after: String? = null
         var ms = 0L
         var closed = false
+        var keyed = false
     }
+
+    /** A dictation waits to be marked. */
+    val pending: Boolean get() = dictated != null
+
+    /** A key was pressed since the mark: only then is a text in an empty dictation's place the person's own. */
+    fun keyed() { mark?.keyed = true }
 
     private var dictated: String? = null
     private var dictatedAt = 0L
@@ -244,7 +251,8 @@ class MirzaVoiceFix {
         if (end < m.start || !field.startsWith(m.head, m.start - m.head.length)) return close(m)
         var after = field.substring(m.start, end).trim()
         if (m.before.isEmpty()) {
-            // Voice gave nothing: what the keys write in its place, while it only grows.
+            // Voice gave nothing: what the keys write in its place, while it only grows. Never a text the app put there.
+            if (!m.keyed) return
             val had = m.after
             when {
                 after.isEmpty() -> if (had != null) close(m)
