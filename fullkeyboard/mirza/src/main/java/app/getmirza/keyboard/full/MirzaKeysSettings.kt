@@ -137,7 +137,8 @@ class MirzaLanguageVoiceRow(private val activity: Activity, private val language
         val ready = supported && voice.ready(activity)
         val running = if (supported && !ready) voice.running(activity) else null
         view.text = text(supported, ready, running != null, running?.fraction?.let { (it * 100f).toInt().coerceIn(0, 100) },
-            if (supported) voice.error(activity) else null, voice.wanted(activity), if (supported && !ready) voice.mb(activity) else 0)
+            if (supported) voice.error(activity) else null, voice.wanted(activity), if (supported && !ready) voice.mb(activity) else 0,
+            waitsForWifi = voice.waitsForWifi(activity) && MirzaEnglishOffer.metered(activity))
         val tap = supported && !ready && running == null
         view.setTextColor(if (tap) MirzaTokens.Accent.primary else MirzaTokens.textSecondary)
         view.setOnClickListener(if (tap) View.OnClickListener { voice.download(activity, wifiOnly = false, surface = "languages"); refresh() } else null)
@@ -145,11 +146,12 @@ class MirzaLanguageVoiceRow(private val activity: Activity, private val language
     }
 
     companion object {
-        fun text(supported: Boolean, ready: Boolean, downloading: Boolean, percent: Int?, error: String?, wanted: Boolean, mb: Int): String = app.getmirza.qalam.Dates.persianDigits(when {
+        fun text(supported: Boolean, ready: Boolean, downloading: Boolean, percent: Int?, error: String?, wanted: Boolean, mb: Int, waitsForWifi: Boolean = false): String = app.getmirza.qalam.Dates.persianDigits(when {
             !supported -> tr("مدل صوتی این زبان برای این گوشی نیست.", "There is no voice model of this language for this phone.")
             ready -> tr("مدل صوتی آماده است؛ بدون اینترنت دیکته کنید.", "Voice model ready; dictate without internet.")
             downloading -> if (percent == null) tr("در حال دانلود مدل صوتی…", "Downloading the voice model…") else tr("دانلود مدل صوتی: $percent٪", "Voice model: $percent%")
             error != null -> tr("مدل صوتی دانلود نشد: $error تلاش دوباره", "Voice model not downloaded: $error Try again")
+            waitsForWifi -> tr("مدل صوتی ($mb مگابایت) با وای‌فای دانلود می‌شود؛ برای دانلود الان بزنید", "The voice model ($mb MB) downloads on Wi-Fi; tap to download now")
             wanted -> tr("مدل صوتی در صف دانلود است…", "The voice model is queued…")
             else -> tr("دانلود مدل صوتی برای دیکته‌ی بدون اینترنت ($mb مگابایت)", "Download the voice model to dictate without internet ($mb MB)")
         })
@@ -741,6 +743,7 @@ object MirzaKeysSettings {
                     // The layout is in the app; the word list is downloaded now (typing never waits for it).
                     if (dict != null) if (on) MirzaLanguageDicts.request(activity, dict) else MirzaLanguageDicts.release(activity, dict)
                     val code = MirzaLanguages.code(language.id)
+                    if (on && code != null) MirzaVoices.of(code).switchedOn(activity, "language_on")
                     if (!on && code != null) Thread({ runCatching { MirzaVoices.release(activity, code) } }, "mirza-voice-release").start()
                     dictRows.forEach { it() }
                 }

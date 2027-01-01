@@ -180,7 +180,7 @@ class MirzaEnglishVoiceTest {
         fun row(ok: Boolean = false, downloading: Boolean = false, percent: Int? = null, error: String? = null, wanted: Boolean = false, wifiOnly: Boolean = false) =
             MirzaModelsStatus.englishVoice(ok, downloading, percent, error, wanted, wifiOnly, mb = 37)
         assertEquals("✗ نصب نشده، ۳۷ مگابایت", row())
-        assertEquals("منتظر وای‌فای؛ برای دانلود الان بزنید", row(wanted = true, wifiOnly = true))
+        assertEquals("منتظر وای‌فای (۳۷ مگابایت)؛ برای دانلود الان بزنید", row(wanted = true, wifiOnly = true))
         assertEquals("در صف دانلود…", row(wanted = true))
         assertEquals("دانلود ۴۰٪", row(downloading = true, percent = 40, wanted = true))
         assertEquals("✗ دانلود نشد", row(error = "دانلود نشد", wanted = true))
@@ -263,6 +263,30 @@ class MirzaEnglishVoiceTest {
         assertTrue(MirzaEnglishVoice.ready(context))
     }
 
+    // Owner, 1 Jan 2027: a language that is added brings its voice model with it, as its words come.
+    @Test fun `a language switched on downloads its voice by itself, on the paid line only on Wi-Fi or by a tap`() = on("fa", "tr", "de", "ps") {
+        voice("tr").switchedOn(context, "test")
+        assertEquals(listOf("tiny-tr"), started.map { it.id })
+        metered = true
+        val german = voice("de")
+        german.switchedOn(context, "test")
+        assertEquals("not on the paid line", 1, started.size)
+        assertTrue(german.waitsForWifi(context))
+        german.download(context, wifiOnly = false, surface = "test")
+        assertEquals("a tap does", listOf("tiny-tr", "tiny-de"), started.map { it.id })
+        voice("ps").switchedOn(context, "test")
+        assertEquals("Pashto has none", 2, started.size)
+    }
+
+    @Test fun `the first run queues the speech model for everyone, one file for Persian and English`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        app.getmirza.qalam.OfflineFallbackDownloads.stop(context)
+        MirzaModelsPage.begin(activity)
+        assertTrue(app.getmirza.qalam.OfflineFallbackDownloads.isQueued(context))
+        assertTrue("never the paid line by itself", app.getmirza.qalam.OfflineFallbackDownloads.isWifiOnly(context))
+        assertTrue("English comes in the same file", started.isEmpty())
+    }
+
     @Test fun `a download the person stopped does not start again by itself`() = on("fa", "tr") {
         val turkish = voice("tr")
         turkish.download(context, wifiOnly = false, surface = "test")
@@ -288,11 +312,12 @@ class MirzaEnglishVoiceTest {
     }
 
     @Test fun `the line under a language says what its voice model is doing`() {
-        fun line(supported: Boolean = true, ready: Boolean = false, downloading: Boolean = false, percent: Int? = null, error: String? = null, wanted: Boolean = false) =
-            MirzaLanguageVoiceRow.text(supported, ready, downloading, percent, error, wanted, mb = 39)
+        fun line(supported: Boolean = true, ready: Boolean = false, downloading: Boolean = false, percent: Int? = null, error: String? = null, wanted: Boolean = false, wifi: Boolean = false) =
+            MirzaLanguageVoiceRow.text(supported, ready, downloading, percent, error, wanted, mb = 39, waitsForWifi = wifi)
         assertEquals("دانلود مدل صوتی برای دیکته‌ی بدون اینترنت (۳۹ مگابایت)", line())
         assertEquals("دانلود مدل صوتی: ۴۰٪", line(downloading = true, percent = 40))
         assertEquals("مدل صوتی در صف دانلود است…", line(wanted = true))
+        assertEquals("مدل صوتی (۳۹ مگابایت) با وای‌فای دانلود می‌شود؛ برای دانلود الان بزنید", line(wanted = true, wifi = true))
         assertEquals("مدل صوتی آماده است؛ بدون اینترنت دیکته کنید.", line(ready = true))
         assertTrue(line(error = "اینترنت قطع شد.").endsWith("تلاش دوباره"))
         assertTrue(line(supported = false).contains("نیست"))

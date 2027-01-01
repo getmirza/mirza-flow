@@ -117,6 +117,14 @@ open class MirzaLanguageVoice(val language: String) {
     }
 
     /**
+     * The language was switched on: its model comes by itself, as its word list does (owner, 1 Jan 2027), on Wi-Fi; on
+     * the phone's paid line the row says the size and a tap downloads it now.
+     */
+    fun switchedOn(context: Context, surface: String) {
+        if (supported() && !ready(context) && running(context) == null && !wanted(context)) download(context, wifiOnly = true, surface = surface)
+    }
+
+    /**
      * Starts the download the person asked for, when it can start: nothing else downloads, and the line is Wi-Fi when
      * they said so. Without [asked] (a keyboard open, another download's end) it also waits for a working internet and
      * leaves a download that failed in this run to the person's own next try, so a broken link is not tried at every

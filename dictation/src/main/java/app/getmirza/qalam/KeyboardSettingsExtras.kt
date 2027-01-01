@@ -103,13 +103,16 @@ interface ModelsPage {
     /** The page's rows; [redraw] is called when a download moves on. */
     fun view(activity: Activity, redraw: () -> Unit): View
 
+    /** The first run shows the page: the speech models come by themselves, on Wi-Fi. */
+    fun begin(activity: Activity) = Unit
+
     /**
      * «دانلود و ادامه»: the next-word model starts downloading, on any network (the person asked for it). With [done],
      * «صدای من» is taken too (its model downloads, the recording opens); [done] runs once that is over.
      */
     fun download(activity: Activity, done: (() -> Unit)? = null)
 
-    /** «بعداً»: nothing is downloaded; the keyboard reminds later. */
+    /** «بعداً»: nothing more is downloaded than [begin] started; the keyboard reminds later. */
     fun later(activity: Activity)
 
     /** The page is going away; downloads go on. */

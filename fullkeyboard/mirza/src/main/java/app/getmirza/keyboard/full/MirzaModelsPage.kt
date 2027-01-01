@@ -150,7 +150,9 @@ object MirzaModelsPage : ModelsPage {
                 voice -> MirzaModelsStatus.state(true, false, "")
                 running != null && voicePercent != null -> persianDigits(tr("دانلود $voicePercent٪", "Downloading $voicePercent%"))
                 running != null -> tr("در حال دانلود…", "Downloading…")
-                voiceQueued && OfflineFallbackDownloads.isWifiOnly(activity) -> tr("منتظر وای‌فای؛ برای دانلود الان بزنید", "Waits for Wi-Fi; tap to download now")
+                voiceQueued && OfflineFallbackDownloads.isWifiOnly(activity) -> OfflineModels.downloadMb(activity, OfflineModels.current(activity)).let { mb ->
+                    persianDigits(tr("منتظر وای‌فای ($mb مگابایت)؛ برای دانلود الان بزنید", "Waits for Wi-Fi ($mb MB); tap to download now"))
+                }
                 voiceQueued -> tr("در صف دانلود…", "Queued…")
                 else -> MirzaModelsStatus.state(false, false, tr("نصب نشده", "Not installed"))
             }
@@ -323,6 +325,18 @@ object MirzaModelsPage : ModelsPage {
         wantedEn = !readyEn && runCatching { MirzaPacks.modelWanted(MirzaLmLanguage.ENGLISH) }.getOrDefault(false)
     }
 
+    /**
+     * Everyone gets the speech models of Persian and English in the first run, with an account too (owner, 1 Jan 2027).
+     * One Telegram file holds both; where they are two (a 32-bit phone) the other one follows.
+     */
+    override fun begin(activity: Activity) {
+        startVoiceModel(activity)
+        val spoken = OfflineModels.current(activity)
+        for (language in listOf("fa", "en")) MirzaVoices.of(language).let { v ->
+            if (v.supported() && v.model(activity).dir != spoken.dir) v.switchedOn(activity, "onboarding")
+        }
+    }
+
     override fun download(activity: Activity, done: (() -> Unit)?) {
         if (ready != true) MirzaPacks.downloadModelNow(activity)
         if (offeredEn && !readyEn) { MirzaPacks.downloadModelNow(activity, MirzaLmLanguage.ENGLISH); MirzaEnglishOffer.markDone(activity) }
@@ -376,7 +390,7 @@ object MirzaModelsStatus {
     fun englishVoice(ok: Boolean, downloading: Boolean, percent: Int?, error: String?, wanted: Boolean, wifiOnly: Boolean, mb: Int): String = when {
         ok || downloading -> state(ok, downloading, "", percent)
         error != null -> state(false, false, error)
-        wanted && wifiOnly -> tr("منتظر وای‌فای؛ برای دانلود الان بزنید", "Waits for Wi-Fi; tap to download now")
+        wanted && wifiOnly -> app.getmirza.qalam.Dates.persianDigits(tr("منتظر وای‌فای ($mb مگابایت)؛ برای دانلود الان بزنید", "Waits for Wi-Fi ($mb MB); tap to download now"))
         wanted -> tr("در صف دانلود…", "Queued…")
         else -> state(false, false, tr("نصب نشده، $mb مگابایت", "Not installed, $mb MB"))
     }
