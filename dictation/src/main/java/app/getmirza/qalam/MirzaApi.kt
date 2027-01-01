@@ -1050,6 +1050,12 @@ open class RealtimeSession {
     /** True when the words come from recognition on the phone, not over the network. */
     open val onDevice: Boolean get() = false
 
+    /** The phone's words are there at the stop and the server's text may take their place ([PhoneFirstSession]). */
+    open val betterTextFollows: Boolean get() = false
+
+    /** The person waits with nothing in the field: a better text that is not here soon is not worth it. */
+    open fun hurry() = Unit
+
     /**
      * The phone's speech model that decoded every text of this session so far ([onDevice]); null for the server, and
      * when it is not known or more than one model decoded.

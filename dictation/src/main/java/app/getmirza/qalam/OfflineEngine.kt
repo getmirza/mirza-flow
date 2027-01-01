@@ -174,14 +174,14 @@ object DictationEngines {
      * now, when the keyboard opens, instead of after the mic is pressed (the first words waited for the load). The
      * choice and the load run off the main thread; a loaded model returns at once ([OfflineEngine.prepare]).
      */
-    fun prepareAhead(context: Context, prefs: Prefs, signedIn: Boolean) {
+    fun prepareAhead(context: Context, prefs: Prefs, signedIn: Boolean, phoneFirst: Boolean = false) {
         if (!aheadBusy.compareAndSet(false, true)) return
         val app = context.applicationContext
         try {
             ahead.execute {
                 try {
                     val engine = chooseEngine(prefs.useOfflineModel, prefs.isOfflineModelDownloaded(), signedIn, serverUsable(app))
-                    if (engine == Engine.OFFLINE) {
+                    if (engine == Engine.OFFLINE || (phoneFirst && phoneFirstReady(app))) {
                         runCatching { OfflineEngine.get(app).prepare() }
                         runCatching { OwnVoiceStore.prepare(app) }
                     }
@@ -199,6 +199,14 @@ object DictationEngines {
      * ([RemoteFlags.DICTATION_ONLINE]). Off, the phone's engine is chosen as with no internet.
      */
     fun serverUsable(context: Context): Boolean = RemoteFlags.on(RemoteFlags.DICTATION_ONLINE) && OfflineEngine.isOnline(context)
+
+    /** The model whose live decoding failed in this run of the app: online dictation goes on without it. */
+    @Volatile private var failedLive: String? = null
+
+    /** The phone can write beside the server ([PhoneFirstSession]): a live model is on it, and it has the memory. */
+    private fun phoneFirstReady(context: Context): Boolean = RemoteFlags.on(RemoteFlags.DICTATION_PHONE_FIRST) &&
+        OfflineSetup.isReady(context) && OfflineEngine.get(context).isLive() && OfflineModels.current(context).id != failedLive &&
+        context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice != true
 
     /** Cleanup is a server call, so a dictation that ran offline skips it. */
     @Volatile var lastWasOffline = false
@@ -275,6 +283,10 @@ object DictationEngines {
         terms: () -> List<String> = { emptyList() },
         /** The person's cleanup is on for this dictation: the server cleans it (toolkit 0.1.184). */
         cleanup: Boolean = false,
+        /** The phone's live words first and the server's text when it comes in time ([PhoneFirstSession]); the full keyboard. */
+        phoneFirst: Boolean = false,
+        /** How a [phoneFirst] dictation ended, on a thread of its own: the event's numbers, and whether no credit was left. */
+        onPhoneFirst: (event: Map<String, Any?>, noCredit: Boolean) -> Unit = { _, _ -> },
     ): RealtimeSession {
         val online = OfflineEngine.isOnline(context)
         val engine = chooseEngine(
@@ -294,10 +306,32 @@ object DictationEngines {
         val offline = OfflineEngine.get(context)
         // «صدای من» gates offline and, since 15 Dec 2026, online dictation (owner: «هم رو آنلاین اعمال شه و هم رو آفلاین»).
         val gate = OwnVoiceStore.gate(context)
+        fun link(to: RealtimeListener, words: () -> List<String>) =
+            if (gate == null) api.openRealtime(sampleRate, to, languageHints, attemptId, purpose = PURPOSE_DICTATION, terms = words, cleanup = cleanup)
+            else openGated(context, api, to, gate, sampleRate, languageHints, attemptId, words, cleanup)
+        if (engine == Engine.ONLINE && phoneFirst && phoneFirstReady(context)) {
+            val model = OfflineModels.current(context)
+            return PhoneFirstSession(
+                openPhone = { phoneSession(context, it) },
+                // Too many hints are one reason the server refuses a session: a second link sends none.
+                openServer = { to, again -> link(to, if (again) ({ emptyList() }) else terms) },
+                listener = listener,
+                later = { ms, run -> voiceTimer.schedule({ run() }, ms, java.util.concurrent.TimeUnit.MILLISECONDS) },
+                serverPoor = api::livePoor,
+                phoneFailed = { failedLive = model.id },
+                settled = { end ->
+                    lastWasOffline = !end.server
+                    onPhoneFirst(mapOf(
+                        "operation_id" to attemptId, "text_from" to if (end.server) "server" else "phone", "why" to end.why,
+                        "waited_ms" to end.waitedMs, "phone_ms" to end.phoneMs, "server_ms" to end.serverMs,
+                        "phone_words" to end.phoneWords, "server_words" to end.serverWords, "links" to end.links,
+                        "model" to model.id, "language" to model.language), end.noCredit)
+                },
+            )
+        }
         return if (engine == Engine.OFFLINE && offline.isLive()) LiveOfflineSession(offline, listener, gate = gate)
         else if (engine == Engine.OFFLINE) OfflineSession(offline, listener, gate = gate)
-        else if (gate == null) api.openRealtime(sampleRate, listener, languageHints, attemptId, purpose = PURPOSE_DICTATION, terms = terms, cleanup = cleanup)
-        else openGated(context, api, listener, gate, sampleRate, languageHints, attemptId, terms, cleanup)
+        else link(listener, terms)
     }
 
     /** An online link whose final text leaves out someone else's words ([OnlineVoiceFilter]). */

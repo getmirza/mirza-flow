@@ -331,7 +331,8 @@ class DictationController(
         when {
             // The live text is already in the field: the better text takes its place only where the field is as it was left.
             e != null -> e.outcome = when {
-                text == e.text -> "same"
+                // The phone's own text is told to the keyboard even when it is the same: only the phone has it.
+                text == e.text && !origin.onDevice -> "same"
                 ports.replaceEarly(text, origin) -> "replaced"
                 else -> "dropped"
             }
@@ -411,9 +412,13 @@ class DictationController(
      */
     private fun writeEarly() {
         if (!RemoteFlags.on(RemoteFlags.DICTATION_EARLY_TEXT)) return
-        if (cancelPending || toRecentOnly || inAsyncMode || finishedViaAsync || onPhoneAttempt || session?.onDevice != false) return
-        // Only a live text of all the audio: the server heard nearly everything, and said so just now.
-        if (!progressSeen || recordedMs() - heardMs > EARLY_MAX_BEHIND_MS || ports.nowMs() - linkAliveAtMs > EARLY_MAX_BEHIND_MS) return
+        if (cancelPending || toRecentOnly || inAsyncMode || finishedViaAsync) return
+        // The phone's words that the server's text may replace are all there: no link to be behind.
+        if (session?.betterTextFollows != true) {
+            if (onPhoneAttempt || session?.onDevice != false) return
+            // Only a live text of all the audio: the server heard nearly everything, and said so just now.
+            if (!progressSeen || recordedMs() - heardMs > EARLY_MAX_BEHIND_MS || ports.nowMs() - linkAliveAtMs > EARLY_MAX_BEHIND_MS) return
+        }
         // A replayed recording: the server got the bytes in a burst, but its text starts over and is behind (review).
         if (stalls > 0 || retryCount > 0 || hintsRetried) return
         val text = cleanText(stable.shown.trim())
@@ -586,7 +591,7 @@ class DictationController(
         ports.link(
             mapOf(
                 "link_stalls" to stalls.takeIf { it > 0 },
-                "path" to if (fileWhy != null) "file" else if (onPhoneAttempt) "phone" else "live",
+                "path" to if (fileWhy != null) "file" else if (onPhoneAttempt && liveSessions.lastOrNull()?.onDevice != false) "phone" else "live",
                 "status" to status,
                 "failure_reason" to reason,
                 "connect_ms" to linkOpenMs,
@@ -1258,6 +1263,7 @@ class DictationController(
         }
         session?.end()
         writeEarly()
+        if (early == null) session?.hurry()
 
         // The server sends "finished" once it has turned all the audio into text. Recognition can run seconds behind
         // the microphone on a long dictation, so the wait grows with the length of the recording: stopping early
