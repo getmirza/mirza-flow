@@ -31,6 +31,12 @@
         <intent>
             <action android:name="android.service.notification.NotificationListenerService" />
         </intent>
+        <!-- The link opener hands a link on to the person's browser (MirzaLinkGuard). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
     </queries>
 
     <!-- The phone's lock before a kept password is filled (MirzaUnlock). -->
@@ -65,6 +71,23 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="${applicationId}" />
+            </intent-filter>
+        </activity>
+
+        <!-- The optional link opener (MirzaLinkGuard): off until the person turns it on, then offered as a browser. -->
+        <activity
+            android:name="app.getmirza.keyboard.full.MirzaLinkActivity"
+            android:enabled="false"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
             </intent-filter>
         </activity>
 
