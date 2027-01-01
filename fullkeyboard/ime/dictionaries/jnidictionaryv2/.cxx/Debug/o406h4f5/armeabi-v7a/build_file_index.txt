@@ -1,1 +1,1 @@
-/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv2/CMakeLists.txt
+/home/mahdi/rjobs/kb-float/fullkeyboard/ime/dictionaries/jnidictionaryv2/CMakeLists.txt

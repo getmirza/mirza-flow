@@ -1,4 +1,4 @@
-# Install script for directory: /home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv2
+# Install script for directory: /home/mahdi/rjobs/kb-float/fullkeyboard/ime/dictionaries/jnidictionaryv2
 
 # Set the install prefix
 if(NOT DEFINED CMAKE_INSTALL_PREFIX)
@@ -50,5 +50,5 @@ endif()
 
 string(REPLACE ";" "\n" CMAKE_INSTALL_MANIFEST_CONTENT
        "${CMAKE_INSTALL_MANIFEST_FILES}")
-file(WRITE "/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv2/.cxx/Debug/o406h4f5/x86/${CMAKE_INSTALL_MANIFEST}"
+file(WRITE "/home/mahdi/rjobs/kb-float/fullkeyboard/ime/dictionaries/jnidictionaryv2/.cxx/Debug/o406h4f5/x86/${CMAKE_INSTALL_MANIFEST}"
      "${CMAKE_INSTALL_MANIFEST_CONTENT}")

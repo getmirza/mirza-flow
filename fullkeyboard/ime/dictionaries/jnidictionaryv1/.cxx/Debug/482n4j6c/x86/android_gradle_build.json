@@ -1,19 +1,19 @@
 {
   "buildFiles": [
-    "/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/CMakeLists.txt"
+    "/home/mahdi/rjobs/kb-float/fullkeyboard/ime/dictionaries/jnidictionaryv1/CMakeLists.txt"
   ],
   "cleanCommandsComponents": [
     [
       "/opt/android-sdk/cmake/3.22.1/bin/ninja",
       "-C",
-      "/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/Debug/482n4j6c/x86",
+      "/home/mahdi/rjobs/kb-float/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/Debug/482n4j6c/x86",
       "clean"
     ]
   ],
   "buildTargetsCommandComponents": [
     "/opt/android-sdk/cmake/3.22.1/bin/ninja",
     "-C",
-    "/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/Debug/482n4j6c/x86",
+    "/home/mahdi/rjobs/kb-float/fullkeyboard/ime/dictionaries/jnidictionaryv1/.cxx/Debug/482n4j6c/x86",
     "{LIST_OF_TARGETS_TO_BUILD}"
   ],
   "libraries": {
@@ -21,7 +21,7 @@
       "toolchain": "toolchain",
       "abi": "x86",
       "artifactName": "anysoftkey_jni",
-      "output": "/home/mahdi/wt/flow-fullkb/fullkeyboard/ime/dictionaries/jnidictionaryv1/build/intermediates/cxx/Debug/482n4j6c/obj/x86/libanysoftkey_jni.so",
+      "output": "/home/mahdi/rjobs/kb-float/fullkeyboard/ime/dictionaries/jnidictionaryv1/build/intermediates/cxx/Debug/482n4j6c/obj/x86/libanysoftkey_jni.so",
       "runtimeFiles": []
     }
   },

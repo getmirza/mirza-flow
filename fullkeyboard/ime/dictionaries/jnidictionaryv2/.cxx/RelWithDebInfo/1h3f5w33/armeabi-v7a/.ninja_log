@@ -1,5 +1,5 @@
 # ninja log v5
-0	48	1797226413167892686	CMakeFiles/anysoftkey2_jni.dir/src/main/jni/source/char_utils.cpp.o	2bdfb55253eaced0
-0	140	1797226413260906477	CMakeFiles/anysoftkey2_jni.dir/src/main/jni/source/dictionary.cpp.o	c088c85a384c3b5c
-0	389	1797226413497573928	CMakeFiles/anysoftkey2_jni.dir/src/main/jni/source/com_anysoftkeyboard_dictionaries_ResourceBinaryDictionary.cpp.o	a58cbdffb712e109
-389	418	1797226413534240716	../../../../build/intermediates/cxx/RelWithDebInfo/1h3f5w33/obj/armeabi-v7a/libanysoftkey2_jni.so	b2d6a306b4c24cc9
+0	36	1798026188493725141	CMakeFiles/anysoftkey2_jni.dir/src/main/jni/source/char_utils.cpp.o	6073e4a1a6ec866b
+0	188	1798026188638897043	CMakeFiles/anysoftkey2_jni.dir/src/main/jni/source/dictionary.cpp.o	4081e48cd9483e0a
+0	499	1798026188949519317	CMakeFiles/anysoftkey2_jni.dir/src/main/jni/source/com_anysoftkeyboard_dictionaries_ResourceBinaryDictionary.cpp.o	7a66a948844716f
+500	535	1798026188990153843	../../../../build/intermediates/cxx/RelWithDebInfo/1h3f5w33/obj/armeabi-v7a/libanysoftkey2_jni.so	b2d6a306b4c24cc9

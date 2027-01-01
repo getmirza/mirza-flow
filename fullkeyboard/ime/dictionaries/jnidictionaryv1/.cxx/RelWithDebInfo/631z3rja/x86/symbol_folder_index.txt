@@ -1,1 +1,1 @@
-/home/mahdi/rjobs/kb-one-package/fullkeyboard/ime/dictionaries/jnidictionaryv1/build/intermediates/cxx/RelWithDebInfo/631z3rja/obj/x86
+/home/mahdi/rjobs/kb-float/fullkeyboard/ime/dictionaries/jnidictionaryv1/build/intermediates/cxx/RelWithDebInfo/631z3rja/obj/x86
