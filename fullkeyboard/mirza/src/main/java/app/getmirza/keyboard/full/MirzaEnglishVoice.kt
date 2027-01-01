@@ -44,7 +44,8 @@ object MirzaVoices {
         OfflineEngine.get(context).release(model)
         val kept = OfflineModels.sharing(model).any { it in left }
         Monitoring.event("language_voice_released", mapOf("language" to language, "model" to model.id, "was_spoken" to spoken, "files_kept" to kept))
-        if (!kept) voice.remove(context, reason = "language_off")
+        // Switched on again meanwhile: its new download is left alone.
+        if (!kept && language !in OfflineModels.languages(context)) voice.remove(context, reason = "language_off")
     }
 
     /** Stops [model]'s download and waits for its end: files must not go from under it. */
@@ -112,7 +113,7 @@ open class MirzaLanguageVoice(val language: String) {
         val prefs = prefs(context) ?: return
         ModelDownloads.stoppedByUser.remove(model(context).id) // asked again, also when it has to wait for its turn
         prefs.edit().putBoolean(keyWanted, true).putBoolean(keyWifiOnly, wifiOnly).apply()
-        Monitoring.event(if (language == "en") "english_voice_asked" else "language_voice_asked", mapOf("language" to language, "model" to model(context).id, "wifi_only" to wifiOnly, "surface" to surface))
+        Monitoring.event(if (language == "en") "english_voice_asked" else "language_voice_asked", mapOf("language" to language, "model" to model(context).id, "wifi_only" to wifiOnly, "surface" to surface, "by_itself" to (surface in BY_ITSELF)))
         resume(context, asked = true)
     }
 
@@ -121,7 +122,7 @@ open class MirzaLanguageVoice(val language: String) {
      * the phone's paid line the row says the size and a tap downloads it now.
      */
     fun switchedOn(context: Context, surface: String) {
-        if (supported() && !ready(context) && running(context) == null && !wanted(context)) download(context, wifiOnly = true, surface = surface)
+        if (supported() && !ready(context) && running(context) == null && !wanted(context) && OfflineFallbackDownloads.fitsPhone(context, model(context))) download(context, wifiOnly = true, surface = surface)
     }
 
     /**
@@ -158,15 +159,31 @@ open class MirzaLanguageVoice(val language: String) {
     }
 
     /** [ModelDownloads.start]. A test puts its own here. */
-    @Volatile internal var start: (Context, OfflineModelSpec) -> Boolean = ModelDownloads::start
+    @Volatile internal var start: (Context, OfflineModelSpec) -> Boolean = ::startDownload
+
+    private fun startDownload(context: Context, model: OfflineModelSpec) = ModelDownloads.start(context, model, leftWifi(context))
+
+    /** True once a download that waits for Wi-Fi is on the phone's paid line: it pauses and goes on at a later keyboard open. */
+    internal fun leftWifi(context: Context, now: () -> Long = System::currentTimeMillis): () -> Boolean {
+        var asked = 0L
+        var paid = false
+        return {
+            if (now() - asked >= 1_000) { asked = now(); paid = waitsForWifi(context) && MirzaEnglishOffer.metered(context) }
+            paid
+        }
+    }
 
     private fun prefs(context: Context): SharedPreferences? =
         if (DirectBoot.locked(context)) null else context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun clearForTests(context: Context) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-        start = ModelDownloads::start
+        start = ::startDownload
     }
 
-    private companion object { const val PREFS = "mirza_english_voice" }
+    private companion object {
+        const val PREFS = "mirza_english_voice"
+        /** The surfaces where nobody tapped «download»: the language was switched on, or the first run. */
+        val BY_ITSELF = setOf("language_on", "onboarding", "account_settings")
+    }
 }

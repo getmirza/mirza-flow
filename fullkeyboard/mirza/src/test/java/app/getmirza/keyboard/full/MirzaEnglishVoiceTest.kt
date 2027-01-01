@@ -265,16 +265,25 @@ class MirzaEnglishVoiceTest {
 
     // Owner, 1 Jan 2027: a language that is added brings its voice model with it, as its words come.
     @Test fun `a language switched on downloads its voice by itself, on the paid line only on Wi-Fi or by a tap`() = on("fa", "tr", "de", "ps") {
-        voice("tr").switchedOn(context, "test")
+        val turkish = voice("tr"); val german = voice("de"); val pashto = voice("ps") // each clears the saved asks: all before the first one
+        turkish.switchedOn(context, "test")
         assertEquals(listOf("tiny-tr"), started.map { it.id })
         metered = true
-        val german = voice("de")
         german.switchedOn(context, "test")
         assertEquals("not on the paid line", 1, started.size)
         assertTrue(german.waitsForWifi(context))
         german.download(context, wifiOnly = false, surface = "test")
         assertEquals("a tap does", listOf("tiny-tr", "tiny-de"), started.map { it.id })
-        voice("ps").switchedOn(context, "test")
+        // On Wi-Fi at the start, then out of the house: it pauses, unless the person tapped for it.
+        metered = false
+        var clock = 0L
+        val left = turkish.leftWifi(context) { clock += 2_000; clock }
+        assertFalse(left())
+        metered = true
+        assertTrue(left())
+        assertFalse("tapped for", german.leftWifi(context)())
+        assertTrue("it goes on later", turkish.wanted(context))
+        pashto.switchedOn(context, "test")
         assertEquals("Pashto has none", 2, started.size)
     }
 

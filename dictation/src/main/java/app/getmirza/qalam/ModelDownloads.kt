@@ -50,12 +50,12 @@ object ModelDownloads {
     /** The user picked [model] for its language (used now, or wanted once its download ends). */
     fun want(model: OfflineModelSpec) { wanted[model.language] = model.id }
 
-    /** Starts [model]'s download; false when another one is running. */
-    fun start(context: Context, model: OfflineModelSpec): Boolean {
+    /** Starts [model]'s download; false when another one is running. [isCancelled] ends it without an error; what came stays. */
+    fun start(context: Context, model: OfflineModelSpec, isCancelled: () -> Boolean = { false }): Boolean {
         val app = context.applicationContext
         val kept = acquire(app, model) ?: return false
         Thread({
-            execute(app, model, kept, recordError = true, notifyFinished = true, isCancelled = { false }, onProgress = {})
+            execute(app, model, kept, recordError = true, notifyFinished = true, isCancelled = isCancelled, onProgress = {})
         }, "mirza-offline-download").start()
         return true
     }
