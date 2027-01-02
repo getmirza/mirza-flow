@@ -41,8 +41,8 @@ object MirzaWordReports {
     /** A failed delete request is tried again after this long while the app runs, and at every start. */
     private const val RETRY_MINUTES = 15L
     /** The misses notice (owner, 1 Jan 2027): accepted, and answered at all. Off until «موافقم» on that notice. */
-    private const val PREF_MISSES = "mirza_word_misses"
-    private const val PREF_MISSES_ASKED = "mirza_word_misses_asked"
+    private const val PREF_MISSES = "mirza_word_misses_v2" // v2: a yes given on the short card of the test builds does not carry over
+    private const val PREF_MISSES_ASKED = "mirza_word_misses_asked_v2"
     private const val PREF_MISS_DELETE_PENDING = "mirza_word_misses_delete_pending"
 
     /** The disclosure and the switch show: a build with a server address, or a debug build (for review on the emulator). */

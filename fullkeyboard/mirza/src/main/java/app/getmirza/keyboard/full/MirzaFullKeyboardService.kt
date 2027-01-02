@@ -4593,7 +4593,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private val missOut: WordReporter? get() = MirzaWordReports.misses?.takeIf { it.consented && !MirzaMisses.addressField(currentInputEditorInfo) }
 
     /** Of the bar's words only a shipped dictionary's go with a miss: a contact's name or the person's own word stays on the phone. */
-    private fun missSendable(word: String) = getSuggest()?.isShippedWord(word) == true
+    internal var missSendable: (String) -> Boolean = { getSuggest()?.isShippedWord(it) == true }
     private val noOffer = MirzaNoOffer()
     private val swipePath = MirzaSwipePath()
     private val voiceFix = MirzaVoiceFix()
@@ -4623,7 +4623,9 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** A word from the keys ended as [word] (typed out, or picked from the bar with [typed] in the keys): was it offered? */
     private fun missTyped(word: String, typed: String) {
         if (missOut == null || words?.typingFromKeys != true || wordTakenUp || privacyFence) return noOffer.cancel()
-        reportMiss(noOffer.finish(word, typed, MirzaMisses.lang(currentLanguage), System.currentTimeMillis(), ::missSendable))
+        // A word picked from the bar was not typed whole: a contact's name or a learned word stays on the phone.
+        if (word != typed && !missSendable(word)) return noOffer.cancel()
+        reportMiss(noOffer.finish(word, typed, MirzaMisses.lang(currentLanguage), System.currentTimeMillis(), missSendable))
     }
 
     /** A swipe wrote [word]: it is kept, with what the bar shows for it, until the person changes it or moves on. */
@@ -4649,6 +4651,8 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     private fun missSwipeFixed(written: String?, chosen: String, via: String) {
         val swipe = missSwipe ?: return
         missSwipe = null
+        // The keyboard's own words (what the swipe wrote, a pick, a second swipe) go only from a shipped dictionary.
+        if (!missSendable(swipe.written) || (via != "typed" && !missSendable(chosen))) return
         if (swipe.written == written) reportMiss(MirzaMisses.swipeFix(swipe.written, swipe.guesses, chosen, via, swipe.path, swipe.keys, MirzaMisses.lang(currentLanguage), System.currentTimeMillis()))
     }
 

@@ -173,6 +173,19 @@ class MirzaMissCaptureTest {
     }
 
     @Test
+    fun `a swiped word that is no shipped word, a contact's name say, sends nothing`() {
+        toKeys()
+        kb.service.missSendable = { false }
+        kb.swipeReady()
+        kb.swipe("سلام")
+        kb.backspace()
+        kb.type("کیانی")
+        kb.space()
+        assertTrue("no swipe_fix", misses().none { it.getString("kind") == "swipe_fix" })
+        assertTrue("no word of the bar", misses().all { !it.has("strips") || it.getJSONArray("strips").length() == 0 })
+    }
+
+    @Test
     fun `a swiped word left as it is sends nothing`() {
         toKeys()
         kb.swipeReady()
