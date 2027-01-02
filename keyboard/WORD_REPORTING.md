@@ -55,7 +55,8 @@ text), so the first notice does not cover them. They are OFF until the person ac
 (`MirzaWordReports.MISS_BODY`, shown after the first notice is answered; the text waits for the owner's approval), and
 they exist only in the misses test build: `./gradlew :mirza:assembleDebug -PmissTest=true` (package
 `app.getmirza.keyboard.misstest`, version name `…-alpha-misses`, installs beside the real keyboard, never updates
-itself). Every other build has no address for them (`WORD_MISS_URL` is empty, and `MirzaWordReports.missAddress` also
+itself). `-PmissCapture=true` with `-PversionSuffix=-alpha…` gives the keyboard itself the same capture (the test package cannot
+sign in); that APK goes to the owner only, never to a channel or a store. Every other build has no address for them (`WORD_MISS_URL` is empty, and `MirzaWordReports.missAddress` also
 refuses a version name without `-alpha`), so no hook does any work and nothing is recorded.
 
 `POST {WORD_MISS_URL}/misses` = `https://staging.getmirza.ir/api/ai/v1/dictation/words/misses` (the trial database; the

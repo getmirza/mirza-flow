@@ -27,6 +27,12 @@ def lmTest = providers.gradleProperty('lmTest').getOrElse('false').toBoolean()
 // beside the real keyboard, never installs updates, and is the only build with an address for the misses.
 def missTest = providers.gradleProperty('missTest').getOrElse('false').toBoolean()
 if (missTest && (lmTest || store)) throw new GradleException('missTest is its own build: not with lmTest or store')
+// The same capture in the keyboard itself, for the owner's phone (-PmissCapture=true): the test package cannot sign in
+// (the sign-in server does not know its return link). Only with an alpha version name, never for a store.
+def missCapture = providers.gradleProperty('missCapture').getOrElse('false').toBoolean()
+if (missCapture && (missTest || lmTest || store || !providers.gradleProperty('versionSuffix').getOrElse('').startsWith('-alpha'))) {
+    throw new GradleException('missCapture needs -PversionSuffix=-alpha…, and is not for a store or another test build')
+}
 if (!(store in ['', 'bazaar', 'myket'])) throw new GradleException("store must be bazaar or myket, not '${store}'")
 
 android {
@@ -66,7 +72,7 @@ android {
         // must be on). Only the person's «موافقم» turns reporting on; the address itself is never empty.
         buildConfigField 'String', 'WORD_REPORT_URL', '"https://getmirza.ir/api/ai/v1/dictation/words"'
         // Misses go to the trial server, from the misses test build only (missTest above): empty in every other build.
-        buildConfigField 'String', 'WORD_MISS_URL', '""'
+        buildConfigField 'String', 'WORD_MISS_URL', missCapture ? '"https://staging.getmirza.ir/api/ai/v1/dictation/words"' : '""'
         manifestPlaceholders['telegramLoginHost'] = telegramLoginHost ?: 'unset.invalid'
     }
 
