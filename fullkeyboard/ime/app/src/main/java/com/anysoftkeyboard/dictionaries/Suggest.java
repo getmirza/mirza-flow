@@ -55,6 +55,11 @@ public interface Suggest {
    */
   List<CharSequence> getSuggestions(WordComposer wordComposer);
 
+  /** Mirza: {@code word} is in a shipped dictionary: not a contact's name or the person's own word. */
+  default boolean isShippedWord(CharSequence word) {
+    return false;
+  }
+
   /**
    * Returns a list of radical-based suggestions for the given radical sequence. These are
    * candidates from radical dictionaries (e.g., Boshiamy, Cangjie, Zhuyin).

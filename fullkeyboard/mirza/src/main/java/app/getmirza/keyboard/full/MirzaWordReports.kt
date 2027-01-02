@@ -52,15 +52,10 @@ object MirzaWordReports {
     @Volatile var reporter: WordReporter? = null
 
     /**
-     * The places the keyboard did not serve the person ([MirzaMisses]), to the trial server. Null in every build for
-     * the public: only a test build has an address ([missAddress]). On with word reports on AND the misses notice
-     * accepted ([missesOn]); tests put their own.
+     * The places the keyboard did not serve the person ([MirzaMisses]). On with word reports on AND the misses notice
+     * accepted ([missesOn]). Null only in a build with no address; tests put their own.
      */
     @Volatile var misses: WordReporter? = null
-
-    /** The misses' address: none unless the build's version name says it is a test build ("-alpha"). */
-    internal fun missAddress(url: String = app.getmirza.keyboard.BuildConfig.WORD_MISS_URL, version: String = app.getmirza.keyboard.BuildConfig.VERSION_NAME) =
-        if ("-alpha" in version) url else ""
 
     /** This build can record misses: their notice, switch and privacy line show. */
     val missesShown: Boolean get() = misses != null
@@ -81,7 +76,7 @@ object MirzaWordReports {
      * the first unlock after a restart the settings cannot be read: until then the reporter has no consent and no id,
      * and the choice, the id and the waiting delete requests are read right after the unlock (C2 review 2, finding 6).
      */
-    fun start(context: Context, endpoint: String = app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL, missEndpoint: String = missAddress()) {
+    fun start(context: Context, endpoint: String = app.getmirza.keyboard.BuildConfig.WORD_REPORT_URL, missEndpoint: String = app.getmirza.keyboard.BuildConfig.WORD_MISS_URL) {
         val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
         val io = Executors.newSingleThreadScheduledExecutor { Thread(it, "mirza-words").apply { priority = Thread.MIN_PRIORITY; isDaemon = true } }
         val appContext = context.applicationContext
@@ -216,9 +211,12 @@ object MirzaWordReports {
             onAnswered()
         }
         // A test build, once the first notice is answered and word reports are on: the misses notice, until it is answered.
-        if (missesCardDue(missesShown, isOn(activity), missesAsked(activity))) return noticeCard(activity, MISS_TITLE, MISS_CARD_BODY, MISS_AGREE, missesNotice(activity)) { on ->
-            setMisses(activity, on)
-            onAnswered()
+        if (missesCardDue(missesShown, isOn(activity), missesAsked(activity))) return noticeCard(activity, MISS_TITLE, MISS_CARD_BODY, MISS_READ, missesNotice(activity)) { on ->
+            // The card does not name every item: only the whole notice can turn the misses on.
+            if (on) activity.startActivity(missesNotice(activity)) else {
+                setMisses(activity, false)
+                onAnswered()
+            }
         }
         return null
     }
@@ -256,20 +254,21 @@ object MirzaWordReports {
     val AGREE get() = tr("باشه", "OK")
     val DECLINE get() = tr("مخالفم", "I disagree")
 
-    // The misses notice (owner, 1 Jan 2027; the text waits for the owner's approval). It names every item that goes:
+    // The misses notice (owner, 1 Jan 2027; for everyone from 1.2.16; the text waits for the owner's approval). It names every item that goes:
     // the first notice says no full text is sent, and a changed dictation is a stretch of text.
-    val MISS_TITLE get() = tr("نسخه‌ی آزمایشی: کیبورد کجا کمکتان نکرد؟", "Test version: where did the keyboard not help you?")
-    val MISS_CARD_BODY get() = tr("این نسخه‌ی آزمایشی کیبورد است. اگر موافق باشید، هر جا کیبورد کمکتان نکرد همان مورد بدون نام و شماره‌ی شما برای ما فرستاده می‌شود: واژه‌ای که پیشنهاد نشد، واژه‌ای که با کشیدن انگشت اشتباه نوشته شد، و تکه‌ای از متن دیکته که با کلیدها عوضش کردید. این تکه می‌تواند چند جمله باشد.", "This is a test version of the keyboard. If you agree, wherever the keyboard did not help you, that item is sent to us without your name or number: a word that was not offered, a word a swipe wrote wrong, and a stretch of dictated text you changed with the keys. That stretch can be several sentences.")
+    val MISS_TITLE get() = tr("کیبورد کجا کمکتان نکرد؟", "Where did the keyboard not help you?")
+    val MISS_CARD_BODY get() = tr("اگر موافق باشید، هر جا کیبورد کمکتان نکرد همان مورد بدون نام و شماره‌ی شما برای ما فرستاده می‌شود: واژه‌ای که پیشنهاد نشد، واژه‌ای که با کشیدن انگشت اشتباه نوشته شد، و تکه‌ای از متن دیکته که با کلیدها عوضش کردید. این تکه می‌تواند چند جمله باشد.", "If you agree, wherever the keyboard did not help you, that item is sent to us without your name or number: a word that was not offered, a word a swipe wrote wrong, and a stretch of dictated text you changed with the keys. That stretch can be several sentences.")
     val MISS_BODY get() = listOf(
-        tr("این نسخه‌ی آزمایشی کیبورد است. می‌خواهیم ببینیم کیبورد کجا کمکتان نکرد تا همان‌جا را درست کنیم. اگر موافق باشید، این چهار مورد به سرور آزمایشی میرزا فرستاده می‌شود:", "This is a test version of the keyboard. We want to see where the keyboard did not help you, so that we fix exactly that. If you agree, these four items are sent to Mirza's trial server:"),
+        tr("می‌خواهیم ببینیم کیبورد کجا کمکتان نکرد تا همان‌جا را درست کنیم. اگر موافق باشید، این چهار مورد به سرور میرزا فرستاده می‌شود:", "We want to see where the keyboard did not help you, so that we fix exactly that. If you agree, these four items are sent to Mirza's server:"),
         tr("۱. واژه‌ای که خودتان با کلیدها نوشتید و کیبورد هیچ‌وقت پیشنهادش نکرد: همان واژه، و واژه‌هایی که نوار پیشنهاد هنگام نوشتنش نشان می‌داد.", "1. A word you wrote with the keys that the keyboard never offered: that word, and the words the suggestion bar showed while you wrote it."),
         tr("۲. واژه‌ای که کیبورد دیر پیشنهاد کرد، یعنی بعد از حرف پنجم: همان واژه، و واژه‌هایی که نوار پیشنهاد هنگام نوشتنش نشان می‌داد.", "2. A word the keyboard offered late, that is after the fifth letter: that word, and the words the suggestion bar showed while you wrote it."),
         tr("۳. واژه‌ای که با کشیدن انگشت نوشتید و کیبورد اشتباه نوشت: واژه‌ای که کیبورد نوشت، واژه‌های دیگری که پیشنهاد داد، واژه‌ای که به جایش گذاشتید، و مسیر انگشتتان روی کلیدها.", "3. A word you swiped that the keyboard wrote wrong: the word it wrote, the other words it offered, the word you put in its place, and the path of your finger over the keys."),
         tr("۴. متن دیکته‌ای که بعد با کلیدها عوضش کردید: همان تکه از متن، پیش از تغییر و پس از آن. این تکه می‌تواند چند جمله باشد. اگر دیکته چیزی ننوشت و خودتان با کلیدها نوشتید، آنچه به جایش نوشتید هم فرستاده می‌شود (تا ۲۰۰ حرف). رقم‌ها پوشانده می‌شوند و تکه‌ای که ایمیل یا نشانی سایت دارد فرستاده نمی‌شود.", "4. Dictated text you then changed with the keys: that stretch of text, before the change and after it. The stretch can be several sentences. If dictation wrote nothing and you wrote with the keys yourself, what you wrote in its place is sent too (up to 200 characters). Digits are masked, and a stretch with an e-mail or a web address is not sent."),
-        tr("این موردها بدون نام، شماره و حساب شما و فقط با یک شناسه‌ی تصادفی فرستاده می‌شوند و حداکثر ۹۰ روز نگه داشته می‌شوند. صدا، متن کامل کادر و کلیپ‌بورد فرستاده نمی‌شود. در حالت خصوصی و در کادر رمز، کد، کارت، تلفن، نشانی و ایمیل چیزی برداشته نمی‌شود.", "These items are sent without your name, number or account, only with a random id, and are kept for at most 90 days. Audio, the field's full text and the clipboard are not sent. Nothing is taken in private mode or in password, code, card, phone, address and e-mail fields."),
+        tr("این موردها بدون نام، شماره و حساب شما و فقط با یک شناسه‌ی تصادفی فرستاده می‌شوند و حداکثر ۹۰ روز نگه داشته می‌شوند. صدا، متن کامل کادر و کلیپ‌بورد فرستاده نمی‌شود. همراه هر مورد، زمان، زبان و نسخه‌ی کیبورد هم می‌رود. در حالت خصوصی و در کادرهایی که کیبورد رمز، کد، کارت، تلفن، آدرس یا ایمیل تشخیص بدهد چیزی برداشته نمی‌شود.", "These items are sent without your name, number or account, only with a random id, and are kept for at most 90 days. Audio, the field's full text and the clipboard are not sent. Each item carries its time, language and the keyboard version. Nothing is taken in private mode or in fields the keyboard recognises as password, code, card, phone, address or e-mail."),
         tr("اگر «مخالفم» را بزنید، هیچ‌کدام از این چهار مورد فرستاده نمی‌شود و بقیه‌ی کیبورد مثل قبل کار می‌کند. هر وقت خواستید، در «حریم خصوصی» خاموشش کنید یا پاک شدن داده‌هایتان را بخواهید.", "If you tap \"I disagree\", none of these four items is sent and the rest of the keyboard works as before. Whenever you like, turn it off under \"Privacy\" or ask for your data to be deleted."),
     )
     val MISS_AGREE get() = tr("موافقم", "I agree")
+    val MISS_READ get() = tr("خواندن و موافقت", "Read and agree")
 }
 
 /**

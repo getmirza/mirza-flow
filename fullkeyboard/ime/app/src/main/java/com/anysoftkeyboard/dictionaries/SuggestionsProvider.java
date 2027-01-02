@@ -542,6 +542,11 @@ public class SuggestionsProvider {
     mContactsNextWordDictionary.resetSentence();
   }
 
+  /** Mirza: {@code word} is in a shipped dictionary (never the contacts, added or learned words). */
+  public boolean isShippedWord(CharSequence word) {
+    return allDictionariesIsValid(mMainDictionary, word);
+  }
+
   public void getSuggestions(KeyCodesProvider wordComposer, Dictionary.WordCallback wordCallback) {
     mContactsDictionary.getSuggestions(wordComposer, wordCallback);
     allDictionariesGetWords(mUserDictionary, wordComposer, wordCallback);

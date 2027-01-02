@@ -244,7 +244,7 @@ class MirzaMissesTest {
             assertNull(secret, MirzaMisses.voiceFix("چیز دیگر", secret, 1, "fa", 5))
         }
         assertNull("too long", MirzaMisses.voiceFix("ب".repeat(1001), "ب", 1, "fa", 5))
-        assertEquals(3_600_000, JSONObject(MirzaMisses.voiceFix("", "", Long.MAX_VALUE, "fa", 5)!!).getLong("ms"))
+        assertEquals(3_600_000, JSONObject(MirzaMisses.voiceFix("", "x", Long.MAX_VALUE, "fa", 5)!!).getLong("ms"))
         assertEquals("a quote cannot break the JSON", "او گفت \"نه\"\n", JSONObject(MirzaMisses.voiceFix("او گفت نه", "او گفت \"نه\"\n", 1, "fa", 5)!!).getString("after"))
     }
 
@@ -329,14 +329,33 @@ class MirzaMissesTest {
         assertEquals(0, r.pending)
     }
 
-    @Test fun `only a test build has an address for the misses`() {
-        assertEquals("", MirzaWordReports.missAddress("https://trial.example.test", "1.2.16"))
-        assertEquals("", MirzaWordReports.missAddress("", "1.2.16-alpha-misses"))
-        assertEquals("https://trial.example.test", MirzaWordReports.missAddress("https://trial.example.test", "1.2.16-alpha-misses"))
-        assertEquals("this build's own: none", "", MirzaWordReports.missAddress())
+    @Test fun `only shipped words of the bar go with a miss, and what the bar offered is still counted`() {
+        val miss = MirzaNoOffer()
+        miss.start()
+        miss.strip(1, listOf("کیانی", "که"))
+        miss.strip(2, listOf("کیان"))
+        assertNull("offered in time, even by a word that stays on the phone", miss.finish("کیانی", "کیان", "fa", 1) { false })
+        miss.start()
+        miss.strip(2, listOf("سلام", "کیانوش"))
+        val json = JSONObject(miss.finish("کیمیا", "کیمیا", "fa", 1) { it == "سلام" }!!)
+        assertEquals("[{\"letters\":2,\"words\":[\"سلام\"]}]", json.getJSONArray("strips").toString())
     }
 
-    @Test fun `the misses notice is due only in a test build, with word reports on, until answered`() {
+    @Test fun `an address field takes no miss`() {
+        fun field(hint: String?, type: Int = android.text.InputType.TYPE_CLASS_TEXT) =
+            android.view.inputmethod.EditorInfo().apply { hintText = hint; inputType = type }
+        assertTrue(MirzaMisses.addressField(field("آدرس تحویل")))
+        assertTrue(MirzaMisses.addressField(field("نشانی")))
+        assertTrue(MirzaMisses.addressField(field("Home address")))
+        assertTrue(MirzaMisses.addressField(field(null, android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS)))
+        assertFalse(MirzaMisses.addressField(field("پیام")))
+    }
+
+    @Test fun `a failed dictation with nothing typed is not a miss`() {
+        assertNull(MirzaMisses.voiceFix("", "", 0, "fa", 1))
+    }
+
+    @Test fun `the misses notice is due only with an address, with word reports on, until answered`() {
         assertTrue(MirzaWordReports.missesCardDue(build = true, wordsOn = true, asked = false))
         assertFalse(MirzaWordReports.missesCardDue(build = false, wordsOn = true, asked = false))
         assertFalse(MirzaWordReports.missesCardDue(build = true, wordsOn = false, asked = false))

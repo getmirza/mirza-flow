@@ -48,19 +48,15 @@ Answers: `2xx` = taken; anything else or no answer = the app keeps the events (u
 The server must accept the same batch twice without harm (an answer lost on the way makes the app send it again):
 dedupe on (`report_id`, `at`, `typed`, `chosen`).
 
-## Misses (owner, 1 Jan 2027): a test build only
+## Misses (owner, 1 Jan 2027; for everyone from 1.2.16)
 
 The places the keyboard did not serve the person. They carry more than one word (a changed dictation is a stretch of
 text), so the first notice does not cover them. They are OFF until the person accepts their own notice
-(`MirzaWordReports.MISS_BODY`, shown after the first notice is answered; the text waits for the owner's approval), and
-they exist only in the misses test build: `./gradlew :mirza:assembleDebug -PmissTest=true` (package
-`app.getmirza.keyboard.misstest`, version name `…-alpha-misses`, installs beside the real keyboard, never updates
-itself). `-PmissCapture=true` with `-PversionSuffix=-alpha…` gives the keyboard itself the same capture (the test package cannot
-sign in); that APK goes to the owner only, never to a channel or a store. Every other build has no address for them (`WORD_MISS_URL` is empty, and `MirzaWordReports.missAddress` also
-refuses a version name without `-alpha`), so no hook does any work and nothing is recorded.
+(`MirzaWordReports.MISS_BODY`, shown after the first notice is answered; the text waits for the owner's approval).
 
-`POST {WORD_MISS_URL}/misses` = `https://staging.getmirza.ir/api/ai/v1/dictation/words/misses` (the trial database; the
-corrections above keep going to the live address). No account token. The same `report_id` as the corrections.
+`POST {WORD_MISS_URL}/misses` = `https://getmirza.ir/api/ai/v1/dictation/words/misses`. No account token. The same
+`report_id` as the corrections. The owner's test builds use the trial server (`https://staging.getmirza.ir/…`):
+`-PmissTest=true` (own package, cannot sign in) and `-PmissCapture=true` with `-PversionSuffix=-alpha…`.
 
 ```json
 {"report_id": "3f0c…", "app_version": "1.2.16-alpha-misses", "events": [
@@ -111,7 +107,7 @@ cursor was put on, not an auto-corrected word: that is an `auto_correct` event).
 ### `voice_fix`: a dictation changed with the keys (`MirzaVoiceFix`)
 
 - `before`: the last dictation as the voice screen wrote it (at most 1000 characters). Empty: the dictation failed
-  (not a cancel, a missing sign-in or no credit). `after`: that stretch as the keys left it. With an empty `before`:
+  (not a cancel, a missing sign-in or no credit). Both empty is not sent. `after`: that stretch as the keys left it. With an empty `before`:
   what the keys wrote at that place, at most 200 characters, or empty.
 - `ms`: milliseconds from the moment the dictation was written (or failed) to the last reading of the field that saw
   the change; at most 3 600 000.

@@ -4590,7 +4590,10 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     // ---- Misses (owner, 1 Jan 2027; keyboard/WORD_REPORTING.md): a test build only, after their own notice ------------
 
     /** The misses' reporter while they are on. Null in every build for the public: then no hook of the misses does any work. */
-    private val missOut: WordReporter? get() = MirzaWordReports.misses?.takeIf { it.consented }
+    private val missOut: WordReporter? get() = MirzaWordReports.misses?.takeIf { it.consented && !MirzaMisses.addressField(currentInputEditorInfo) }
+
+    /** Of the bar's words only a shipped dictionary's go with a miss: a contact's name or the person's own word stays on the phone. */
+    private fun missSendable(word: String) = getSuggest()?.isShippedWord(word) == true
     private val noOffer = MirzaNoOffer()
     private val swipePath = MirzaSwipePath()
     private val voiceFix = MirzaVoiceFix()
@@ -4620,7 +4623,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
     /** A word from the keys ended as [word] (typed out, or picked from the bar with [typed] in the keys): was it offered? */
     private fun missTyped(word: String, typed: String) {
         if (missOut == null || words?.typingFromKeys != true || wordTakenUp || privacyFence) return noOffer.cancel()
-        reportMiss(noOffer.finish(word, typed, MirzaMisses.lang(currentLanguage), System.currentTimeMillis()))
+        reportMiss(noOffer.finish(word, typed, MirzaMisses.lang(currentLanguage), System.currentTimeMillis(), ::missSendable))
     }
 
     /** A swipe wrote [word]: it is kept, with what the bar shows for it, until the person changes it or moves on. */
@@ -4639,7 +4642,7 @@ open class MirzaFullKeyboardService : SoftKeyboard() {
                 kb.minWidth, kb.height,
             )
         }
-        missSwipe = Swiped(word, offered.filter { w -> savedOffers.none { it.label == w } }, path, missKeys)
+        missSwipe = Swiped(word, offered.filter { w -> savedOffers.none { it.label == w } && missSendable(w) }, path, missKeys)
     }
 
     /** The person put [chosen] in the place of the swiped word [written]: by a word of the bar, another swipe or the keys. */

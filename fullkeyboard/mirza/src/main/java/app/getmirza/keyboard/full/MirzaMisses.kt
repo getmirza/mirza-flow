@@ -75,11 +75,22 @@ object MirzaMisses {
         if (before.length > MAX_TEXT || after.length > MAX_TEXT || secret(before) || secret(after)) return null
         val was = masked(before)
         val now = masked(after)
+        if (was.isEmpty() && now.isEmpty()) return null // a failed dictation with nothing typed in its place shows nothing
         if (was.isNotEmpty() && was == now) return null
         return open("voice_fix", lang, at, id).word("before", was).word("after", now).append(",\"ms\":").append(ms.coerceIn(0, MAX_MS)).append('}').toString()
     }
 
-    fun masked(text: String): String = if (text.none(Character::isDigit)) text else buildString(text.length) { for (c in text) append(if (Character.isDigit(c)) '#' else c) }
+    fun masked(text: String): String = buildString(text.length) { text.codePoints().forEach { if (Character.isDigit(it)) append('#') else appendCodePoint(it) } }
+
+    private val addressHint = Regex("آدرس|ادرس|نشانی|address", RegexOption.IGNORE_CASE)
+
+    /** A field for a postal address, by its type or its label: no miss is taken there. */
+    fun addressField(info: android.view.inputmethod.EditorInfo?): Boolean {
+        if (info == null) return false
+        val postal = info.inputType and (android.text.InputType.TYPE_MASK_CLASS or android.text.InputType.TYPE_MASK_VARIATION) ==
+            (android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS)
+        return postal || info.hintText?.let { addressHint.containsMatchIn(it) } == true
+    }
 
     private val address = Regex("@|://|www\\.|[a-z0-9-]\\.[a-z]{2,}", RegexOption.IGNORE_CASE)
 
@@ -118,7 +129,7 @@ class MirzaNoOffer {
      * The miss, or null: the bar offered it in time, it never showed anything before the word was whole, or the
      * word is one letter.
      */
-    fun finish(word: String, typed: String, lang: String, at: Long): String? {
+    fun finish(word: String, typed: String, lang: String, at: Long, sendable: (String) -> Boolean = { true }): String? {
         if (!typing) return null
         typing = false
         val letters = typed.length
@@ -134,7 +145,8 @@ class MirzaNoOffer {
         }
         if (shown.none { it.first <= last }) return null
         if (offeredAt != null && (letters < MirzaMisses.EARLY || offeredAt <= MirzaMisses.EARLY)) return null
-        return MirzaMisses.noOffer(word, letters, offeredAt, shown, lang, at)
+        val kept = shown.map { (n, words) -> n to words.filter(sendable) }.filter { it.second.isNotEmpty() }
+        return MirzaMisses.noOffer(word, letters, offeredAt, kept, lang, at)
     }
 }
 
@@ -259,6 +271,11 @@ class MirzaVoiceFix {
                 had == null || after.startsWith(had) -> keep(m, after.take(NOTHING_MAX), now)
                 else -> close(m)
             }
+            return
+        }
+        // The dictation still stands whole: whatever follows it is new writing.
+        if (after.startsWith(m.before)) {
+            m.after = null
             return
         }
         // Text written after the dictation is not a change of it: cut at the dictation's own end, where it still stands.

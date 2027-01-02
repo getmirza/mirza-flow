@@ -395,6 +395,11 @@ public class SuggestImpl implements Suggest {
   }
 
   @Override
+  public boolean isShippedWord(final CharSequence word) {
+    return mSuggestionsProvider.isShippedWord(word);
+  }
+
+  @Override
   public boolean isValidWord(final CharSequence word) {
     return mSuggestionsProvider.isValidWord(word);
   }

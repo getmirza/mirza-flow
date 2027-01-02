@@ -102,11 +102,11 @@ class MirzaMissCaptureTest {
         kb.type("سلام") // in the test word list: the bar offers it while it is typed
         kb.space()
         assertEquals(emptyList<String>(), misses().map { it.toString() })
-        kb.type("کیانی")
+        kb.type("سیمان") // the bar offers «سیم», a shipped word, on the way
         kb.space()
         val miss = misses().single()
         assertEquals("no_offer", miss.getString("kind"))
-        assertEquals("کیانی", miss.getString("word"))
+        assertEquals("سیمان", miss.getString("word"))
         assertEquals(5, miss.getInt("letters"))
         assertTrue(miss.isNull("offered_at"))
         assertEquals("fa", miss.getString("lang"))
@@ -227,12 +227,15 @@ class MirzaMissCaptureTest {
         val card = MirzaWordReports.consentCard(home) { answered = true }!!
         val texts = kb.views(card).filterIsInstance<TextView>().map { it.text.toString() }
         assertTrue("the misses card: $texts", MirzaWordReports.MISS_CARD_BODY in texts)
+        kb.views(card).first { it.contentDescription == MirzaWordReports.MISS_READ }.performClick()
+        assertFalse("the card alone turns nothing on", MirzaWordReports.missesOn(context) || answered)
+        assertTrue(shadowOf(home).nextStartedActivity.getBooleanExtra(MirzaWordsConsentActivity.MISSES, false))
         kb.views(card).first { it.contentDescription == MirzaWordReports.MORE }.performClick()
         val started = shadowOf(home).nextStartedActivity
         assertTrue(started.getBooleanExtra(MirzaWordsConsentActivity.MISSES, false))
         val screen = Robolectric.buildActivity(MirzaWordsConsentActivity::class.java, started).setup().get()
         val notice = kb.views(screen.window.decorView).filterIsInstance<TextView>().joinToString("\n") { it.text.toString() }
-        for (item in listOf("هیچ‌وقت پیشنهادش نکرد", "دیر پیشنهاد کرد", "کشیدن انگشت", "مسیر انگشت", "متن دیکته", "چند جمله", "سرور آزمایشی", "۹۰ روز")) assertTrue(item, item in notice)
+        for (item in listOf("هیچ‌وقت پیشنهادش نکرد", "دیر پیشنهاد کرد", "کشیدن انگشت", "مسیر انگشت", "متن دیکته", "چند جمله", "سرور میرزا", "۹۰ روز")) assertTrue(item, item in notice)
         assertFalse("«ـه‌ی», never «ـهٔ»", 'ٔ' in notice + MirzaWordReports.MISS_CARD_BODY + MirzaWordReports.MISS_TITLE)
         kb.views(screen.window.decorView).first { it.contentDescription == MirzaWordReports.DECLINE }.performClick()
         assertFalse(MirzaWordReports.missesOn(context))
