@@ -281,6 +281,31 @@ class MirzaMissCaptureTest {
     }
 
     @Test
+    fun `a yes to the misses notice shows on, also for a person who had turned the word reports off`() {
+        val home = Robolectric.buildActivity(Activity::class.java).setup().get()
+        MirzaWordReports.setOn(context, false)
+        val page = MirzaPrivacyPage.section(home).view!!
+        val switch = kb.views(page).filterIsInstance<ToggleRow>().first { it.contentDescription == MirzaPrivacyPage.MISSES }
+        switch.performClick()
+        val screen = Robolectric.buildActivity(MirzaWordsConsentActivity::class.java, shadowOf(home).nextStartedActivity).setup().get()
+        val notice = kb.views(screen.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+        assertTrue("the notice says it turns the word reports on", MirzaWordReports.MISS_NEEDS_WORDS in notice)
+        kb.views(screen.window.decorView).first { it.contentDescription == MirzaWordReports.MISS_AGREE }.performClick()
+        assertTrue(MirzaWordReports.isOn(context) && MirzaWordReports.missesOn(context))
+        assertTrue(MirzaWordReports.misses!!.consented && MirzaWordReports.reporter!!.consented)
+    }
+
+    @Test
+    fun `a no to the misses notice leaves the word reports off`() {
+        val home = Robolectric.buildActivity(Activity::class.java).setup().get()
+        MirzaWordReports.setOn(context, false)
+        MirzaWordReports.missesSwitchTapped(home, true)
+        val screen = Robolectric.buildActivity(MirzaWordsConsentActivity::class.java, shadowOf(home).nextStartedActivity).setup().get()
+        kb.views(screen.window.decorView).first { it.contentDescription == MirzaWordReports.DECLINE }.performClick()
+        assertFalse(MirzaWordReports.isOn(context) || MirzaWordReports.missesOn(context))
+    }
+
+    @Test
     fun `the privacy page has the misses line only where they can be recorded`() {
         assertEquals(1, MirzaPrivacy.lines(wordReports = true, misses = true).size - MirzaPrivacy.lines(wordReports = true).size)
         val line = MirzaPrivacy.lines(wordReports = true, misses = true).last()

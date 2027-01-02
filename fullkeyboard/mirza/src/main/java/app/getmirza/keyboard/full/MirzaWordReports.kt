@@ -267,6 +267,8 @@ object MirzaWordReports {
         tr("این موردها بدون نام، شماره و حساب شما و فقط با یک شناسه‌ی تصادفی فرستاده می‌شوند و حداکثر ۹۰ روز نگه داشته می‌شوند. صدا، متن کامل کادر و کلیپ‌بورد فرستاده نمی‌شود. همراه هر مورد، زمان، زبان و نسخه‌ی کیبورد هم می‌رود. در حالت خصوصی و در کادرهایی که کیبورد رمز، کد، کارت، تلفن، آدرس یا ایمیل تشخیص بدهد چیزی برداشته نمی‌شود.", "These items are sent without your name, number or account, only with a random id, and are kept for at most 90 days. Audio, the field's full text and the clipboard are not sent. Each item carries its time, language and the keyboard version. Nothing is taken in private mode or in fields the keyboard recognises as password, code, card, phone, address or e-mail."),
         tr("اگر «مخالفم» را بزنید، هیچ‌کدام از این چهار مورد فرستاده نمی‌شود و بقیه‌ی کیبورد مثل قبل کار می‌کند. هر وقت خواستید، در «حریم خصوصی» خاموشش کنید یا پاک شدن داده‌هایتان را بخواهید.", "If you tap \"I disagree\", none of these four items is sent and the rest of the keyboard works as before. Whenever you like, turn it off under \"Privacy\" or ask for your data to be deleted."),
     )
+    /** Shown on the notice while the word reports are off: they carry the misses, so its yes turns them on too. */
+    val MISS_NEEDS_WORDS get() = tr("فرستادن واژه‌ها الان خاموش است. با «موافقم» آن هم روشن می‌شود.", "Word sending is off now. «I agree» turns it on too.")
     val MISS_AGREE get() = tr("موافقم", "I agree")
     val MISS_READ get() = tr("خواندن و موافقت", "Read and agree")
 }
@@ -327,7 +329,8 @@ class MirzaWordsConsentActivity : Activity() {
         val page = scrollPage {
             addView(pageHeader(if (misses) MirzaWordReports.MISS_TITLE else MirzaWordReports.TITLE, null))
             addView(card {
-                for (paragraph in if (misses) MirzaWordReports.MISS_BODY else MirzaWordReports.BODY) {
+                val needsWords = listOfNotNull(MirzaWordReports.MISS_NEEDS_WORDS.takeIf { misses && !MirzaWordReports.isOn(context) })
+                for (paragraph in if (misses) MirzaWordReports.MISS_BODY + needsWords else MirzaWordReports.BODY) {
                     addView(text(paragraph, MirzaTokens.Type.body1), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(10) })
                 }
             })
@@ -349,6 +352,8 @@ class MirzaWordsConsentActivity : Activity() {
     private var misses = false
 
     private fun choose(on: Boolean) {
+        // The misses go only with the word reports on: a yes here that left them off showed as «off» (owner, 2 Jan 2027).
+        if (misses && on && !MirzaWordReports.isOn(this)) MirzaWordReports.setOn(this, true)
         if (misses) MirzaWordReports.setMisses(this, on) else MirzaWordReports.answerNotice(this, on)
         finish()
     }
